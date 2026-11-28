@@ -968,3 +968,40 @@ it("shows clipboard API unavailability as a failure instead of silently doing no
   expect(wrapper.get('[role="alert"]').text()).toContain("editor.clipboardFailed.paste");
   expect(wrapper.attributes("aria-busy")).toBeUndefined();
 });
+
+it.each(
+  ["copy", "cut", "paste"].flatMap((action) =>
+    ["switch", "close", "unmount", "loading"].map((change) => [action, change]),
+  ),
+)(
+  "settles the %s menu handler after %s without waiting for the clipboard",
+  async (action, change) => {
+    const { request, store, wrapper, cm } = await clipboardFixture(action!);
+    const handler = wrapper.vm as unknown as { runMenu(action: string): Promise<void> };
+    let finished = false;
+    const running = handler.runMenu(action!).then(() => {
+      finished = true;
+    });
+    await flushPromises();
+    expect(finished).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toContain(`editor.clipboardPending.${action}`);
+    const original = store.tabs[0]!;
+    cm.contentDOM.blur();
+    if (change === "switch") {
+      await store.open("other.txt");
+      await wrapper.setProps({ tabId: store.activeId! });
+    } else if (change === "close") store.closeTab(original.id);
+    else if (change === "unmount") wrapper.unmount();
+    else original.loading = true;
+    await flushPromises();
+    expect(finished).toBe(true);
+    await running;
+    expect(original.text).toBe("hello world");
+    // The browser operation itself may still settle later, including rejection.
+    request.reject(new Error("late permission rejection"));
+    await flushPromises();
+    expect(original.text).toBe("hello world");
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  },
+);
