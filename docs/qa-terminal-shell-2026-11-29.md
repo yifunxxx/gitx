@@ -27,7 +27,7 @@ ping只连接`127.0.0.1`。通过实际`TTL=`回复确认运行，Shell输出标
 
 初稿在ETX后立刻发送下一命令，PowerShell场超时；日志明确显示ping统计、Control-C和恢复的提示符。Shell中断过程会清除过早到达的输入，外部联合测试等待子进程退出后输入则通过。回归修正为等待确定的提示符、消费已匹配输出，不用固定sleep或重复发命令掩盖问题。初稿日志保留，不记为产品缺陷。
 
-最终终端9项通过（包含新增2项），完整Windows应用lib78项通过/1既有ignored，`cargo fmt --check`及含测试的Clippy通过。Pages检查通过（中英各22页、79命令、33设置、318链接、18图片），证据脚本核对四场/生产源码/旧fixture与settings及507处报告链接，`git diff --check`通过。生产代码无变化，不重复Windows应用打包，不用原有完整前端结果冒充本轮重跑。Linux不运行这两项Windows测试。
+最终终端9项通过（包含新增2项），完整Windows应用lib78项通过/1既有ignored，`cargo fmt --check`及含测试的Clippy通过。Pages检查通过（中英各22页、79命令、33设置、318链接、18图片），证据脚本核对四场/生产源码/旧fixture与settings及本地报告链接，`git diff --check`通过。生产代码无变化，不重复Windows应用打包，不用原有完整前端结果冒充本轮重跑。Linux不运行这两项Windows测试。
 
 ## 原生现场与剩余范围
 
@@ -42,3 +42,7 @@ ping只连接`127.0.0.1`。通过实际`TTL=`回复确认运行，Shell输出标
 终端源码原始SHA256为`5b44d4be9118972c58037d3db4a29d25b75825312121abf615b5fa89d3d1eef1`；当前前端连接SHA256为`be482c3938a11a1b46f00a4322bee5c128e8dccc49dec46d11200c13ad1678d8`；复用桥程序SHA256为`6883d9ac3c07f793d9700a70f85d603c20c6bd26163fff3e2635a1e4e678285a`。原始源码哈希包含新增前的既有测试；新增后以`cfg(test)`之前生产部分逐字节核对，不称整个文件哈希保持。
 
 提交前再次fetch并ff-only整合master/交付分支，无新提交。独立提交推送本轮回归及验收证据，提交完整SHA与远端核对结果另记。
+
+测试/报告提交`1dbce7b586ba624f702c6c5e0d12990a96906ae8`首次推送成功，远端完整SHA一致，无凭据提示。精确CI run `46197692197`全部成功：前端2746项/4既有skip，Linux应用lib73项，原工作区Rust测试、fmt/Clippy、类型/Vite/bindings及编译通过；echo占位不计E2E，两项新增Windows测试由本机运行。CI JSON和两组日志已归档，补记前再次同步两分支无新提交，最终508处报告链接与现场核对通过。原9项和整体目标继续。
+
+交付补记首次推送遇到schannel TLS握手失败，没有凭据提示；原测试/报告提交已在远端。使用原网络配置重试补记推送，完整SHA与远端核对结果保存在`delivery-notes.json`。
