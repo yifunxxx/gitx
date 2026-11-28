@@ -80,7 +80,7 @@ describe("log request lifetime and selection", () => {
     expect(log.selectedSha).toBe("1150");
     expect(log.details?.sha).toBe("1150");
     expect(mocks.backend.logQuery).toHaveBeenCalledTimes(2);
-    expect(mocks.backend.logQuery.mock.calls[1]![0]).toMatchObject({ offset: 1000, limit: 200 });
+    expect(mocks.backend.logQuery.mock.calls[1]![0]).toMatchObject({ offset: 999, limit: 201 });
   });
   it("preserves loaded history, selected range and details on background refresh", async () => {
     const log = useLogStore();

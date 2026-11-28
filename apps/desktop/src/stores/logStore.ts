@@ -286,6 +286,7 @@ export const useLogStore = defineStore("log", () => {
         backend.logQuery({ repoId, path, offset: from, limit, filters: requestFilters });
       const current = () => gen === loadGen && isCurrentRepository();
       let page: Awaited<ReturnType<typeof readPage>> | undefined;
+      let refreshAnchor: { sha: string; index: number } | undefined;
       if (reset && background && commits.value[0]) {
         const first = commits.value[0].sha;
         // The first page usually contains the current top anchor, even after a push.
@@ -307,6 +308,7 @@ export const useLogStore = defineStore("log", () => {
           if (anchor.offset !== null) {
             if (startOffset.value === 0 && anchor.offset <= 1000) requestedCount += anchor.offset;
             else offset = anchor.offset;
+            refreshAnchor = { sha: first, index: anchor.offset - offset };
           }
         }
       } else if (!reset && commits.value.length) {
@@ -336,21 +338,37 @@ export const useLogStore = defineStore("log", () => {
       if (!current()) return;
       // The backend caps each page at 1000. Preserve an already scrolled
       // history during refresh instead of silently dropping its later pages.
-      while (reset && background && page.truncated && page.commits.length < requestedCount) {
-        const next = await backend.logQuery({
-          repoId: workspace.repoId!,
-          path,
-          offset: page.nextOffset,
-          limit: Math.min(1000, requestedCount - page.commits.length),
-          filters: requestFilters,
-        });
-        if (gen !== loadGen || !isCurrentRepository()) return;
-        if (!next.commits.length || next.nextOffset <= page.nextOffset)
-          throw new Error(String(i18n.global.t("log.historyChanged")));
-        page.commits.push(...next.commits);
-        page.nextOffset = next.nextOffset;
-        page.truncated = next.truncated;
+      if (reset && background && page.truncated && page.commits.length < requestedCount) {
+        // Accumulate privately: no partial refresh reaches the list. Each read
+        // includes the previous tail because separate Git queries can shift.
+        page = { ...page, commits: [...page.commits] };
+        const seen = new Set(page.commits.map((commit) => commit.sha));
+        while (page.truncated && page.commits.length < requestedCount) {
+          const tail = page.commits.at(-1)?.sha;
+          if (!tail) throw new Error(String(i18n.global.t("log.historyChanged")));
+          const next = await readPage(
+            Math.max(0, page.nextOffset - 1),
+            Math.min(1000, requestedCount - page.commits.length + 1),
+          );
+          if (!current()) return;
+          const added = next.commits.slice(1);
+          if (
+            next.commits[0]?.sha !== tail ||
+            next.nextOffset !== page.nextOffset + added.length ||
+            (!added.length && next.truncated)
+          )
+            throw new Error(String(i18n.global.t("log.historyChanged")));
+          for (const commit of added) {
+            if (seen.has(commit.sha)) throw new Error(String(i18n.global.t("log.historyChanged")));
+            seen.add(commit.sha);
+          }
+          page.commits.push(...added);
+          page.nextOffset = next.nextOffset;
+          page.truncated = next.truncated;
+        }
       }
+      if (refreshAnchor && page.commits[refreshAnchor.index]?.sha !== refreshAnchor.sha)
+        throw new Error(String(i18n.global.t("log.historyChanged")));
 
       if (reset) {
         startOffset.value = offset;
