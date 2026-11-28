@@ -17,6 +17,7 @@ import { useI18n } from "vue-i18n";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { isTauri } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/errors";
+import { cancellableWait } from "@/lib/cancellableWait";
 import type { TerminalShell } from "@/lib/backend/bindings";
 import { TerminalConnection } from "./terminalConnection";
 import { isTerminalToggle } from "./terminalShortcut";
@@ -36,8 +37,11 @@ const profile = ref<TerminalShell>("default");
 const panelError = ref("");
 const pasting = ref(false);
 let pasteGeneration = 0;
+let cancelPaste: (() => void) | undefined;
 function invalidatePaste() {
   ++pasteGeneration;
+  cancelPaste?.();
+  cancelPaste = undefined;
   pasting.value = false;
 }
 const menu = ref<{ key: number; x: number; y: number } | null>(null);
@@ -83,6 +87,7 @@ type Session = {
   error: string;
   clipboardError: string;
   clipboardRequest: number;
+  clipboardCancel?: () => void;
   code: number | null;
   terminal: Terminal;
   fit: FitAddon;
@@ -107,6 +112,11 @@ function update(session: Session, fields: Partial<Session>) {
 }
 function isLive(session: Session) {
   return !disposed && sessions.includes(session);
+}
+function cancelClipboard(session: Session) {
+  ++session.clipboardRequest;
+  session.clipboardCancel?.();
+  session.clipboardCancel = undefined;
 }
 function colors() {
   const css = getComputedStyle(document.documentElement);
@@ -278,6 +288,7 @@ async function create(cwd = directory.value, current: () => boolean = () => true
 }
 async function close(session: Session) {
   if (!sessions.includes(session) || session.status === "closing") return;
+  cancelClipboard(session);
   update(session, { status: "closing", closeError: "" });
   session.terminal.options.disableStdin = true;
   if (active.value === session) {
@@ -295,6 +306,7 @@ async function close(session: Session) {
 async function removeSession(session: Session) {
   const index = sessions.indexOf(session);
   if (index < 0) return;
+  cancelClipboard(session);
   sessions.splice(index, 1);
   panelError.value = "";
   session.cancel.forEach((cancel) => cancel());
@@ -306,13 +318,19 @@ async function removeSession(session: Session) {
 async function copy(session = active.value) {
   if (!session || !isLive(session) || !session.terminal.hasSelection()) return;
   invalidatePaste();
-  const request = ++session.clipboardRequest;
+  cancelClipboard(session);
+  const request = session.clipboardRequest;
   session.clipboardError = "";
+  let cancel: (() => void) | undefined;
   try {
-    await navigator.clipboard.writeText(session.terminal.getSelection());
+    const wait = cancellableWait(navigator.clipboard.writeText(session.terminal.getSelection()));
+    session.clipboardCancel = cancel = wait.cancel;
+    await wait.result;
   } catch (reason) {
     if (isLive(session) && request === session.clipboardRequest)
       session.clipboardError = formatErrorMessage(reason);
+  } finally {
+    if (session.clipboardCancel === cancel) session.clipboardCancel = undefined;
   }
 }
 async function paste(session = active.value) {
@@ -326,7 +344,8 @@ async function paste(session = active.value) {
   )
     return;
   const request = ++pasteGeneration;
-  const clipboardRequest = ++session.clipboardRequest;
+  cancelClipboard(session);
+  const clipboardRequest = session.clipboardRequest;
   const opener = document.activeElement;
   const current = () => {
     const focused = document.activeElement;
@@ -345,14 +364,19 @@ async function paste(session = active.value) {
   };
   pasting.value = true;
   session.clipboardError = "";
+  let cancel: (() => void) | undefined;
   try {
-    const text = await navigator.clipboard.readText();
-    if (!current()) return;
-    session.terminal.paste(text);
+    const wait = cancellableWait(navigator.clipboard.readText());
+    session.clipboardCancel = cancelPaste = cancel = wait.cancel;
+    const result = await wait.result;
+    if (result.cancelled || !current()) return;
+    session.terminal.paste(result.value);
     session.terminal.focus();
   } catch (reason) {
     if (current()) session.clipboardError = formatErrorMessage(reason);
   } finally {
+    if (session.clipboardCancel === cancel) session.clipboardCancel = undefined;
+    if (cancelPaste === cancel) cancelPaste = undefined;
     // A canceled read may settle after another session starts a new request.
     if (request === pasteGeneration) pasting.value = false;
   }
