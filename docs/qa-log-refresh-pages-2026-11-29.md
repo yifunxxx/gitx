@@ -46,3 +46,5 @@
 新增并解决QA169一项，原9项及七项目标继续，原生交互/长期性能仍按QA009/010等记录，不用本项测试数量代替整体完成度。提交前再次fetch整合两分支；独立提交推送及精确CI结果随后补记。
 
 证据：`E:/IDEAproject/gitx/test-results/qa169-log-refresh-20261129`，包括`before.log`、`before-final.log`、`targeted-final.log`、完整回归/构建日志、真实Git三份载荷、基线store、测试宿主/服务器、四份浏览器结果、验证脚本及fixture校验。截图见本轮工具记录。
+
+功能提交`420480a83428ee60e1814bcd6a9707fe695f2584`首次推送成功，远端完整SHA一致，无凭据提示。精确CI run `46188577664`全部成功：前端2674项/4既有skip、Linux应用lib73项及原工作区Rust、类型/Vite/bindings/fmt/Clippy/编译通过；echo占位不计E2E。日志及CI JSON已归档，19份证据哈希与489处报告链接核对通过，补记前再次同步两分支无新提交。
