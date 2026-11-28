@@ -595,4 +595,108 @@ mod tests {
         assert!(session.writer.lock().unwrap().is_none());
         assert!(manager.get("main", &info.id).is_err());
     }
+
+    #[cfg(windows)]
+    fn assert_shell_interrupts_child_and_resumes(shell: TerminalShell) {
+        let cwd = tempfile::Builder::new()
+            .prefix("gitx terminal interrupt ")
+            .tempdir()
+            .unwrap();
+        let manager = TerminalManager::default();
+        let info = manager
+            .open("main".into(), cwd.path(), shell, 120, 30)
+            .unwrap();
+        let session = manager.get("main", &info.id).unwrap();
+        let reading = session.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut pending = Vec::new();
+            loop {
+                let output = reading.read();
+                pending.extend_from_slice(&output.data);
+                while let Some(position) = pending.windows(4).position(|v| v == b"\x1b[6n") {
+                    let _ = reading.write("\x1b[1;1R");
+                    pending.drain(..position + 4);
+                }
+                if pending.len() > 3 {
+                    pending.drain(..pending.len() - 3);
+                }
+                let exited = output.exited;
+                if tx.send(output).is_err() || exited {
+                    break;
+                }
+            }
+        });
+        let outcome = (|| -> Result<(), String> {
+            let mut text = String::new();
+            let mut wait_for = |marker: &str| -> Result<(), String> {
+                let deadline = std::time::Instant::now() + Duration::from_secs(15);
+                loop {
+                    if let Some(position) = text.find(marker) {
+                        text.drain(..position + marker.len());
+                        return Ok(());
+                    }
+                    let output = rx
+                        .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+                        .map_err(|e| format!("waiting for {marker}: {e}; output: {text}"))?;
+                    text.push_str(&String::from_utf8_lossy(&output.data));
+                    if output.exited || output.error.is_some() {
+                        return Err(format!("shell ended before {marker}: {output:?}; {text}"));
+                    }
+                }
+            };
+            let cmd = matches!(shell, TerminalShell::Cmd);
+            // The markers are constructed by the shell, so input echo cannot
+            // satisfy the checks. A test-local prompt avoids depending on a
+            // user's prompt customization without changing their profile.
+            session.write(if cmd {
+                "prompt GITX_INTERRUPT_PROMPT$G\r"
+            } else {
+                "function global:prompt { 'GITX_INTERRUPT_PROMPT> ' }\r"
+            })?;
+            session.write(if cmd {
+                "echo GITX_INTERRUPT^_READY\r"
+            } else {
+                "Write-Output ('GITX_INTERRUPT_'+'READY')\r"
+            })?;
+            wait_for("GITX_INTERRUPT_READY")?;
+            session.write(if cmd {
+                "\"%SystemRoot%\\System32\\ping.exe\" -t 127.0.0.1\r"
+            } else {
+                "& \"$env:SystemRoot\\System32\\ping.exe\" -t 127.0.0.1\r"
+            })?;
+            // A loopback reply proves the ordinary foreground child is running.
+            wait_for("TTL=")?;
+            session.write("\x03")?;
+            // PowerShell may discard input received while cancelling a native
+            // command. Resume only after it has returned to its prompt.
+            wait_for("GITX_INTERRUPT_PROMPT>")?;
+            session.write(if cmd {
+                "echo GITX_INTERRUPT^_RESUMED\r"
+            } else {
+                "Write-Output ('GITX_INTERRUPT_'+'RESUMED')\r"
+            })?;
+            wait_for("GITX_INTERRUPT_RESUMED")
+        })();
+        // Always stop the test session before reporting an assertion failure.
+        manager.close("main", &info.id).unwrap();
+        drop(rx);
+        worker.join().unwrap();
+        outcome.unwrap();
+        assert!(manager.get("main", &info.id).is_err());
+        assert!(session.master.lock().unwrap().is_none());
+        assert!(session.writer.lock().unwrap().is_none());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn cmd_interrupts_foreground_child_and_accepts_next_command() {
+        assert_shell_interrupts_child_and_resumes(TerminalShell::Cmd);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn powershell_interrupts_foreground_child_and_accepts_next_command() {
+        assert_shell_interrupts_child_and_resumes(TerminalShell::Powershell);
+    }
 }
