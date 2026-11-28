@@ -43,3 +43,5 @@ Windows debug/no-bundle构建通过（2分45秒）。独立500提交、无remote
 新增并解决QA168一项；原9项及七项目标继续，原生分页交互复查保留在QA009/010范围，安装版未更新。提交前再次同步远端；独立提交推送与精确CI随后记入台账及本地delivery.json。
 
 证据目录：`E:/IDEAproject/gitx/test-results/qa168-log-older-20261129`，包括旧失败、相关/完整回归、生产/Pages/Windows构建日志，`real-git.mjs`、新旧store bundle及`real-git-results.json`、fixture/代理/收尾脚本、进程身份与恢复核对结果。截图和AX见本轮工具记录。
+
+功能提交`cd56eeae62ce07a21b7692fed5f86d670bac216d`首次推送成功，远端完整SHA一致，无凭据提示。精确CI run `46186217637`全部成功：前端2651项/4既有skip、Linux应用lib73项及原工作区Rust、类型/Vite/bindings/fmt/Clippy/编译通过；echo占位不计E2E。CI JSON及前后端日志归档。首次下载CI日志误用job ID收到404，按实际run返回ID纠正后成功，未影响CI结果。补记前再次fetch并整合两分支无新提交。
