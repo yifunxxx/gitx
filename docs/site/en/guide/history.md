@@ -54,6 +54,8 @@ The direction determines what counts as added or removed. Read labels again afte
 
 History follows earlier paths across renames. A first commit, deleted file, or merge commit may legitimately have an absent side; that alone is not a load failure.
 
+Load more checks the preceding page's last record and historical path. If added, removed, or rewritten history prevents a continuous join, the current list, selected revision, and diff stay visible. Use **Refresh** in the toolbar to reload the history. Ordinary read failures still support **Retry**. Pagination follows renames from the history tip, so earlier records remain available after a rename instead of ending the list prematurely.
+
 ## Browse the repository at a revision
 
 Select a Log commit and use **Show Repository at Revision** (`Ctrl+Shift+O`). Browse directories and choose a file to read its historical text. **Up** goes to the parent, **Show History** opens file history, and **Compare with Local** compares it with the working file.

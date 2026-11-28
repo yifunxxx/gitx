@@ -970,6 +970,7 @@
     "refresh": "刷新",
     "retry": "重试",
     "loadFailed": "文件历史加载失败",
+    "historyChanged": "加载期间文件历史发生变化，已保留当前列表与差异。请点击刷新重新读取历史。",
     "empty": "暂无历史",
     "diffFailed": "修订差异加载失败",
     "selectRevision": "请选择修订",

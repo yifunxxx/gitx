@@ -970,6 +970,7 @@
     "refresh": "Refresh",
     "retry": "Retry",
     "loadFailed": "Could not load file history",
+    "historyChanged": "File history changed while loading. Your current list and diff are kept. Use Refresh to reload the history.",
     "empty": "No history",
     "diffFailed": "Could not load revision diff",
     "selectRevision": "Select a revision",

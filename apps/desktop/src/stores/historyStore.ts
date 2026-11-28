@@ -6,6 +6,24 @@ import { useLayoutStore } from "./layoutStore";
 import { useDiffStore } from "./diffStore";
 import { formatErrorMessage } from "@/lib/errors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { i18n } from "@/i18n";
+
+function sameHistoryBoundary(left: HistoryCommit, right: HistoryCommit) {
+  // A replace object or a different rename-follow route can retain the SHA.
+  return (
+    left.sha === right.sha &&
+    left.shortSha === right.shortSha &&
+    left.subject === right.subject &&
+    left.author === right.author &&
+    left.authorEmail === right.authorEmail &&
+    left.authorTime === right.authorTime &&
+    left.pathAtCommit === right.pathAtCommit &&
+    left.origPath === right.origPath &&
+    left.status === right.status &&
+    left.parents.length === right.parents.length &&
+    left.parents.every((parent, index) => parent === right.parents[index])
+  );
+}
 
 export type HistoryTab = {
   id: string;
@@ -82,6 +100,8 @@ export const useHistoryStore = defineStore("history", () => {
     const state = stateFor(tab);
     const generation = ++state.load;
     const current = () => source.current() && live(tab) && generation === state.load;
+    const boundary = reset ? undefined : tab.commits.at(-1);
+    const offset = reset ? 0 : Math.max(0, tab.nextOffset - 1);
     tab.loading = true;
     tab.error = null;
     if (reset) {
@@ -99,15 +119,33 @@ export const useHistoryStore = defineStore("history", () => {
         repoId: source.repoId,
         path: source.path,
         filePath: tab.filePath,
-        offset: reset ? 0 : tab.nextOffset,
-        limit: 100,
+        offset,
+        limit: reset ? 100 : 101,
         allBranches: tab.allBranches,
       });
       if (!current()) return;
-      const seen = new Set(tab.commits.map((c) => c.sha));
-      tab.commits = reset
-        ? page.commits
-        : [...tab.commits, ...page.commits.filter((c) => !seen.has(c.sha))];
+      if (reset) tab.commits = page.commits;
+      else {
+        const first = page.commits[0];
+        const seen = new Set(tab.commits.map((c) => c.sha));
+        const added = page.commits.slice(1);
+        if (
+          !boundary ||
+          !first ||
+          !sameHistoryBoundary(boundary, first) ||
+          page.nextOffset !== offset + page.commits.length ||
+          (page.truncated && !added.length) ||
+          added.some((commit) => {
+            if (seen.has(commit.sha)) return true;
+            seen.add(commit.sha);
+            return false;
+          })
+        )
+          throw new Error(String(i18n.global.t("history.historyChanged")));
+        // Publish only after the whole page is checked. Keep the list's identity
+        // at EOF so its scroll position and the selected diff stay unchanged.
+        if (added.length) tab.commits = [...tab.commits, ...added];
+      }
       tab.truncated = page.truncated;
       tab.nextOffset = page.nextOffset;
       // Reading a diff does not keep the history page itself busy.

@@ -800,12 +800,13 @@ impl GitRunner {
         all_branches: bool,
         cancel: &CancellationToken,
     ) -> Result<HistoryPage, AppError> {
-        let skip = offset.to_string();
-        let max = (limit + 1).to_string();
+        // --skip can bypass the rename records needed by --follow and lose all
+        // history under the earlier path. Follow from the tip, then discard the
+        // prefix while parsing; only the requested page is materialized.
+        let max = (u64::from(offset) + u64::from(limit) + 1).to_string();
         let mut args: Vec<String> = vec![
             "--literal-pathspecs".into(),
             "log".into(),
-            format!("--skip={skip}"),
             format!("--max-count={max}"),
             "--follow".into(),
             "--name-status".into(),
@@ -844,7 +845,7 @@ impl GitRunner {
             Err(err) => return Err(err),
         };
 
-        let mut commits = parse_file_history_z(&out.stdout, path)
+        let mut commits = parse_file_history_z(&out.stdout, path, offset)
             .map_err(|error| error.with_command(out.command))?;
 
         let truncated = commits.len() as u32 > limit;
@@ -1249,7 +1250,11 @@ fn parse_ls_tree_z(stdout: &[u8], prefix: &str) -> Vec<TreeEntry> {
     out
 }
 
-fn parse_file_history_z(stdout: &[u8], path: &str) -> Result<Vec<HistoryCommit>, AppError> {
+fn parse_file_history_z(
+    stdout: &[u8],
+    path: &str,
+    offset: u32,
+) -> Result<Vec<HistoryCommit>, AppError> {
     let invalid = || {
         AppError::new(
             ErrorCode::GitCommandFailed,
@@ -1260,68 +1265,72 @@ fn parse_file_history_z(stdout: &[u8], path: &str) -> Result<Vec<HistoryCommit>,
         return Err(invalid());
     }
     let text = String::from_utf8_lossy(stdout);
-    let fields = text.split('\0').collect::<Vec<_>>();
+    let mut fields = text.split('\0').peekable();
     let mut commits = Vec::new();
-    let mut i = 0;
-    // Each record starts with NUL and six header fields. Status records have
-    // one path, or two for a rename/copy. Consume that arity before looking for
-    // the next header; filenames may contain newlines, tabs and record separators.
-    while i < fields.len() {
-        while fields.get(i) == Some(&"") {
-            i += 1;
+    let mut remaining = offset;
+    // Each record has six header fields followed by status/path tuples. Walk
+    // borrowed fields so skipped commits do not allocate models or a field index.
+    while let Some(sha) = fields.next() {
+        if sha.is_empty() {
+            continue;
         }
-        if i == fields.len() {
-            break;
-        }
-        let header = fields.get(i..i + 6).ok_or_else(invalid)?;
-        if !matches!(header[0].len(), 40 | 64) || !header[0].bytes().all(|b| b.is_ascii_hexdigit())
-        {
+        if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(invalid());
         }
-        let mut commit = HistoryCommit {
-            sha: header[0].to_string(),
-            short_sha: header[0].chars().take(7).collect(),
-            parents: header[1].split_whitespace().map(str::to_string).collect(),
-            author: header[2].to_string(),
-            author_email: header[3].to_string(),
-            author_time: header[4].parse().map_err(|_| invalid())?,
-            subject: header[5].to_string(),
+        let parents = fields.next().ok_or_else(invalid)?;
+        let author = fields.next().ok_or_else(invalid)?;
+        let email = fields.next().ok_or_else(invalid)?;
+        let author_time = fields
+            .next()
+            .ok_or_else(invalid)?
+            .parse()
+            .map_err(|_| invalid())?;
+        let subject = fields.next().ok_or_else(invalid)?;
+        let mut commit = (remaining == 0).then(|| HistoryCommit {
+            sha: sha.to_string(),
+            short_sha: sha.chars().take(7).collect(),
+            parents: parents.split_whitespace().map(str::to_string).collect(),
+            author: author.to_string(),
+            author_email: email.to_string(),
+            author_time,
+            subject: subject.to_string(),
             path_at_commit: path.to_string(),
             status: None,
             orig_path: None,
-        };
-        i += 6;
-        while let Some(raw) = fields.get(i).filter(|field| !field.is_empty()) {
-            // The pretty-format/name-status boundary adds a newline. Only the
-            // status token is trimmed; path and metadata bytes stay untouched.
-            let status = raw.trim_start_matches('\n');
+        });
+        remaining = remaining.saturating_sub(1);
+        while fields.peek().is_some_and(|field| !field.is_empty()) {
+            // Only trim the status boundary; filenames may contain whitespace,
+            // newlines, tabs and record separators and remain separate fields.
+            let status = fields.next().ok_or_else(invalid)?.trim_start_matches('\n');
             let code = status.as_bytes().first().copied().ok_or_else(invalid)?;
             if !b"ACDMRTUXB".contains(&code)
                 || !status.as_bytes()[1..].iter().all(u8::is_ascii_digit)
             {
                 return Err(invalid());
             }
-            i += 1;
             let first = fields
-                .get(i)
+                .next()
                 .filter(|path| !path.is_empty())
                 .ok_or_else(invalid)?;
-            i += 1;
             let (original, current) = if matches!(code, b'R' | b'C') {
                 let second = fields
-                    .get(i)
+                    .next()
                     .filter(|path| !path.is_empty())
                     .ok_or_else(invalid)?;
-                i += 1;
-                (Some((*first).to_string()), *second)
+                (Some(first), second)
             } else {
-                (None, *first)
+                (None, first)
             };
-            commit.status = Some(char::from(code).to_string());
-            commit.path_at_commit = current.to_string();
-            commit.orig_path = original;
+            if let Some(commit) = &mut commit {
+                commit.status = Some(char::from(code).to_string());
+                commit.path_at_commit = current.to_string();
+                commit.orig_path = original.map(str::to_string);
+            }
         }
-        commits.push(commit);
+        if let Some(commit) = commit {
+            commits.push(commit);
+        }
     }
     Ok(commits)
 }
