@@ -58,6 +58,8 @@ Load more checks the preceding page's last record and historical path. If added,
 
 ## Browse the repository at a revision
 
+File history pages, revision diffs, directories, and file contents appear in the bottom-left task queue while being read, with their target and source repository. Revision-specific reads also show the revision. Click the task indicator to inspect concurrent reads. Entries end on success or failure; errors remain in their panels with retry controls. Closing a tab or switching projects does not prematurely mark a pending read as finished or send its result to the new page.
+
 Select a Log commit and use **Show Repository at Revision** (`Ctrl+Shift+O`). Browse directories and choose a file to read its historical text. **Up** goes to the parent, **Show History** opens file history, and **Compare with Local** compares it with the working file.
 
 **Restore** writes the selected historical file into both your working tree and staging area. Verify the revision, path, and any local content that may be overwritten before confirming. Review and commit the restored changes. Reading a revision and restoring it are separate actions.

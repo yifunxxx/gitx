@@ -456,7 +456,7 @@ it("drops pending file and diff responses when the repository session ends", asy
     rb = deferred();
   m.diffFileAt.mockReturnValueOnce(hd.promise);
   const ho = h.openFileHistory("new.txt");
-  await nextTick();
+  await vi.waitFor(() => expect(m.diffFileAt).toHaveBeenCalledOnce());
   await r.open("rev");
   const ht = h.tabs[0]!,
     rt = r.tabs[0]!;
@@ -476,7 +476,7 @@ it("ignores a queued diff response after a history filter reset", async () => {
     pending = deferred();
   m.diffFileAt.mockReturnValueOnce(pending.promise);
   const opening = h.openFileHistory("new.txt");
-  await nextTick();
+  await vi.waitFor(() => expect(m.diffFileAt).toHaveBeenCalledOnce());
   const tab = h.tabs[0]!;
   m.fileHistory.mockResolvedValueOnce(page("new-filter"));
   await h.toggleAllBranches(tab.id);

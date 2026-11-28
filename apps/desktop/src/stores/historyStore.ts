@@ -7,6 +7,7 @@ import { useDiffStore } from "./diffStore";
 import { formatErrorMessage } from "@/lib/errors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { i18n } from "@/i18n";
+import { useJobsStore } from "./jobsStore";
 
 function sameHistoryBoundary(left: HistoryCommit, right: HistoryCommit) {
   // A replace object or a different rename-follow route can retain the SHA.
@@ -115,14 +116,19 @@ export const useHistoryStore = defineStore("history", () => {
       tab.diffLoading = false;
     }
     try {
-      const page = await getBackend().fileHistory({
-        repoId: source.repoId,
-        path: source.path,
-        filePath: tab.filePath,
-        offset,
-        limit: reset ? 100 : 101,
-        allBranches: tab.allBranches,
-      });
+      const page = await useJobsStore().run(
+        String(i18n.global.t("history.readingHistory", { file: tab.filePath })),
+        source.path,
+        () =>
+          getBackend().fileHistory({
+            repoId: source.repoId,
+            path: source.path,
+            filePath: tab.filePath,
+            offset,
+            limit: reset ? 100 : 101,
+            allBranches: tab.allBranches,
+          }),
+      );
       if (!current()) return;
       if (reset) tab.commits = page.commits;
       else {
@@ -177,14 +183,19 @@ export const useHistoryStore = defineStore("history", () => {
     const pathAt = commit.pathAtCommit;
     const leftPath = commit.origPath ?? pathAt;
     try {
-      const diff = await getBackend().diffFileAt({
-        repoId: source.repoId,
-        path: source.path,
-        filePath: pathAt,
-        leftRev: parent,
-        rightRev: sha,
-        leftPath: typeof leftPath === "string" ? leftPath : pathAt,
-      });
+      const diff = await useJobsStore().run(
+        String(i18n.global.t("history.readingDiff", { file: pathAt, rev: sha.slice(0, 7) })),
+        source.path,
+        () =>
+          getBackend().diffFileAt({
+            repoId: source.repoId,
+            path: source.path,
+            filePath: pathAt,
+            leftRev: parent,
+            rightRev: sha,
+            leftPath: typeof leftPath === "string" ? leftPath : pathAt,
+          }),
+      );
       if (current()) tab.diff = diff;
     } catch (e) {
       if (current()) tab.diffError = formatErrorMessage(e);
