@@ -177,7 +177,7 @@ it("supersedes an already pending read for the replaced commit", async () => {
   const log = await ready();
   const old = deferred<CommitDetails>();
   mocks.backend.logCommitDetails.mockReturnValueOnce(old.promise);
-  const selection = log.select("tip");
+  const selection = log.retryDetails();
   await flushPromises();
   response[0]!.author = "After";
   await log.load(true, true);

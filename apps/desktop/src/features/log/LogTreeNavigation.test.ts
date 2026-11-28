@@ -112,6 +112,39 @@ function row(sha: string) {
     .find((element) => element.text().includes(`subject-${sha}`))!;
 }
 
+it.each(["flat", "tree"])(
+  "keeps details visible on repeated clicks and boundary keys in %s mode",
+  async (mode) => {
+    const log = useLogStore();
+    mocks.settings.settings.git.logListMode = mode;
+    await renderFrame();
+    const details = log.details;
+    mocks.backend.logCommitDetails.mockClear();
+    mocks.backend.logChangedFiles.mockClear();
+    await row("a").trigger("click");
+    for (let i = 0; i < 10; i++) {
+      await row("a").trigger("keydown", { key: "ArrowUp", repeat: true });
+      await row("a").trigger("keydown", { key: "Home" });
+    }
+    await flushPromises();
+    expect(log.details).toBe(details);
+    expect(log.detailsLoading).toBe(false);
+    expect(log.selectedShas).toEqual(["a"]);
+    expect(mocks.backend.logCommitDetails).not.toHaveBeenCalled();
+    expect(mocks.backend.logChangedFiles).not.toHaveBeenCalled();
+    const last = mode === "tree" ? "c" : "root";
+    await row("a").trigger("keydown", { key: "End" });
+    await flushPromises();
+    expect(log.selectedSha).toBe(last);
+    const endDetails = log.details;
+    await row(last).trigger("keydown", { key: "End" });
+    await row(last).trigger("keydown", { key: "ArrowDown", repeat: true });
+    await flushPromises();
+    expect(log.details).toBe(endDetails);
+    expect(mocks.backend.logCommitDetails).toHaveBeenCalledOnce();
+  },
+);
+
 it.each([
   { key: "ArrowDown", from: "a", to: "b", index: 2 },
   { key: "ArrowDown", from: "root", to: "c", index: 5 },

@@ -1,0 +1,278 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createPinia, disposePinia, setActivePinia, type Pinia } from "pinia";
+import { reactive } from "vue";
+import { useLogStore } from "./logStore";
+import { useJobsStore } from "./jobsStore";
+
+const m = vi.hoisted(() => ({
+  ws: {} as any,
+  backend: {
+    logCommitDetails: vi.fn(),
+    logChangedFiles: vi.fn(),
+    logQuery: vi.fn(),
+    logLocate: vi.fn(),
+    logIndexStatus: vi.fn(),
+  },
+}));
+vi.mock("@/lib/backend", () => ({ getBackend: () => m.backend }));
+vi.mock("./workspaceStore", () => ({ useWorkspaceStore: () => m.ws }));
+vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
+
+function deferred() {
+  let resolve!: (value: any) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<any>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+const row = (sha: string) => ({
+  sha,
+  shortSha: sha,
+  parents: [],
+  refs: [],
+  subject: sha,
+  author: "QA",
+  authorEmail: "qa@example.invalid",
+  authorTime: 1,
+  graph: { lane: 0, edges: [], color: 0 },
+});
+let pinia: Pinia;
+beforeEach(() => {
+  vi.resetAllMocks();
+  pinia = createPinia();
+  setActivePinia(pinia);
+  m.ws = reactive({
+    repoPath: "A",
+    repoId: "A",
+    isRepo: true,
+    generation: 1,
+    navigationToken() {
+      return this.generation;
+    },
+  });
+  m.backend.logCommitDetails.mockImplementation(async ({ sha }) => row(sha));
+  m.backend.logChangedFiles.mockResolvedValue([{ path: "file.txt", status: "M" }]);
+  m.backend.logIndexStatus.mockResolvedValue(null);
+  useLogStore().commits = ["a", "b", "c"].map(row);
+});
+afterEach(() => disposePinia(pinia));
+
+it("keeps loaded details and files visible when the focused commit is clicked again", async () => {
+  const log = useLogStore();
+  await log.select("a");
+  const details = log.details;
+  const files = log.changedFiles;
+  const selection = log.select("a");
+  const visible = log.details;
+  const visibleFiles = log.changedFiles;
+  const loading = log.detailsLoading;
+  await selection;
+  expect(visible).toBe(details);
+  expect(visibleFiles).toBe(files);
+  expect(loading).toBe(false);
+  expect(m.backend.logCommitDetails).toHaveBeenCalledOnce();
+  expect(m.backend.logChangedFiles).toHaveBeenCalledOnce();
+});
+
+it("shares a pending read and one queue entry across repeated selections", async () => {
+  const pending = deferred();
+  m.backend.logCommitDetails.mockReturnValue(pending.promise);
+  const log = useLogStore();
+  const requests = Array.from({ length: 20 }, () => log.select("a"));
+  await Promise.resolve();
+  const tasks = useJobsStore().count;
+  pending.resolve(row("a"));
+  await Promise.all(requests);
+  expect(tasks).toBe(1);
+  expect(m.backend.logCommitDetails).toHaveBeenCalledOnce();
+  expect(m.backend.logChangedFiles).toHaveBeenCalledOnce();
+  expect(log.details?.sha).toBe("a");
+  expect(log.detailsLoading).toBe(false);
+  await vi.waitFor(() => expect(useJobsStore().count).toBe(0));
+});
+
+it("collapses a range and resets its anchor without rereading the unchanged focus", async () => {
+  const log = useLogStore();
+  await log.select("a");
+  await log.select("c", false, true);
+  const details = log.details;
+  await log.select("c");
+  expect(log.selectedShas).toEqual(["c"]);
+  expect(log.details).toBe(details);
+  expect(m.backend.logCommitDetails).toHaveBeenCalledTimes(2);
+  await log.select("b", false, true);
+  expect(log.selectedShas).toEqual(["b", "c"]);
+});
+
+it("removes a different selected row without clearing or reloading the focused details", async () => {
+  const log = useLogStore();
+  await log.select("a");
+  await log.select("b", true);
+  const details = log.details;
+  await log.select("a", true);
+  expect(log.selectedSha).toBe("b");
+  expect(log.selectedShas).toEqual(["b"]);
+  expect(log.details).toBe(details);
+  expect(m.backend.logCommitDetails).toHaveBeenCalledTimes(2);
+});
+
+it("preserves a pending focused read when a range collapses to that same commit", async () => {
+  const log = useLogStore();
+  await log.select("a");
+  const pending = deferred();
+  m.backend.logCommitDetails.mockReturnValue(pending.promise);
+  const range = log.select("c", false, true);
+  const single = log.select("c");
+  pending.resolve(row("c"));
+  await Promise.all([range, single]);
+  expect(log.selectedShas).toEqual(["c"]);
+  expect(log.details?.sha).toBe("c");
+  expect(m.backend.logCommitDetails).toHaveBeenCalledTimes(2);
+});
+
+it.each([false, true])(
+  "a repeated click still cancels a previous go-to (details pending: %s)",
+  async (pendingDetails) => {
+    const log = useLogStore();
+    const details = deferred();
+    if (pendingDetails) m.backend.logCommitDetails.mockReturnValue(details.promise);
+    const first = log.select("a");
+    if (!pendingDetails) await first;
+    const location = deferred();
+    m.backend.logLocate.mockReturnValue(location.promise);
+    const navigation = log.goToHashOrRef("b");
+    const second = log.select("a");
+    location.resolve({ sha: "b", offset: 1 });
+    details.resolve(row("a"));
+    await Promise.all([first, second, navigation]);
+    expect(log.selectedSha).toBe("a");
+    expect(log.details?.sha).toBe("a");
+    expect(m.backend.logQuery).not.toHaveBeenCalled();
+    expect(m.backend.logCommitDetails).toHaveBeenCalledOnce();
+  },
+);
+
+it("allows a click to retry failed details for the same commit", async () => {
+  const log = useLogStore();
+  m.backend.logCommitDetails.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(log.select("a")).rejects.toThrow("unavailable");
+  await log.select("a");
+  expect(log.detailsError).toBeNull();
+  expect(log.details?.sha).toBe("a");
+  expect(m.backend.logCommitDetails).toHaveBeenCalledTimes(2);
+});
+
+it("waits for both reads, reports a shared failure once, and allows a fresh retry", async () => {
+  const log = useLogStore();
+  const pending = deferred();
+  m.backend.logChangedFiles.mockReturnValue(pending.promise);
+  const first = log.select("a").catch((error) => error.message);
+  const repeated = log.select("a");
+  const repeatedResult = repeated.catch((error) => error.message);
+  let joined = false;
+  void repeatedResult.then(() => {
+    joined = true;
+  });
+  await Promise.resolve();
+  expect(joined).toBe(false);
+  expect(log.detailsLoading).toBe(true);
+  pending.reject(new Error("files unavailable"));
+  expect(await first).toBe("files unavailable");
+  expect(await repeatedResult).toBeUndefined();
+  expect(log.detailsError).toBe("files unavailable");
+  m.backend.logChangedFiles.mockResolvedValue([]);
+  await log.retryDetails();
+  expect(log.details?.sha).toBe("a");
+  expect(log.detailsError).toBeNull();
+  expect(m.backend.logChangedFiles).toHaveBeenCalledTimes(2);
+});
+
+it.each([false, true])(
+  "does not reuse details after same-path navigation (pending: %s)",
+  async (pending) => {
+    const log = useLogStore();
+    const old = deferred();
+    if (pending) m.backend.logCommitDetails.mockReturnValueOnce(old.promise);
+    const first = log.select("a");
+    if (!pending) await first;
+    m.ws.generation++;
+    await log.select("a");
+    old.resolve({ ...row("a"), subject: "stale" });
+    await first;
+    expect(log.details?.subject).toBe("a");
+    expect(m.backend.logCommitDetails).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("starts a new read after A to B to A and ignores the earlier shared request", async () => {
+  const log = useLogStore();
+  const old = deferred();
+  m.backend.logCommitDetails.mockReturnValueOnce(old.promise);
+  const first = log.select("a");
+  const repeated = log.select("a");
+  await log.select("b");
+  await log.select("a");
+  old.resolve({ ...row("a"), subject: "stale" });
+  await Promise.all([first, repeated]);
+  expect(log.details?.subject).toBe("a");
+  expect(m.backend.logCommitDetails).toHaveBeenCalledTimes(3);
+});
+
+it("keeps a newer selection and its job when a shared old read finishes", async () => {
+  const log = useLogStore();
+  const old = deferred();
+  const latest = deferred();
+  m.backend.logCommitDetails.mockImplementation(({ sha }) =>
+    sha === "a" ? old.promise : latest.promise,
+  );
+  const first = log.select("a");
+  const repeated = log.select("a");
+  const second = log.select("b");
+  old.reject(new Error("old error"));
+  await Promise.all([first, repeated]);
+  expect(log.selectedSha).toBe("b");
+  expect(log.detailsLoading).toBe(true);
+  expect(log.detailsError).toBeNull();
+  expect(useJobsStore().count).toBe(1);
+  latest.resolve(row("b"));
+  await second;
+  expect(log.details?.sha).toBe("b");
+});
+
+it.each(["deselect", "repository", "reload", "dispose"])(
+  "invalidates shared reads on %s",
+  async (change) => {
+    const log = useLogStore();
+    const pending = deferred();
+    m.backend.logCommitDetails.mockReturnValue(pending.promise);
+    const first = log.select("a");
+    const repeated = log.select("a");
+    if (change === "deselect") await log.select("a", true);
+    else if (change === "repository") m.ws.repoPath = "B";
+    else if (change === "dispose") log.$dispose();
+    else {
+      m.backend.logQuery.mockResolvedValue({ commits: [], nextOffset: 0, truncated: false });
+      await log.load();
+    }
+    pending.resolve(row("a"));
+    await Promise.all([first, repeated]);
+    expect(log.details).toBeNull();
+    expect(log.changedFiles).toEqual([]);
+    expect(log.detailsLoading).toBe(false);
+    expect(m.backend.logCommitDetails).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(useJobsStore().count).toBe(0));
+  },
+);
+
+it("reuses successful empty changed-file results", async () => {
+  const log = useLogStore();
+  m.backend.logChangedFiles.mockResolvedValue([]);
+  await log.select("a");
+  await log.select("a");
+  expect(log.details?.sha).toBe("a");
+  expect(log.changedFiles).toEqual([]);
+  expect(m.backend.logChangedFiles).toHaveBeenCalledOnce();
+});

@@ -86,7 +86,9 @@ export const useLogStore = defineStore("log", () => {
   const selectedShas = ref<string[]>([]);
   const details = ref<CommitDetails | null>(null);
   const changedFiles = ref<ChangedFile[]>([]);
-  const detailsRequest = shallowRef<{ current: () => boolean } | null>(null);
+  const detailsRequest = shallowRef<{ current: () => boolean; promise: Promise<void> } | null>(
+    null,
+  );
   const detailsFailure = shallowRef<{ current: () => boolean; message: string } | null>(null);
   const detailsLoading = computed(() => detailsRequest.value?.current() ?? false);
   const detailsError = computed(() =>
@@ -103,6 +105,8 @@ export const useLogStore = defineStore("log", () => {
   let loadGen = 0;
   let indexGen = 0;
   let selectGen = 0;
+  let detailsGen = 0;
+  let detailsReady: (() => boolean) | null = null;
   let selectionAnchor: string | null = null;
   const workspace = useWorkspaceStore();
   const indexRebuilds = shallowRef(new Set<string>());
@@ -120,6 +124,8 @@ export const useLogStore = defineStore("log", () => {
 
   function invalidateSelection() {
     ++selectGen;
+    ++detailsGen;
+    detailsReady = null;
     detailsRequest.value = null;
     detailsFailure.value = null;
   }
@@ -394,7 +400,8 @@ export const useLogStore = defineStore("log", () => {
           // A replacement object can change metadata under the same displayed SHA.
           // Supersede even pending details, preserving the selection and its anchor.
           if (!previousSelected || !sameCommitMetadata(previousSelected, nextSelected)) {
-            void readSelectedDetails(++selectGen).catch((e) => {
+            ++selectGen;
+            void readSelectedDetails().catch((e) => {
               toast({
                 title: String(i18n.global.t("log.failed")),
                 description: formatErrorMessage(e),
@@ -462,7 +469,9 @@ export const useLogStore = defineStore("log", () => {
     selectionOrder?: readonly string[],
   ) {
     if (disposed) return;
-    const gen = ++selectGen;
+    // Every selection gesture supersedes an earlier go-to, even if its focus
+    // stays unchanged. Details have a separate lifetime so they can be reused.
+    ++selectGen;
     if (range && selectionAnchor) {
       const order = selectionOrder ?? commits.value.map((commit) => commit.sha);
       const start = order.indexOf(selectionAnchor);
@@ -487,17 +496,26 @@ export const useLogStore = defineStore("log", () => {
       selectedShas.value = [sha];
       selectionAnchor = sha;
     }
-    await readSelectedDetails(gen);
+    const pending = detailsRequest.value;
+    if (pending?.current()) {
+      // The original reader owns error feedback; repeated clicks only join it.
+      await pending.promise.catch(() => {});
+      return;
+    }
+    if (detailsReady?.()) return;
+    await readSelectedDetails();
   }
 
   async function retryDetails() {
     if (disposed || detailsLoading.value || !selectedSha.value || !workspace.isRepo) return;
     // A retry only reads the focused commit; it must not collapse a Ctrl/Shift
     // selection or move the anchor used by the next range extension.
-    await readSelectedDetails(++selectGen);
+    ++selectGen;
+    await readSelectedDetails();
   }
 
-  async function readSelectedDetails(gen: number) {
+  async function readSelectedDetails() {
+    const gen = ++detailsGen;
     const path = workspace.repoPath;
     const target = selectedSha.value;
     const isCurrentRepository = currentRepository();
@@ -505,10 +523,11 @@ export const useLogStore = defineStore("log", () => {
     changedFiles.value = [];
     detailsRequest.value = null;
     detailsFailure.value = null;
+    detailsReady = null;
     if (disposed || !path || !target) return;
     const current = () =>
-      !disposed && gen === selectGen && selectedSha.value === target && isCurrentRepository();
-    const request = { current };
+      !disposed && gen === detailsGen && selectedSha.value === target && isCurrentRepository();
+    const request = { current, promise: Promise.resolve() };
     detailsRequest.value = request;
     const backend = getBackend();
     const jobs = useJobsStore();
@@ -523,20 +542,24 @@ export const useLogStore = defineStore("log", () => {
       Promise.resolve().then(() => backend.logChangedFiles({ path, sha: target })),
     ] as const;
     void Promise.allSettled(reads).then(() => jobs.finished(job));
-    try {
-      const [d, files] = await Promise.all(reads);
-      if (!current()) return;
-      details.value = d;
-      changedFiles.value = files;
-    } catch (e) {
-      if (!current()) return;
-      details.value = null;
-      changedFiles.value = [];
-      detailsFailure.value = { current, message: formatErrorMessage(e) };
-      throw e;
-    } finally {
-      if (detailsRequest.value === request) detailsRequest.value = null;
-    }
+    request.promise = (async () => {
+      try {
+        const [d, files] = await Promise.all(reads);
+        if (!current()) return;
+        details.value = d;
+        changedFiles.value = files;
+        detailsReady = current;
+      } catch (e) {
+        if (!current()) return;
+        details.value = null;
+        changedFiles.value = [];
+        detailsFailure.value = { current, message: formatErrorMessage(e) };
+        throw e;
+      } finally {
+        if (detailsRequest.value === request) detailsRequest.value = null;
+      }
+    })();
+    await request.promise;
   }
 
   async function loadMore() {

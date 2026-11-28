@@ -8,6 +8,8 @@ Click **Show Log** in the toolbar or **Log** in the bottom panel. Graph lines sh
 
 While reading, the details area and task queue identify the revision being loaded. On failure, the details area keeps the error and a **Retry** button. Retrying details preserves multiple selections and the Shift-range anchor. A successfully loaded empty commit explicitly shows that it has no changed files, distinguishing it from loading or failure.
 
+Clicking the focused commit again, or pressing an arrow key beyond the first or last row, keeps loaded details visible and shares any pending read. Adjusting multiple selections without changing the focus also avoids another read. After a failure, click the commit or **Retry** to read it again. Changing commits, reloading history, or a change in commit metadata still refreshes the details.
+
 ![Example commit graph and branch list](/screenshots/history-en.jpg)
 
 Ctrl-click selects multiple commits; Shift extends a range. The context menu can copy a revision, create a branch/tag, check out, compare, cherry-pick, or [rewrite history](./rewrite). Write actions depend on the number selected and repository state.
