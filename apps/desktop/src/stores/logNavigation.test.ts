@@ -357,12 +357,12 @@ describe("log request lifetime and selection", () => {
     mocks.backend.logLocate.mockResolvedValue({ sha: "b", offset: 2 });
     mocks.backend.logQuery.mockResolvedValueOnce({ commits: [commit("a"), commit("b"), commit("c")], nextOffset: 4, truncated: false });
     mocks.backend.logQuery.mockResolvedValueOnce({
-      commits: [commit("c")],
+      commits: [commit("b"), commit("c")],
       nextOffset: 4,
       truncated: false,
     });
     await log.loadMore();
-    expect(mocks.backend.logQuery.mock.lastCall![0].offset).toBe(3);
+    expect(mocks.backend.logQuery.mock.lastCall![0].offset).toBe(2);
     expect(log.startOffset).toBe(1);
     expect(log.commits.map((c) => c.sha)).toEqual(["a", "b", "c"]);
   });

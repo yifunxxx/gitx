@@ -112,6 +112,7 @@ export const useLogStore = defineStore("log", () => {
   let disposed = false;
   onScopeDispose(() => {
     disposed = true;
+    ++loadGen;
     ++indexGen;
     invalidateSelection();
     indexRebuilds.value = new Set();
@@ -215,6 +216,7 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function loadInner(reset = true, background = false, taskOwned = false) {
+    if (disposed) return;
     const isCurrentRepository = currentRepository();
     if (!workspace.repoPath || !workspace.repoId || !workspace.isRepo) {
       ++loadGen;
@@ -321,6 +323,13 @@ export const useLogStore = defineStore("log", () => {
           if (anchor.offset === null) throw new Error(String(i18n.global.t("log.historyChanged")));
           offset = anchor.offset + 1;
           appendedStart = Math.max(0, startOffset.value + offset - nextOffset.value);
+          // Locate and query can observe different Git histories. Include the
+          // tail again so a second shift cannot silently skip or splice commits.
+          const relocated = await readPage(anchor.offset, requestedCount + 1);
+          if (!current()) return;
+          if (relocated.commits[0]?.sha !== tail)
+            throw new Error(String(i18n.global.t("log.historyChanged")));
+          page = { ...relocated, commits: relocated.commits.slice(1) };
         }
       }
       page ??= await readPage(offset, Math.min(1000, requestedCount));
@@ -383,10 +392,10 @@ export const useLogStore = defineStore("log", () => {
           truncated.value = false;
         } else {
           commits.value = [...commits.value, ...added];
-          startOffset.value = appendedStart;
           truncated.value = page.truncated;
-          nextOffset.value = page.nextOffset;
         }
+        startOffset.value = appendedStart;
+        nextOffset.value = page.nextOffset;
       }
 
       void refreshIndexStatus();
