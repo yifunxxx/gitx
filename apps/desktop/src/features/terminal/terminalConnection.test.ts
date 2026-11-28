@@ -113,6 +113,44 @@ it("serializes large Unicode pastes and does not split a surrogate pair", async 
   f.read.resolve({ data: [], exited: true, exitCode: null, error: null });
 });
 
+it("closes during stalled input and output without sending the remaining paste after write succeeds", async () => {
+  const f = fixture();
+  const writing = deferred<null>();
+  let parsed!: () => void;
+  f.sink.output = vi.fn((_bytes, done) => {
+    parsed = done;
+  });
+  f.api.terminalRead.mockResolvedValueOnce({
+    data: [65],
+    exited: false,
+    exitCode: null,
+    error: null,
+  });
+  f.api.terminalWrite.mockReturnValueOnce(writing.promise);
+  const running = f.connection.start(req);
+  await flushPromises();
+  f.connection.write("p".repeat(768 * 1024));
+  f.connection.write("\r");
+  await flushPromises();
+  expect(f.api.terminalWrite).toHaveBeenCalledExactlyOnceWith({
+    id: "pty",
+    data: "p".repeat(8192),
+  });
+
+  expect(await f.connection.close()).toBe(true);
+  await running;
+  expect(f.api.terminalClose).toHaveBeenCalledExactlyOnceWith("pty");
+  // ConPTY may finish the in-flight write successfully as it closes. That
+  // success must not resume the remaining paste, Enter, or output pump.
+  writing.resolve(null);
+  parsed();
+  await flushPromises();
+  expect(f.api.terminalWrite).toHaveBeenCalledTimes(1);
+  expect(f.api.terminalRead).toHaveBeenCalledTimes(1);
+  expect(f.sink.error).not.toHaveBeenCalled();
+  expect(f.sink.exited).not.toHaveBeenCalled();
+});
+
 it("stops a failed input stream before queued text or Enter can follow a partial write", async () => {
   const f = fixture();
   const running = f.connection.start(req);
