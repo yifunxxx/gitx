@@ -49,6 +49,7 @@ import { commands } from "@/lib/backend/bindings";
 import { markContextHandled } from "@/lib/contextMenu";
 import { formatErrorMessage } from "@/lib/errors";
 import { isTauri } from "@/lib/utils";
+import { writeClipboardText } from "@/lib/clipboard";
 import { toast } from "@/composables/useToast";
 
 type FileRow = ReturnType<typeof useFileTreeStore>["rows"][number];
@@ -290,7 +291,7 @@ async function runAction(action: FileAction, row: FileRow, source = capture(row)
           action === "copyRelativePath"
             ? row.path
             : changeLocation(source.folder, row.path, row.kind === "directory").path;
-        await navigator.clipboard.writeText(text);
+        await writeClipboardText(text);
         if (source.current()) toast({ title: t("commitTw.copiedPath"), description: text });
         break;
       }
@@ -359,7 +360,7 @@ async function menuAction(action: FileAction) {
       )
       .join("\n");
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
     } catch (error) {
       if (target.current())
         toast({ title: t("fileTree.actionFailed"), description: formatErrorMessage(error) });

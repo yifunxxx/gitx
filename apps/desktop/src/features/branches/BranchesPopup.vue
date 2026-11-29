@@ -24,6 +24,7 @@ import type { ActionContext } from "@/actions";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useSyncStore } from "@/stores/syncStore";
 import { formatErrorMessage } from "@/lib/errors";
+import { writeClipboardText } from "@/lib/clipboard";
 import { markContextHandled } from "@/lib/contextMenu";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
@@ -220,7 +221,7 @@ async function onCompare(entry: RefEntry) {
 }
 
 async function onCopy(entry: RefEntry) {
-  await navigator.clipboard.writeText(entry.name);
+  await writeClipboardText(entry.name);
   toast({ title: `Copied '${entry.name}'` });
 }
 

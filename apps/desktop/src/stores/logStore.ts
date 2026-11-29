@@ -11,6 +11,7 @@ import type {
 } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { formatErrorMessage } from "@/lib/errors";
+import { writeClipboardText } from "@/lib/clipboard";
 import { toast } from "@/composables/useToast";
 import { i18n } from "@/i18n";
 import { timedAsync } from "@/lib/longTaskLog";
@@ -40,8 +41,7 @@ function sameCommitWindow(a: readonly LogCommit[], b: readonly LogCommit[]): boo
     const left = a[i]!;
     const right = b[i]!;
     // The backend graph is a placeholder; LogView computes it from this metadata.
-    if (!sameCommitMetadata(left, right) || left.refs.length !== right.refs.length)
-      return false;
+    if (!sameCommitMetadata(left, right) || left.refs.length !== right.refs.length) return false;
     for (let r = 0; r < left.refs.length; r++) {
       if (left.refs[r] !== right.refs[r]) return false;
     }
@@ -382,9 +382,10 @@ export const useLogStore = defineStore("log", () => {
         const nextSelected = background
           ? page.commits.find((c) => c.sha === selectedSha.value)
           : undefined;
-        const previousSelected = windowChanged && nextSelected
-          ? commits.value.find((c) => c.sha === selectedSha.value)
-          : undefined;
+        const previousSelected =
+          windowChanged && nextSelected
+            ? commits.value.find((c) => c.sha === selectedSha.value)
+            : undefined;
         if (windowChanged) commits.value = page.commits;
         truncated.value = page.truncated;
         nextOffset.value = page.nextOffset;
@@ -826,7 +827,7 @@ export const useLogStore = defineStore("log", () => {
   function copySelectedSha() {
     const sha = selectedSha.value;
     if (!sha) return;
-    void navigator.clipboard?.writeText(sha);
+    void writeClipboardText(sha);
   }
 
   return {

@@ -21,6 +21,7 @@ import { createFileEditorState, fileViewConfig } from "./fileEditorState";
 import { useI18n } from "vue-i18n";
 import { formatErrorMessage } from "@/lib/errors";
 import { cancellableWait } from "@/lib/cancellableWait";
+import { readClipboardText, writeClipboardText } from "@/lib/clipboard";
 
 const props = defineProps<{ tabId: string }>();
 const store = useFileViewerStore();
@@ -175,9 +176,7 @@ async function runClipboard(action: ClipboardAction) {
   clipboardPending.value = request;
   try {
     const wait = cancellableWait<string | void>(
-      action === "paste"
-        ? navigator.clipboard.readText()
-        : navigator.clipboard.writeText(state.sliceDoc(from, to)),
+      action === "paste" ? readClipboardText() : writeClipboardText(state.sliceDoc(from, to)),
     );
     request.cancel = wait.cancel;
     const result = await wait.result;

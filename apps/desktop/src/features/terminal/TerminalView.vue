@@ -18,6 +18,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { isTauri } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/errors";
 import { cancellableWait } from "@/lib/cancellableWait";
+import { readClipboardText, writeClipboardText } from "@/lib/clipboard";
 import type { TerminalShell } from "@/lib/backend/bindings";
 import { TerminalConnection } from "./terminalConnection";
 import { isTerminalToggle } from "./terminalShortcut";
@@ -323,7 +324,7 @@ async function copy(session = active.value) {
   session.clipboardError = "";
   let cancel: (() => void) | undefined;
   try {
-    const wait = cancellableWait(navigator.clipboard.writeText(session.terminal.getSelection()));
+    const wait = cancellableWait(writeClipboardText(session.terminal.getSelection()));
     session.clipboardCancel = cancel = wait.cancel;
     await wait.result;
   } catch (reason) {
@@ -366,7 +367,7 @@ async function paste(session = active.value) {
   session.clipboardError = "";
   let cancel: (() => void) | undefined;
   try {
-    const wait = cancellableWait(navigator.clipboard.readText());
+    const wait = cancellableWait(readClipboardText());
     session.clipboardCancel = cancelPaste = cancel = wait.cancel;
     const result = await wait.result;
     if (result.cancelled || !current()) return;

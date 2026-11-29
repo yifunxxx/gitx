@@ -21,6 +21,7 @@ import VirtualList from "@/components/common/VirtualList.vue";
 import { branchListRows, type BranchListRow } from "./branchListRows";
 import type { RefEntry } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
+import { writeClipboardText } from "@/lib/clipboard";
 import { markContextHandled } from "@/lib/contextMenu";
 import { runAction } from "@/actions";
 import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
@@ -78,7 +79,6 @@ function openRefMenu(entry: RefEntry | null, e: MouseEvent) {
 function closeMenu() {
   menuFor.value = null;
 }
-
 
 async function afterBranchChange(source: ReturnType<typeof captureAction>) {
   if (!source.current()) return;
@@ -188,7 +188,11 @@ async function onDelete(entry: RefEntry) {
   }
 }
 
-async function getRemoteDelete(source: ReturnType<typeof captureAction>, remote: string, branch: string) {
+async function getRemoteDelete(
+  source: ReturnType<typeof captureAction>,
+  remote: string,
+  branch: string,
+) {
   const { getBackend } = await import("@/lib/backend");
   if (!source.current()) return;
   await getBackend().remoteDeleteBranch({
@@ -209,7 +213,7 @@ async function onCompare(entry: RefEntry) {
 }
 
 async function onCopy(entry: RefEntry) {
-  await navigator.clipboard.writeText(entry.name);
+  await writeClipboardText(entry.name);
   toast({ title: t("branches.copied", { name: entry.name }) });
 }
 

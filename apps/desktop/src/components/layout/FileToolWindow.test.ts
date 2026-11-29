@@ -49,6 +49,10 @@ vi.mock("@/stores/historyStore", () => ({
 vi.mock("@/features/commit/openChangeDiff", () => ({ openChangeDiff: mocks.diff }));
 vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: mocks.reveal }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  readText: () => navigator.clipboard.readText(),
+  writeText: (text: string) => navigator.clipboard.writeText(text),
+}));
 vi.mock("@/lib/backend/bindings", () => ({
   commands: { workspaceOpenDirectory: mocks.openDirectory },
 }));

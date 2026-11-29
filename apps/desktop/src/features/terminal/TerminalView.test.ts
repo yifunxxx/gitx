@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
 vi.mock("@/lib/utils", () => ({ isTauri: () => true }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  readText: () => navigator.clipboard.readText(),
+  writeText: (text: string) => navigator.clipboard.writeText(text),
+}));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@xterm/addon-fit", () => ({
   FitAddon: class {
@@ -311,6 +315,7 @@ it("updates ready and exit controls without needing another UI interaction", asy
   expect(paste.attributes("disabled")).toBeUndefined();
   expect(wrapper.get('[role="tab"]').text()).not.toContain("…");
   await paste.trigger("click");
+  await flushPromises();
   expect(mocks.terminals[0].paste).toHaveBeenCalledWith("paste me");
   mocks.connections[0].sink.exited(7);
   await flushPromises();
