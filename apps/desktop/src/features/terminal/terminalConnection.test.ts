@@ -31,6 +31,88 @@ function fixture() {
   return { api, sink, read, connection: new TerminalConnection(sink, api) };
 }
 
+it("does not resize an already matching PTY on activation", async () => {
+  const f = fixture();
+  f.connection.resize(req.cols, req.rows);
+  void f.connection.start(req);
+  await flushPromises();
+  f.connection.resize(req.cols, req.rows);
+  await flushPromises();
+  expect(f.api.terminalResize).not.toHaveBeenCalled();
+  await f.connection.close();
+});
+
+it("coalesces repeated sizes behind a pending resize", async () => {
+  const f = fixture();
+  void f.connection.start(req);
+  await flushPromises();
+  const resizing = deferred<null>();
+  f.api.terminalResize.mockReturnValueOnce(resizing.promise);
+  f.connection.resize(100, 35);
+  f.connection.resize(100, 35);
+  f.connection.resize(100, 35);
+  resizing.resolve(null);
+  await flushPromises();
+  expect(f.api.terminalResize).toHaveBeenCalledExactlyOnceWith({
+    id: info.id,
+    cols: 100,
+    rows: 35,
+  });
+  await f.connection.close();
+});
+
+it("returns to the original size after a different in-flight resize", async () => {
+  const f = fixture();
+  void f.connection.start(req);
+  await flushPromises();
+  const resizing = deferred<null>();
+  f.api.terminalResize.mockReturnValueOnce(resizing.promise);
+  f.connection.resize(100, 35);
+  f.connection.resize(req.cols, req.rows);
+  resizing.resolve(null);
+  await flushPromises();
+  expect(f.api.terminalResize).toHaveBeenCalledTimes(2);
+  expect(f.api.terminalResize).toHaveBeenLastCalledWith({ id: info.id, cols: 80, rows: 24 });
+  await f.connection.close();
+});
+
+it.each(["in-flight", "after-failure"])(
+  "accepts an explicit identical size %s after resize failure",
+  async (timing) => {
+    const f = fixture();
+    void f.connection.start(req);
+    await flushPromises();
+    const resizing = deferred<null>();
+    f.api.terminalResize.mockReturnValueOnce(resizing.promise);
+    f.connection.resize(100, 35);
+    if (timing === "in-flight") f.connection.resize(100, 35);
+    resizing.reject(new Error("response lost"));
+    await flushPromises();
+    if (timing === "after-failure") {
+      expect(f.api.terminalResize).toHaveBeenCalledTimes(1);
+      f.connection.resize(100, 35);
+      await flushPromises();
+    }
+    expect(f.api.terminalResize).toHaveBeenCalledTimes(2);
+    expect(f.api.terminalResize).toHaveBeenLastCalledWith({ id: info.id, cols: 100, rows: 35 });
+    await f.connection.close();
+  },
+);
+
+it("resends the original size after an uncertain resize failure", async () => {
+  const f = fixture();
+  void f.connection.start(req);
+  await flushPromises();
+  f.api.terminalResize.mockRejectedValueOnce(new Error("response lost after resize"));
+  f.connection.resize(100, 35);
+  await flushPromises();
+  f.connection.resize(req.cols, req.rows);
+  await flushPromises();
+  expect(f.api.terminalResize).toHaveBeenCalledTimes(2);
+  expect(f.api.terminalResize).toHaveBeenLastCalledWith({ id: info.id, cols: 80, rows: 24 });
+  await f.connection.close();
+});
+
 it("waits for terminal parsing before reading more and preserves raw UTF-8 chunks", async () => {
   const f = fixture();
   let parsed!: () => void;
