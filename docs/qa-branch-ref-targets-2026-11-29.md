@@ -40,3 +40,27 @@
 交付后逐项复核短名调用，发现顶部 New Branch 按钮仍通过另一函数传当前短名，首版覆盖了右键新建但遗漏该入口。立即在同一QA182重新登记，fetch整合两分支无新提交后补修，不另设编号。新增2项（当前分支同名、detached短SHA）在首版2失败/原34通过；修后顶部也复用currentRevision。最终新增总36项，完整前端234文件2892项通过/4既有skip、类型/Vite和lint通过。
 
 浏览器重新完成整组40条记录：原36场及中英新旧顶部创建4场。旧顶部2场歧义失败，修后2场实际创建落到main-change，右键4场仍落到topic-change，均未切换HEAD。`browser-results.json`为最终40场，首版36场留`browser-36-complete.json`。原生边界、旧终端现场及安装版说明保持。补修独立提交推送，远端完整SHA及最终CI另存证据目录，不将首版CI冒充补修CI。
+
+补修`dcfae3ad032c9325d057eba7a218a49fdf2784d5`首次推送成功，远端完整SHA一致；精确CI `46224854203`全部成功，前端测试/类型/Vite/bindings、Rust工作区及应用lib测试、fmt/Clippy/编译均通过，echo占位不计E2E。最终逐步结果保存在`ci-final.json`，没有据旧日志编造本轮Linux数量。下一轮以同一产品独立构建补原生操作，结果另记。
+
+## 0.1.61 原生续验
+
+本轮开始和提交前同步检查 master 与交付分支，产品基线为上述补修 `dcfae3a`，包含 master `0bbec81`。独立 Windows debug/no-bundle 构建成功，程序 SHA256 为 `ebc7c5e3fd60d9286cb192d751ec28563cbe73d4880dc934ec62aa021b4a0ce1`；使用专用 identifier/profile 和无 remote 隔离仓库，没有替换用户安装版。证据目录：`E:/IDEAproject/gitx/test-results/qa182-branch-native-20261129`。
+
+隔离仓库 main/topic 从 root 分叉，远程跟踪引用 origin/topic 指向 topic；main、topic、origin/topic 三个同名标签全部指向 root。原生操作和磁盘核对结果如下：
+
+| 操作 | 原生及实际 Git 结果 |
+| --- | --- |
+| 单击本地 topic、远程 origin/topic、标签 topic | 筛选分别为 `refs/heads/topic`、`refs/remotes/origin/topic`、`refs/tags/topic`；前两者显示 topic-change/root，标签仅显示 root。 |
+| 本地 topic 比较当前 main，再交换方向 | 两侧分别显示正确的 topic-change/main-change，交换后方向正确；读取时可见 Comparing/Loading，结束恢复 Idle。 |
+| 顶部 New Branch，保持 Checkout | 起点显示 `refs/heads/main`；创建 qa-native-current 并检出，实际落在 main 提交 `8fc70d5`。 |
+| topic 右键 New Branch，取消 Checkout | 起点显示 `refs/heads/topic`；qa-native-topic 落在 topic 提交 `49eb1e4`，HEAD 保持 qa-native-current。 |
+| topic 右键 Merge into Current | 生成 `76f74ff`，两个父提交依次为 main `8fc70d5` 和 topic `49eb1e4`，main.txt/topic.txt 同时存在且内容准确；原始分支和标签保持。 |
+| main 菜单 Checkout；qa-native-topic 菜单 Checkout and Rebase onto Current | 检出时顶部及任务队列显示 Checking out；变基后当前分支是 qa-native-topic，新提交 `5562e6e` 的父提交为 main `8fc70d5`，两份文件内容正确，出现 Rebase completed 并恢复 Idle。 |
+| 双击 main | 检出并按完整本地引用筛选；HEAD、index 树、工作文件哈希和干净状态恢复基线。 |
+
+`created-verification.json`、`merged-verification.json`、`rebased-verification.json`、`restored-verification.json`记录各阶段的提交、父提交、引用及文件哈希。仅新增测试分支和应用安全备份引用，原始 main/topic/远程跟踪/标签保持。截图与 AX 分别保存到同目录；一次 UI 输入被其他窗口遮挡而拒绝，激活准确测试窗口后重新观察再执行，没有将失败调用当作产品缺陷。
+
+程序通过自身关闭按钮退出，7 个记录的应用/WebView 进程身份全部回收。旧终端权限现场 11 个身份保持；个人 settings SHA256 保持 `1ce741747aea8fbddeb9542177a5b86028c7854f0b9b20edc3d7b7a8d919a910`。专用 settings 已归档再移除，见 `exit-verification.json`。
+
+本轮新增确认缺陷 0、产品修改 0，补齐上述原生范围；不把普通路径成功扩大为所有冲突/失败/跨项目竞态、所有菜单组合或整版全量复测。首版“本项原生未启动”的历史边界由本段有限范围补充，自动回归和真实浏览器证据仍保留各自范围。QA182 已关闭，原9项持续事项和总体目标继续。
