@@ -58,48 +58,10 @@ export const useCompareStore = defineStore("compare", () => {
     return { ...source, current: () => source.current() && live(tab) && generation === state.load };
   }
 
-  async function compareVersions(a: string, b: string) {
+  async function openComparison(left: string, right: string, mode: CompareTab["mode"]) {
     const workspace = useWorkspaceStore();
     if (!workspace.repoPath || !workspace.repoId || !capture().current()) return;
-    const id = `compare:${a}:${b}`;
-    let tab = tabs.value.find((t) => t.id === id);
-    if (!tab) {
-      tab = {
-        id,
-        get title() {
-          return comparisonTitle(this);
-        },
-        left: a,
-        right: b,
-        mode: "commits",
-        files: [],
-        leftOnly: [],
-        rightOnly: [],
-        loading: true,
-        combinedLoading: false,
-        error: null,
-        combined: null,
-      };
-      tabs.value = [...tabs.value, tab];
-    }
-    tab = tabs.value.find((t) => t.id === id)!;
-    activeId.value = id;
-    useLayoutStore().activeEditorKind = "compare";
-    return await reload(tab);
-  }
-
-  async function compareWithLocal(rev: string) {
-    const tab = await compareVersions(rev, "WORKTREE");
-    if (tab) {
-      tab.mode = "local";
-    }
-    return tab;
-  }
-
-  async function compareRefs(left: string, right: string) {
-    const workspace = useWorkspaceStore();
-    if (!workspace.repoPath || !workspace.repoId || !capture().current()) return;
-    const id = `compare-refs:${left}:${right}`;
+    const id = `${mode === "refs" ? "compare-refs" : "compare"}:${left}:${right}`;
     let tab = tabs.value.find((t) => t.id === id);
     if (!tab) {
       tab = {
@@ -109,7 +71,7 @@ export const useCompareStore = defineStore("compare", () => {
         },
         left,
         right,
-        mode: "refs",
+        mode,
         files: [],
         leftOnly: [],
         rightOnly: [],
@@ -121,9 +83,26 @@ export const useCompareStore = defineStore("compare", () => {
       tabs.value = [...tabs.value, tab];
     }
     tab = tabs.value.find((t) => t.id === id)!;
+    // A tab can have been swapped since it was opened. A new explicit action
+    // uses its requested targets; activating or refreshing the tab keeps them.
+    tab.left = left;
+    tab.right = right;
+    tab.mode = mode;
     activeId.value = id;
     useLayoutStore().activeEditorKind = "compare";
     return await reload(tab);
+  }
+
+  function compareVersions(a: string, b: string) {
+    return openComparison(a, b, "commits");
+  }
+
+  function compareWithLocal(rev: string) {
+    return openComparison(rev, "WORKTREE", "local");
+  }
+
+  function compareRefs(left: string, right: string) {
+    return openComparison(left, right, "refs");
   }
 
   async function reload(tab: CompareTab) {
