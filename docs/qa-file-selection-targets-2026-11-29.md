@@ -45,3 +45,5 @@ Vite 保留既有 chunk 大小提示。Rust 源码、依赖和绑定未改，本
 证据目录：`E:/IDEAproject/gitx/test-results/qa176-file-selection-20261129`，含修前/后测试、构建、源码哈希、fixture 基线和验证、进程身份与设置归档；界面观测见本次工具记录及 native-observations.json。本项独立提交推送并核对完整 SHA；整体七项目标和原 9 项持续验收保持。
 
 最终 0.1.58 Windows 构建成功，`gitx-qa177-0158.exe` SHA256 `3a6dae89e2fda3210b18ae0e2f55e1a16c124467669eb9d38bc5c7d08bd3c0c8`。另用全新 profile 复验文件变目录后 Delete 无操作，以及重新右键选择后确认框只含 b.txt / Escape 取消。初次 AX 输入几何不可用，经目标窗口 Raise 恢复；没有操作遮挡的其他应用。7 个最终测试进程自然退出，fixture 三文件/Git 和个人 settings 再次核对保持，专用 settings 已归档移除。其余原生场景保留前述相同选择代码的 0.1.57 证据边界。
+
+独立交付：功能 `828904cf9f707b0935a25a527ef840cdb47c43e4` 首次推送成功，恢复 `codex/checkout-target-safety`，远端完整 SHA 一致，无凭据提示。精确 CI run `46209993075` 全部成功，覆盖前端、Rust 工作区与应用 lib、格式、Clippy、类型/Vite/bindings 和编译；echo 占位不算 E2E。补记前再次同步两分支无新提交。命名 stash 中本轮修改已核对提交后移除，其他 stash 保留；旧终端 11 身份再次核对保持，安装版未更新。
