@@ -432,7 +432,7 @@ function keydown(event: KeyboardEvent) {
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
-    close();
+    if (!event.repeat) close();
   }
   if ((event.target as HTMLElement)?.dataset.searchQuery === undefined) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
