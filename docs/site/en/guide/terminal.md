@@ -11,6 +11,8 @@ Click **Terminal** or press `Ctrl+backtick` to toggle it. Open a folder first, t
 
 Up to 16 sessions can remain open. After switching projects, do not infer an existing shell's directory from the new project name. Check it before running commands. Terminal scrollback is bounded, not unlimited log storage.
 
+Resizing the panel keeps the display and shell at the same column and row counts. Very large windows use up to 500 columns and 300 rows; smaller layouts fit again when resized. Switching sessions at the same size does not request another shell resize.
+
 Very long input can exceed the terminal's visible height. In tests with Windows PowerShell 5.1 and PSReadLine 2.0.0, the line editor's redraws left earlier input fragments in scrollback, including text copied with Select All. That test text was sent only once and was never executed with Enter. You can enlarge the bottom panel before entering text; long scripts are better written and saved in the file editor before running them. GitX preserves shell output without automatically deduplicating it or changing your PowerShell modules.
 
 | Operation | Method |

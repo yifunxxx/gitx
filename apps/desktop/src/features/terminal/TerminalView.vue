@@ -21,6 +21,7 @@ import { cancellableWait } from "@/lib/cancellableWait";
 import { readClipboardText, writeClipboardText } from "@/lib/clipboard";
 import type { TerminalShell } from "@/lib/backend/bindings";
 import { TerminalConnection } from "./terminalConnection";
+import { terminalSize } from "./terminalSize";
 import { isTerminalToggle } from "./terminalShortcut";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { markContextHandled } from "@/lib/contextMenu";
@@ -140,8 +141,11 @@ function fitActive() {
   frame = 0;
   const session = active.value;
   if (!props.visible || !host.value?.clientWidth || !host.value.clientHeight || !session) return;
-  session.fit.fit();
-  session.connection.resize(session.terminal.cols, session.terminal.rows);
+  const proposed = session.fit.proposeDimensions();
+  const size = proposed && terminalSize(proposed.cols, proposed.rows);
+  if (!size) return;
+  session.terminal.resize(size.cols, size.rows);
+  session.connection.resize(size.cols, size.rows);
 }
 function scheduleFit() {
   if (!frame && !disposed) frame = requestAnimationFrame(fitActive);

@@ -1,4 +1,5 @@
 import { commands, type TerminalInfo, type TerminalOpenReq } from "@/lib/backend/bindings";
+import { terminalSize } from "./terminalSize";
 
 export type TerminalApi = Pick<
   typeof commands,
@@ -21,6 +22,7 @@ export class TerminalConnection {
   private queuedInput = 0;
   private resizeRunning = false;
   private dimensions: { cols: number; rows: number } | null = null;
+  private appliedDimensions: { cols: number; rows: number } | null = null;
   private releaseOutput: (() => void) | null = null;
   private releasing: Promise<boolean> | null = null;
   private opening: Promise<TerminalInfo> | null = null;
@@ -36,6 +38,7 @@ export class TerminalConnection {
       this.opening = this.api.terminalOpen(req);
       const info = await this.opening;
       this.id = info.id;
+      this.appliedDimensions = { cols: req.cols, rows: req.rows };
       this.opening = null;
       if (this.closed) {
         await this.release();
@@ -100,10 +103,10 @@ export class TerminalConnection {
   }
 
   resize(cols: number, rows: number) {
-    this.dimensions = {
-      cols: Math.min(500, Math.max(2, cols)),
-      rows: Math.min(300, Math.max(1, rows)),
-    };
+    if (this.closed || this.ended) return;
+    const size = terminalSize(cols, rows);
+    if (!size) return;
+    this.dimensions = size;
     void this.flushResize();
   }
 
@@ -114,9 +117,17 @@ export class TerminalConnection {
       while (this.dimensions && this.id && !this.closed && !this.ended) {
         const dimensions = this.dimensions;
         this.dimensions = null;
+        if (
+          dimensions.cols === this.appliedDimensions?.cols &&
+          dimensions.rows === this.appliedDimensions?.rows
+        )
+          continue;
         try {
           await this.api.terminalResize({ id: this.id, ...dimensions });
+          this.appliedDimensions = dimensions;
         } catch (error) {
+          // A failed response cannot prove that the PTY kept its old size.
+          this.appliedDimensions = null;
           if (!this.closed && !this.ended) this.sink.error(error);
           // A newer size may have arrived during the failed request. Consume
           // that pending size, but never automatically retry the failed one.
