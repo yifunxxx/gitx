@@ -25,7 +25,7 @@
 
 Windows debug/no-bundle 构建成功，独立标识 `app.gitx.qa175hover20261129`；程序 `gitx-qa175.exe` SHA256 为 `e23bfc80440e5dc73a5fc8e04be137f7610bf69301d13a7c28672f4356b81b40`。本项没有启动原生程序、没有更新用户安装版。
 
-真实 Edge 浏览器挂载原产品组件和逐字节核对的旧组件，中英/浅深色各新旧一场，共 28 条记录。文件树/工作区为受控响应，事件为测试宿主的 DragEvent，不涉及真实文件移动：
+真实 Edge 浏览器挂载原产品组件和统一换行后核对文本一致的旧组件，中英/浅深色各新旧一场，共 28 条记录。文件树/工作区为受控响应，事件为测试宿主的 DragEvent，不涉及真实文件移动：
 
 | 场景 | 旧实现 | 修后 |
 | --- | --- | --- |
@@ -47,3 +47,5 @@ Windows debug/no-bundle 构建成功，独立标识 `app.gitx.qa175hover20261129
 证据目录 `E:/IDEAproject/gitx/test-results/qa175-drag-hover-20261129`：修前组件、before/after/final/full 测试日志、Vite/Windows 构建日志、最终与初稿宿主、四份最终浏览器 JSON、verification、证据哈希及后续 delivery/CI。前轮 243 文件 fixture 的 HEAD/index/status/逐字节与个人 settings 均保持，旧终端现场不在本轮操作范围。
 
 本轮新增并解决 QA175 一项，回到原 9 项持续验收；整体七项目标继续。独立提交推送及精确 CI 结果随后记入台账。
+
+独立交付：功能 `ab8acddc519c36514349342f96955904991f98e8` 首次推送成功，远端完整 SHA 一致，无凭据提示。精确 CI run `46207030707` 全部成功，最终前端 2806 项/4 既有 skip、Linux 应用 lib 73 项及原工作区 Rust、类型/Vite/bindings/fmt/Clippy/编译通过；echo 占位不计 E2E。最后新增测试后的旧组件完整两文件为 14 失败/47 通过/1 既有 skip，全部失败均属本轮新增回归，修后相关 72 项通过。515 处报告链接与 22 份当时证据哈希核对通过，旧终端 11 身份保持；补记前再次同步两分支，无新提交。本次仅更新记录。
