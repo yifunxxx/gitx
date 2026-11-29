@@ -8,6 +8,8 @@ A single click selects or inspects a branch. **Double-click or choose Checkout t
 
 ## Create, rename, and delete
 
+Branches and tags can share a name. List actions retain the selected reference type when showing history, comparing, creating from a starting point, merging, or rebasing. For example, `refs/heads/topic` selects the branch and `refs/tags/topic` selects the tag. Log highlights rows matching its full reference filters and updates when filters change or clear. Manually entered short names still follow Git revision resolution; they do not imply a particular highlighted row.
+
 | Task | Steps | What to check |
 | --- | --- | --- |
 | Create a branch | Choose New Branch from a branch or commit menu, enter its name and starting point, and choose whether to Checkout | The branch appears; the current branch changes only if checkout was requested |
@@ -17,6 +19,10 @@ A single click selects or inspects a branch. **Double-click or choose Checkout t
 | Delete a remote branch | Choose Delete on a remote branch and confirm | This changes the remote and affects collaborators; check the remote and full path |
 
 **Copy Branch Name** copies the complete name. A tree row may display only the final component, so keep the parent path in mind.
+
+After deleting a local branch, click **Restore** in its notification to recreate it at the saved commit without checking it out. The button is disabled while restoring. Failure shows the reason and leaves the action available for retry; an existing branch with that name is never overwritten. Closing the branch menu keeps recovery available; switching or reopening a repository invalidates the old notification. Dismissing the notification, displacing it with later notifications, or exiting the app removes this shortcut. Remote branch deletion does not offer this local recovery action.
+
+Deleting a local branch or tag creates a separate backup reference. If the backup fails, deletion stops with an error and the original branch or tag remains; retry after resolving the error. Existing restore points are preserved. Tag backup and deletion share one Git transaction that checks the tag still points to the object read earlier; a concurrent change aborts the transaction. An annotated tag backup retains the tag object and its message. Local branches are checked after backup and inside Git's deletion transaction. If another tool has moved the branch, deletion stops so you can refresh and retry. Git still enforces current-branch, linked-worktree and unmerged-branch rules; existing reference-transaction hooks continue to run and can veto deletion.
 
 ## Branch context-menu operations
 

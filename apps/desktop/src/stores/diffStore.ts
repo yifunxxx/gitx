@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, shallowRef, watch } from "vue";
 import { getBackend } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
+import { revisionLabel } from "@/lib/revisionLabel";
 import type { DiffFileResult, DiffSide, IgnoreWhitespace } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useLayoutStore } from "./layoutStore";
@@ -199,7 +200,7 @@ export const useDiffStore = defineStore("diff", () => {
       leftRev,
       rightRev,
       leftPath: originalPath,
-      title: `${filePath.split(/[\\/]/).pop() ?? filePath} (${leftRev.slice(0, 7)}…${rightRev.slice(0, 7)})`,
+      title: `${filePath.split(/[\\/]/).pop() ?? filePath} (${revisionLabel(leftRev)}…${revisionLabel(rightRev)})`,
       result: null,
       loading: true,
       unified: false,

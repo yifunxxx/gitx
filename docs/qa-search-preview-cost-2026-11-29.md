@@ -59,3 +59,17 @@ Windows `cargo build -p gitx --locked` 在 0.1.59 基线上通过，2分48秒；
 模板解析的开销仍随用户输入长度增长；空捕获可能需要访问较多模板片段，未声称任意长度输入固定耗时。分页复制的临时文件 I/O 仍持锁，系统读取不能被强制立即中断。本项没有确认内存泄漏，也不将预览中间分配的减少当成原生内存量测。
 
 本轮没有启动或操作原生 GUI，API 时间不是 WebView 帧时间；用户安装版未更新，旧权限提示现场未操作。原 9 项持续验收事项和整体七项目标继续。
+
+## 0.1.61 原生续验
+
+后续在 `97bdeaaee9d80e9619800d606bd5c1cffdc366a4`（包含 master `fdaf3c8`）构建独立 debug 程序，identifier 为 `app.gitx.qa179search20261129`。前端类型/Vite 与 Windows Tauri 构建通过；程序 SHA256 为 `41b0a357eadb1ec15435e8de51a80c291f0792629404cd306bd29b18b5ee41cb`。证据目录：`E:/IDEAproject/gitx/test-results/qa179-search-native-20261129`。本节补充原生证据，不将此前 API 计时改写成界面延迟。
+
+- 无 remote 夹具的 a.txt / b.txt 共 401 行，每行 240 个汉字；正则 `(文+)`，替换输入 `$1` 重复 20000 次。通过输入框选择/复制后的逐字符核对确认完整 40000 字符已进入字段，不能以截断的可访问性 Value 判断长度，见 `template-length.json`。
+- 第一、二、三页正常显示。第二页排除 b.txt 后，改模板为 `新😀`、翻到第三页，仍保留页码和排除选择；b.txt 全部行淡化。
+- 二步确认期间观察到 Replacing、禁用字段与任务队列；磁盘核验仅 a.txt 的 201 行写入 `新😀`，b.txt 和 large.log 不变，见 `replace-verification.json`。
+- 约 72.1 MB 的 large.log 开始扫描后出现约 29976 条临时匹配，点击 Cancel 后撤回为零、替换禁用、显示停止说明且队列 Idle。重新搜索后 Escape 关闭，窗口关闭且队列恢复 Idle。
+- a.txt 精确恢复 HEAD 内容后，三个文件、HEAD、索引树、Git 状态及个人 settings 均与基线一致，见 `verification.json`。应用关闭后记录到的 7 个应用/WebView 进程均自然退出；最初两个 WebView 稍晚退出，最终 `exit-verification.json` 的 alive 为空。专用 settings 已核对副本后归档移除。
+
+原生同时发现 QA180：单文件数量仍使用英文复数；替换成功后编辑模板会将成功说明误改为 Search stopped。实际选择/写入范围正确，问题已登记，独立修复。部分 AX 快照早于同次截图（第二页 AX 仍为 Loading、截图已显示结果），不将它们作为同时刻的速度数据。
+
+续验记录提交前再次 fetch，远端 master 已以 `0bbec8171bfc88d669f5f1e4a4f79a3130a1f26e` 合入交付记录，本地快进；产品文件未变化。同名交付分支已删除，`ls-remote` 确认仅 master 存在，交付时恢复该分支。QA179 本项原生续验完成；新增确认问题 QA180 一项，原 9 项加该项暂 10 项，整体目标继续。旧权限现场未操作，用户安装版未更新，全程主线程。

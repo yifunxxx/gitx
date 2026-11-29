@@ -1,3 +1,5 @@
 # pnpm hashes patch bytes; keep them identical on Windows and Linux.
 # Unified diffs intentionally contain space-prefixed empty context lines.
 patches/*.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof
+# Embedded hook scripts must execute unchanged in Git's POSIX shell.
+crates/gitx-git/src/*.sh text eol=lf

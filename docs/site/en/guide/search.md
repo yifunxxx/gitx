@@ -31,6 +31,8 @@ While a page loads, the current page number and rows remain visible with a loadi
 
 When refresh, stop, paging or retry makes the focused button unavailable, focus returns to the query field. Continue typing, select results with Up/Down, or press Esc to close. Esc does not interrupt an active replacement write; the dialog can be closed once writing finishes. Filename search also keeps keyboard focus inside the dialog after stopping or retrying.
 
+Holding Esc after closing a child dialog does not also discard the search draft. Holding Esc during a replacement does not close its results when writing finishes. Release the key and press Esc again to close the search dialog.
+
 Search reads saved UTF-8 text, not unsaved editor buffers. Binary, invalid-encoding and unreadable paths are reported with reasons (the first 20 reasons are displayed). Symlinks are not followed, and Git metadata is excluded. Global regex searches are line-based and support Unicode, character classes, groups, repetitions and captures. **Multiline matching, backreferences and lookaround are unsupported** and invalid expressions show an error.
 
 LF, CRLF, CR and mixed line endings use the same line/column positions as the editor. Replacement preserves each original separator. Empty files and the final empty line after a separator also participate in regex searches; for example, `^$` matches these empty lines.
@@ -52,6 +54,8 @@ If the project changes during a write, the old search dialog closes and requests
 Editing the replacement refreshes the current page preview without scanning the workspace again. Excluded files, the current page, and the result position are retained. Replacement is disabled while the preview refreshes; a failed read can be retried in place, and changed text requires fresh confirmation. Changing the query, search options or scope, or choosing **Search again**, starts a new search and resets file selection. Previews use the saved search snapshot; files changed on disk are still detected before any write.
 
 Long replacement text and repeated captures render only the first 240 characters needed for the preview, with nearby original text kept as context. Actual replacement still writes the full content. Preview computation runs separately from scan progress, so stopping does not wait for a whole page of replacement expansions. A temporary-file read already in progress must still return first.
+
+After replacement finishes, paging or editing the preview retains the completed count and any write failures. Preview read errors appear separately; a successful retry clears only the read error. The old results cannot be written again. Choose **Search again** to read the current files before another replacement.
 
 ## Find and replace in an editor
 

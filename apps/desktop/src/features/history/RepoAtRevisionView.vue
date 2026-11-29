@@ -8,6 +8,7 @@ import VirtualList from "@/components/common/VirtualList.vue";
 import TextViewport from "@/components/common/TextViewport.vue";
 import FileTypeIcon from "@/components/files/FileTypeIcon.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
+import { revisionLabel } from "@/lib/revisionLabel";
 
 const props = defineProps<{ tabId: string }>();
 const store = useRepoAtRevStore();
@@ -21,7 +22,9 @@ const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
     <div
       class="flex min-h-8 shrink-0 flex-wrap items-center gap-2 border-b bg-dbx-chrome px-2 py-1 text-xs"
     >
-      <span class="max-w-48 truncate font-medium" :title="tab.rev">{{ tab.rev.slice(0, 12) }}</span>
+      <span class="max-w-48 truncate font-medium" :title="tab.rev">{{
+        revisionLabel(tab.rev, 12)
+      }}</span>
       <span class="max-w-48 truncate font-mono text-muted-foreground" :title="tab.dir || '/'">{{
         tab.dir || "/"
       }}</span>

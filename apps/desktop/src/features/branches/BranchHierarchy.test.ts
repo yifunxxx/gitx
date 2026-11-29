@@ -17,6 +17,7 @@ vi.mock("vue-i18n", () => ({
   }),
 }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => mocks.branches }));
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/logStore", () => ({ useLogStore: () => mocks.log }));
 vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => ({ repoPath: "A", repoId: "A", isRepo: true, navigationToken: () => 0 }),
@@ -225,7 +226,7 @@ describe.each([
     const entries = (kind: string, prefix: string) =>
       Array.from({ length: 2000 }, (_, i) => ({
         name: `${prefix}${String(i).padStart(4, "0")}`,
-        fullName: `refs/${prefix}${i}`,
+        fullName: `refs/${kind === "localBranch" ? "heads" : kind === "remoteBranch" ? "remotes" : "tags"}/${prefix}${String(i).padStart(4, "0")}`,
         kind,
         isHead: false,
         isFavorite: false,
@@ -250,7 +251,7 @@ describe.each([
     const target = wrapper.get('button[aria-label="origin/remote/1000"]');
     await target.trigger("click", { detail: 1 });
     if (kind === "pane")
-      expect(mocks.log.setRevisions).toHaveBeenCalledWith(["origin/remote/1000"]);
+      expect(mocks.log.setRevisions).toHaveBeenCalledWith(["refs/remotes/origin/remote/1000"]);
     else expect(mocks.branches.checkout.mock.calls.at(-1)?.[0].name).toBe("origin/remote/1000");
     await target.trigger("contextmenu", { clientX: 30, clientY: 40 });
     expect(wrapper.findComponent({ name: "ContextMenuSurface" }).props("open")).toBe(true);
