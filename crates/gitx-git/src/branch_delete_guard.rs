@@ -11,9 +11,9 @@ const DELETE_ALIAS: &str = r#"!f() {
     GITX_DELETE_GUARD=$1
     GITX_DELETE_REF=$4
     GITX_DELETE_SHA=$5
-    hook=$(git rev-parse --path-format=absolute --git-path hooks/reference-transaction && printf .) || return
+    hook=$(git rev-parse --path-format=absolute --git-path hooks && printf .) || return
     hook=${hook%.}
-    GITX_DELETE_ORIGINAL_HOOK=${hook%?}
+    GITX_DELETE_ORIGINAL_HOOK=${hook%?}/reference-transaction
     GITX_DELETE_CONFIG_SET=${GIT_CONFIG_PARAMETERS+x}
     GITX_DELETE_CONFIG=${GIT_CONFIG_PARAMETERS-}
     export GITX_DELETE_GUARD GITX_DELETE_REF GITX_DELETE_SHA GITX_DELETE_ORIGINAL_HOOK GITX_DELETE_CONFIG_SET GITX_DELETE_CONFIG

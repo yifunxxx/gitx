@@ -27,4 +27,8 @@
 
 最终本地验证：fmt/含测试Clippy和双语Pages通过，Windows应用编译成功，用时2分51秒。提交前再次fetch并ff-only整合两分支无新提交，11个旧终端身份及个人settings哈希保持；`gitx-ref-delete-*`临时目录数量为0。Linux精确CI与最终交付在推送后核对，QA187暂保留验收收尾状态。
 
+首版`3bc56ece993b6d0c58c9f64d3d41fbd4d8417511`已推送核对。精确CI `46235680399`中Linux新增集成10通过/1失败：Git2.56.1在`core.hooksPath=/dev/null`下解析完整hook子路径时报Not a directory，Windows Git2.34.1未复现；原始日志`ci-rust.log`保留。本次兼容性缺陷归QA187，状态未提前关闭。再次同步两分支后改为先解析hooks目录本身，再附加固定文件名，禁用用户hook不会阻止内部保护；补修验收和CI另核。
+
+兼容性补修在Windows的10项新集成/21项删除/9项分支与4项库回归、fmt/含测试Clippy通过，见`compatibility-targeted.log`、`compatibility-lib.log`、`compatibility-clippy.log`。提交前再次同步无新提交，补修独立提交推送，最终Windows构建及Linux CI随后核对；没有把首版Windows程序当作补修后的程序。
+
 本项只验证正常Git引用锁机制，不声称绕过Git直接改写引用文件、恶意hook、进程崩溃/断电或整个仓库原子快照受到覆盖。没有启动本项原生界面，没有更新用户安装版；前端产品和类型契约未变，沿用上一项对应证据，不声称本轮本地全量前端重跑。旧终端权限现场继续保留，个人设置保持，最终身份/临时文件核对另存`identity-verification.json`。
