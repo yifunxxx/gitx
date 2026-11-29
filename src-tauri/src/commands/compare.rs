@@ -71,29 +71,23 @@ pub async fn diff_refs(
     state: State<'_, AppState>,
     req: DiffRefsReq,
 ) -> Result<DiffRefsResult, AppError> {
+    let git = state.git.read().await;
+    diff_refs_with_git(&git, req).await
+}
+
+async fn diff_refs_with_git(
+    git: &gitx_git::GitRunner,
+    req: DiffRefsReq,
+) -> Result<DiffRefsResult, AppError> {
     let cwd = PathBuf::from(&req.path);
     if req.left.is_empty() {
         return Err(AppError::new(ErrorCode::FsError, "left revision required"));
     }
-    let git = state.git.read().await;
     let cancel = CancellationToken::new();
-    let mut left = req.left.clone();
-    let mut right = req.right.clone();
-    // Prefer older → newer when both look like commits with known times (best-effort Swap).
-    if !right.eq_ignore_ascii_case("WORKTREE")
-        && !right.is_empty()
-        && looks_like_rev(&left)
-        && looks_like_rev(&right)
-    {
-        if let (Ok(lt), Ok(rt)) = (
-            rev_time(&git, &cwd, &left, &cancel).await,
-            rev_time(&git, &cwd, &right, &cancel).await,
-        ) {
-            if lt > rt {
-                std::mem::swap(&mut left, &mut right);
-            }
-        }
-    }
+    // Direction is explicit: swapping or selecting revisions must not be
+    // overridden by author dates, which need not follow ancestry either.
+    let left = req.left;
+    let right = req.right;
     let files = git
         .diff_refs_name_status(&cwd, &left, &right, &cancel)
         .await?;
@@ -224,16 +218,140 @@ fn rev_label(rev: &str) -> String {
     }
 }
 
-fn looks_like_rev(s: &str) -> bool {
-    !s.is_empty() && !s.eq_ignore_ascii_case("WORKTREE") && !s.eq_ignore_ascii_case("INDEX")
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+    use std::process::Command;
 
-async fn rev_time(
-    git: &gitx_git::GitRunner,
-    cwd: &std::path::Path,
-    rev: &str,
-    cancel: &CancellationToken,
-) -> Result<i64, AppError> {
-    let details = git.log_commit_details(cwd, rev, cancel).await?;
-    Ok(details.author_time)
+    fn git(cwd: &Path, args: &[&str], date: &str) -> String {
+        let out = Command::new("git")
+            .current_dir(cwd)
+            .args(args)
+            .env("GIT_AUTHOR_DATE", date)
+            .env("GIT_COMMITTER_DATE", date)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap().trim().into()
+    }
+
+    fn fixture(base_date: &str, target_date: &str) -> tempfile::TempDir {
+        gitx_git::ensure_windows_git_path();
+        let repo = tempfile::tempdir().unwrap();
+        let cwd = repo.path();
+        for args in [
+            vec!["init", "-b", "main"],
+            vec!["config", "user.name", "QA"],
+            vec!["config", "user.email", "qa@example.invalid"],
+            vec!["config", "core.autocrlf", "false"],
+        ] {
+            git(cwd, &args, base_date);
+        }
+        std::fs::write(cwd.join("base.txt"), "base\n").unwrap();
+        git(cwd, &["add", "base.txt"], base_date);
+        git(cwd, &["commit", "-m", "base"], base_date);
+        git(cwd, &["checkout", "-b", "topic"], target_date);
+        std::fs::write(cwd.join("target.txt"), "target\n").unwrap();
+        git(cwd, &["add", "target.txt"], target_date);
+        git(cwd, &["commit", "-m", "target"], target_date);
+        repo
+    }
+
+    async fn compare(cwd: &Path, left: &str, right: &str) -> DiffRefsResult {
+        diff_refs_with_git(
+            &gitx_git::GitRunner::new("git"),
+            DiffRefsReq {
+                repo_id: "fixture".into(),
+                path: cwd.to_string_lossy().into(),
+                left: left.into(),
+                right: right.into(),
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    fn assert_target(result: DiffRefsResult, left: &str, right: &str, status: &str) {
+        assert_eq!((&*result.left, &*result.right), (left, right));
+        assert_eq!(result.files.len(), 1);
+        assert_eq!(result.files[0].path, "target.txt");
+        assert_eq!(result.files[0].status, status);
+    }
+
+    const EARLY: &str = "2025-01-01T00:00:00+00:00";
+    const LATE: &str = "2025-01-02T00:00:00+00:00";
+
+    #[tokio::test]
+    async fn newer_to_older_keeps_explicit_commit_direction() {
+        let repo = fixture(EARLY, LATE);
+        let left = git(repo.path(), &["rev-parse", "topic"], LATE);
+        let right = git(repo.path(), &["rev-parse", "main"], LATE);
+        assert_target(
+            compare(repo.path(), &left, &right).await,
+            &left,
+            &right,
+            "D",
+        );
+    }
+
+    #[tokio::test]
+    async fn named_references_keep_their_requested_direction() {
+        let repo = fixture(EARLY, LATE);
+        assert_target(
+            compare(repo.path(), "refs/heads/topic", "refs/heads/main").await,
+            "refs/heads/topic",
+            "refs/heads/main",
+            "D",
+        );
+    }
+
+    #[tokio::test]
+    async fn author_dates_do_not_reorder_parent_to_child_comparison() {
+        let repo = fixture(LATE, EARLY);
+        assert_target(
+            compare(repo.path(), "main", "topic").await,
+            "main",
+            "topic",
+            "A",
+        );
+    }
+
+    #[tokio::test]
+    async fn equal_dates_and_forward_direction_are_preserved() {
+        let repo = fixture(EARLY, EARLY);
+        assert_target(
+            compare(repo.path(), "main", "topic").await,
+            "main",
+            "topic",
+            "A",
+        );
+        assert_target(
+            compare(repo.path(), "topic", "main").await,
+            "topic",
+            "main",
+            "D",
+        );
+    }
+
+    #[tokio::test]
+    async fn worktree_can_be_on_either_side() {
+        let repo = fixture(EARLY, LATE);
+        assert_target(
+            compare(repo.path(), "main", "WORKTREE").await,
+            "main",
+            "WORKTREE",
+            "A",
+        );
+        assert_target(
+            compare(repo.path(), "WORKTREE", "main").await,
+            "WORKTREE",
+            "main",
+            "D",
+        );
+    }
 }

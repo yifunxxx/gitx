@@ -690,6 +690,11 @@ impl GitRunner {
         right: &str,
         cancel: &CancellationToken,
     ) -> Result<Vec<ChangedFile>, AppError> {
+        let left_worktree = left.eq_ignore_ascii_case("WORKTREE") || left.is_empty();
+        let right_worktree = right.eq_ignore_ascii_case("WORKTREE") || right.is_empty();
+        if left_worktree && right_worktree {
+            return Ok(Vec::new());
+        }
         let empty_tree = if left == "EMPTY" || right == "EMPTY" {
             Some(self.empty_tree(cwd, cancel).await?)
         } else {
@@ -705,19 +710,24 @@ impl GitRunner {
         } else {
             right
         };
-        // right empty / WORKTREE → diff against working tree
         let mut args = vec![
             "diff".to_string(),
             "--name-status".into(),
             "-z".into(),
             "-M".into(),
         ];
-        if right.eq_ignore_ascii_case("WORKTREE") || right.is_empty() {
+        if left_worktree {
+            // Git accepts a working tree only as the destination; -R reverses
+            // statuses and rename paths as well as the displayed direction.
+            args.push("-R".into());
+            args.push(right.to_string());
+        } else if right_worktree {
             args.push(left.to_string());
         } else {
             args.push(left.to_string());
             args.push(right.to_string());
         }
+        args.push("--".into());
         let inv = GitInvocation::new(cwd, args)
             .kind(OpKind::Read)
             .git_bin(self.git_bin.clone());

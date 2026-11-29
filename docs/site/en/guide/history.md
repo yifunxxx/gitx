@@ -47,6 +47,8 @@ The direction determines what counts as added or removed. Read labels again afte
 
 Starting the same comparison again from a menu reuses its tab and reads the direction requested by that action, even if you previously swapped its sides. Switching back to the tab or using its **Refresh** button preserves its current direction. This applies to commit comparisons, reference comparisons, and comparisons with the working tree.
 
+**Swap** can place the working tree on the left; additions, deletions, and rename source/destination paths reverse accordingly. Reading does not reorder targets by author date. Even when a parent has a later date than its child, the comparison follows the direction shown in the interface.
+
 The comparison tab and heading update after **Swap**. History, repository-at-revision, and comparison tab titles also follow the interface language. Full commit object IDs may be abbreviated; branch names, tags, and revision expressions retain their full target. When space is limited, hover over a clipped title to read it in full. Toolbar actions remain visible in narrower windows.
 
 ## File history
