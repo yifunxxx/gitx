@@ -1095,6 +1095,10 @@
     "deleteHint": "Not fully merged branches can be restored from the notification.",
     "deleted": "Deleted {name}",
     "deleteFailed": "Delete failed",
+    "restore": "Restore",
+    "restored": "Restored {name}",
+    "restoreFailed": "Restore branch failed",
+    "restoreRefreshFailed": "Branch restored, but refreshing Log failed",
     "copied": "Copied '{name}'",
     "deleteRemoteHint": "Deleting a remote branch requires push access"
   },

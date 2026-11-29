@@ -466,8 +466,9 @@ impl GitRunner {
         force: bool,
         cancel: &CancellationToken,
     ) -> Result<String, AppError> {
-        // Capture sha before delete for restore.
-        let sha_inv = GitInvocation::new(cwd, ["rev-parse", name])
+        // Restore the selected local branch, even when a tag shares its short name.
+        let full_ref = format!("refs/heads/{name}");
+        let sha_inv = GitInvocation::new(cwd, ["rev-parse", "--verify", &full_ref])
             .kind(OpKind::Read)
             .git_bin(self.git_bin.clone());
         let sha_out = self.run(sha_inv, cancel).await?;

@@ -19,6 +19,7 @@ import CreateTagDialog from "./CreateTagDialog.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { branchListRows, type BranchListRow } from "./branchListRows";
 import { currentRevision } from "./refTargets";
+import { notifyBranchDeleted } from "./branchRestoreToast";
 import type { RefEntry } from "@/lib/backend";
 import { runAction } from "@/actions";
 import type { ActionContext } from "@/actions";
@@ -200,11 +201,7 @@ async function onDelete(entry: RefEntry) {
   try {
     const sha = await branches.deleteBranch(entry.name, true);
     if (!source.current()) return;
-    toast({
-      title: t("branches.deleted", { name: entry.name }),
-      description: sha ? `SHA ${sha.slice(0, 7)}` : undefined,
-      persistent: true,
-    });
+    notifyBranchDeleted(entry.name, sha);
     await afterBranchChange(source);
   } catch (e) {
     if (!source.current()) return;

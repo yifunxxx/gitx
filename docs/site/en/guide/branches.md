@@ -20,6 +20,8 @@ Branches and tags can share a name. List actions retain the selected reference t
 
 **Copy Branch Name** copies the complete name. A tree row may display only the final component, so keep the parent path in mind.
 
+After deleting a local branch, click **Restore** in its notification to recreate it at the saved commit without checking it out. The button is disabled while restoring. Failure shows the reason and leaves the action available for retry; an existing branch with that name is never overwritten. Closing the branch menu keeps recovery available; switching or reopening a repository invalidates the old notification. Dismissing the notification, displacing it with later notifications, or exiting the app removes this shortcut. Remote branch deletion does not offer this local recovery action.
+
 ## Branch context-menu operations
 
 - **Merge into Current** merges the selected branch into your current branch.

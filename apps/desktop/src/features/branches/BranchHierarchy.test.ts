@@ -17,6 +17,7 @@ vi.mock("vue-i18n", () => ({
   }),
 }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => mocks.branches }));
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/logStore", () => ({ useLogStore: () => mocks.log }));
 vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => ({ repoPath: "A", repoId: "A", isRepo: true, navigationToken: () => 0 }),

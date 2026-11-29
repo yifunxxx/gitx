@@ -1095,6 +1095,10 @@
     "deleteHint": "未完全合并的分支可从通知中恢复。",
     "deleted": "已删除 {name}",
     "deleteFailed": "删除失败",
+    "restore": "恢复",
+    "restored": "已恢复 {name}",
+    "restoreFailed": "恢复分支失败",
+    "restoreRefreshFailed": "分支已恢复，但刷新日志失败",
     "copied": "已复制 '{name}'",
     "deleteRemoteHint": "远程分支删除需要推送权限"
   },

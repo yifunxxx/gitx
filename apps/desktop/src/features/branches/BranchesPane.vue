@@ -20,6 +20,7 @@ import CompareBranchesDialog from "./CompareBranchesDialog.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { branchListRows, type BranchListRow } from "./branchListRows";
 import { currentRevision } from "./refTargets";
+import { notifyBranchDeleted } from "./branchRestoreToast";
 import type { RefEntry } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
 import { writeClipboardText } from "@/lib/clipboard";
@@ -157,7 +158,7 @@ async function onDelete(entry: RefEntry) {
   if (!source.current()) return;
   const ok = await openDialog<boolean>(ConfirmDialog, {
     title: t("branches.deleteConfirm", { name: entry.name }),
-    message: t("branches.deleteHint"),
+    message: t(entry.kind === "remoteBranch" ? "branches.deleteRemoteHint" : "branches.deleteHint"),
     confirmLabel: t("branches.delete"),
     destructive: true,
   });
@@ -171,11 +172,7 @@ async function onDelete(entry: RefEntry) {
     } else {
       const sha = await branches.deleteBranch(entry.name, true);
       if (!source.current()) return;
-      toast({
-        title: t("branches.deleted", { name: entry.name }),
-        description: sha ? `SHA ${sha.slice(0, 7)}` : undefined,
-        persistent: true,
-      });
+      notifyBranchDeleted(entry.name, sha);
     }
     await afterBranchChange(source);
   } catch (e) {
