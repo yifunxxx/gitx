@@ -30,6 +30,22 @@ import { promptDialog } from "@/composables/useConfirm";
 import { createWorkspaceOpen, isWorkspaceOpening } from "@/composables/useWorkspaceOpen";
 import { i18n } from "@/i18n";
 
+function captureRevisionAction() {
+  const workspace = useWorkspaceStore();
+  const path = workspace.repoPath;
+  const repoId = workspace.repoId;
+  const navigation = workspace.navigationToken();
+  return {
+    path,
+    current: () =>
+      !!path &&
+      workspace.isRepo &&
+      workspace.repoPath === path &&
+      workspace.repoId === repoId &&
+      workspace.navigationToken() === navigation,
+  };
+}
+
 export function registerVcsActions() {
   registerAction({
     id: "File.Save",
@@ -279,9 +295,16 @@ export function registerVcsActions() {
     scope: "global",
     enabled: (ctx) => !!ctx.folderPath,
     async run() {
-      const workspace = useWorkspaceStore();
-      if (!workspace.repoPath) return;
-      const refs = await getBackend().listRefs({ path: workspace.repoPath });
+      const source = captureRevisionAction();
+      if (!source.path || !source.current()) return;
+      let refs: string[];
+      try {
+        refs = await getBackend().listRefs({ path: source.path });
+      } catch (error) {
+        if (source.current()) throw error;
+        return;
+      }
+      if (!source.current()) return;
       const other = (
         await promptDialog({
           title: i18n.global.t("actions.compareWithBranch"),
@@ -290,7 +313,7 @@ export function registerVcsActions() {
           allowEmpty: false,
         })
       )?.trim();
-      if (!other) return;
+      if (!other || !source.current()) return;
       await useCompareStore().compareRefs("HEAD", other);
     },
   });
@@ -308,6 +331,8 @@ export function registerVcsActions() {
       linux: ["ctrl+shift+o"],
     },
     async run() {
+      const source = captureRevisionAction();
+      if (!source.current()) return;
       const rev = (
         await promptDialog({
           title: i18n.global.t("history.repoAtRevision"),
@@ -316,7 +341,7 @@ export function registerVcsActions() {
           allowEmpty: false,
         })
       )?.trim();
-      if (!rev) return;
+      if (!rev || !source.current()) return;
       await useRepoAtRevStore().open(rev);
     },
   });

@@ -51,6 +51,8 @@ Starting the same comparison again from a menu reuses its tab and reads the dire
 
 The comparison tab and heading update after **Swap**. History, repository-at-revision, and comparison tab titles also follow the interface language. Full commit object IDs may be abbreviated; branch names, tags, and revision expressions retain their full target. When space is limited, hover over a clipped title to read it in full. Toolbar actions remain visible in narrower windows.
 
+When **Find Action** opens **Compare with Branch or Tag** or **Show Repository at Revision**, the action belongs to the project where it started. If you switch projects or active repository roots, or reopen the project while references or your input are pending, the old input will not open a comparison or revision tab in the new project. Start the action again from the current project.
+
 ## File history
 
 1. Choose **History / Show History** from Changes, File, or a changed-file menu in Log.

@@ -19,6 +19,8 @@
 
 ## 交付
 
+后续交付核对：功能`524111cc55e141c519f16baa2031a2c4228e2d7e`已独立提交推送，远端完整SHA一致；精确CI`46273550872`全部成功（前端与Rust，echo占位不计E2E）。结果保存于本项delivery.json/delivery-ci.json，以下提交描述为首轮验收状态。
+
 证据位于`E:/IDEAproject/gitx/test-results/qa191-revision-prompts-20261129`：旧动作/翻译快照、浏览器宿主、16条记录与截图、相关回归/构建/lint日志及校验清单。提交前再次同步远端，独立提交推送，完整SHA及精确CI由delivery记录核对。
 
 前一功能QA190的`5e4f937f6e5f0994356c3263939f2ffd02904354`已推送且远端完整SHA一致；精确CI`46272840613`全部成功（frontend、rust；echo占位不计E2E），结果保存于其delivery-ci.json。
