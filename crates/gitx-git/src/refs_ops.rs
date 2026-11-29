@@ -474,24 +474,13 @@ impl GitRunner {
         let sha_out = self.run(sha_inv, cancel).await?;
         let sha = String::from_utf8_lossy(&sha_out.stdout).trim().to_string();
 
+        self.backup_deleted_ref(cwd, "branch", &sha, cancel).await?;
         let flag = if force { "-D" } else { "-d" };
         let inv = GitInvocation::new(cwd, ["branch", flag, name])
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         match self.run(inv, cancel).await {
-            Ok(_) => {
-                // Backup ref for restore.
-                let backup = format!(
-                    "refs/gitx/backup/branch-{}-{}",
-                    name.replace('/', "-"),
-                    chrono_like_ts()
-                );
-                let inv = GitInvocation::new(cwd, ["update-ref", &backup, &sha])
-                    .kind(OpKind::Write)
-                    .git_bin(self.git_bin.clone());
-                let _ = self.run(inv, cancel).await;
-                Ok(sha)
-            }
+            Ok(_) => Ok(sha),
             Err(e) => {
                 let msg = e.message.to_lowercase();
                 if msg.contains("not fully merged") {
@@ -601,25 +590,35 @@ impl GitRunner {
         name: &str,
         cancel: &CancellationToken,
     ) -> Result<String, AppError> {
-        let sha_inv = GitInvocation::new(cwd, ["rev-parse", &format!("refs/tags/{name}")])
-            .kind(OpKind::Read)
-            .git_bin(self.git_bin.clone());
+        let sha_inv =
+            GitInvocation::new(cwd, ["rev-parse", "--verify", &format!("refs/tags/{name}")])
+                .kind(OpKind::Read)
+                .git_bin(self.git_bin.clone());
         let sha_out = self.run(sha_inv, cancel).await?;
         let sha = String::from_utf8_lossy(&sha_out.stdout).trim().to_string();
+        self.backup_deleted_ref(cwd, "tag", &sha, cancel).await?;
         let inv = GitInvocation::new(cwd, ["tag", "-d", name])
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
-        let backup = format!(
-            "refs/gitx/backup/tag-{}-{}",
-            name.replace('/', "-"),
-            chrono_like_ts()
-        );
-        let inv = GitInvocation::new(cwd, ["update-ref", &backup, &sha])
+        Ok(sha)
+    }
+
+    async fn backup_deleted_ref(
+        &self,
+        cwd: &Path,
+        kind: &str,
+        sha: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        // One immutable restore point per deletion attempt. Never replace an
+        // existing ref or dereference a symbolic backup into a user's branch.
+        let backup = format!("refs/gitx/backup/{kind}-{}", uuid::Uuid::new_v4());
+        let inv = GitInvocation::new(cwd, ["update-ref", "--no-deref", &backup, sha, ""])
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
-        let _ = self.run(inv, cancel).await;
-        Ok(sha)
+        self.run(inv, cancel).await?;
+        Ok(())
     }
 
     pub async fn compare_range(
@@ -678,11 +677,4 @@ fn parse_track(track: &str) -> (Option<u32>, Option<u32>) {
         }
     }
     (ahead, behind)
-}
-
-fn chrono_like_ts() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }

@@ -22,6 +22,8 @@ Branches and tags can share a name. List actions retain the selected reference t
 
 After deleting a local branch, click **Restore** in its notification to recreate it at the saved commit without checking it out. The button is disabled while restoring. Failure shows the reason and leaves the action available for retry; an existing branch with that name is never overwritten. Closing the branch menu keeps recovery available; switching or reopening a repository invalidates the old notification. Dismissing the notification, displacing it with later notifications, or exiting the app removes this shortcut. Remote branch deletion does not offer this local recovery action.
 
+Before deleting a local branch or tag, GitX creates a separate backup reference. If the backup fails, deletion stops with an error and the original branch or tag remains; retry after resolving the error. Existing restore points are preserved. An annotated tag backup retains the tag object and its message.
+
 ## Branch context-menu operations
 
 - **Merge into Current** merges the selected branch into your current branch.
