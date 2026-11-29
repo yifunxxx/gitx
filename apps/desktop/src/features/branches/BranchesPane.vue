@@ -19,6 +19,7 @@ import RenameBranchDialog from "./RenameBranchDialog.vue";
 import CompareBranchesDialog from "./CompareBranchesDialog.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { branchListRows, type BranchListRow } from "./branchListRows";
+import { currentRevision } from "./refTargets";
 import type { RefEntry } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
 import { writeClipboardText } from "@/lib/clipboard";
@@ -38,10 +39,8 @@ const sync = useSyncStore();
 
 const menuFor = ref<RefEntry | null>(null);
 const menuPos = ref({ x: 0, y: 0 });
-const selected = ref<string | null>(null);
 const captureAction = useRepositoryAction(() => {
   closeMenu();
-  selected.value = null;
 });
 
 const groupByDir = computed(() => settings.settings?.git?.groupBranchesByDirectory ?? true);
@@ -91,10 +90,8 @@ async function afterBranchChange(source: ReturnType<typeof captureAction>) {
 
 /** Single click: select + filter Log to this ref (IDEA-like). */
 async function onSelect(entry: RefEntry) {
-  selected.value = entry.fullName;
   branches.selectedFullName = entry.fullName;
-  const rev = entry.kind === "remoteBranch" || entry.kind === "tag" ? entry.name : entry.name;
-  log.setRevisions([rev]);
+  log.setRevisions([entry.fullName]);
   await log.applyFilters();
 }
 
@@ -115,8 +112,7 @@ async function onCheckout(entry: RefEntry) {
 async function onNewBranchFrom(entry: RefEntry) {
   const source = captureAction();
   if (!source.current()) return;
-  const start =
-    entry.kind === "tag" ? entry.fullName : entry.kind === "remoteBranch" ? entry.name : entry.name;
+  const start = entry.fullName;
   const result = await openDialog<{
     name: string;
     checkout: boolean;
@@ -205,10 +201,9 @@ async function getRemoteDelete(
 }
 
 async function onCompare(entry: RefEntry) {
-  const current = branches.refs?.current ?? "HEAD";
   await openDialog(CompareBranchesDialog, {
-    left: current,
-    right: entry.name,
+    left: currentRevision(branches.refs),
+    right: entry.fullName,
   });
 }
 
@@ -220,14 +215,14 @@ async function onCopy(entry: RefEntry) {
 async function onMergeIntoCurrent(entry: RefEntry) {
   const source = captureAction();
   if (!source.current()) return;
-  await rewrite.merge({ branches: [entry.name] });
+  await rewrite.merge({ branches: [entry.fullName] });
   await afterBranchChange(source);
 }
 
 async function onRebaseCurrentOnto(entry: RefEntry) {
   const source = captureAction();
   if (!source.current()) return;
-  await rewrite.rebase({ upstream: entry.name });
+  await rewrite.rebase({ upstream: entry.fullName });
   await afterBranchChange(source);
 }
 
@@ -236,7 +231,7 @@ async function onCheckoutAndRebase(entry: RefEntry) {
   if (!source.current()) return;
   const current = branches.refs?.current;
   if (!current) return;
-  await rewrite.rebase({ upstream: current, branch: entry.name });
+  await rewrite.rebase({ upstream: currentRevision(branches.refs), branch: entry.name });
   await afterBranchChange(source);
 }
 
@@ -262,7 +257,7 @@ async function onPush(entry: RefEntry) {
 
 function rowClass(entry: RefEntry | undefined) {
   if (!entry) return "hover:bg-accent";
-  const active = selected.value === entry.fullName || log.filters.revisions?.includes(entry.name);
+  const active = log.filters.revisions?.includes(entry.fullName);
   return ["hover:bg-accent", active ? "bg-selection/40" : "", entry.isHead ? "font-medium" : ""];
 }
 </script>

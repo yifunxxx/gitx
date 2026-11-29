@@ -18,6 +18,7 @@ import CompareBranchesDialog from "./CompareBranchesDialog.vue";
 import CreateTagDialog from "./CreateTagDialog.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { branchListRows, type BranchListRow } from "./branchListRows";
+import { currentRevision } from "./refTargets";
 import type { RefEntry } from "@/lib/backend";
 import { runAction } from "@/actions";
 import type { ActionContext } from "@/actions";
@@ -140,8 +141,7 @@ async function onNewBranch() {
 }
 
 async function onNewBranchFrom(entry: RefEntry) {
-  const start =
-    entry.kind === "tag" ? entry.fullName : entry.kind === "remoteBranch" ? entry.name : entry.name;
+  const start = entry.fullName;
   await onNewBranchFromPoint(start);
 }
 
@@ -213,10 +213,9 @@ async function onDelete(entry: RefEntry) {
 }
 
 async function onCompare(entry: RefEntry) {
-  const current = branches.refs?.current ?? "HEAD";
   await openDialog(CompareBranchesDialog, {
-    left: current,
-    right: entry.name,
+    left: currentRevision(branches.refs),
+    right: entry.fullName,
   });
 }
 
@@ -238,7 +237,7 @@ async function onNewTag() {
   const source = captureAction();
   if (!source.current()) return;
   await openDialog(CreateTagDialog, {
-    target: branches.refs?.current ?? "HEAD",
+    target: currentRevision(branches.refs),
   });
   if (source.current()) await branches.refresh();
 }
@@ -246,7 +245,7 @@ async function onNewTag() {
 async function onMergeIntoCurrent(entry: RefEntry) {
   const source = captureAction();
   if (!source.current()) return;
-  await rewrite.merge({ branches: [entry.name] });
+  await rewrite.merge({ branches: [entry.fullName] });
   await afterBranchChange(source);
   if (source.current()) branches.closePopup();
 }
@@ -254,7 +253,7 @@ async function onMergeIntoCurrent(entry: RefEntry) {
 async function onRebaseCurrentOnto(entry: RefEntry) {
   const source = captureAction();
   if (!source.current()) return;
-  await rewrite.rebase({ upstream: entry.name });
+  await rewrite.rebase({ upstream: entry.fullName });
   await afterBranchChange(source);
   if (source.current()) branches.closePopup();
 }
@@ -265,7 +264,7 @@ async function onCheckoutAndRebase(entry: RefEntry) {
   const current = branches.refs?.current;
   if (!current) return;
   // git rebase <current> <entry> checks out entry and rebases onto current
-  await rewrite.rebase({ upstream: current, branch: entry.name });
+  await rewrite.rebase({ upstream: currentRevision(branches.refs), branch: entry.name });
   await afterBranchChange(source);
   if (source.current()) branches.closePopup();
 }

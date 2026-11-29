@@ -1,0 +1,36 @@
+# QA182 分支菜单的完整引用目标
+
+日期：2026-11-29。开始前读取统一台账并 fetch、ff-only 整合 master 与交付分支，干净基线 `080944f8a5775e405e7fa33a65c587845429aab6` 包含 master `0bbec8171bfc88d669f5f1e4a4f79a3130a1f26e`，版本0.1.61。全程主线程，安装版未更新。
+
+## 发现与修复
+
+分支面板与顶部弹出菜单虽然持有 RefEntry.fullName，却在查看历史、比较、新建起点、合并及变基时使用短名。同名标签会参与 Git 修订解析，导致选中分支后展示/操作另一引用。面板高亮也按短名匹配，可能同时点亮同名分支和标签；独立保留的旧点击还会在筛选改变后残留。
+
+在无 remote 的隔离 Git 仓库中建立 main/topic 两个分支和同名标签，再加入 origin/topic 远程跟踪引用及同名标签。真实 Git 命令确认：
+
+- `log topic`、`log origin/topic` 读到 root 标签，完整分支引用读到 topic-change。
+- `main..topic` 比较为空，完整分支范围包含 topic-change；反向范围包含 main-change。
+- 从短名 topic 新建分支报 Ambiguous object name，完整引用成功。
+- 从 root 合并短名 topic 报 Already up to date；合并完整分支引用正确快进。
+- 以短名 main 为 upstream 变基未包含 main-change；改用完整引用后包含，且仍检出指定本地分支。
+- 从短名 main 创建标签落到 root；从完整当前分支引用创建标签落到 main-change。
+
+修复让上述所选修订统一传递 fullName；当前分支通过共享函数限定为 refs/heads/，detached HEAD 使用 HEAD，不把短 SHA 当成分支名。Checkout and Rebase 的 branch 参数继续使用本地分支名称，避免改变 Git 的检出语义。改名、删除、复制名称、拉取参数与原有仓库生命周期保护保持。Log 高亮仅跟随完整筛选，清空/改筛选后同步更新；手动短名筛选继续遵循 Git 解析规则，不据此猜测高亮行。
+
+中英 Pages 已补同名引用说明。没有新增动作或快捷键，无须添加重复快捷键设置。
+
+## 验证
+
+证据目录：`E:/IDEAproject/gitx/test-results/qa182-branch-ref-targets-20261129`。
+
+- 新增34项真实 BranchesPane/BranchesPopup 与 branchesStore 组件回归：本地/远程/标签目标、比较双方、创建起点、合并/变基、检出参数、detached 和高亮生命周期。旧32失败/2原有标签起点对照通过；修后相关5文件109项通过，格式整理后最终两文件55项通过。
+- 完整前端234文件、2890项通过，4项既有 skipped。首次全量发现旧大列表测试仍期望短名，更新后又暴露夹具 fullName 不是有效命名空间；已把该夹具改为真实 heads/remotes/tags 格式，再次完整通过。两个失败日志保留，不把测试装配问题计为产品缺陷。
+- 类型/Vite、双语 Pages、相关 oxlint、diff 检查通过。Vite 原有大 chunk 提示保留。本轮无 Rust 产品修改，不重复本地全 Rust 或 Windows 构建；远端 CI 单独记录。
+- Chromium 真实 Vue/Pinia、LogView、分支面板/弹出菜单、比较/新建弹窗，通过本地适配器执行真实 Git。最终中英、深浅色、新旧两版共36条记录：12次单击、8次比较、8次交换方向、8次创建分支。旧版分支单击读到标签且两个同名行高亮，修后只显示所选分支历史且仅一行高亮；两种菜单比较和交换方向保持正确结果。旧4次创建因歧义失败，修后4次创建均落到预期 topic SHA，未勾 Checkout 时 HEAD 保持 main。
+- 浏览器无 pageerror，最终 server/浏览器正常退出，1482端口无监听。初版缺少扩展名解析/TooltipProvider、随后加入真实详情读取时过早断言任务已结束，均已修正并完整重跑；日志保留。截图复查后补齐 Splitpanes CSS 与真实 Git 详情，再完成上述最终36条记录，早期样本单独归档。
+
+本地适配器使用实际 Git CLI，但不是 Tauri IPC/原生应用验收；浏览器合并/变基目标由组件回归验证，实际 Git 语义由独立命令实验验证，不能拼接成原生完整操作证据。本项未启动新原生程序。旧终端权限现场11个进程身份保持，个人 settings SHA256保持 `1ce741747aea8fbddeb9542177a5b86028c7854f0b9b20edc3d7b7a8d919a910`，未操作其界面或授权提示。
+
+## 交付与剩余
+
+提交前再次 fetch、整合两分支成功，无新提交。新增并解决 QA182 一项，原9项持续事项及七项目标继续；数量不是全部潜在问题。独立提交推送，完整 SHA 与 CI 结果随后补记。用户安装版未更新，原生同名引用组合仍可在后续同版验收补充。

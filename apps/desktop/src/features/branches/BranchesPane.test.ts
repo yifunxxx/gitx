@@ -54,7 +54,7 @@ it("keeps favorite clicks separate from branch selection and checkout", async ()
   expect(mocks.branches.checkout).not.toHaveBeenCalled();
   const branch = wrapper.findAll("button").find((b) => b.text().includes("main"))!;
   await branch.trigger("click");
-  expect(mocks.log.setRevisions).toHaveBeenCalledWith(["main"]);
+  expect(mocks.log.setRevisions).toHaveBeenCalledWith(["refs/heads/main"]);
   await branch.trigger("dblclick");
   await flushPromises();
   expect(mocks.branches.checkout).toHaveBeenCalledWith(mocks.branches.filteredLocal[0]);

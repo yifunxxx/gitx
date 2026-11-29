@@ -8,6 +8,8 @@ A single click selects or inspects a branch. **Double-click or choose Checkout t
 
 ## Create, rename, and delete
 
+Branches and tags can share a name. List actions retain the selected reference type when showing history, comparing, creating from a starting point, merging, or rebasing. For example, `refs/heads/topic` selects the branch and `refs/tags/topic` selects the tag. Log highlights rows matching its full reference filters and updates when filters change or clear. Manually entered short names still follow Git revision resolution; they do not imply a particular highlighted row.
+
 | Task | Steps | What to check |
 | --- | --- | --- |
 | Create a branch | Choose New Branch from a branch or commit menu, enter its name and starting point, and choose whether to Checkout | The branch appears; the current branch changes only if checkout was requested |
