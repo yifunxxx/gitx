@@ -1,5 +1,7 @@
 # QA007/046：普通Shell子进程中断与关闭
 
+后续[0.1.59原生输入续验](qa-terminal-native-input-2026-11-29.md)已补大段Paste、双Shell Unicode输入取消和关闭隔离；没有运行普通子命令，故本报告对应的原生子命令中断边界仍保留。
+
 日期：2026-11-29（Asia/Shanghai）。开始前读取台账，fetch并ff-only整合master与交付分支成功；基线`0497810039b30cd067054ef589516ecbc8f9cc38`包含master`b5987aea07606de7b98d01f7648db8b62f68f4ce`，无新提交。全程主线程。
 
 本轮补齐当前Windows中普通Shell子进程的有限联合验证：cmd和PowerShell直接启动系统ping，Ctrl+C结束子进程后原Shell继续响应；关闭带有嵌套PowerShell/ping的会话时，Shell、子进程与对应ConPTY均在测试桥退出前回收，另一会话继续响应。新增确认缺陷0、产品行为修改0，新增两个Windows回归。用户安装版未更新。
