@@ -14,6 +14,7 @@ import { toast } from "@/composables/useToast";
 import { i18n } from "@/i18n";
 import { beginWorktreeRestore } from "./worktreeRestoreEditors";
 import { useJobsStore } from "./jobsStore";
+import { revisionLabel } from "@/lib/revisionLabel";
 
 export type RepoAtRevTab = {
   id: string;
@@ -59,7 +60,6 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
 
   async function open(rev: string) {
     if (!capture().current()) return;
-    const short = rev.length > 12 ? rev.slice(0, 7) : rev;
     const id = `repo-at:${rev}`;
     let tab = tabs.value.find((t) => t.id === id);
     const existing = !!tab;
@@ -67,7 +67,11 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
       tab = {
         id,
         rev,
-        title: `Repository at ${short}`,
+        get title() {
+          return String(
+            i18n.global.t("history.repositoryTabTitle", { rev: revisionLabel(this.rev) }),
+          );
+        },
         dir: "",
         entries: [],
         selectedPath: null,

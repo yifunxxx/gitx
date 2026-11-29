@@ -4,6 +4,7 @@ import { createPinia, disposePinia, setActivePinia } from "pinia";
 import { reactive } from "vue";
 import CompareView from "./CompareView.vue";
 import { useCompareStore } from "@/stores/compareStore";
+import { i18n } from "@/i18n";
 
 const m = vi.hoisted(() => ({ ws: {} as any, diffRefs: vi.fn(), diffCombined: vi.fn() }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => m }));
@@ -34,7 +35,7 @@ function view(tabId: string) {
   return mount(CompareView, {
     props: { tabId },
     global: {
-      plugins: [pinia],
+      plugins: [pinia, i18n],
       stubs: {
         Splitpanes: { template: "<div><slot /></div>" },
         Pane: { template: "<div><slot /></div>" },

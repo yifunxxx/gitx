@@ -45,6 +45,8 @@ While a history query is running, **Loading commit history…** appears and the 
 
 The direction determines what counts as added or removed. Read labels again after swapping sides or changing a target. Comparing does not write files.
 
+The comparison tab and heading update after **Swap**. History, repository-at-revision, and comparison tab titles also follow the interface language. Full commit object IDs may be abbreviated; branch names, tags, and revision expressions retain their full target. When space is limited, hover over a clipped title to read it in full. Toolbar actions remain visible in narrower windows.
+
 ## File history
 
 1. Choose **History / Show History** from Changes, File, or a changed-file menu in Log.

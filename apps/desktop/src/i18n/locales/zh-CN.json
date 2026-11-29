@@ -958,6 +958,12 @@
     "draftStorageHint": "本次会话仍会保留草稿，请在关闭应用前复制保存。"
   },
   "history": {
+    "tabTitle": "历史：{file}",
+    "repositoryTabTitle": "修订版仓库：{rev}",
+    "comparisonTabTitle": "比较 {left} → {right}",
+    "showCombined": "显示合并差异",
+    "loadingCombined": "正在加载合并差异…",
+    "noFileDifferences": "没有文件差异",
     "showHistory": "显示历史",
     "compare": "比较",
     "repoAtRevision": "在修订版浏览仓库",

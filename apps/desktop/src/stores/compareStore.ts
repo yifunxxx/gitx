@@ -7,6 +7,8 @@ import { useLayoutStore } from "./layoutStore";
 import { useDiffStore } from "./diffStore";
 import { formatErrorMessage } from "@/lib/errors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { i18n } from "@/i18n";
+import { revisionLabel } from "@/lib/revisionLabel";
 
 export type CompareTab = {
   id: string;
@@ -22,6 +24,17 @@ export type CompareTab = {
   error: string | null;
   combined: CombinedDiffResult | null;
 };
+
+function comparisonTitle(tab: Pick<CompareTab, "left" | "right">) {
+  const label = (rev: string) =>
+    rev === "WORKTREE" ? String(i18n.global.t("diff.sideLocal")) : revisionLabel(rev);
+  return String(
+    i18n.global.t("history.comparisonTabTitle", {
+      left: label(tab.left),
+      right: label(tab.right),
+    }),
+  );
+}
 
 export const useCompareStore = defineStore("compare", () => {
   const tabs = ref<CompareTab[]>([]);
@@ -53,7 +66,9 @@ export const useCompareStore = defineStore("compare", () => {
     if (!tab) {
       tab = {
         id,
-        title: `Compare ${a.slice(0, 7)}…${b.slice(0, 7)}`,
+        get title() {
+          return comparisonTitle(this);
+        },
         left: a,
         right: b,
         mode: "commits",
@@ -77,7 +92,6 @@ export const useCompareStore = defineStore("compare", () => {
     const tab = await compareVersions(rev, "WORKTREE");
     if (tab) {
       tab.mode = "local";
-      tab.title = `Compare ${rev.slice(0, 7)} with Local`;
     }
     return tab;
   }
@@ -90,7 +104,9 @@ export const useCompareStore = defineStore("compare", () => {
     if (!tab) {
       tab = {
         id,
-        title: `${left} ↔ ${right}`,
+        get title() {
+          return comparisonTitle(this);
+        },
         left,
         right,
         mode: "refs",

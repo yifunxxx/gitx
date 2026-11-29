@@ -958,6 +958,12 @@
     "draftStorageHint": "Your draft is kept for this session. Copy it before closing the app."
   },
   "history": {
+    "tabTitle": "History: {file}",
+    "repositoryTabTitle": "Repository at {rev}",
+    "comparisonTabTitle": "Compare {left} → {right}",
+    "showCombined": "Show Combined Diff",
+    "loadingCombined": "Loading combined diff…",
+    "noFileDifferences": "No file differences",
     "showHistory": "Show History",
     "compare": "Compare",
     "repoAtRevision": "Show Repository at Revision",

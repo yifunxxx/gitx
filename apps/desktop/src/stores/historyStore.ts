@@ -74,7 +74,13 @@ export const useHistoryStore = defineStore("history", () => {
       tab = {
         id,
         filePath,
-        title: `History: ${filePath.split(/[\\/]/).pop() ?? filePath}`,
+        get title() {
+          return String(
+            i18n.global.t("history.tabTitle", {
+              file: this.filePath.split(/[\\/]/).pop() ?? this.filePath,
+            }),
+          );
+        },
         allBranches,
         commits: [],
         truncated: false,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { Loader2 } from "@lucide/vue";
 import { Pane, Splitpanes } from "splitpanes";
 import { useCompareStore } from "@/stores/compareStore";
@@ -12,6 +13,7 @@ import PathTreeList from "@/components/files/PathTreeList.vue";
 
 const props = defineProps<{ tabId: string }>();
 const compare = useCompareStore();
+const { t } = useI18n();
 const tab = computed(() => compare.tabs.find((t) => t.id === props.tabId));
 
 function mapStatus(s: string): FileChangeKind {
@@ -37,33 +39,49 @@ function openCompareFile(f: ChangedFile) {
 
 <template>
   <div v-if="tab" class="flex h-full min-h-0 flex-col">
-    <div class="flex h-8 items-center gap-2 border-b bg-dbx-chrome px-2 text-xs">
-      <span class="font-medium">{{ tab.title }}</span>
-      <span class="font-mono text-muted-foreground">{{ tab.left }} → {{ tab.right }}</span>
-      <div class="flex-1" />
-      <Button size="xs" variant="ghost" @click="compare.swap(tab.id)">Swap</Button>
-      <Button
-        size="xs"
-        variant="outline"
-        :disabled="tab.loading || tab.combinedLoading"
-        :aria-busy="tab.combinedLoading"
-        @click="compare.showCombined(tab)"
+    <div
+      class="flex min-h-8 shrink-0 flex-wrap items-center gap-2 border-b bg-dbx-chrome px-2 py-1 text-xs"
+    >
+      <span class="min-w-0 flex-1 truncate font-medium" :title="tab.title">{{ tab.title }}</span>
+      <div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+        <Button size="xs" variant="ghost" @click="compare.swap(tab.id)">{{
+          t("branchCompare.swap")
+        }}</Button>
+        <Button
+          size="xs"
+          variant="outline"
+          :disabled="tab.loading || tab.combinedLoading"
+          :aria-busy="tab.combinedLoading"
+          @click="compare.showCombined(tab)"
+        >
+          <Loader2 v-if="tab.combinedLoading" class="h-3 w-3 animate-spin" aria-hidden="true" />
+          {{ t("history.showCombined") }}
+        </Button>
+        <Button size="xs" variant="ghost" @click="compare.reload(tab)">{{
+          t("history.refresh")
+        }}</Button>
+      </div>
+      <span
+        class="w-full truncate font-mono text-muted-foreground"
+        :title="`${tab.left} → ${tab.right}`"
+        >{{ tab.left }} → {{ tab.right }}</span
       >
-        <Loader2 v-if="tab.combinedLoading" class="h-3 w-3 animate-spin" aria-hidden="true" />
-        Show Combined Diff
-      </Button>
-      <Button size="xs" variant="ghost" @click="compare.reload(tab)">Refresh</Button>
     </div>
-    <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">Loading…</div>
+    <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">
+      {{ t("common.loading") }}
+    </div>
     <div v-else-if="tab.combinedLoading" role="status" class="p-4 text-xs text-muted-foreground">
-      Loading combined diff…
+      {{ t("history.loadingCombined") }}
     </div>
     <div v-else-if="tab.error" class="p-4 text-xs text-destructive">{{ tab.error }}</div>
     <Splitpanes v-else class="min-h-0 flex-1">
       <Pane v-if="tab.mode === 'refs'" :size="36" min-size="20">
         <div class="flex h-full min-h-0 flex-col text-[12px]">
-          <div class="border-b px-2 py-1 text-[11px] font-medium">
-            In {{ tab.right }} not in {{ tab.left }}
+          <div
+            class="truncate border-b px-2 py-1 text-[11px] font-medium"
+            :title="t('branchCompare.unique', { in: tab.right, notIn: tab.left })"
+          >
+            {{ t("branchCompare.unique", { in: tab.right, notIn: tab.left }) }}
           </div>
           <VirtualList
             class="min-h-0 flex-1 border-b"
@@ -78,12 +96,15 @@ function openCompareFile(f: ChangedFile) {
             >
             <template #footer
               ><div v-if="!tab.rightOnly.length" class="px-2 py-3 text-muted-foreground">
-                No unique commits
+                {{ t("branchCompare.empty") }}
               </div></template
             >
           </VirtualList>
-          <div class="border-b px-2 py-1 text-[11px] font-medium">
-            In {{ tab.left }} not in {{ tab.right }}
+          <div
+            class="truncate border-b px-2 py-1 text-[11px] font-medium"
+            :title="t('branchCompare.unique', { in: tab.left, notIn: tab.right })"
+          >
+            {{ t("branchCompare.unique", { in: tab.left, notIn: tab.right }) }}
           </div>
           <VirtualList
             class="min-h-0 flex-1 border-b"
@@ -98,7 +119,7 @@ function openCompareFile(f: ChangedFile) {
             >
             <template #footer
               ><div v-if="!tab.leftOnly.length" class="px-2 py-3 text-muted-foreground">
-                No unique commits
+                {{ t("branchCompare.empty") }}
               </div></template
             >
           </VirtualList>
@@ -106,11 +127,11 @@ function openCompareFile(f: ChangedFile) {
       </Pane>
       <Pane :size="tab.mode === 'refs' ? 28 : 40" min-size="20">
         <div class="flex h-full min-h-0 flex-col">
-          <div class="border-b px-2 py-1 text-[11px] font-medium">Changed Files</div>
+          <div class="border-b px-2 py-1 text-[11px] font-medium">{{ t("log.changedFiles") }}</div>
           <PathTreeList
             :files="tab.files"
             :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"
-            empty-text="Branches are identical / no file differences"
+            :empty-text="t('history.noFileDifferences')"
             @select="openCompareFile"
             @open="openCompareFile"
           />
@@ -122,7 +143,9 @@ function openCompareFile(f: ChangedFile) {
             <div class="sticky top-0 bg-muted/80 px-2 py-1 text-[11px] font-medium">
               {{ f.path }}
             </div>
-            <div v-if="f.binary" class="px-2 py-1 text-[11px] text-muted-foreground">Binary</div>
+            <div v-if="f.binary" class="px-2 py-1 text-[11px] text-muted-foreground">
+              {{ t("history.binaryDiff") }}
+            </div>
             <ViewportDiff v-else-if="f.hunks.length" :hunks="f.hunks" />
           </div>
         </div>
