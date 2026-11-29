@@ -1214,7 +1214,7 @@
     "excludeLabel": "Exclude",
     "includePlaceholder": "e.g. src/**, *.vue",
     "excludePlaceholder": "e.g. dist/**, *.lock",
-    "selectedFiles": "{count} files selected",
+    "selectedFiles": "{count} file selected | {count} files selected",
     "selectionScope": "All matching pages included",
     "selectionHelp": "Uncheck a result to exclude its entire file.",
     "savedTextHint": "Searches saved files. Select a result to open it.",
@@ -1232,7 +1232,10 @@
     "scopeLabel": "Scope",
     "workspace": "Workspace:",
     "search": "Search",
-    "summary": "{count} matches · {files} files · {scanned} files scanned",
+    "summary": "{matches} · {files} · {scanned}",
+    "matchCount": "{count} match | {count} matches",
+    "fileCount": "{count} file | {count} files",
+    "scannedCount": "{count} file scanned | {count} files scanned",
     "refresh": "Search again",
     "selectFile": "Select all matches in {path}",
     "previousPage": "Previous page",
@@ -1240,12 +1243,12 @@
     "page": "Page {page} of {pages}",
     "scope": "Search saved UTF-8 text, line by line. No file-size, scan-volume or result-count limit. Binary and unreadable files are reported.",
     "captureHint": "Regex replacement supports $1 and $name captures; $$ inserts a dollar sign.",
-    "selectionHint": "Replace every match in {count} selected files, including other pages. Unchecking any row excludes its entire file.",
+    "selectionHint": "Replace every match in {count} selected file, including other pages. Unchecking any row excludes its entire file. | Replace every match in {count} selected files, including other pages. Unchecking any row excludes its entire file.",
     "saveDrafts": "Save or close unsaved files, finish or close merge editors, and wait for file operations before replacing across files.",
-    "confirm": "Write changes to {count} files?",
+    "confirm": "Write changes to {count} file? | Write changes to {count} files?",
     "confirmReplace": "Confirm replacement",
     "replacing": "Replacing…",
-    "replaceFiles": "Replace in {count} files…",
-    "replaced": "Replaced {count} files. Search again to see updated results."
+    "replaceFiles": "Replace in {count} file… | Replace in {count} files…",
+    "replaced": "Replaced {count} file. Search again to see updated results. | Replaced {count} files. Search again to see updated results."
   }
 }

@@ -53,6 +53,8 @@ Editing the replacement refreshes the current page preview without scanning the 
 
 Long replacement text and repeated captures render only the first 240 characters needed for the preview, with nearby original text kept as context. Actual replacement still writes the full content. Preview computation runs separately from scan progress, so stopping does not wait for a whole page of replacement expansions. A temporary-file read already in progress must still return first.
 
+After replacement finishes, paging or editing the preview retains the completed count and any write failures. Preview read errors appear separately; a successful retry clears only the read error. The old results cannot be written again. Choose **Search again** to read the current files before another replacement.
+
 ## Find and replace in an editor
 
 Focus an editor and press `Ctrl+F`. Selected text seeds the query. The bar starts as a single find row; use the left chevron to expand replace (`Ctrl+H` expands and focuses replace). Aa / .* / W inside the find field control case, regex, and whole-word matching. The up/down arrows navigate matches; **Find All** selects every match. Find and replace share the same field width, with actions moving below the fields in narrow panes. Focus and enabled options have distinct highlights. Editor regex uses JavaScript syntax, which differs from the global engine. The bar sits in the editor content area and does not cover Settings or other global dialogs.

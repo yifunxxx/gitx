@@ -57,7 +57,12 @@ const retryPage = ref<number | null>(null);
 const applying = ref(false);
 const opening = ref(false);
 const stopped = ref(false);
+const replacementFinished = ref(false);
+const replacementError = ref("");
 const error = ref("");
+const feedbackError = computed(() =>
+  [replacementError.value, error.value].filter(Boolean).join("\n"),
+);
 const notice = ref("");
 const confirming = ref(false);
 const result = shallowRef<ContentSearchPage | null>(null);
@@ -91,6 +96,7 @@ const canReplace = computed(
     !result.value.error &&
     !loading.value &&
     !stopped.value &&
+    !replacementFinished.value &&
     !error.value &&
     selectedFiles.value > 0 &&
     !busyDrafts.value &&
@@ -202,11 +208,7 @@ async function readPage(token: number, target = page.value, resetSelection = fal
     else selected.value = Math.max(0, Math.min(selected.value, response.matches.length - 1));
     if (searchJob)
       jobs.progress(searchJob, {
-        message: t("contentSearch.summary", {
-          count: response.total,
-          files: response.files,
-          scanned: response.scanned,
-        }),
+        message: searchSummary(response),
       });
     if (response.done) {
       finishJob();
@@ -230,6 +232,13 @@ async function readPage(token: number, target = page.value, resetSelection = fal
       retryPage.value = target;
     }
   }
+}
+function searchSummary(response: ContentSearchPage) {
+  return t("contentSearch.summary", {
+    matches: t("contentSearch.matchCount", { count: response.total }),
+    files: t("contentSearch.fileCount", { count: response.files }),
+    scanned: t("contentSearch.scannedCount", { count: response.scanned }),
+  });
 }
 async function start(token: number) {
   if (!folder || !current(token)) return;
@@ -266,6 +275,8 @@ function schedule() {
   error.value = "";
   notice.value = "";
   stopped.value = false;
+  replacementFinished.value = false;
+  replacementError.value = "";
   confirming.value = false;
   excluded.value = new Set();
   page.value = 0;
@@ -379,8 +390,10 @@ async function apply() {
     const failure = response.failed.join("\n");
     if (current(token)) {
       notice.value = summary;
-      error.value = failure;
-      stopped.value = true;
+      // Keep the write outcome separate from preview errors and actual stops.
+      // These search snapshots must not be used for another write.
+      replacementError.value = failure;
+      replacementFinished.value = true;
       confirming.value = false;
     } else {
       toast({
@@ -582,11 +595,7 @@ onBeforeUnmount(() => {
             />
             <span>{{
               result
-                ? t("contentSearch.summary", {
-                    count: result.total,
-                    files: result.files,
-                    scanned: result.scanned,
-                  })
+                ? searchSummary(result)
                 : t(loading ? "fileSearch.searching" : "fileSearch.results")
             }}</span>
           </div>
@@ -609,7 +618,9 @@ onBeforeUnmount(() => {
             {{ t("contentSearch.refresh") }}
           </button>
         </div>
-        <div v-if="error" role="alert" class="search-message search-error">{{ error }}</div>
+        <div v-if="feedbackError" role="alert" class="search-message search-error">
+          {{ feedbackError }}
+        </div>
         <button
           v-if="retryPage !== null"
           type="button"
@@ -658,7 +669,9 @@ onBeforeUnmount(() => {
                   type="checkbox"
                   :aria-label="t('contentSearch.selectFile', { path: match.path })"
                   :checked="!excluded.has(match.path)"
-                  :disabled="applying || loading || pageLoading || opening || stopped"
+                  :disabled="
+                    applying || loading || pageLoading || opening || stopped || replacementFinished
+                  "
                   @change="toggleFile(match.path)"
                 />
                 <button
