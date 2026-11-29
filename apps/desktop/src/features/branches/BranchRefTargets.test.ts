@@ -213,6 +213,28 @@ describe.each([
 });
 
 it.each([false, true])(
+  "creates a branch from the popup toolbar with detached=%s",
+  async (detached) => {
+    await fixture(BranchesPopup);
+    if (detached)
+      useBranchesStore().refs = { ...useBranchesStore().refs!, current: "f876ce0", detached: true };
+    mocks.dialog.mockResolvedValue({ name: "new-topic", checkout: false, force: false });
+    await wrapper!
+      .findAll("button")
+      .find((b) => b.text() === "New Branch…")!
+      .trigger("click");
+    await flushPromises();
+    expect(mocks.backend.branchCreate).toHaveBeenCalledExactlyOnceWith({
+      path: "repo",
+      name: "new-topic",
+      startPoint: detached ? "HEAD" : "refs/heads/main",
+      checkout: false,
+      force: false,
+    });
+  },
+);
+
+it.each([false, true])(
   "creates a tag from the current commit with detached=%s",
   async (detached) => {
     await fixture(BranchesPopup);

@@ -137,7 +137,7 @@ async function onCheckout(entry: RefEntry) {
 }
 
 async function onNewBranch() {
-  await onNewBranchFromPoint(branches.refs?.current ?? "HEAD");
+  await onNewBranchFromPoint(currentRevision(branches.refs));
 }
 
 async function onNewBranchFrom(entry: RefEntry) {
