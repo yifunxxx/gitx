@@ -393,9 +393,10 @@ function operate(operation: FsOperation, row?: FileRow) {
     void operations.run(operation, [parent]);
   } else if (row) {
     const selected = selectedRows.value.map((item) => item.path);
-    // Prefer multi-selection; fall back to the focused/context row so Delete
-    // never silently no-ops when focus and selection briefly diverge.
-    const paths = operation === "rename" ? [row.path] : selected.length ? selected : [row.path];
+    // Focus can remain on a deselected row or fall back after a refresh.
+    // Batch operations must use the explicit selection, like the toolbar.
+    const paths = operation === "rename" ? [row.path] : selected;
+    if (!paths.length) return;
     void operations.run(operation, paths);
   }
 }

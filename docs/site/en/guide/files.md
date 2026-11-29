@@ -40,6 +40,8 @@ A directory cannot move into itself or a descendant. Repository roots, conflicte
 
 Ctrl-click toggles individual items; Shift extends a range. Dragging to a directory normally moves the selection. Hold Ctrl or Alt to copy. Dropping in the root background targets the workspace root. Review the confirmation after dropping.
 
+Delete acts only on selected items. After deselecting everything, it does not act on the focused row alone. If a refresh finds that a selected item disappeared or changed between a file and a directory, that selection is cleared while other valid selections remain. Select the replacement explicitly before acting on it.
+
 Hover over the Commit stripe entry while dragging to switch panels, then drop on a changelist to assign eligible changes. Dragging an unchanged file does not create a Git commit.
 
 Hover over a collapsed directory while dragging to expand it. Moving between that row's icon and name keeps the original hover delay. Leaving the target, ending the drag or switching projects cancels the pending action; a new drag needs a fresh hover before expanding a directory or switching panels.
