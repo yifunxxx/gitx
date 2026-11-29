@@ -17,6 +17,13 @@ function ok() {
   if (invalid.value) return;
   closeDialog({ newName: newName.value.trim(), unsetUpstream: unsetUpstream.value });
 }
+
+function onEnter(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
+  event.preventDefault();
+  event.stopPropagation();
+  ok();
+}
 </script>
 
 <template>
@@ -28,7 +35,7 @@ function ok() {
         v-model="newName"
         class="mt-3 h-8 w-full rounded-md border bg-background px-2 text-sm"
         autofocus
-        @keydown.enter="ok"
+        @keydown.enter="onEnter"
       />
       <label v-if="props.hasUpstream" class="mt-3 flex items-center gap-2 text-xs">
         <input v-model="unsetUpstream" type="checkbox" /> Unset upstream

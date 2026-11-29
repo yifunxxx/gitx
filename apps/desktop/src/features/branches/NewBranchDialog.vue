@@ -21,12 +21,18 @@ function ok() {
   if (invalid.value) return;
   closeDialog({ name: name.value.trim(), checkout: checkout.value, force: force.value });
 }
+
+function onEnter(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
+  event.preventDefault();
+  event.stopPropagation();
+  ok();
+}
 </script>
 
 <template>
   <div
     class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
-    @keydown.esc.stop="closeDialog(null)"
   >
     <div
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
@@ -41,7 +47,7 @@ function ok() {
         class="mt-3 h-8 w-full rounded-md border bg-background px-2 text-sm"
         placeholder="feature/…"
         autofocus
-        @keydown.enter="ok"
+        @keydown.enter="onEnter"
       />
       <p v-if="invalid && name" class="mt-1 text-[11px] text-destructive">{{ invalid }}</p>
       <label class="mt-3 flex items-center gap-2 text-xs">
