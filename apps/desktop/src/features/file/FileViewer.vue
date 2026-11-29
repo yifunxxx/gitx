@@ -20,6 +20,8 @@ import { sourceText } from "@/components/common/preservedText";
 import { createFileEditorState, fileViewConfig } from "./fileEditorState";
 import { useI18n } from "vue-i18n";
 import { formatErrorMessage } from "@/lib/errors";
+import { cancellableWait } from "@/lib/cancellableWait";
+import { readClipboardText, writeClipboardText } from "@/lib/clipboard";
 
 const props = defineProps<{ tabId: string }>();
 const store = useFileViewerStore();
@@ -42,6 +44,7 @@ type ClipboardRequest = {
   view: EditorView;
   tab: FileViewerTab;
   state: EditorState;
+  cancel?: () => void;
 };
 const clipboardPending = shallowRef<ClipboardRequest | null>(null);
 const clipboardFailure = shallowRef<{ request: ClipboardRequest; message: string } | null>(null);
@@ -63,6 +66,7 @@ const menu = ref<MenuState | null>(null);
 
 function release() {
   closeMenu();
+  clipboardPending.value?.cancel?.();
   clipboardPending.value = null;
   clipboardFailure.value = null;
   if (view && viewTab) {
@@ -166,17 +170,20 @@ async function runClipboard(action: ClipboardAction) {
   if (!target || !current || clipboardPending.value) return;
   const state = target.state;
   const { from, to } = state.selection.main;
-  const request = { action, view: target, tab: current, state };
+  const request: ClipboardRequest = { action, view: target, tab: current, state };
   if (!clipboardContextCurrent(request) || (action !== "paste" && from === to)) return;
   clipboardFailure.value = null;
   clipboardPending.value = request;
   try {
-    let text = "";
-    if (action === "paste") text = await navigator.clipboard.readText();
-    else await navigator.clipboard.writeText(state.sliceDoc(from, to));
+    const wait = cancellableWait<string | void>(
+      action === "paste" ? readClipboardText() : writeClipboardText(state.sliceDoc(from, to)),
+    );
+    request.cancel = wait.cancel;
+    const result = await wait.result;
+    if (result.cancelled) return;
     if (clipboardPending.value !== request || !clipboardContextCurrent(request)) return;
     if (action === "copy") return;
-    const insert = state.toText(text);
+    const insert = state.toText(result.value ?? "");
     target.dispatch({
       changes: { from, to, insert },
       selection: { anchor: from + insert.length },
@@ -186,6 +193,7 @@ async function runClipboard(action: ClipboardAction) {
     if (clipboardPending.value === request && clipboardContextCurrent(request))
       clipboardFailure.value = { request, message: formatErrorMessage(reason) };
   } finally {
+    request.cancel = undefined;
     if (clipboardPending.value === request) clipboardPending.value = null;
   }
 }

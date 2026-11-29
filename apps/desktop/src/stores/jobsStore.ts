@@ -51,6 +51,16 @@ export const useJobsStore = defineStore("jobs", () => {
     return id;
   }
 
+  /** Track an explicit read until its adapter settles, even if its view closes. */
+  async function run<T>(title: string, message: string, operation: () => Promise<T>): Promise<T> {
+    const id = begin(title, message);
+    try {
+      return await operation();
+    } finally {
+      finished(id);
+    }
+  }
+
   function started(job: JobStart, source: JobStartSource = "ui") {
     ++eventVersion;
     const previous = running.value.find((entry) => entry.id === job.id);
@@ -179,6 +189,7 @@ export const useJobsStore = defineStore("jobs", () => {
     refreshError,
     started,
     begin,
+    run,
     progress,
     finished,
     openPopup,

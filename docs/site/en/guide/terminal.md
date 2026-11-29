@@ -27,6 +27,8 @@ After clicking Close, the tab shows “closing…” and retains its output with
 
 Startup, transport, or clipboard failures mark the affected terminal tab. Select that tab to see the reason; other terminals keep their own status. Creating a terminal preserves the original session's errors, and retrying copy or paste clears only its clipboard error.
 
+Desktop copy, cut, and paste use the system text clipboard without a browser clipboard permission prompt. The clipboard is accessed only when you perform these actions. The file editor and commands that copy paths, branch names, or commit hashes use the same approach. The web preview still follows browser permission requirements.
+
 The web demonstration backend does not provide an interactive terminal. Use the desktop app.
 
 ## Console

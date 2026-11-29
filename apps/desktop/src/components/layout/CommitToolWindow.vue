@@ -39,6 +39,7 @@ import { cloneJson } from "@/lib/clone";
 import { commands } from "@/lib/backend/bindings";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isTauri } from "@/lib/utils";
+import { writeClipboardText } from "@/lib/clipboard";
 import { changeLocation } from "@/features/commit/changeLocation";
 import { requestTerminalDirectory } from "@/features/terminal/terminalDirectoryRequest";
 import { addToVcsPaths } from "@/features/commit/addToVcsPaths";
@@ -358,7 +359,7 @@ async function copyPath(target: ChangesTarget, relative: boolean) {
     relative || !target.path
       ? path
       : `${target.path.replace(/[\\/]+$/, "")}/${path}`.replace(/\\/g, "/");
-  await navigator.clipboard?.writeText(text);
+  await writeClipboardText(text);
   if (target.current()) toast({ title: t("commitTw.copiedPath"), description: text });
 }
 

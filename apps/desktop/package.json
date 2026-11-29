@@ -20,6 +20,7 @@
     "@codemirror/view": "^6.43.15",
     "@lucide/vue": "^1.69.0",
     "@tauri-apps/api": "^2.9.0",
+    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.4.0",
     "@tauri-apps/plugin-opener": "^2.5.0",
     "@vueuse/core": "^13.9.0",

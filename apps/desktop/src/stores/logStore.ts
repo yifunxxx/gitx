@@ -11,6 +11,7 @@ import type {
 } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { formatErrorMessage } from "@/lib/errors";
+import { writeClipboardText } from "@/lib/clipboard";
 import { toast } from "@/composables/useToast";
 import { i18n } from "@/i18n";
 import { timedAsync } from "@/lib/longTaskLog";
@@ -40,8 +41,7 @@ function sameCommitWindow(a: readonly LogCommit[], b: readonly LogCommit[]): boo
     const left = a[i]!;
     const right = b[i]!;
     // The backend graph is a placeholder; LogView computes it from this metadata.
-    if (!sameCommitMetadata(left, right) || left.refs.length !== right.refs.length)
-      return false;
+    if (!sameCommitMetadata(left, right) || left.refs.length !== right.refs.length) return false;
     for (let r = 0; r < left.refs.length; r++) {
       if (left.refs[r] !== right.refs[r]) return false;
     }
@@ -86,7 +86,9 @@ export const useLogStore = defineStore("log", () => {
   const selectedShas = ref<string[]>([]);
   const details = ref<CommitDetails | null>(null);
   const changedFiles = ref<ChangedFile[]>([]);
-  const detailsRequest = shallowRef<{ current: () => boolean } | null>(null);
+  const detailsRequest = shallowRef<{ current: () => boolean; promise: Promise<void> } | null>(
+    null,
+  );
   const detailsFailure = shallowRef<{ current: () => boolean; message: string } | null>(null);
   const detailsLoading = computed(() => detailsRequest.value?.current() ?? false);
   const detailsError = computed(() =>
@@ -103,6 +105,8 @@ export const useLogStore = defineStore("log", () => {
   let loadGen = 0;
   let indexGen = 0;
   let selectGen = 0;
+  let detailsGen = 0;
+  let detailsReady: (() => boolean) | null = null;
   let selectionAnchor: string | null = null;
   const workspace = useWorkspaceStore();
   const indexRebuilds = shallowRef(new Set<string>());
@@ -112,6 +116,7 @@ export const useLogStore = defineStore("log", () => {
   let disposed = false;
   onScopeDispose(() => {
     disposed = true;
+    ++loadGen;
     ++indexGen;
     invalidateSelection();
     indexRebuilds.value = new Set();
@@ -119,6 +124,8 @@ export const useLogStore = defineStore("log", () => {
 
   function invalidateSelection() {
     ++selectGen;
+    ++detailsGen;
+    detailsReady = null;
     detailsRequest.value = null;
     detailsFailure.value = null;
   }
@@ -215,6 +222,7 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function loadInner(reset = true, background = false, taskOwned = false) {
+    if (disposed) return;
     const isCurrentRepository = currentRepository();
     if (!workspace.repoPath || !workspace.repoId || !workspace.isRepo) {
       ++loadGen;
@@ -284,6 +292,7 @@ export const useLogStore = defineStore("log", () => {
         backend.logQuery({ repoId, path, offset: from, limit, filters: requestFilters });
       const current = () => gen === loadGen && isCurrentRepository();
       let page: Awaited<ReturnType<typeof readPage>> | undefined;
+      let refreshAnchor: { sha: string; index: number } | undefined;
       if (reset && background && commits.value[0]) {
         const first = commits.value[0].sha;
         // The first page usually contains the current top anchor, even after a push.
@@ -305,6 +314,7 @@ export const useLogStore = defineStore("log", () => {
           if (anchor.offset !== null) {
             if (startOffset.value === 0 && anchor.offset <= 1000) requestedCount += anchor.offset;
             else offset = anchor.offset;
+            refreshAnchor = { sha: first, index: anchor.offset - offset };
           }
         }
       } else if (!reset && commits.value.length) {
@@ -321,27 +331,50 @@ export const useLogStore = defineStore("log", () => {
           if (anchor.offset === null) throw new Error(String(i18n.global.t("log.historyChanged")));
           offset = anchor.offset + 1;
           appendedStart = Math.max(0, startOffset.value + offset - nextOffset.value);
+          // Locate and query can observe different Git histories. Include the
+          // tail again so a second shift cannot silently skip or splice commits.
+          const relocated = await readPage(anchor.offset, requestedCount + 1);
+          if (!current()) return;
+          if (relocated.commits[0]?.sha !== tail)
+            throw new Error(String(i18n.global.t("log.historyChanged")));
+          page = { ...relocated, commits: relocated.commits.slice(1) };
         }
       }
       page ??= await readPage(offset, Math.min(1000, requestedCount));
       if (!current()) return;
       // The backend caps each page at 1000. Preserve an already scrolled
       // history during refresh instead of silently dropping its later pages.
-      while (reset && background && page.truncated && page.commits.length < requestedCount) {
-        const next = await backend.logQuery({
-          repoId: workspace.repoId!,
-          path,
-          offset: page.nextOffset,
-          limit: Math.min(1000, requestedCount - page.commits.length),
-          filters: requestFilters,
-        });
-        if (gen !== loadGen || !isCurrentRepository()) return;
-        if (!next.commits.length || next.nextOffset <= page.nextOffset)
-          throw new Error(String(i18n.global.t("log.historyChanged")));
-        page.commits.push(...next.commits);
-        page.nextOffset = next.nextOffset;
-        page.truncated = next.truncated;
+      if (reset && background && page.truncated && page.commits.length < requestedCount) {
+        // Accumulate privately: no partial refresh reaches the list. Each read
+        // includes the previous tail because separate Git queries can shift.
+        page = { ...page, commits: [...page.commits] };
+        const seen = new Set(page.commits.map((commit) => commit.sha));
+        while (page.truncated && page.commits.length < requestedCount) {
+          const tail = page.commits.at(-1)?.sha;
+          if (!tail) throw new Error(String(i18n.global.t("log.historyChanged")));
+          const next = await readPage(
+            Math.max(0, page.nextOffset - 1),
+            Math.min(1000, requestedCount - page.commits.length + 1),
+          );
+          if (!current()) return;
+          const added = next.commits.slice(1);
+          if (
+            next.commits[0]?.sha !== tail ||
+            next.nextOffset !== page.nextOffset + added.length ||
+            (!added.length && next.truncated)
+          )
+            throw new Error(String(i18n.global.t("log.historyChanged")));
+          for (const commit of added) {
+            if (seen.has(commit.sha)) throw new Error(String(i18n.global.t("log.historyChanged")));
+            seen.add(commit.sha);
+          }
+          page.commits.push(...added);
+          page.nextOffset = next.nextOffset;
+          page.truncated = next.truncated;
+        }
       }
+      if (refreshAnchor && page.commits[refreshAnchor.index]?.sha !== refreshAnchor.sha)
+        throw new Error(String(i18n.global.t("log.historyChanged")));
 
       if (reset) {
         startOffset.value = offset;
@@ -349,9 +382,10 @@ export const useLogStore = defineStore("log", () => {
         const nextSelected = background
           ? page.commits.find((c) => c.sha === selectedSha.value)
           : undefined;
-        const previousSelected = windowChanged && nextSelected
-          ? commits.value.find((c) => c.sha === selectedSha.value)
-          : undefined;
+        const previousSelected =
+          windowChanged && nextSelected
+            ? commits.value.find((c) => c.sha === selectedSha.value)
+            : undefined;
         if (windowChanged) commits.value = page.commits;
         truncated.value = page.truncated;
         nextOffset.value = page.nextOffset;
@@ -367,7 +401,8 @@ export const useLogStore = defineStore("log", () => {
           // A replacement object can change metadata under the same displayed SHA.
           // Supersede even pending details, preserving the selection and its anchor.
           if (!previousSelected || !sameCommitMetadata(previousSelected, nextSelected)) {
-            void readSelectedDetails(++selectGen).catch((e) => {
+            ++selectGen;
+            void readSelectedDetails().catch((e) => {
               toast({
                 title: String(i18n.global.t("log.failed")),
                 description: formatErrorMessage(e),
@@ -383,10 +418,10 @@ export const useLogStore = defineStore("log", () => {
           truncated.value = false;
         } else {
           commits.value = [...commits.value, ...added];
-          startOffset.value = appendedStart;
           truncated.value = page.truncated;
-          nextOffset.value = page.nextOffset;
         }
+        startOffset.value = appendedStart;
+        nextOffset.value = page.nextOffset;
       }
 
       void refreshIndexStatus();
@@ -435,7 +470,9 @@ export const useLogStore = defineStore("log", () => {
     selectionOrder?: readonly string[],
   ) {
     if (disposed) return;
-    const gen = ++selectGen;
+    // Every selection gesture supersedes an earlier go-to, even if its focus
+    // stays unchanged. Details have a separate lifetime so they can be reused.
+    ++selectGen;
     if (range && selectionAnchor) {
       const order = selectionOrder ?? commits.value.map((commit) => commit.sha);
       const start = order.indexOf(selectionAnchor);
@@ -460,17 +497,26 @@ export const useLogStore = defineStore("log", () => {
       selectedShas.value = [sha];
       selectionAnchor = sha;
     }
-    await readSelectedDetails(gen);
+    const pending = detailsRequest.value;
+    if (pending?.current()) {
+      // The original reader owns error feedback; repeated clicks only join it.
+      await pending.promise.catch(() => {});
+      return;
+    }
+    if (detailsReady?.()) return;
+    await readSelectedDetails();
   }
 
   async function retryDetails() {
     if (disposed || detailsLoading.value || !selectedSha.value || !workspace.isRepo) return;
     // A retry only reads the focused commit; it must not collapse a Ctrl/Shift
     // selection or move the anchor used by the next range extension.
-    await readSelectedDetails(++selectGen);
+    ++selectGen;
+    await readSelectedDetails();
   }
 
-  async function readSelectedDetails(gen: number) {
+  async function readSelectedDetails() {
+    const gen = ++detailsGen;
     const path = workspace.repoPath;
     const target = selectedSha.value;
     const isCurrentRepository = currentRepository();
@@ -478,10 +524,11 @@ export const useLogStore = defineStore("log", () => {
     changedFiles.value = [];
     detailsRequest.value = null;
     detailsFailure.value = null;
+    detailsReady = null;
     if (disposed || !path || !target) return;
     const current = () =>
-      !disposed && gen === selectGen && selectedSha.value === target && isCurrentRepository();
-    const request = { current };
+      !disposed && gen === detailsGen && selectedSha.value === target && isCurrentRepository();
+    const request = { current, promise: Promise.resolve() };
     detailsRequest.value = request;
     const backend = getBackend();
     const jobs = useJobsStore();
@@ -496,20 +543,24 @@ export const useLogStore = defineStore("log", () => {
       Promise.resolve().then(() => backend.logChangedFiles({ path, sha: target })),
     ] as const;
     void Promise.allSettled(reads).then(() => jobs.finished(job));
-    try {
-      const [d, files] = await Promise.all(reads);
-      if (!current()) return;
-      details.value = d;
-      changedFiles.value = files;
-    } catch (e) {
-      if (!current()) return;
-      details.value = null;
-      changedFiles.value = [];
-      detailsFailure.value = { current, message: formatErrorMessage(e) };
-      throw e;
-    } finally {
-      if (detailsRequest.value === request) detailsRequest.value = null;
-    }
+    request.promise = (async () => {
+      try {
+        const [d, files] = await Promise.all(reads);
+        if (!current()) return;
+        details.value = d;
+        changedFiles.value = files;
+        detailsReady = current;
+      } catch (e) {
+        if (!current()) return;
+        details.value = null;
+        changedFiles.value = [];
+        detailsFailure.value = { current, message: formatErrorMessage(e) };
+        throw e;
+      } finally {
+        if (detailsRequest.value === request) detailsRequest.value = null;
+      }
+    })();
+    await request.promise;
   }
 
   async function loadMore() {
@@ -520,9 +571,12 @@ export const useLogStore = defineStore("log", () => {
   async function loadPrevious() {
     const isCurrentRepository = currentRepository();
     const path = workspace.repoPath;
+    const first = commits.value[0];
     if (
+      disposed ||
       !path ||
       !workspace.repoId ||
+      !first ||
       !startOffset.value ||
       loading.value ||
       loadingMore.value ||
@@ -532,39 +586,46 @@ export const useLogStore = defineStore("log", () => {
       return;
     const gen = ++loadGen;
     loadingPrevious.value = true;
+    const current = () => !disposed && gen === loadGen && isCurrentRepository();
+    const jobs = useJobsStore();
+    const job = jobs.begin(String(i18n.global.t("log.loadNewer")), path);
     try {
       const backend = getBackend();
       const requestFilters = copyFilters(filters.value);
       const anchor = await backend.logLocate({
         path,
-        revision: commits.value[0]!.sha,
+        revision: first.sha,
         filters: requestFilters,
       });
-      if (gen !== loadGen || !isCurrentRepository()) return;
+      if (!current()) return;
       if (anchor.offset === null) throw new Error(String(i18n.global.t("log.historyChanged")));
       const offset = Math.max(0, anchor.offset - 100);
-      const page =
-        anchor.offset === 0
-          ? { commits: [] }
-          : await backend.logQuery({
-              repoId: workspace.repoId,
-              path,
-              offset,
-              limit: anchor.offset - offset,
-              filters: requestFilters,
-            });
-      if (gen !== loadGen || !isCurrentRepository()) return;
+      const count = anchor.offset - offset;
+      // Locate and query are separate Git snapshots. Read the join commit too,
+      // including at offset zero, so a shifted history cannot silently leave a gap.
+      const page = await backend.logQuery({
+        repoId: workspace.repoId,
+        path,
+        offset,
+        limit: count + 1,
+        filters: requestFilters,
+      });
+      if (!current()) return;
+      if (page.commits.length !== count + 1 || page.commits[count]?.sha !== first.sha)
+        throw new Error(String(i18n.global.t("log.historyChanged")));
       const known = new Set(commits.value.map((c) => c.sha));
-      commits.value = [...page.commits.filter((c) => !known.has(c.sha)), ...commits.value];
+      const added = page.commits.slice(0, count).filter((c) => !known.has(c.sha));
+      if (added.length) commits.value = [...added, ...commits.value];
       nextOffset.value += anchor.offset - startOffset.value;
       startOffset.value = offset;
     } catch (e) {
-      if (gen === loadGen && isCurrentRepository())
+      if (current())
         toast({
           title: String(i18n.global.t("log.loadMoreFailed")),
           description: formatErrorMessage(e),
         });
     } finally {
+      jobs.finished(job);
       if (gen === loadGen) loadingPrevious.value = false;
     }
   }
@@ -766,7 +827,7 @@ export const useLogStore = defineStore("log", () => {
   function copySelectedSha() {
     const sha = selectedSha.value;
     if (!sha) return;
-    void navigator.clipboard?.writeText(sha);
+    void writeClipboardText(sha);
   }
 
   return {

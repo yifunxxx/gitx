@@ -254,7 +254,7 @@ it("exposes history diff errors and retries the same selection", async () => {
 
 it("deduplicates pagination, retains loaded rows on failure, and retries the same offset", async () => {
   const s = useHistoryStore();
-  m.fileHistory.mockResolvedValueOnce(page("one", true, 100));
+  m.fileHistory.mockResolvedValueOnce(page("one", true, 1));
   await s.openFileHistory("new.txt");
   const tab = s.tabs[0]!,
     pending = deferred();
@@ -265,10 +265,16 @@ it("deduplicates pagination, retains loaded rows on failure, and retries the sam
   pending.reject(new Error("page denied"));
   await Promise.all([a, b]);
   expect(tab.commits.map((c) => c.sha)).toEqual(["one"]);
-  expect(tab.nextOffset).toBe(100);
-  m.fileHistory.mockResolvedValueOnce(page("two", false, 101));
+  expect(tab.nextOffset).toBe(1);
+  m.fileHistory.mockResolvedValueOnce({
+    commits: [commit("one"), commit("two")],
+    truncated: false,
+    nextOffset: 2,
+  });
   await s.load(tab, false);
-  expect(m.fileHistory).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 100 }));
+  expect(m.fileHistory).toHaveBeenLastCalledWith(
+    expect.objectContaining({ offset: 0, limit: 101 }),
+  );
   expect(tab.commits.map((c) => c.sha)).toEqual(["one", "two"]);
   expect(tab.error).toBeNull();
   await s.load(tab, false);
@@ -450,7 +456,7 @@ it("drops pending file and diff responses when the repository session ends", asy
     rb = deferred();
   m.diffFileAt.mockReturnValueOnce(hd.promise);
   const ho = h.openFileHistory("new.txt");
-  await nextTick();
+  await vi.waitFor(() => expect(m.diffFileAt).toHaveBeenCalledOnce());
   await r.open("rev");
   const ht = h.tabs[0]!,
     rt = r.tabs[0]!;
@@ -470,7 +476,7 @@ it("ignores a queued diff response after a history filter reset", async () => {
     pending = deferred();
   m.diffFileAt.mockReturnValueOnce(pending.promise);
   const opening = h.openFileHistory("new.txt");
-  await nextTick();
+  await vi.waitFor(() => expect(m.diffFileAt).toHaveBeenCalledOnce());
   const tab = h.tabs[0]!;
   m.fileHistory.mockResolvedValueOnce(page("new-filter"));
   await h.toggleAllBranches(tab.id);
@@ -584,7 +590,7 @@ it("shows history progress and provides independent diff and page retry controls
     view.findAll("button").find((b) => b.text() === "history.compareWithLocal")!;
   expect(compare().attributes("disabled")).toBeDefined();
   m.diffFileAt.mockRejectedValueOnce(new Error("diff denied"));
-  pending.resolve(page("one", true, 100));
+  pending.resolve(page("one", true, 1));
   await opening;
   await flushPromises();
   expect(view.text()).toContain("diff denied");
@@ -610,14 +616,51 @@ it("shows history progress and provides independent diff and page retry controls
   await flushPromises();
   expect(view.text()).toContain("one");
   expect(view.text()).toContain("page denied");
-  m.fileHistory.mockResolvedValueOnce(page("two"));
+  m.fileHistory.mockResolvedValueOnce({
+    commits: [commit("one"), commit("two")],
+    truncated: false,
+    nextOffset: 2,
+  });
   await view
     .findAll("button")
     .find((b) => b.text() === "history.retry")!
     .trigger("click");
   await flushPromises();
-  expect(m.fileHistory).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 100 }));
+  expect(m.fileHistory).toHaveBeenLastCalledWith(
+    expect.objectContaining({ offset: 0, limit: 101 }),
+  );
   expect(view.text()).toContain("two");
+});
+
+it("keeps the history and diff on a shifted page and recovers through Refresh", async () => {
+  const s = useHistoryStore();
+  m.fileHistory.mockResolvedValueOnce(page("one", true, 1));
+  await s.openFileHistory("new.txt");
+  const tab = s.tabs[0]!;
+  const selected = tab.diff;
+  const view = mount(FileHistoryView, { ...viewOptions, props: { tabId: tab.id } });
+  m.fileHistory.mockResolvedValueOnce(page("shifted", false, 1));
+  await view
+    .findAll("button")
+    .find((button) => button.text() === "log.loadMore")!
+    .trigger("click");
+  await flushPromises();
+  expect(view.get('[role="alert"]').text()).toContain("history.historyChanged");
+  expect(view.text()).toContain("one");
+  expect(tab.diff).toBe(selected);
+  expect(tab.selectedSha).toBe("one");
+  m.fileHistory.mockResolvedValueOnce(page("updated"));
+  await view
+    .findAll("button")
+    .find((button) => button.text() === "history.refresh")!
+    .trigger("click");
+  await flushPromises();
+  expect(m.fileHistory).toHaveBeenLastCalledWith(
+    expect.objectContaining({ offset: 0, limit: 100 }),
+  );
+  expect(view.find('[role="alert"]').exists()).toBe(false);
+  expect(view.text()).toContain("updated");
+  expect(tab.selectedSha).toBe("updated");
 });
 
 it("shows file errors without hiding its directory and does not repeat activation on double-click", async () => {
