@@ -284,9 +284,9 @@ export function registerVcsActions() {
       const refs = await getBackend().listRefs({ path: workspace.repoPath });
       const other = (
         await promptDialog({
-          title: "Compare with Branch or Tag…",
+          title: i18n.global.t("actions.compareWithBranch"),
           defaultValue: refs[0] ?? "main",
-          placeholder: "branch / tag",
+          placeholder: i18n.global.t("history.branchOrTagPlaceholder"),
           allowEmpty: false,
         })
       )?.trim();
@@ -310,9 +310,9 @@ export function registerVcsActions() {
     async run() {
       const rev = (
         await promptDialog({
-          title: "Browse Repository at Revision…",
+          title: i18n.global.t("history.repoAtRevision"),
           defaultValue: "HEAD",
-          placeholder: "hash / branch / tag",
+          placeholder: i18n.global.t("history.revisionPlaceholder"),
           allowEmpty: false,
         })
       )?.trim();

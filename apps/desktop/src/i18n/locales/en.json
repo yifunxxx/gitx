@@ -967,6 +967,8 @@
     "showHistory": "Show History",
     "compare": "Compare",
     "repoAtRevision": "Show Repository at Revision",
+    "branchOrTagPlaceholder": "branch / tag",
+    "revisionPlaceholder": "hash / branch / tag",
     "filters": "Filters",
     "graphOptions": "Graph Options",
     "compareWithLocal": "Compare with Local",

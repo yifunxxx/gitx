@@ -40,6 +40,8 @@
 
 ## 交付与剩余范围
 
+后续交付核对：功能`5e4f937f6e5f0994356c3263939f2ffd02904354`已独立推送，远端完整SHA一致；精确CI`46272840613`全部成功，前端测试/类型/Vite/bindings及Rust工作区/应用lib/编译/Clippy通过，echo占位不计E2E。以下“另存delivery记录”为首轮状态。后续[QA191文案](qa-revision-prompts-2026-11-29.md)单独修复比较和浏览输入窗翻译，不混入本项后端提交。
+
 本项证据位于`E:/IDEAproject/gitx/test-results/qa190-comparison-direction-20261129`，包括原始源码、等价提取、旧/新回归日志、生产构建及最终原生记录。代码、自动验证及上述原生验收已完成。提交前再次fetch成功，master仍为d0dad06；交付分支已被远端删除，ls-remote确认不存在，原交付6bba22e已包含在master。将以相同名称推送本项，完整SHA与精确CI另存delivery记录。
 
 本轮新增QA190/191两项，解决QA190；原9项加待修文案QA191共10项继续。用户安装版未更新，七项目标继续。

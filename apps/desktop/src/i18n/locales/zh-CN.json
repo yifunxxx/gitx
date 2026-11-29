@@ -967,6 +967,8 @@
     "showHistory": "显示历史",
     "compare": "比较",
     "repoAtRevision": "在修订版浏览仓库",
+    "branchOrTagPlaceholder": "分支 / 标签",
+    "revisionPlaceholder": "提交哈希 / 分支 / 标签",
     "filters": "过滤",
     "graphOptions": "图选项",
     "compareWithLocal": "与本地比较",
