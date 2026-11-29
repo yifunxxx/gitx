@@ -157,28 +157,30 @@ export const useFileTreeStore = defineStore("fileTree", () => {
     rows,
     (visible, previous) => {
       if (!selectedPaths.value.length && !selectedPath.value && !selectionAnchor) return;
-      const paths = new Set(visible.map((row) => row.path));
+      const kinds = new Map(visible.map((row) => [row.path, row.kind]));
+      const previousKinds = new Map(previous?.map((row) => [row.path, row.kind]));
       // Compaction replaces a directory row with its only descendant directory.
       // Preserve that visible representation, but never substitute an unrelated
       // ancestor for a filtered/deleted row or restore a deselected focus.
       const aliases = new Map<string, string>();
-      let previousDirectories: Set<string> | undefined;
       for (const row of visible) {
         if (!row.compactRoot) continue;
-        previousDirectories ??= new Set(
-          previous?.filter((item) => item.kind === "directory").map((item) => item.path),
-        );
         for (
           let end = row.path.lastIndexOf("/");
           end >= row.compactRoot.length;
           end = row.path.lastIndexOf("/", end - 1)
         ) {
           const parent = row.path.slice(0, end);
-          if (previousDirectories.has(parent)) aliases.set(parent, row.path);
+          if (previousKinds.get(parent) === "directory") aliases.set(parent, row.path);
         }
       }
-      const resolve = (path: string | null) =>
-        path === null ? null : paths.has(path) ? path : (aliases.get(path) ?? null);
+      const resolve = (path: string | null) => {
+        if (path === null) return null;
+        // A file replaced by a directory (or vice versa) is a new action
+        // target, even when its path is unchanged. Require a fresh selection.
+        if (kinds.has(path)) return kinds.get(path) === previousKinds.get(path) ? path : null;
+        return aliases.get(path) ?? null;
+      };
       const kept = [
         ...new Set(
           selectedPaths.value.map(resolve).filter((path): path is string => path !== null),

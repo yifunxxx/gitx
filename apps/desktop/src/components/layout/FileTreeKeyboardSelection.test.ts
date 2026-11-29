@@ -318,3 +318,107 @@ it("does not revive a filtered compact selection and retains a visible leaf when
   await row("tail.txt").trigger("click", { shiftKey: true });
   expect(files.selectedPaths).toEqual(["tail.txt"]);
 });
+
+it.each(["initial", "deselected", "filtered", "removed"])(
+  "does not delete an unselected fallback row when selection is %s",
+  async (reason) => {
+    if (reason !== "initial") await row("b.txt").trigger("click");
+    if (reason === "deselected") await row("b.txt").trigger("click", { ctrlKey: true });
+    if (reason === "filtered") await wrapper.get('input[type="search"]').setValue("first");
+    if (reason === "removed") {
+      m.backend.fsReadDir.mockResolvedValue([entry("first", "directory"), entry("a.txt")]);
+      await files.refreshExpanded();
+      await flushPromises();
+    }
+    expect(files.selectedPaths).toEqual([]);
+    expect(wrapper.get('[aria-label="fileOps.delete"]').attributes("disabled")).toBeDefined();
+    await tree().trigger("keydown", { key: "Delete" });
+    expect(m.run).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["file", "directory"] as const)(
+  "clears a selected %s when a refresh replaces it with the other kind",
+  async (kind) => {
+    m.backend.fsReadDir.mockResolvedValue([
+      entry("first", "directory"),
+      entry("a.txt"),
+      entry("b.txt", kind),
+    ]);
+    await files.refreshExpanded();
+    files.select("b.txt");
+    m.backend.fsReadDir.mockResolvedValue([
+      entry("first", "directory"),
+      entry("a.txt"),
+      entry("b.txt", kind === "file" ? "directory" : "file"),
+    ]);
+    await files.refreshExpanded();
+    await flushPromises();
+    expect(files.selectedPaths).toEqual([]);
+    expect(files.selectedPath).toBeNull();
+    expect(row("b.txt").attributes("aria-selected")).toBe("false");
+    await tree().trigger("keydown", { key: "Delete" });
+    await tree().trigger("keydown", { key: "F2" });
+    expect(m.run).not.toHaveBeenCalled();
+    await row("a.txt").trigger("click", { shiftKey: true });
+    expect(files.selectedPaths).toEqual(["a.txt"]);
+  },
+);
+
+it("preserves surviving batch targets when the focused file becomes a directory", async () => {
+  files.select("a.txt");
+  files.select("b.txt", { toggle: true });
+  m.backend.fsReadDir.mockResolvedValue([
+    entry("first", "directory"),
+    entry("a.txt"),
+    entry("b.txt", "directory"),
+  ]);
+  await files.refreshExpanded();
+  await flushPromises();
+  expect(files.selectedPaths).toEqual(["a.txt"]);
+  expect(files.selectedPath).toBe("a.txt");
+  await tree().trigger("keydown", { key: "Delete" });
+  expect(m.run).toHaveBeenCalledExactlyOnceWith("delete", ["a.txt"]);
+});
+
+it("does not keep a compact directory selection when its leaf becomes a file", async () => {
+  await compactFixture();
+  await row("src").trigger("click");
+  await flushPromises();
+  expect(files.selectedPaths).toEqual(["src/one"]);
+  m.backend.fsReadDir.mockImplementation(async ({ dir }: { dir: string }) =>
+    dir === ""
+      ? [entry("src", "directory"), entry("tail.txt")]
+      : dir === "src"
+        ? [entry("src/one")]
+        : [],
+  );
+  await files.refreshExpanded();
+  await flushPromises();
+  expect(files.selectedPaths).toEqual([]);
+  expect(files.selectedPath).toBeNull();
+  await tree().trigger("keydown", { key: "Delete" });
+  expect(m.run).not.toHaveBeenCalled();
+});
+
+it("deletes the actual selection after Ctrl deselects the focused file", async () => {
+  await deselectLast();
+  await tree().trigger("keydown", { key: "Delete" });
+  expect(m.run).toHaveBeenCalledExactlyOnceWith("delete", ["a.txt"]);
+});
+
+it("allows deleting a replacement only after it is explicitly selected again", async () => {
+  files.select("b.txt");
+  m.backend.fsReadDir.mockResolvedValue([
+    entry("first", "directory"),
+    entry("a.txt"),
+    entry("b.txt", "directory"),
+  ]);
+  await files.refreshExpanded();
+  await flushPromises();
+  await row("b.txt").trigger("contextmenu", { clientX: 20, clientY: 20 });
+  await flushPromises();
+  command("fileOps.delete").click();
+  await flushPromises();
+  expect(m.run).toHaveBeenCalledExactlyOnceWith("delete", ["b.txt"]);
+});
