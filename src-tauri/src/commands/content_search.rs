@@ -1,5 +1,8 @@
 //! Saved-text search. Scans run off the IPC thread; results live in a temporary
 //! spool, so neither a large workspace nor many matches require one huge IPC.
+mod replacement_preview;
+use replacement_preview::{ReplacementPreview, PREVIEW_CHARS};
+
 use super::{
     filesystem::resolve_entry,
     filesystem_search::{begin, FsCancelSearchReq},
@@ -123,31 +126,11 @@ struct StoredMatch {
     captures: Vec<String>,
 }
 impl StoredMatch {
-    fn render(mut self, replacement: &str, regex: Option<&Regex>) -> ContentMatch {
-        let expanded = if let Some(regex) = regex {
-            let mut value = String::new();
-            regex_automata::util::interpolate::string(
-                replacement,
-                |index, dst| {
-                    if let Some(capture) = self.captures.get(index) {
-                        dst.push_str(capture);
-                    }
-                },
-                |name| {
-                    regex
-                        .capture_names()
-                        .position(|candidate| candidate == Some(name))
-                },
-                &mut value,
-            );
-            value
-        } else {
-            replacement.to_owned()
-        };
+    fn render(mut self, replacement: &ReplacementPreview) -> ContentMatch {
         self.occurrence.replacement_preview = format!(
             "{}{}{}",
             self.prefix,
-            expanded.chars().take(240).collect::<String>(),
+            replacement.expand(&self.captures),
             self.suffix
         );
         self.occurrence
@@ -304,7 +287,9 @@ fn scan_file(job: &Search, path: &Path, relative: &str, regex: &Regex) -> Result
             let captures = if job.req.regex {
                 caps.iter()
                     .map(|capture| {
-                        capture.map_or_else(String::new, |m| m.as_str().chars().take(240).collect())
+                        capture.map_or_else(String::new, |m| {
+                            m.as_str().chars().take(PREVIEW_CHARS).collect()
+                        })
                     })
                     .collect()
             } else {
@@ -604,33 +589,46 @@ pub async fn fs_content_search_page(
 ) -> Result<ContentSearchPage, AppError> {
     tokio::task::spawn_blocking(move || {
         let job = get(&req.session_id, req.generation)?;
+        let (mut result, lines) = page_snapshot(&job, req.page)?;
         let regex = job.req.regex.then(|| pattern(&job.req)).transpose()?;
-        let mut p = job.progress.lock().map_err(err)?;
-        p.spool.flush().map_err(err)?;
-        let mut result = ContentSearchPage {
-            matches: vec![],
-            total: p.total,
-            files: p.hashes.len() as u32,
-            scanned: p.scanned,
-            skipped: p.skipped,
-            issues: p.issues.clone(),
-            done: p.done,
-            error: p.error.clone(),
-        };
-        if let Some(offset) = p.pages.get(req.page as usize) {
-            let mut file = File::open(p.spool.get_ref().path()).map_err(err)?;
-            file.seek(SeekFrom::Start(*offset)).map_err(err)?;
-            for line in BufReader::new(file).lines().take(PAGE) {
-                let stored: StoredMatch = serde_json::from_str(&line.map_err(err)?).map_err(err)?;
-                result
-                    .matches
-                    .push(stored.render(&req.replacement, regex.as_ref()));
-            }
+        // The copied page no longer needs the session or its temporary file.
+        drop(job);
+        let replacement = ReplacementPreview::new(&req.replacement, regex.as_ref());
+        for line in lines {
+            let stored: StoredMatch = serde_json::from_str(&line).map_err(err)?;
+            result.matches.push(stored.render(&replacement));
         }
         Ok(result)
     })
     .await
     .map_err(err)?
+}
+
+/// Copy at most one page while the spool is stable. Scanning may truncate a
+/// provisional file's results, so metadata and records must share this lock.
+/// Deserialize and render afterward, without delaying scanning or stop requests.
+fn page_snapshot(job: &Search, page: u32) -> Result<(ContentSearchPage, Vec<String>), AppError> {
+    let mut p = job.progress.lock().map_err(err)?;
+    p.spool.flush().map_err(err)?;
+    let result = ContentSearchPage {
+        matches: vec![],
+        total: p.total,
+        files: p.hashes.len() as u32,
+        scanned: p.scanned,
+        skipped: p.skipped,
+        issues: p.issues.clone(),
+        done: p.done,
+        error: p.error.clone(),
+    };
+    let mut lines = vec![];
+    if let Some(offset) = p.pages.get(page as usize) {
+        let mut file = File::open(p.spool.get_ref().path()).map_err(err)?;
+        file.seek(SeekFrom::Start(*offset)).map_err(err)?;
+        for line in BufReader::new(file).lines().take(PAGE) {
+            lines.push(line.map_err(err)?);
+        }
+    }
+    Ok((result, lines))
 }
 fn hash(path: &Path, cancel: &CancellationToken) -> Result<Vec<u8>, AppError> {
     let mut file = File::open(path).map_err(err)?;
@@ -830,6 +828,7 @@ mod tests {
     }
     fn matches_with(job: &Search, replacement: &str) -> Vec<ContentMatch> {
         let regex = job.req.regex.then(|| pattern(&job.req).unwrap());
+        let replacement = ReplacementPreview::new(replacement, regex.as_ref());
         let mut p = job.progress.lock().unwrap();
         p.spool.flush().unwrap();
         BufReader::new(File::open(p.spool.get_ref().path()).unwrap())
@@ -837,7 +836,7 @@ mod tests {
             .map(|line| {
                 serde_json::from_str::<StoredMatch>(&line.unwrap())
                     .unwrap()
-                    .render(replacement, regex.as_ref())
+                    .render(&replacement)
             })
             .collect()
     }
@@ -1683,5 +1682,95 @@ mod tests {
             "new"
         );
         cancel_session(&req.session_id, req.generation);
+    }
+    #[test]
+    fn copied_partial_page_stays_consistent_while_scanning_adds_matches() {
+        let root = tempfile::tempdir().unwrap();
+        let first = root.path().join("first");
+        let second = root.path().join("second");
+        std::fs::write(&first, "hit\n".repeat(201)).unwrap();
+        std::fs::write(&second, "hit\n".repeat(200)).unwrap();
+        let req = request(root.path(), "hit");
+        let regex = pattern(&req).unwrap();
+        let job = job(req);
+        scan_file(&job, &first, "first", &regex).unwrap();
+        let (snapshot, lines) = page_snapshot(&job, 1).unwrap();
+        scan_file(&job, &second, "second", &regex).unwrap();
+        let (latest, latest_lines) = page_snapshot(&job, 1).unwrap();
+        assert_eq!((snapshot.total, snapshot.files, lines.len()), (201, 1, 1));
+        assert_eq!(
+            (latest.total, latest.files, latest_lines.len()),
+            (401, 2, 200)
+        );
+        let row: StoredMatch = serde_json::from_str(&lines[0]).unwrap();
+        assert_eq!(row.occurrence.path, "first");
+        assert_eq!(row.occurrence.line, 201);
+        assert!(page_snapshot(&job, 3).unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn copied_page_can_render_after_stop_close_and_spool_removal() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("a"), "文😀 hit tail").unwrap();
+        let req = request(root.path(), "(hit)");
+        let mut req = req;
+        req.regex = true;
+        let job = run(req.clone());
+        sessions()
+            .lock()
+            .unwrap()
+            .insert(req.session_id.clone(), job.clone());
+        let (snapshot, lines) = page_snapshot(&job, 0).unwrap();
+        let regex = pattern(&req).unwrap();
+        let spool = job
+            .progress
+            .lock()
+            .unwrap()
+            .spool
+            .get_ref()
+            .path()
+            .to_owned();
+        assert!(fs_stop_content_search(cancel_request(&req)).unwrap());
+        super::super::filesystem_search::fs_cancel_search(cancel_request(&req)).unwrap();
+        assert!(get(&req.session_id, req.generation).is_err());
+        drop(job);
+        assert!(!spool.exists());
+        assert_eq!(snapshot.total, 1);
+        let row: StoredMatch = serde_json::from_str(&lines[0]).unwrap();
+        assert_eq!(
+            row.render(&ReplacementPreview::new("$1😀", Some(&regex)))
+                .replacement_preview,
+            "文😀 hit😀 tail"
+        );
+    }
+
+    #[test]
+    fn long_previews_preserve_full_literal_and_capture_replacements_on_disk() {
+        for is_regex in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("a");
+            let source = "\u{feff}hit\r\nhit\n";
+            std::fs::write(&path, source).unwrap();
+            let mut req = request(root.path(), if is_regex { "(hit)" } else { "hit" });
+            req.regex = is_regex;
+            let job = run(req);
+            let replacement = "😀$1".repeat(2_000);
+            let expanded = if is_regex {
+                "😀hit".repeat(2_000)
+            } else {
+                replacement.clone()
+            };
+            for m in matches_with(&job, &replacement) {
+                assert_eq!(
+                    m.replacement_preview,
+                    expanded.chars().take(240).collect::<String>()
+                );
+            }
+            assert_eq!(replace(&job, &[], &replacement).unwrap().completed, ["a"]);
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                format!("\u{feff}{expanded}\r\n{expanded}\n")
+            );
+        }
     }
 }
