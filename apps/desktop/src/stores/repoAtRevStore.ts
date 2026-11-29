@@ -13,6 +13,7 @@ import { confirmDialog } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 import { i18n } from "@/i18n";
 import { beginWorktreeRestore } from "./worktreeRestoreEditors";
+import { useJobsStore } from "./jobsStore";
 
 export type RepoAtRevTab = {
   id: string;
@@ -103,11 +104,16 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     tab.blobError = null;
     tab.restoreError = null;
     try {
-      const entries = await getBackend().treeList({
-        path: source.path,
-        rev: tab.rev,
-        dir,
-      });
+      const entries = await useJobsStore().run(
+        String(i18n.global.t("history.readingDirectory", { dir: dir || "/", rev: tab.rev })),
+        source.path,
+        () =>
+          getBackend().treeList({
+            path: source.path,
+            rev: tab.rev,
+            dir,
+          }),
+      );
       if (current()) tab.entries = entries;
     } catch (e) {
       if (current()) tab.error = formatErrorMessage(e);
@@ -136,11 +142,16 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     tab.blobError = null;
     tab.restoreError = null;
     try {
-      const blob = await getBackend().blobRead({
-        path: source.path,
-        rev: tab.rev,
-        filePath: entry.path,
-      });
+      const blob = await useJobsStore().run(
+        String(i18n.global.t("history.readingFile", { file: entry.path, rev: tab.rev })),
+        source.path,
+        () =>
+          getBackend().blobRead({
+            path: source.path,
+            rev: tab.rev,
+            filePath: entry.path,
+          }),
+      );
       if (current()) tab.blob = blob;
     } catch (e) {
       if (current()) tab.blobError = formatErrorMessage(e);

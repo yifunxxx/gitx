@@ -68,6 +68,75 @@ vi.mock("./terminalConnection", () => ({
 }));
 
 enableAutoUnmount(afterEach);
+
+it.each([
+  ...["close", "closing", "unmount", "new-copy", "new-paste"].map((change) => ["copy", change]),
+  ...[
+    "close",
+    "closing",
+    "unmount",
+    "switch",
+    "hide",
+    "navigate",
+    "reopen",
+    "exit",
+    "typing",
+    "composition",
+    "native-paste",
+    "new-copy",
+  ].map((change) => ["paste", change]),
+])(
+  "ends the %s handler after %s while the external clipboard remains pending",
+  async (action, change) => {
+    const wrapper = await runningTerminal();
+    let reject!: (reason: Error) => void;
+    const pending = new Promise<never>((_resolve, no) => {
+      reject = no;
+    });
+    vi.mocked(
+      navigator.clipboard[action === "copy" ? "writeText" : "readText"],
+    ).mockReturnValueOnce(pending);
+    const handlers = wrapper.vm as unknown as { copy(): Promise<void>; paste(): Promise<void> };
+    let finished = false;
+    const running = handlers[action as "copy" | "paste"]().then(() => {
+      finished = true;
+    });
+    await flushPromises();
+    expect(finished).toBe(false);
+    let finishClose: (() => void) | undefined;
+    if (change === "closing")
+      mocks.connections[0].close.mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          finishClose = () => resolve(true);
+        }),
+      );
+    if (change === "close" || change === "closing")
+      await wrapper.get('[aria-label="terminal.close"]').trigger("click");
+    else if (change === "unmount") wrapper.unmount();
+    else if (change === "switch") await wrapper.get('[aria-label="terminal.new"]').trigger("click");
+    else if (change === "hide") await wrapper.setProps({ visible: false });
+    else if (change === "navigate") mocks.workspace.repoPath = "D:/second";
+    else if (change === "reopen") mocks.workspace.openGeneration++;
+    else if (change === "exit") mocks.connections[0].sink.exited(0);
+    else if (change === "typing")
+      mocks.terminals[0].handler(new KeyboardEvent("keydown", { key: "x", code: "KeyX" }));
+    else if (change === "composition" || change === "native-paste")
+      await wrapper
+        .get("[data-terminal-host]")
+        .trigger(change === "composition" ? "compositionstart" : "paste");
+    else await handlers[change === "new-copy" ? "copy" : "paste"]();
+    await flushPromises();
+    expect.soft(finished).toBe(true);
+    reject(new Error("late clipboard rejection"));
+    finishClose?.();
+    await running;
+    await flushPromises();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    if (change !== "new-paste") expect(mocks.terminals[0].paste).not.toHaveBeenCalled();
+    if (change === "closing") expect(mocks.terminals[0].dispose).toHaveBeenCalledOnce();
+  },
+);
+
 it("refreshes terminal colors when the material changes without a dark/light change", async () => {
   mount(TerminalView, { props: { visible: true }, attachTo: document.body });
   await flushPromises();
@@ -79,6 +148,44 @@ it("refreshes terminal colors when the material changes without a dark/light cha
   delete document.documentElement.dataset.theme;
   await flushPromises();
 });
+it.each([
+  ["copy", "copy"],
+  ["copy", "paste"],
+  ["paste", "paste"],
+])(
+  "keeps the new %s to %s cancellation handle after the old handler finishes",
+  async (first, next) => {
+    const wrapper = await runningTerminal();
+    const handlers = wrapper.vm as unknown as { copy(): Promise<void>; paste(): Promise<void> };
+    const rejects: ((reason: Error) => void)[] = [];
+    const finished: number[] = [];
+    function start(action: string, index: number) {
+      const pending = new Promise<never>((_resolve, reject) => {
+        rejects.push(reject);
+      });
+      vi.mocked(
+        navigator.clipboard[action === "copy" ? "writeText" : "readText"],
+      ).mockReturnValueOnce(pending);
+      return handlers[action as "copy" | "paste"]().then(() => {
+        finished.push(index);
+      });
+    }
+    const old = start(first!, 0);
+    if (first === "paste") {
+      await wrapper.setProps({ visible: false });
+      await wrapper.setProps({ visible: true });
+    }
+    const current = start(next!, 1);
+    await flushPromises();
+    expect.soft(finished).toEqual([0]);
+    wrapper.unmount();
+    await flushPromises();
+    expect.soft(finished).toEqual([0, 1]);
+    for (const reject of rejects) reject(new Error("late clipboard failure"));
+    await Promise.all([old, current]);
+    expect(mocks.terminals[0].paste).not.toHaveBeenCalled();
+  },
+);
 beforeEach(() => {
   terminalDirectoryRequests.value = [];
   mocks.terminals.length = mocks.connections.length = 0;

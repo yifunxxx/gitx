@@ -8,6 +8,8 @@ Click **Show Log** in the toolbar or **Log** in the bottom panel. Graph lines sh
 
 While reading, the details area and task queue identify the revision being loaded. On failure, the details area keeps the error and a **Retry** button. Retrying details preserves multiple selections and the Shift-range anchor. A successfully loaded empty commit explicitly shows that it has no changed files, distinguishing it from loading or failure.
 
+Clicking the focused commit again, or pressing an arrow key beyond the first or last row, keeps loaded details visible and shares any pending read. Adjusting multiple selections without changing the focus also avoids another read. After a failure, click the commit or **Retry** to read it again. Changing commits, reloading history, or a change in commit metadata still refreshes the details.
+
 ![Example commit graph and branch list](/screenshots/history-en.jpg)
 
 Ctrl-click selects multiple commits; Shift extends a range. The context menu can copy a revision, create a branch/tag, check out, compare, cherry-pick, or [rewrite history](./rewrite). Write actions depend on the number selected and repository state.
@@ -22,6 +24,12 @@ Ctrl-click selects multiple commits; Shift extends a range. The context menu can
 Confirming an input-method candidate does not apply filters or navigate; press Enter again after completing the text. Holding Enter or adding Ctrl, Alt, Shift, or Meta does not repeat these actions. Commit rows support continuous Up/Down navigation and Shift selection; ordinary Enter opens the commit's diff.
 
 Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
+
+**Load newer commits** adds a task identifying the source repository until reading finishes. If history changes during the read, the existing list and selection stay intact and an error appears. Click again to retry, or use **Back to latest** to reload; incompatible pages are not joined into a discontinuous history.
+
+**Load more** also checks the join with the last commit in the current list. It relocates that commit when history changes. If history shifts again during the read, it keeps the list and selection and reports that you can retry. The task remains until reading finishes; repeated clicks do not start duplicate loads.
+
+When several pages are loaded, background refresh checks each join and updates the list only after all reads succeed. If history changes cause a discontinuous page or duplicate commit, the current list, multiple selection, and details stay intact and a refresh error appears. Refresh again to retry.
 
 If the initial history query or a filter fails, the filter bar stays available so you can correct the condition, clear it, or use **Retry** in the error area. The failed view does not present old commits as current results. Retry uses the current input conditions and returns focus to the message filter.
 
@@ -46,7 +54,11 @@ The direction determines what counts as added or removed. Read labels again afte
 
 History follows earlier paths across renames. A first commit, deleted file, or merge commit may legitimately have an absent side; that alone is not a load failure.
 
+Load more checks the preceding page's last record and historical path. If added, removed, or rewritten history prevents a continuous join, the current list, selected revision, and diff stay visible. Use **Refresh** in the toolbar to reload the history. Ordinary read failures still support **Retry**. Pagination follows renames from the history tip, so earlier records remain available after a rename instead of ending the list prematurely.
+
 ## Browse the repository at a revision
+
+File history pages, revision diffs, directories, and file contents appear in the bottom-left task queue while being read, with their target and source repository. Revision-specific reads also show the revision. Click the task indicator to inspect concurrent reads. Entries end on success or failure; errors remain in their panels with retry controls. Closing a tab or switching projects does not prematurely mark a pending read as finished or send its result to the new page.
 
 Select a Log commit and use **Show Repository at Revision** (`Ctrl+Shift+O`). Browse directories and choose a file to read its historical text. **Up** goes to the parent, **Show History** opens file history, and **Compare with Local** compares it with the working file.
 
