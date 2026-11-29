@@ -27,6 +27,7 @@ import { useFileViewerStore } from "@/stores/fileViewerStore";
 import { useDiffStore } from "@/stores/diffStore";
 import { useFileOperationsStore } from "@/stores/fileOperationsStore";
 import {
+  activeFileDrag,
   currentFileDrag,
   endFileDrag,
   startFileDrag,
@@ -495,6 +496,19 @@ function onKeydown(event: KeyboardEvent) {
 function clearDrop() {
   dropTarget.value = null;
   clearTimeout(expandTimer);
+  expandTimer = undefined;
+}
+watch([activeFileDrag, () => operations.busy], clearDrop, { flush: "sync" });
+function dragLeave(event: DragEvent) {
+  const next = event.relatedTarget;
+  // Moving between a row's icon, label and background is still one hover.
+  if (
+    next instanceof Element &&
+    tree.value?.contains(next) &&
+    next.closest("[data-path]")?.getAttribute("data-path") === dropTarget.value
+  )
+    return;
+  clearDrop();
 }
 function dragStart(row: FileRow, event: DragEvent) {
   if (operations.busy || !workspace.folderPath) {
@@ -530,7 +544,22 @@ function dragOver(event: DragEvent, row?: FileRow) {
     dropTarget.value = directory;
     if (row?.kind === "directory" && !row.expanded)
       expandTimer = setTimeout(() => {
-        void files.expand(row.path);
+        expandTimer = undefined;
+        const current = files.rows.find((item) => item.path === directory);
+        if (
+          !disposed &&
+          visible.value &&
+          !operations.busy &&
+          dropTarget.value === directory &&
+          currentFileDrag(
+            workspace.folderPath,
+            workspace.navigationToken(),
+            workspace.appliedOpenToken(),
+          ) === source &&
+          current?.kind === "directory" &&
+          !current.expanded
+        )
+          void files.expand(directory);
       }, 650);
   }
 }
@@ -660,7 +689,7 @@ function drop(event: DragEvent, row?: FileRow) {
         @focus.self="list?.scrollToIndex(currentIndex)"
         @dragover="dragOver($event)"
         @drop.prevent="drop($event)"
-        @dragleave="clearDrop"
+        @dragleave="dragLeave"
       >
         <div
           v-if="files.error"

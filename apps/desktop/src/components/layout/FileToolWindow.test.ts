@@ -169,6 +169,7 @@ beforeEach(() => {
 afterEach(() => {
   endFileDrag();
   wrapper?.unmount();
+  vi.useRealTimers();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -508,6 +509,116 @@ it("drops selected files into a directory, supports copy and rejects stale navig
   mocks.ws.navigation++;
   await item("src").trigger("drop", { dataTransfer });
   expect(mocks.operation).toHaveBeenCalledTimes(1);
+});
+
+async function hoverDirectory() {
+  vi.useFakeTimers();
+  create();
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  await item("changed.txt").trigger("dragstart", { dataTransfer });
+  await item("src").trigger("dragover", { dataTransfer });
+  expect(dataTransfer.dropEffect).toBe("move");
+  return dataTransfer;
+}
+
+it("expands a drag target after continuous hovering without restarting on repeated dragover", async () => {
+  const dataTransfer = await hoverDirectory();
+  await vi.advanceTimersByTimeAsync(400);
+  await item("src").trigger("dragover", { dataTransfer });
+  await vi.advanceTimersByTimeAsync(249);
+  expect(mocks.tree.expand).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(mocks.tree.expand).toHaveBeenCalledExactlyOnceWith("src");
+});
+
+it("keeps the remaining hover delay when crossing children inside the same directory row", async () => {
+  const dataTransfer = await hoverDirectory();
+  await vi.advanceTimersByTimeAsync(400);
+  await item("src")
+    .get("button")
+    .trigger("dragleave", { relatedTarget: item("src").element });
+  expect(item("src").classes()).toContain("ring-ring");
+  await item("src").trigger("dragover", { dataTransfer });
+  await vi.advanceTimersByTimeAsync(250);
+  expect(mocks.tree.expand).toHaveBeenCalledExactlyOnceWith("src");
+});
+
+it("cancels directory expansion when leaving the hovered row for another row", async () => {
+  await hoverDirectory();
+  await vi.advanceTimersByTimeAsync(400);
+  await item("src").trigger("dragleave", { relatedTarget: item("clean.txt").element });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(mocks.tree.expand).not.toHaveBeenCalled();
+  expect(item("src").classes()).not.toContain("ring-ring");
+});
+
+it("starts a new delay for another directory and preserves a refreshed same-path target", async () => {
+  const dataTransfer = await hoverDirectory();
+  mocks.tree.rows.push(row("target", "directory"));
+  await nextTick();
+  await vi.advanceTimersByTimeAsync(400);
+  await item("target").trigger("dragover", { dataTransfer });
+  mocks.tree.rows = mocks.tree.rows.map((r: FileTreeRow) => ({ ...r }));
+  await nextTick();
+  await vi.advanceTimersByTimeAsync(649);
+  expect(mocks.tree.expand).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(mocks.tree.expand).toHaveBeenCalledExactlyOnceWith("target");
+});
+
+it("keeps normal drop behavior and cancels the pending expansion", async () => {
+  const dataTransfer = await hoverDirectory();
+  await vi.advanceTimersByTimeAsync(400);
+  await item("src").trigger("drop", { dataTransfer });
+  expect(mocks.operation).toHaveBeenCalledExactlyOnceWith("move", ["changed.txt"], "src");
+  expect(activeFileDrag.value).toBeNull();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(mocks.tree.expand).not.toHaveBeenCalled();
+});
+
+it.each(["end", "replace", "busy", "filtered", "expanded"])(
+  "does not expand an obsolete hover after %s changes",
+  async (reason) => {
+    await hoverDirectory();
+    await vi.advanceTimersByTimeAsync(400);
+    if (reason === "end") endFileDrag();
+    if (reason === "replace")
+      activeFileDrag.value = { ...activeFileDrag.value!, paths: ["clean.txt"] };
+    if (reason === "busy") mocks.operations.busy = true;
+    if (reason === "filtered")
+      mocks.tree.rows = mocks.tree.rows.filter((r: FileTreeRow) => r.path !== "src");
+    if (reason === "expanded") mocks.tree.rows[0].expanded = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(mocks.tree.expand).not.toHaveBeenCalled();
+    if (reason !== "filtered" && reason !== "expanded")
+      expect(item("src").classes()).not.toContain("ring-ring");
+  },
+);
+
+it("requires a fresh hover after an operation becomes busy and then idle", async () => {
+  const dataTransfer = await hoverDirectory();
+  await vi.advanceTimersByTimeAsync(400);
+  mocks.operations.busy = true;
+  await nextTick();
+  mocks.operations.busy = false;
+  await nextTick();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(mocks.tree.expand).not.toHaveBeenCalled();
+  await item("src").trigger("dragover", { dataTransfer });
+  await vi.advanceTimersByTimeAsync(650);
+  expect(mocks.tree.expand).toHaveBeenCalledExactlyOnceWith("src");
+});
+
+it.each(["navigation", "hide", "unmount"])("cancels directory hover on %s", async (reason) => {
+  await hoverDirectory();
+  await vi.advanceTimersByTimeAsync(400);
+  if (reason === "navigation") mocks.ws.navigation++;
+  if (reason === "hide") mocks.layout.activeLeftTab = "commit";
+  if (reason === "unmount") wrapper.unmount();
+  await nextTick();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(mocks.tree.expand).not.toHaveBeenCalled();
 });
 
 it("loads only when File is shown and reloads a reopened same-path workspace", async () => {
