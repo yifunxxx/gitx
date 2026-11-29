@@ -4,9 +4,13 @@ import DialogHost from "@/components/common/DialogHost.vue";
 import { closeDialog, openDialog, useDialogStack } from "@/composables/useDialog";
 import NewBranchDialog from "./NewBranchDialog.vue";
 import RenameBranchDialog from "./RenameBranchDialog.vue";
+import { i18n } from "@/i18n";
 
 let host: ReturnType<typeof mount>;
-beforeEach(() => { host = mount(DialogHost, { attachTo: document.body }); });
+beforeEach(() => {
+  i18n.global.locale.value = "en";
+  host = mount(DialogHost, { attachTo: document.body, global: { plugins: [i18n] } });
+});
 afterEach(() => { host.unmount(); });
 
 const cases = [

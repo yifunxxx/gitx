@@ -221,7 +221,7 @@ it.each([false, true])(
     mocks.dialog.mockResolvedValue({ name: "new-topic", checkout: false, force: false });
     await wrapper!
       .findAll("button")
-      .find((b) => b.text() === "New Branch…")!
+      .find((b) => b.text() === "branches.newBranch")!
       .trigger("click");
     await flushPromises();
     expect(mocks.backend.branchCreate).toHaveBeenCalledExactlyOnceWith({
@@ -242,7 +242,7 @@ it.each([false, true])(
       useBranchesStore().refs = { ...useBranchesStore().refs!, current: "f876ce0", detached: true };
     await wrapper!
       .findAll("button")
-      .find((b) => b.text() === "New Tag…")!
+      .find((b) => b.text() === "branches.newTag")!
       .trigger("click");
     await flushPromises();
     expect(mocks.dialog).toHaveBeenCalledWith(CreateTagDialog, {

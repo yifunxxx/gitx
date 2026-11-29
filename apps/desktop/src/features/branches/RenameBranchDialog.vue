@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
+import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { closeDialog } from "@/composables/useDialog";
 
 const props = defineProps<{ oldName: string; hasUpstream: boolean }>();
+const { t } = useI18n();
+const id = useId();
+const titleId = `${id}-title`;
+const inputId = `${id}-name`;
+const descriptionId = `${id}-description`;
 const newName = ref(props.oldName);
 const unsetUpstream = ref(props.hasUpstream);
 
 const invalid = computed(() => {
   const n = newName.value.trim();
-  if (!n || n === props.oldName) return "Enter a different name";
+  if (!n || n === props.oldName) return t("branchDialog.enterDifferentName");
   return null;
 });
 
@@ -28,21 +34,25 @@ function onEnter(event: KeyboardEvent) {
 
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
-    <div class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg">
-      <h2 class="text-sm font-semibold">Rename Branch</h2>
-      <p class="mt-1 text-[11px] text-muted-foreground">{{ props.oldName }}</p>
+    <div class="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-lg border bg-popover p-4 shadow-lg"
+      role="dialog" aria-modal="true" :aria-labelledby="titleId">
+      <h2 :id="titleId" class="text-sm font-semibold">{{ t("branchDialog.renameTitle") }}</h2>
+      <p :id="descriptionId" class="mt-1 break-all text-[11px] text-muted-foreground">{{ t("branchDialog.renameHint", { name: props.oldName }) }}</p>
+      <label :for="inputId" class="mt-3 block text-xs">{{ t("branchDialog.newName") }}</label>
       <input
+        :id="inputId"
         v-model="newName"
-        class="mt-3 h-8 w-full rounded-md border bg-background px-2 text-sm"
+        class="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        :aria-describedby="descriptionId"
         autofocus
         @keydown.enter="onEnter"
       />
       <label v-if="props.hasUpstream" class="mt-3 flex items-center gap-2 text-xs">
-        <input v-model="unsetUpstream" type="checkbox" /> Unset upstream
+        <input v-model="unsetUpstream" type="checkbox" /> {{ t("branchDialog.unsetUpstream") }}
       </label>
       <div class="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" size="sm" @click="closeDialog(null)">Cancel</Button>
-        <Button size="sm" :disabled="!!invalid" @click="ok">Rename</Button>
+        <Button variant="ghost" size="sm" @click="closeDialog(null)">{{ t("common.cancel") }}</Button>
+        <Button size="sm" :disabled="!!invalid" @click="ok">{{ t("branchDialog.rename") }}</Button>
       </div>
     </div>
   </div>
