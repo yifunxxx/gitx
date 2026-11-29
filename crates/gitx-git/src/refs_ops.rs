@@ -475,6 +475,21 @@ impl GitRunner {
         let sha = String::from_utf8_lossy(&sha_out.stdout).trim().to_string();
 
         self.backup_deleted_ref(cwd, "branch", &sha, cancel).await?;
+        // The backup command can run user hooks or overlap another Git process.
+        // Refuse an observed source change; keep native branch deletion for its
+        // worktree/merge checks. This is not a lock across the following command.
+        let current = self
+            .run(
+                GitInvocation::new(cwd, ["rev-parse", "--verify", &full_ref]),
+                cancel,
+            )
+            .await?;
+        if String::from_utf8_lossy(&current.stdout).trim() != sha {
+            return Err(AppError::new(
+                ErrorCode::GitCommandFailed,
+                format!("branch '{name}' changed while preparing deletion; refresh and retry"),
+            ));
+        }
         let flag = if force { "-D" } else { "-d" };
         let inv = GitInvocation::new(cwd, ["branch", flag, name])
             .kind(OpKind::Write)
@@ -590,18 +605,35 @@ impl GitRunner {
         name: &str,
         cancel: &CancellationToken,
     ) -> Result<String, AppError> {
-        let sha_inv =
-            GitInvocation::new(cwd, ["rev-parse", "--verify", &format!("refs/tags/{name}")])
-                .kind(OpKind::Read)
-                .git_bin(self.git_bin.clone());
+        let reference = format!("refs/tags/{name}");
+        let sha_inv = GitInvocation::new(cwd, ["rev-parse", "--verify", &reference])
+            .kind(OpKind::Read)
+            .git_bin(self.git_bin.clone());
         let sha_out = self.run(sha_inv, cancel).await?;
         let sha = String::from_utf8_lossy(&sha_out.stdout).trim().to_string();
-        self.backup_deleted_ref(cwd, "tag", &sha, cancel).await?;
-        let inv = GitInvocation::new(cwd, ["tag", "-d", name])
+        self.delete_tag_with_backup(cwd, &reference, &sha, cancel)
+            .await?;
+        Ok(sha)
+    }
+
+    async fn delete_tag_with_backup(
+        &self,
+        cwd: &Path,
+        reference: &str,
+        sha: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        // Tag deletion has no branch/worktree/config cleanup semantics. Couple
+        // its backup and compare-and-delete in one Git reference transaction.
+        // A changed source or failed backup aborts both updates under the locks.
+        let backup = format!("refs/gitx/backup/tag-{}", uuid::Uuid::new_v4());
+        let input = format!("create {backup}\0{sha}\0delete {reference}\0{sha}\0");
+        let inv = GitInvocation::new(cwd, ["update-ref", "--no-deref", "-z", "--stdin"])
+            .stdin(input.into_bytes())
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
-        Ok(sha)
+        Ok(())
     }
 
     async fn backup_deleted_ref(
@@ -677,4 +709,64 @@ fn parse_track(track: &str) -> (Option<u32>, Option<u32>) {
         }
     }
     (ahead, behind)
+}
+
+#[cfg(test)]
+mod delete_tag_tests {
+    use super::*;
+    use gitx_testkit::FixtureBuilder;
+    use std::process::Command;
+
+    fn git(path: &Path, args: &[&str]) -> String {
+        let output = Command::new("git")
+            .current_dir(path)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    }
+
+    async fn changed_source_aborts_transaction(remove: bool, packed: bool) {
+        let repo = FixtureBuilder::new().build("linear-history").unwrap();
+        let path = repo.path();
+        git(path, &["tag", "topic", "HEAD~1"]);
+        let expected = git(path, &["rev-parse", "refs/tags/topic"]);
+        if remove {
+            git(path, &["tag", "-d", "topic"]);
+        } else {
+            git(path, &["tag", "-f", "topic", "HEAD"]);
+        }
+        if packed {
+            git(path, &["pack-refs", "--all", "--prune"]);
+        }
+        let before = git(path, &["show-ref"]);
+        let result = GitRunner::new("git")
+            .delete_tag_with_backup(
+                path,
+                "refs/tags/topic",
+                &expected,
+                &CancellationToken::new(),
+            )
+            .await;
+        assert!(result.is_err(), "stale tag must abort: {result:?}");
+        assert_eq!(git(path, &["show-ref"]), before);
+        assert!(git(path, &["for-each-ref", "refs/gitx/backup"]).is_empty());
+        assert!(git(path, &["status", "--porcelain"]).is_empty());
+    }
+
+    #[tokio::test]
+    async fn moved_tag_aborts_backup_and_deletion() {
+        changed_source_aborts_transaction(false, false).await;
+    }
+
+    #[tokio::test]
+    async fn moved_packed_tag_aborts_backup_and_deletion() {
+        changed_source_aborts_transaction(false, true).await;
+    }
+
+    #[tokio::test]
+    async fn removed_tag_aborts_backup_and_deletion() {
+        changed_source_aborts_transaction(true, false).await;
+    }
 }
