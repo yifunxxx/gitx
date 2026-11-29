@@ -42,6 +42,8 @@ Ctrl-click toggles individual items; Shift extends a range. Dragging to a direct
 
 Hover over the Commit stripe entry while dragging to switch panels, then drop on a changelist to assign eligible changes. Dragging an unchanged file does not create a Git commit.
 
+Hover over a collapsed directory while dragging to expand it. Moving between that row's icon and name keeps the original hover delay. Leaving the target, ending the drag or switching projects cancels the pending action; a new drag needs a fresh hover before expanding a directory or switching panels.
+
 ## Useful context-menu commands
 
 - **Copy Path / Copy Relative Path** copies absolute or workspace-relative paths; multiple items can be copied together.

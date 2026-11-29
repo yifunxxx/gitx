@@ -1,15 +1,29 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { createPinia, disposePinia, setActivePinia } from "pinia";
-import { nextTick } from "vue";
+import { nextTick, reactive } from "vue";
 import ToolWindowStripe from "./ToolWindowStripe.vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { i18n } from "@/i18n";
 import { activeFileDrag, endFileDrag } from "@/features/file-tree/fileDrag";
 
+const mocks = vi.hoisted(() => ({ workspace: {} as any }));
+vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
+
 enableAutoUnmount(afterEach);
 let pinia: ReturnType<typeof createPinia>;
 beforeEach(() => {
+  mocks.workspace = reactive({
+    folderPath: "C:/p",
+    navigation: 1,
+    applied: 1,
+    navigationToken() {
+      return this.navigation;
+    },
+    appliedOpenToken() {
+      return this.applied;
+    },
+  });
   localStorage.clear();
   pinia = createPinia();
   setActivePinia(pinia);
@@ -33,6 +47,76 @@ it("reveals Commit after hovering with a File drag and cancels early exits", asy
   await commit.trigger("dragleave");
   await vi.advanceTimersByTimeAsync(500);
   expect(layout.activeLeftTab).toBe("file");
+  await commit.trigger("dragover");
+  await vi.advanceTimersByTimeAsync(450);
+  expect(layout.activeLeftTab).toBe("commit");
+});
+
+it.each(["end", "replace", "navigation", "folder", "applied", "unmount"])(
+  "does not reveal Commit from an old hover after %s",
+  async (reason) => {
+    vi.useFakeTimers();
+    const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
+    const layout = useLayoutStore();
+    layout.showLeftTab("file");
+    activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
+    await wrapper.findAll("button")[0]!.trigger("dragover");
+    await vi.advanceTimersByTimeAsync(300);
+    if (reason === "end") endFileDrag();
+    if (reason === "replace")
+      activeFileDrag.value = { folder: "C:/p", paths: ["b"], navigation: 1, applied: 1 };
+    if (reason === "navigation") mocks.workspace.navigation++;
+    if (reason === "folder") mocks.workspace.folderPath = "C:/other";
+    if (reason === "applied") mocks.workspace.applied++;
+    if (reason === "unmount") wrapper.unmount();
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(layout.activeLeftTab).toBe("file");
+  },
+);
+
+it("starts a full new hover delay for a new drag after the old drag ends", async () => {
+  vi.useFakeTimers();
+  const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
+  const layout = useLayoutStore();
+  layout.showLeftTab("file");
+  const commit = wrapper.findAll("button")[0]!;
+  activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
+  await commit.trigger("dragover");
+  await vi.advanceTimersByTimeAsync(300);
+  endFileDrag();
+  activeFileDrag.value = { folder: "C:/p", paths: ["b"], navigation: 1, applied: 1 };
+  await commit.trigger("dragover");
+  await vi.advanceTimersByTimeAsync(449);
+  expect(layout.activeLeftTab).toBe("file");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(layout.activeLeftTab).toBe("commit");
+});
+
+it("rejects hovering a drag from a previous workspace generation", async () => {
+  vi.useFakeTimers();
+  const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
+  const layout = useLayoutStore();
+  layout.showLeftTab("file");
+  activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 0, applied: 1 };
+  await wrapper.findAll("button")[0]!.trigger("dragover");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(layout.activeLeftTab).toBe("file");
+});
+
+it("allows a fresh hover after the previous timer has already switched panels", async () => {
+  vi.useFakeTimers();
+  const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
+  const layout = useLayoutStore();
+  layout.showLeftTab("file");
+  const commit = wrapper.findAll("button")[0]!;
+  activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
+  await commit.trigger("dragover");
+  await vi.advanceTimersByTimeAsync(450);
+  expect(layout.activeLeftTab).toBe("commit");
+  endFileDrag();
+  layout.showLeftTab("file");
+  activeFileDrag.value = { folder: "C:/p", paths: ["b"], navigation: 1, applied: 1 };
   await commit.trigger("dragover");
   await vi.advanceTimersByTimeAsync(450);
   expect(layout.activeLeftTab).toBe("commit");

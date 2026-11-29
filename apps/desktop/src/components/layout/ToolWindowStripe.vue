@@ -1,24 +1,48 @@
 <script setup lang="ts">
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useI18n } from "vue-i18n";
-import { onBeforeUnmount } from "vue";
-import { activeFileDrag } from "@/features/file-tree/fileDrag";
+import { onBeforeUnmount, watch } from "vue";
+import { activeFileDrag, currentFileDrag } from "@/features/file-tree/fileDrag";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const layout = useLayoutStore();
+const workspace = useWorkspaceStore();
 const { t } = useI18n();
 let dragTimer: ReturnType<typeof setTimeout> | undefined;
+function currentDrag() {
+  return currentFileDrag(
+    workspace.folderPath,
+    workspace.navigationToken(),
+    workspace.appliedOpenToken(),
+  );
+}
 function hoverCommit(event: DragEvent) {
-  if (!activeFileDrag.value) return;
+  const source = currentDrag();
+  if (!source) {
+    leaveCommit();
+    return;
+  }
   event.preventDefault();
   if (!dragTimer)
     dragTimer = setTimeout(() => {
-      if (activeFileDrag.value) layout.showLeftTab("commit");
+      dragTimer = undefined;
+      if (currentDrag() === source) layout.showLeftTab("commit");
     }, 450);
 }
 function leaveCommit() {
   clearTimeout(dragTimer);
   dragTimer = undefined;
 }
+watch(
+  [
+    activeFileDrag,
+    () => workspace.folderPath,
+    () => workspace.navigationToken(),
+    () => workspace.appliedOpenToken(),
+  ],
+  leaveCommit,
+  { flush: "sync" },
+);
 onBeforeUnmount(leaveCommit);
 </script>
 
