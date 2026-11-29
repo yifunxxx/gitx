@@ -476,8 +476,8 @@ impl GitRunner {
 
         self.backup_deleted_ref(cwd, "branch", &sha, cancel).await?;
         // The backup command can run user hooks or overlap another Git process.
-        // Refuse an observed source change; keep native branch deletion for its
-        // worktree/merge checks. This is not a lock across the following command.
+        // Refuse an observed source change early. The final command also checks
+        // under Git's reference locks while retaining native branch semantics.
         let current = self
             .run(
                 GitInvocation::new(cwd, ["rev-parse", "--verify", &full_ref]),
@@ -490,11 +490,10 @@ impl GitRunner {
                 format!("branch '{name}' changed while preparing deletion; refresh and retry"),
             ));
         }
-        let flag = if force { "-D" } else { "-d" };
-        let inv = GitInvocation::new(cwd, ["branch", flag, name])
-            .kind(OpKind::Write)
-            .git_bin(self.git_bin.clone());
-        match self.run(inv, cancel).await {
+        match self
+            .guarded_branch_delete(cwd, name, force, &sha, cancel)
+            .await
+        {
             Ok(_) => Ok(sha),
             Err(e) => {
                 let msg = e.message.to_lowercase();

@@ -2,6 +2,7 @@
 
 #![allow(clippy::result_large_err)]
 
+mod branch_delete_guard;
 mod changelist_blobs;
 mod changelist_ops;
 mod clone_ops;
