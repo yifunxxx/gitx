@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { EditorState, RangeSetBuilder } from "@codemirror/state";
 import {
   EditorView,
+  keymap,
   lineNumbers,
   Decoration,
   gutter,
@@ -11,6 +12,9 @@ import {
 } from "@codemirror/view";
 import type { DiffHunk } from "@/lib/backend";
 import { editorChrome } from "@/features/editor/editorChrome";
+import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
+import { editorSearchHighlight } from "@/features/editor/editorSearch";
+import EditorFindBar from "@/features/editor/EditorFindBar.vue";
 import { computeSideInlineRanges, computeUnifiedInlineRanges, type CharRange } from "./inlineDiff";
 import { countHunkLines } from "./collapsedDiff";
 import { contentFingerprint } from "./diffPaint";
@@ -29,6 +33,8 @@ const props = defineProps<{
   enableInline?: boolean;
   /** Identifies this tab's content and display mode. */
   paintKey?: string;
+  /** Optional file path used for lightweight syntax highlighting. */
+  filePath?: string;
   initialViewState?: DiffPaneViewState;
 }>();
 
@@ -38,6 +44,7 @@ const emit = defineEmits<{
 }>();
 
 const hostRef = ref<HTMLDivElement | null>(null);
+const findBar = ref<InstanceType<typeof EditorFindBar> | null>(null);
 
 let view: EditorView | null = null;
 let syncing = false;
@@ -372,7 +379,41 @@ function mountNow() {
         // A diff is a snapshot. Only refreshed props may replace its content;
         // commands/input transactions must still allow selection and scrolling.
         EditorState.changeFilter.of(() => false),
+        keymap.of([
+          {
+            key: "Mod-f",
+            run: () => {
+              void findBar.value?.open("find");
+              return true;
+            },
+            preventDefault: true,
+          },
+          {
+            key: "F3",
+            run: () => {
+              findBar.value?.findNext();
+              return true;
+            },
+            preventDefault: true,
+          },
+          {
+            key: "Shift-F3",
+            run: () => {
+              findBar.value?.findPrev();
+              return true;
+            },
+            preventDefault: true,
+          },
+        ]),
         ...editorChrome({ caret: false }),
+        ...lightweightEditorHighlights({
+          filePath: props.filePath,
+          activeLine: false,
+          paragraph: false,
+          wordMatch: true,
+          brackets: true,
+        }),
+        ...editorSearchHighlight(),
         theme(),
         EditorView.decorations.of(deco),
       ],
@@ -513,8 +554,20 @@ watch(
   () => scheduleMount(),
   { flush: "post" },
 );
+function handleKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+    if (event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      event.stopPropagation();
+      void findBar.value?.open("find");
+    }
+  }
+}
 </script>
 
 <template>
-  <div ref="hostRef" data-diff-pane class="h-full min-h-0 overflow-hidden" />
+  <div data-diff-pane class="flex h-full min-h-0 flex-col overflow-hidden" @keydown="handleKeydown">
+    <EditorFindBar ref="findBar" :get-view="() => view" :editable="false" />
+    <div ref="hostRef" class="min-h-0 flex-1 overflow-hidden" />
+  </div>
 </template>

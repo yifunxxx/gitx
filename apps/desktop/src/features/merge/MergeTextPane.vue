@@ -4,6 +4,8 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, historyKeymap, redo } from "@codemirror/commands";
 import { editorChrome } from "@/features/editor/editorChrome";
+import { editorSearchHighlight } from "@/features/editor/editorSearch";
+import EditorFindBar from "@/features/editor/EditorFindBar.vue";
 import { mergeViewConfig } from "./mergeDocument";
 
 const props = defineProps<{
@@ -16,6 +18,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ change: [id: string, state: EditorState, docChanged: boolean] }>();
 const host = ref<HTMLElement | null>(null);
+const findBar = ref<InstanceType<typeof EditorFindBar> | null>(null);
 let view: EditorView | undefined;
 let resize: ResizeObserver | undefined;
 function config() {
@@ -28,11 +31,45 @@ function config() {
     }),
     lineNumbers(),
     keymap.of([
+      {
+        key: "Mod-f",
+        run: () => {
+          void findBar.value?.open("find");
+          return true;
+        },
+        preventDefault: true,
+      },
+      {
+        key: "Mod-h",
+        run: () => {
+          if (!props.editable || props.disabled) return false;
+          void findBar.value?.open("replace");
+          return true;
+        },
+        preventDefault: true,
+      },
+      {
+        key: "F3",
+        run: () => {
+          findBar.value?.findNext();
+          return true;
+        },
+        preventDefault: true,
+      },
+      {
+        key: "Shift-F3",
+        run: () => {
+          findBar.value?.findPrev();
+          return true;
+        },
+        preventDefault: true,
+      },
       { key: "Mod-Shift-z", run: redo, preventDefault: true },
       ...defaultKeymap,
       ...historyKeymap,
     ]),
     ...editorChrome({ caret: !!props.editable && !props.disabled }),
+    ...editorSearchHighlight(),
     props.extensions ?? [],
     EditorView.updateListener.of((update) => {
       if (props.editable) emit("change", props.ownerId, update.state, update.docChanged);
@@ -133,8 +170,25 @@ onBeforeUnmount(() => {
   view?.destroy();
   view = undefined;
 });
+function handleKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+    const k = event.key.toLowerCase();
+    if (k === "f") {
+      event.preventDefault();
+      event.stopPropagation();
+      void findBar.value?.open("find");
+    } else if (k === "h" && props.editable && !props.disabled) {
+      event.preventDefault();
+      event.stopPropagation();
+      void findBar.value?.open("replace");
+    }
+  }
+}
 </script>
 
 <template>
-  <div ref="host" class="min-h-0 min-w-0 flex-1 overflow-hidden" data-merge-pane />
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-merge-pane @keydown="handleKeydown">
+    <EditorFindBar ref="findBar" :get-view="() => view" :editable="!!editable && !disabled" />
+    <div ref="host" class="min-h-0 min-w-0 flex-1 overflow-hidden" />
+  </div>
 </template>

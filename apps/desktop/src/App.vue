@@ -11,6 +11,7 @@ import GitToolWindow from "@/components/layout/GitToolWindow.vue";
 import StatusBar from "@/components/layout/StatusBar.vue";
 import JobsPopup from "@/components/layout/JobsPopup.vue";
 import FindActionPalette from "@/components/layout/FindActionPalette.vue";
+import GlobalSearchPalette from "@/components/layout/GlobalSearchPalette.vue";
 import VcsOperationsPopup from "@/components/layout/VcsOperationsPopup.vue";
 import CustomContextMenuHost from "@/components/layout/CustomContextMenuHost.vue";
 import ToastHost from "@/components/common/ToastHost.vue";
@@ -65,6 +66,11 @@ function onKeydown(e: KeyboardEvent) {
   if (matchShortcut(e, "ctrl+shift+a") || matchShortcut(e, "meta+shift+a")) {
     e.preventDefault();
     layout.findActionOpen = true;
+    return;
+  }
+  if (matchShortcut(e, "ctrl+shift+f") || matchShortcut(e, "meta+shift+f")) {
+    e.preventDefault();
+    layout.globalSearchOpen = true;
     return;
   }
   const id = findActionIdByEvent(e);
@@ -179,6 +185,7 @@ onUnmounted(() => {
       <StatusBar />
       <JobsPopup />
       <FindActionPalette />
+      <GlobalSearchPalette />
       <VcsOperationsPopup />
       <CustomContextMenuHost />
       <ToastHost />

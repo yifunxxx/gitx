@@ -107,3 +107,13 @@ it("closes on repository navigation and cancels delayed focus after unmount", as
   await flushPromises();
   expect(document.activeElement).toBe(opener);
 });
+
+it("seeds the palette query from the active input selection when opened", async () => {
+  const field = document.createElement("input");
+  field.value = "commit settings";
+  document.body.append(field);
+  field.focus();
+  field.setSelectionRange(7, 15);
+  await open();
+  expect(wrapper.get<HTMLInputElement>("input").element.value).toBe("settings");
+});

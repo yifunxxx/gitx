@@ -32,6 +32,28 @@
   --selection-foreground: 10 10 10;
   --hover-surface: 0 0 0 / 0.08;
 
+  /* Lightweight editor syntax, paragraph & search highlights (light) */
+  --cm-tok-comment: #6a737d;
+  --cm-tok-string: #0a7d42;
+  --cm-tok-keyword: #af1d78;
+  --cm-tok-type: #0550ae;
+  --cm-tok-number: #b45309;
+  --cm-tok-function: #6f42c1;
+  --cm-tok-property: #0a58ca;
+  --cm-tok-operator: #4b5563;
+  --cm-tok-tag: #116329;
+  --cm-tok-attr: #6f42c1;
+  --cm-tok-heading: #0550ae;
+  --cm-tok-quote: #57606a;
+  --cm-active-line: 0 0 0 / 0.035;
+  --cm-active-paragraph: 37 99 235 / 0.045;
+  --cm-active-paragraph-border: 37 99 235 / 0.34;
+  --cm-word-match: 37 99 235 / 0.16;
+  --cm-word-match-border: 37 99 235 / 0.42;
+  --cm-bracket-match: 14 165 233 / 0.24;
+  --cm-search-match: 234 179 8 / 0.32;
+  --cm-search-match-current: 249 115 22 / 0.52;
+
   --dbx-radius-sm: 4px;
   --dbx-radius-md: 4px;
   --dbx-radius-lg: 6px;
@@ -81,6 +103,28 @@
   --selection: 96 165 250 / 0.55;
   --selection-foreground: 248 250 252;
   --hover-surface: 255 255 255 / 0.12;
+
+  /* Lightweight editor syntax, paragraph & search highlights (dark) */
+  --cm-tok-comment: #8b949e;
+  --cm-tok-string: #86efac;
+  --cm-tok-keyword: #f472b6;
+  --cm-tok-type: #7dd3fc;
+  --cm-tok-number: #fbbf24;
+  --cm-tok-function: #c4b5fd;
+  --cm-tok-property: #93c5fd;
+  --cm-tok-operator: #a1a1aa;
+  --cm-tok-tag: #6ee7b7;
+  --cm-tok-attr: #d8b4fe;
+  --cm-tok-heading: #93c5fd;
+  --cm-tok-quote: #9ca3af;
+  --cm-active-line: 255 255 255 / 0.045;
+  --cm-active-paragraph: 96 165 250 / 0.065;
+  --cm-active-paragraph-border: 96 165 250 / 0.38;
+  --cm-word-match: 96 165 250 / 0.22;
+  --cm-word-match-border: 96 165 250 / 0.5;
+  --cm-bracket-match: 56 189 248 / 0.28;
+  --cm-search-match: 250 204 21 / 0.28;
+  --cm-search-match-current: 251 146 60 / 0.56;
 }
 
 html[data-corner-style="large"] {

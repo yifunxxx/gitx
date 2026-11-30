@@ -1,19 +1,20 @@
 # gitx 测试与优化台账
 
-更新日期：2026-11-18。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
+更新日期：2026-11-30。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
 
 ## 当前进度
 
-代码位于 `master` 分支 `392e74e`（0.1.38）。2026-11-18 针对用户反馈的“Commit 区滚动/使用过程偶发卡顿后恢复”完成前端主线程热点优化（登记为 QA-034）。
+代码位于 `master` 分支 `07b3df5`（0.1.38）之上。2026-11-30 针对用户反馈的“文件编辑器缺少轻量代码/段落高亮、选中词查找未复用在查找框（含全局搜索）及编辑器惯用操作优化”完成前端零新依赖实现与回归验证（登记为 QA-035）。
 
-当前登记 **7 项未关闭事项**：原 6 项（QA-023、QA-032、QA-007、QA-008、QA-009、QA-010）加本轮新增 QA-034（代码与前端自动验证完成，待原生实测及后端忽略目录/全量 `log_locate` 进一步排查）。它们是当前已知清单，不是整个项目潜在问题的总量；不据此计算完成百分比。
+当前登记 **8 项未关闭事项**：原 7 项（QA-034、QA-023、QA-032、QA-007、QA-008、QA-009、QA-010）加本轮新增 QA-035（代码与前端自动验证完成，待原生界面实测）。它们是当前已知清单，不是整个项目潜在问题的总量；不据此计算完成百分比。
 
-本轮最新完整前端 129 文件 / 1090 项通过（含 `changesStore` 刷新去重与 `VirtualList` 锚点零写回新增回归）、类型检查、Vite 生产构建及修改文件 Oxlint（0 警告 0 错误）通过。本机当前环境未配置 Cargo/Rust 工具链且本次未修改 Rust 代码，未运行 Rust 测试、Windows 原生构建或原生 GUI 实测；原安装版 `D:/gitx/gitx.exe` 尚未替换。已提交/已推送不等于用户正在运行的安装版已更新。
+本轮最新完整前端 132 文件 / 1105 项通过（含新增轻量高亮、编辑器查找/替换/快捷键、全局搜索选词复用等 15 项回归）、类型检查、Vite 生产构建及修改文件 Oxlint（0 警告 0 错误）通过。本机当前环境未配置 Cargo/Rust 工具链且本次未修改 Rust 代码，未运行 Rust 测试、Windows 原生构建或原生 GUI 实测；原安装版 `D:/gitx/gitx.exe` 尚未替换。已提交/已推送不等于用户正在运行的安装版已更新。
 
 ## 未关闭事项
 
 | 编号 | 类型 / 状态 | 发现的问题或需求 | 当前工作及下一步 |
 | --- | --- | --- | --- |
+| QA-035 | 功能改进 / 待原生实测 | 文件编辑器缺少轻量代码/段落高亮、选中词查找未自动复用进查找框（含全局搜索）及部分编辑器惯用快捷键（多光标选词、行注释、Tab 缩进、上下移/复制行、查找替换）。 | 已零新依赖实现 `lightweightHighlight.ts`（按可见视口词法高亮、连续多行段落高亮、当前行/同词/括号配对高亮与深浅主题配色）、`editorSearch.ts` + `EditorFindBar.vue`（选词复用查找/替换、单次事务可撤销全部替换、`Mod-f`/`Mod-h`/`F3`/`Mod-d`/`Mod-/`/行移动复制/Tab 缩进），并接入 `FileViewer`、`CodeMirrorDiff`、`MergeTextPane`、`FindActionPalette` 与 `GlobalSearchPalette`（`Ctrl+Shift+F`）。完整前端 132 文件 / 1105 项、类型检查、生产构建及 Oxlint 通过。下一步：原生构建后实测深浅主题视觉对比度、中文输入法与编辑器快捷键交互。 |
 | QA-034 | 功能改进 / 待原生实测 | 使用软件尤其是 Commit 区滚动时偶发卡住后恢复：后台刷新无条件深层替换 `changesStore` 状态、Changelist 分配 $O(L \cdot N \cdot M)$ 线性查找、`buildPathTree` 反复调用 `localeCompare`、`VirtualList` 锚定重复写 `scrollTop` 与 `MutationObserver` 二次回调、`LogView` 行按钮全局过渡及 `graphLayout` 单父提交 Set 分配造成主线程卡顿；此外 `gitx-watch` 未过滤 `.gitignore` 目录且 `log_locate` 仍扫全库。 | 前端热点已优化并补 2 项回归测试；完整前端 129 文件 / 1090 项、类型检查、生产构建及修改文件 Oxlint 通过。下一步：在原生构建后验证 Commit/Log 滚轮流畅度（结合 `gitx.perfLog=1`），并评估 `gitx-watch` 与 `log_locate` 进一步后端优化。 |
 | QA-032 | 回归异常 / 待核查 | 完整 Rust 回归中，Smart rebase 取消测试等待 pre-rebase hook 标记超时，尚未执行取消与恢复断言；同组另 10 项通过。 | 原测试单独运行通过；改善测试取消后清理、提前返回诊断及准备阶段时限，11 并行复查全部通过，但 hook 测量未超过原时限，首次根因仍未确认。[证据与限制](qa-smart-cancel-wait-2026-11-17.md)。产品逻辑未改。 |
 | QA-023 | 回归异常 / 待核查 | QA-006 并行 Git 回归中，原有 binary_unshelve_roundtrip 测试一次在 unshelve 报 Shelf entry not found；该测试不触发到期维护。 | 2026-11-17 另完成 12 轮、每轮 6 并行测试，全部通过但未确认根因，见 [续查证据](qa-shelf-intermittent-2026-11-17.md)。首轮失败日志和目录诊断保留；`92402cc` 是另一测试的时序修复，不能当作根因修复。 |
@@ -83,6 +84,8 @@
 - Unshelve 早期报告中列出的创建保护、部分应用、元数据/原子存储已有后续修复，不重复计入未关闭事项。
 
 ## 更新记录
+
+2026-11-30 登记并推进 QA-035（轻量编辑器代码/段落高亮、选词复用查找与全局搜索、编辑器惯用操作优化）：零新增外部依赖，实现基于可见视口扫描的轻量多语言词法高亮、连续多行段落高亮、当前行/同词匹配/括号配对高亮与深浅主题 CSS 变量；实现 `editorSearch.ts` 与 `EditorFindBar.vue`（选词优先复用、大小写/全词/正则、单步可撤销替换），为 `FileViewer` 补齐 `Mod-f`/`Mod-h`/`F3`/`Mod-d`/`Mod-/`/行移动复制/删行/Tab 缩进与右键查找替换，同步为 `CodeMirrorDiff` 与 `MergeTextPane` 接入查找与轻量高亮；为 `FindActionPalette` 与新增 `GlobalSearchPalette`（`Ctrl+Shift+F`）接入活动选区词复用与行级跳转。完整前端 132 文件 / 1105 项、类型检查、Vite 生产构建及修改文件 Oxlint 通过；未运行 Rust/原生构建与原生 GUI 实测，安装版未更新。
 
 2026-11-18 登记并推进 QA-034（Commit/Log 滚动与后台刷新卡顿优化）：将 `changesStore` 的 `snapshot`/`changelists` 改为 `shallowRef` 并增加内容判等跳过无变化替换，引入 `assignmentByPath` Map 与 `checkedSet` 消除 $O(N \cdot M)$ 查找；`buildPathTree` 缓存 `Intl.Collator`；`VirtualList` 在 `stripTitles` 后清空自触发 `MutationObserver` 记录并在 `preserveScrollAnchor` 命中原位时免 `findIndex` 与冗余 `scrollTop` 写入；`LogView` 行按钮禁用全局 CSS 过渡，`graphLayout` 单父提交免 `Set` 分配，`logStore` 窗口未变时跳过选中态重算。完整前端 129 文件 / 1090 项、类型检查、Vite 生产构建及修改文件 Oxlint 通过；未运行 Rust/原生构建与原生 GUI 实测，安装版未更新。
 

@@ -1,19 +1,33 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
+  copyLineDown,
+  copyLineUp,
   defaultKeymap,
+  deleteLine,
   history,
   historyKeymap,
+  indentWithTab,
+  moveLineDown,
+  moveLineUp,
   redo,
   redoDepth,
   selectAll,
   undo,
   undoDepth,
 } from "@codemirror/commands";
+import { Search } from "@lucide/vue";
 import { fileChangeHighlights } from "./fileChangeHighlights";
 import { editorChrome } from "@/features/editor/editorChrome";
+import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
+import {
+  editorSearchHighlight,
+  selectWordOrNextOccurrence,
+  toggleLineComment,
+} from "@/features/editor/editorSearch";
+import EditorFindBar from "@/features/editor/EditorFindBar.vue";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { useI18n } from "vue-i18n";
@@ -24,10 +38,20 @@ const { t } = useI18n();
 
 const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
 const host = ref<HTMLDivElement | null>(null);
+const findBar = ref<InstanceType<typeof EditorFindBar> | null>(null);
 let view: EditorView | null = null;
 const highlights = new Compartment();
 
-type MenuAction = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "save";
+type MenuAction =
+  | "undo"
+  | "redo"
+  | "cut"
+  | "copy"
+  | "paste"
+  | "find"
+  | "replace"
+  | "selectAll"
+  | "save";
 type MenuState = {
   x: number;
   y: number;
@@ -91,6 +115,10 @@ function menuDisabled(action: MenuAction) {
       return !state.hasSelection;
     case "paste":
       return !state.editable;
+    case "find":
+      return false;
+    case "replace":
+      return !state.editable;
     case "selectAll":
       return false;
     case "save":
@@ -103,6 +131,14 @@ async function runMenu(action: MenuAction) {
   const current = tab.value;
   closeMenu();
   if (!live || !current) return;
+  if (action === "find") {
+    await findBar.value?.open("find");
+    return;
+  }
+  if (action === "replace") {
+    await findBar.value?.open("replace");
+    return;
+  }
   live.focus();
   switch (action) {
     case "undo":
@@ -186,6 +222,45 @@ function canApplyClipboard(
   );
 }
 
+function applyRevealIfPending() {
+  const req = store.revealRequest;
+  if (!req || !view || !tab.value || req.tabId !== tab.value.id) return;
+  const doc = view.state.doc;
+  const lineNum = Math.min(Math.max(1, req.line), doc.lines);
+  const line = doc.line(lineNum);
+  const col = Math.min(req.col ?? 0, line.length);
+  const from = line.from + col;
+  const to = Math.min(line.to, from + (req.length ?? 0));
+  view.dispatch({
+    selection: EditorSelection.range(from, to),
+    scrollIntoView: true,
+  });
+  view.focus();
+  store.revealRequest = null;
+}
+
+function handleContainerKeydown(event: KeyboardEvent) {
+  if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    openMenu(event);
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+    const k = event.key.toLowerCase();
+    if (k === "f") {
+      event.preventDefault();
+      event.stopPropagation();
+      void findBar.value?.open("find");
+      return;
+    }
+    if (k === "h" && tab.value?.editable) {
+      event.preventDefault();
+      event.stopPropagation();
+      void findBar.value?.open("replace");
+      return;
+    }
+  }
+}
+
 function mount() {
   release();
   if (!host.value || !tab.value || tab.value.loading) return;
@@ -197,6 +272,7 @@ function mount() {
     state: EditorState.create({
       doc: text,
       extensions: [
+        EditorState.allowMultipleSelections.of(true),
         lineNumbers(),
         history(),
         keymap.of([
@@ -208,12 +284,63 @@ function mount() {
             },
             preventDefault: true,
           },
+          {
+            key: "Mod-f",
+            run: () => {
+              void findBar.value?.open("find");
+              return true;
+            },
+            preventDefault: true,
+          },
+          {
+            key: "Mod-h",
+            run: () => {
+              if (!current.editable) return false;
+              void findBar.value?.open("replace");
+              return true;
+            },
+            preventDefault: true,
+          },
+          {
+            key: "F3",
+            run: () => {
+              findBar.value?.findNext();
+              return true;
+            },
+            preventDefault: true,
+          },
+          {
+            key: "Shift-F3",
+            run: () => {
+              findBar.value?.findPrev();
+              return true;
+            },
+            preventDefault: true,
+          },
+          {
+            key: "Mod-d",
+            run: selectWordOrNextOccurrence,
+            preventDefault: true,
+          },
+          {
+            key: "Mod-/",
+            run: (v) => toggleLineComment(v, current.path),
+            preventDefault: true,
+          },
+          { key: "Alt-ArrowUp", run: moveLineUp, preventDefault: true },
+          { key: "Alt-ArrowDown", run: moveLineDown, preventDefault: true },
+          { key: "Shift-Alt-ArrowUp", run: copyLineUp, preventDefault: true },
+          { key: "Shift-Alt-ArrowDown", run: copyLineDown, preventDefault: true },
+          { key: "Mod-Shift-k", run: deleteLine, preventDefault: true },
           { key: "Mod-Shift-z", run: redo, preventDefault: true },
+          indentWithTab,
           ...defaultKeymap,
           ...historyKeymap,
         ]),
         EditorView.editable.of(!!current.editable),
         ...editorChrome({ caret: !!current.editable }),
+        ...lightweightEditorHighlights({ filePath: current.path }),
+        ...editorSearchHighlight(),
         EditorView.theme({
           "&": {
             height: "100%",
@@ -239,6 +366,7 @@ function mount() {
           if (!update.docChanged) return;
           if (tab.value !== current || !store.tabs.includes(current)) return;
           store.setDocument(current.id, update.state.doc.toString());
+          if (findBar.value?.isOpen) findBar.value.recompute();
         }),
         EditorView.domEventHandlers({
           contextmenu: (event, editorView) => {
@@ -259,6 +387,8 @@ function mount() {
       ],
     }),
   });
+  if (findBar.value?.isOpen) findBar.value.recompute();
+  applyRevealIfPending();
 }
 
 onBeforeUnmount(() => {
@@ -286,12 +416,17 @@ watch(
   },
   { flush: "post" },
 );
+watch(
+  () => store.revealRequest?.seq,
+  () => applyRevealIfPending(),
+  { flush: "post" },
+);
 
 const menuActions = computed(() => {
   const selected = menu.value?.hasSelection;
   const actions: MenuAction[] = selected
-    ? ["cut", "copy", "paste", "undo", "redo", "selectAll", "save"]
-    : ["undo", "redo", "paste", "selectAll", "save"];
+    ? ["cut", "copy", "paste", "find", "replace", "undo", "redo", "selectAll", "save"]
+    : ["find", "replace", "undo", "redo", "paste", "selectAll", "save"];
   return actions;
 });
 </script>
@@ -300,16 +435,25 @@ const menuActions = computed(() => {
   <div
     v-if="tab"
     class="flex h-full min-h-0 flex-col"
-    @keydown="
-      ($event.key === 'ContextMenu' || ($event.shiftKey && $event.key === 'F10')) && openMenu($event)
-    "
+    @keydown="handleContainerKeydown"
   >
     <div class="flex h-8 items-center gap-2 border-b bg-dbx-chrome px-2 text-xs">
-      <span class="font-medium">{{ tab.path }}</span>
-      <span class="text-muted-foreground">vs HEAD</span>
-      <span v-if="tab.dirty" class="text-muted-foreground">· {{ t("editor.unsaved") }}</span>
-      <span v-if="tab.saving" class="text-muted-foreground">· {{ t("editor.saving") }}</span>
+      <span class="truncate font-medium">{{ tab.path }}</span>
+      <span class="shrink-0 text-muted-foreground">vs HEAD</span>
+      <span v-if="tab.dirty" class="shrink-0 text-muted-foreground">· {{ t("editor.unsaved") }}</span>
+      <span v-if="tab.saving" class="shrink-0 text-muted-foreground">· {{ t("editor.saving") }}</span>
+      <button
+        type="button"
+        data-file-viewer-find
+        class="ml-auto inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+        :title="`${t('editor.find')} (Ctrl+F)`"
+        :aria-label="t('editor.find')"
+        @click="findBar?.open('find')"
+      >
+        <Search class="h-3.5 w-3.5" />
+      </button>
     </div>
+    <EditorFindBar ref="findBar" :get-view="() => view" :editable="tab.editable" />
     <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">Loading…</div>
     <div
       v-else

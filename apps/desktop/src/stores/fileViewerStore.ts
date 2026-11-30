@@ -28,12 +28,21 @@ export type FileViewerTab = {
 export const useFileViewerStore = defineStore("fileViewer", () => {
   const tabs = ref<FileViewerTab[]>([]);
   const activeId = ref<string | null>(null);
+  const revealRequest = ref<{
+    tabId: string;
+    line: number;
+    col?: number;
+    length?: number;
+    seq: number;
+  } | null>(null);
+  let revealSeq = 0;
   const workspace = useWorkspaceStore();
   watch(
     () => workspace.repoPath,
     () => {
       tabs.value = [];
       activeId.value = null;
+      revealRequest.value = null;
     },
     { flush: "sync" },
   );
@@ -190,5 +199,18 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     }
   }
 
-  return { tabs, activeId, open, setDocument, save, saveActive, closeTab };
+  async function openAt(filePath: string, line: number, col = 0, length = 0) {
+    await open(filePath);
+    const tab = tabs.value.find((t) => t.path === filePath);
+    if (!tab) return;
+    revealRequest.value = {
+      tabId: tab.id,
+      line: Math.max(1, line),
+      col: Math.max(0, col),
+      length: Math.max(0, length),
+      seq: ++revealSeq,
+    };
+  }
+
+  return { tabs, activeId, revealRequest, open, openAt, setDocument, save, saveActive, closeTab };
 });

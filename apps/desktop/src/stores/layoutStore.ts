@@ -18,6 +18,7 @@ export const useLayoutStore = defineStore("layout", () => {
     "welcome" | "diff" | "history" | "compare" | "repoAtRev" | "blame" | "merge" | "file"
   >("welcome");
   const findActionOpen = ref(false);
+  const globalSearchOpen = ref(false);
   const vcsPopupOpen = ref(false);
   /** Commit TW presentation (#69). */
   const commitTwMode = ref<CommitTwMode>("docked");
@@ -108,6 +109,7 @@ export const useLayoutStore = defineStore("layout", () => {
     activeBottomTab,
     activeEditorKind,
     findActionOpen,
+    globalSearchOpen,
     vcsPopupOpen,
     commitTwMode,
     commitControlsHidden,

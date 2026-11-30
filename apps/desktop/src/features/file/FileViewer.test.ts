@@ -451,3 +451,55 @@ it("abandons a pending paste after closing and reopening the same file", async (
   expect(store.tabs[0]!.text).toBe("reopened");
   expect(store.tabs[0]!.dirty).toBe(false);
 });
+
+it("seeds the find bar from the selected word, navigates matches, and supports undoable replace-all", async () => {
+  mocks.diffFile.mockResolvedValueOnce(
+    result("const alpha = 1;\nconst beta = alpha + alpha;\n// done\n"),
+  );
+  const store = useFileViewerStore();
+  await store.open("sample.ts");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
+  await flushPromises();
+  const cm = editor(wrapper);
+
+  // Lightweight syntax highlight marks should be rendered for .ts files.
+  expect(wrapper.find(".cm-tok-keyword").exists()).toBe(true);
+  expect(wrapper.find(".cm-tok-comment").exists()).toBe(true);
+
+  // Select "alpha" and press Ctrl+F
+  cm.dispatch({ selection: { anchor: 6, head: 11 } });
+  await wrapper.trigger("keydown", { key: "f", ctrlKey: true });
+  await flushPromises();
+
+  const findInput = wrapper.get<HTMLInputElement>("[data-editor-find-input]");
+  expect(findInput.element.value).toBe("alpha");
+  expect(wrapper.get("[data-editor-find-count]").text()).toBe("1 / 3");
+
+  await wrapper.get("[data-editor-find-next]").trigger("click");
+  expect(wrapper.get("[data-editor-find-count]").text()).toBe("2 / 3");
+
+  // Open replace via Ctrl+H and replace all
+  await wrapper.trigger("keydown", { key: "h", ctrlKey: true });
+  await flushPromises();
+  await wrapper.get("[data-editor-replace-input]").setValue("gamma");
+  await wrapper.get("[data-editor-replace-all]").trigger("click");
+  await flushPromises();
+
+  expect(store.tabs[0]!.text).toBe("const gamma = 1;\nconst beta = gamma + gamma;\n// done\n");
+  expect(store.tabs[0]!.dirty).toBe(true);
+
+  // Single undo restores all replaced occurrences
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe("const alpha = 1;\nconst beta = alpha + alpha;\n// done\n");
+});
+
+it("highlights active multi-line paragraph and reveals target line via openAt", async () => {
+  mocks.diffFile.mockResolvedValueOnce(result("intro\n\npara one\npara two\n\ntail\n"));
+  const store = useFileViewerStore();
+  await store.openAt("notes.md", 3, 5, 3);
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
+  await flushPromises();
+  const cm = editor(wrapper);
+  expect(cm.state.sliceDoc(cm.state.selection.main.from, cm.state.selection.main.to)).toBe("one");
+  expect(wrapper.findAll(".cm-active-paragraph").length).toBeGreaterThanOrEqual(2);
+});

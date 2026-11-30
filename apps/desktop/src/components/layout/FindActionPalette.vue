@@ -8,6 +8,7 @@ import { useLayoutStore } from "@/stores/layoutStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
+import { extractActiveSelectionText } from "@/features/editor/editorSearch";
 
 const { t } = useI18n();
 const layout = useLayoutStore();
@@ -48,13 +49,17 @@ watch(
   async (open) => {
     if (open) {
       previousFocus = document.activeElement as HTMLElement | null;
+      const seed = extractActiveSelectionText();
       const generation = ++focusGeneration;
-      query.value = "";
+      query.value = seed;
       // This synchronous watcher can run before Vue queues the render.
       // Wait through that render before using the newly mounted input.
       await nextTick();
       await nextTick();
-      if (generation === focusGeneration && layout.findActionOpen) inputEl.value?.focus();
+      if (generation === focusGeneration && layout.findActionOpen) {
+        inputEl.value?.focus();
+        if (seed) inputEl.value?.select();
+      }
     } else {
       restoreFocus();
     }
