@@ -1,9 +1,8 @@
 import type { Extension } from "@codemirror/state";
 import { EditorView, drawSelection } from "@codemirror/view";
+import { editorSearch } from "./editorSearch";
 
-/** Shared CM selection + caret chrome for dark/light themes. */
-export function editorChrome(opts?: { caret?: boolean }): Extension[] {
-  const caret = opts?.caret !== false;
+function createChrome(caret: boolean): readonly Extension[] {
   return [
     drawSelection(),
     EditorView.theme({
@@ -22,4 +21,16 @@ export function editorChrome(opts?: { caret?: boolean }): Extension[] {
       },
     }),
   ];
+}
+
+// Style modules stay mounted after a view is destroyed; there are only two variants.
+const visibleCaret = createChrome(true);
+const hiddenCaret = createChrome(false);
+
+/** Shared CM selection + caret chrome for dark/light themes. */
+export function editorChrome(opts?: {
+  caret?: boolean;
+  translate?: (key: string) => string;
+}): readonly Extension[] {
+  return [opts?.caret === false ? hiddenCaret : visibleCaret, editorSearch(opts?.translate)];
 }

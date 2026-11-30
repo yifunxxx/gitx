@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
+import { computed, onMounted, onUnmounted } from "vue";
 import { Pane, Splitpanes } from "splitpanes";
 import WorkspacePanels from "@/components/layout/WorkspacePanels.vue";
 import "splitpanes/dist/splitpanes.css";
 import TitleBar from "@/components/layout/TitleBar.vue";
 import ToolWindowStripe from "@/components/layout/ToolWindowStripe.vue";
 import CommitToolWindow from "@/components/layout/CommitToolWindow.vue";
+import FileToolWindow from "@/components/layout/FileToolWindow.vue";
 import EditorTabs from "@/components/layout/EditorTabs.vue";
 import GitToolWindow from "@/components/layout/GitToolWindow.vue";
 import StatusBar from "@/components/layout/StatusBar.vue";
 import JobsPopup from "@/components/layout/JobsPopup.vue";
 import FindActionPalette from "@/components/layout/FindActionPalette.vue";
-import GlobalSearchPalette from "@/components/layout/GlobalSearchPalette.vue";
 import VcsOperationsPopup from "@/components/layout/VcsOperationsPopup.vue";
 import CustomContextMenuHost from "@/components/layout/CustomContextMenuHost.vue";
 import ToastHost from "@/components/common/ToastHost.vue";
@@ -19,28 +19,50 @@ import DialogHost from "@/components/common/DialogHost.vue";
 import BranchesPopup from "@/features/branches/BranchesPopup.vue";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLayoutStore } from "@/stores/layoutStore";
+import { useFileTreeStore } from "@/stores/fileTreeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useUpdateStore } from "@/stores/updateStore";
 import { useConsoleStore } from "@/stores/consoleStore";
-import { findActionIdByEvent, isShortcutEvent, matchShortcut, runAction, setKeymapOverridesProvider } from "@/actions";
+import {
+  findActionIdByEvent,
+  isShortcutEvent,
+  matchShortcut,
+  runAction,
+  setKeymapOverridesProvider,
+} from "@/actions";
 import { formatErrorMessage, formatGitDetectError } from "@/lib/errors";
 import { toast } from "@/composables/useToast";
 import { i18n } from "@/i18n";
 
 import { useAppEvents } from "@/composables/useAppEvents";
 import { useRepositoryRefresh } from "@/composables/useRepositoryRefresh";
+import { useAutoFetch } from "@/composables/useAutoFetch";
+import { useWindowTitle } from "@/composables/useWindowTitle";
+import { createWorkspaceOpen } from "@/composables/useWorkspaceOpen";
+import { getBackend } from "@/lib/backend";
 import { isTerminalToggle } from "@/features/terminal/terminalShortcut";
 import { installLongTaskLogging } from "@/lib/longTaskLog";
+import { isTauri } from "@/lib/utils";
 
-useRepositoryRefresh();
+useRepositoryRefresh(() => useFileTreeStore().refreshExpanded());
+useWindowTitle();
 const stopLongTaskLog = installLongTaskLogging();
 const layout = useLayoutStore();
+const leftDockVisible = computed(
+  () => layout.leftOpen && (layout.activeLeftTab === "file" || layout.commitTwMode !== "float"),
+);
+function leftResized(payload: { event?: Event; panes: { size: number }[] }) {
+  if (payload.event && leftDockVisible.value && payload.panes[0]) {
+    layout.leftSize = Math.min(50, Math.max(16, payload.panes[0].size));
+  }
+}
 const workspace = useWorkspaceStore();
 const settings = useSettingsStore();
 const updates = useUpdateStore();
 const consoleStore = useConsoleStore();
 useAppEvents();
+useAutoFetch();
 
 const releaseKeymap = setKeymapOverridesProvider(() => settings.settings?.keymapOverrides);
 
@@ -68,14 +90,22 @@ function onKeydown(e: KeyboardEvent) {
     layout.findActionOpen = true;
     return;
   }
-  if (matchShortcut(e, "ctrl+shift+f") || matchShortcut(e, "meta+shift+f")) {
-    e.preventDefault();
-    layout.globalSearchOpen = true;
-    return;
-  }
   const id = findActionIdByEvent(e);
   // Settings and Save must reach CodeMirror / contentEditable hosts (Ctrl/Cmd+S).
-  if (editing && id !== "Settings" && id !== "File.Save") return;
+  const toolWindowAction =
+    id === "ToolWindow.ShowFile" ||
+    id === "ToolWindow.ShowCommit" ||
+    id === "File.GoToFile" ||
+    id === "File.FindInFiles" ||
+    id === "File.ReplaceInFiles" ||
+    (id?.startsWith("Editor.") && !!target?.closest(".cm-editor"));
+  if (
+    editing &&
+    id !== "Settings" &&
+    id !== "File.Save" &&
+    !(toolWindowAction && !target?.closest("[role='dialog']"))
+  )
+    return;
   if (!id) return;
   e.preventDefault();
   void runAction(id, {
@@ -100,8 +130,8 @@ onMounted(async () => {
     }
   }
   if (disposed) return;
-  await workspace.loadRecent();
-  if (disposed) return;
+  // Git detection depends on settings, not on the recent-project menu.
+  void workspace.loadRecent();
   try {
     await workspace.detectGit();
     if (disposed) return;
@@ -128,6 +158,17 @@ onMounted(async () => {
       },
     });
   }
+  if (disposed || !isTauri()) return;
+  // New-window launches pass `--open <path>`; consume once after startup.
+  try {
+    const startupPath = await getBackend().appStartupOpenPath();
+    if (disposed || !startupPath || workspace.folderPath) return;
+    await createWorkspaceOpen((key) => String(i18n.global.t(key))).openRecent(startupPath);
+  } catch (err) {
+    if (!disposed) {
+      toast({ title: formatErrorMessage(err) });
+    }
+  }
 });
 
 onUnmounted(() => {
@@ -141,28 +182,35 @@ onUnmounted(() => {
 
 <template>
   <TooltipProvider :delay-duration="350" :skip-delay-duration="200">
-    <div class="app-no-drag flex h-full min-h-0 flex-col overflow-hidden">
+    <div class="glass-shell flex h-full min-h-0 flex-col overflow-hidden">
       <TitleBar />
-      <div class="app-no-drag flex min-h-0 flex-1">
+      <div class="flex min-h-0 flex-1">
         <ToolWindowStripe />
-        <div class="app-no-drag min-h-0 min-w-0 flex-1">
+        <div class="glass-workspace min-h-0 min-w-0 flex-1">
           <WorkspacePanels>
             <template #editor>
-              <Splitpanes class="h-full">
+              <Splitpanes
+                class="editor-panels h-full"
+                :class="{ 'editor-panels-single': !leftDockVisible }"
+                :maximize-panes="false"
+                @resized="leftResized"
+              >
                 <Pane
-                  v-if="layout.leftOpen && layout.commitTwMode !== 'float'"
-                  :size="layout.leftSize"
-                  min-size="16"
-                  max-size="50"
+                  :size="leftDockVisible ? layout.leftSize : 0"
+                  :min-size="leftDockVisible ? 16 : 0"
+                  :max-size="leftDockVisible ? 50 : 0"
+                  :aria-hidden="!leftDockVisible || undefined"
+                  :inert="!leftDockVisible || undefined"
                 >
-                  <CommitToolWindow />
+                  <div v-show="leftDockVisible" class="h-full min-h-0">
+                    <CommitToolWindow
+                      v-if="layout.commitTwMode !== 'float'"
+                      v-show="layout.activeLeftTab === 'commit'"
+                    />
+                    <FileToolWindow v-show="layout.activeLeftTab === 'file'" />
+                  </div>
                 </Pane>
-                <Pane
-                  :size="
-                    layout.leftOpen && layout.commitTwMode !== 'float' ? 100 - layout.leftSize : 100
-                  "
-                  min-size="30"
-                >
+                <Pane :size="leftDockVisible ? 100 - layout.leftSize : 100" min-size="30">
                   <EditorTabs />
                 </Pane>
               </Splitpanes>
@@ -174,6 +222,7 @@ onUnmounted(() => {
       <!-- Float mode: in-app panel only — never a second OS / Webview window. -->
       <div
         v-if="layout.commitTwMode === 'float'"
+        v-show="layout.activeLeftTab === 'commit'"
         class="pointer-events-none fixed inset-x-4 bottom-12 top-14 z-40 flex justify-start"
       >
         <div
@@ -185,7 +234,6 @@ onUnmounted(() => {
       <StatusBar />
       <JobsPopup />
       <FindActionPalette />
-      <GlobalSearchPalette />
       <VcsOperationsPopup />
       <CustomContextMenuHost />
       <ToastHost />
@@ -196,6 +244,12 @@ onUnmounted(() => {
 </template>
 
 <style>
+.editor-panels-single > .splitpanes__splitter {
+  display: none;
+}
+.editor-panels > .splitpanes__pane {
+  transition: none;
+}
 /* Override splitpanes default-theme hard-coded #f2f2f2 / #fff so dark mode
    does not leave light "islands" in Log / nested panes (GIT-37). */
 .default-theme.splitpanes .splitpanes__pane {

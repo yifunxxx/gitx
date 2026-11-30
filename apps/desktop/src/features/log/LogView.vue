@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { Eye, Filter, List, ListTree, Search } from "@lucide/vue";
+import { Eye, Filter, List, ListTree, LoaderCircle, Search } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -14,12 +14,13 @@ import VirtualList from "@/components/common/VirtualList.vue";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import { statusClass } from "@/features/commit/statusColor";
-import type { ChangesListMode, FileChangeKind, LogListMode } from "@/lib/backend";
+import type { ChangesListMode, FileChangeKind, LogCommit, LogListMode } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
 import { markContextHandled } from "@/lib/contextMenu";
 import { formatErrorMessage } from "@/lib/errors";
 import { cloneJson } from "@/lib/clone";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
 import { useLogContextMenus } from "./useLogContextMenus";
 import {
   Select,
@@ -79,9 +80,10 @@ const {
   ctxDrop,
   ctxExtract,
 } = useLogContextMenus();
-const captureAction = useRepositoryAction();
+const captureAction = useRepositoryAction(cancelLoadMore);
 
 const ROW_H = 22;
+const textInput = ref<HTMLInputElement | null>(null);
 const textDraft = ref("");
 const authorDraft = ref("");
 const revDraft = ref("");
@@ -92,13 +94,13 @@ const datePreset = computed(() =>
 const selectedSet = computed(() => new Set(log.selectedShas));
 
 onMounted(() => {
-  if (workspace.isRepo) void log.load(true);
+  if (workspace.isRepo && !ownsWorkspaceInitialReads(workspace)) void log.load(true);
 });
 
 watch(
   () => workspace.repoPath,
   () => {
-    if (workspace.isRepo) void log.load(true);
+    if (workspace.isRepo && !ownsWorkspaceInitialReads(workspace)) void log.load(true);
   },
 );
 
@@ -127,7 +129,39 @@ const changedFilesListModeTip = computed(() =>
     : t("commitTw.listModeToggleTipFlat"),
 );
 const graphCursor = shallowRef<GraphLayoutCursor | null>(null);
-const graphLayout = shallowRef<GraphLayoutResult>({ rows: [], maxLane: 0, colPx: 48 });
+// Publish text and positional graph rows together. A refresh can prepend or
+// reorder commits before the deferred layout runs; mixing generations draws
+// the previous commit's connections beside the new commit's message.
+function emptyGraphPresentation() {
+  return {
+    commits: [] as LogCommit[],
+    layout: { rows: [], maxLane: 0, colPx: 48 } as GraphLayoutResult,
+  };
+}
+const graphPresentation = shallowRef(emptyGraphPresentation());
+const graphLayout = computed(() => graphPresentation.value.layout);
+const graphCommits = computed(() => graphPresentation.value.commits);
+const treeRows = shallowRef<LogTreeRow[]>([]);
+let treeRaf = 0;
+const layoutWaiters = new Set<() => void>();
+function finishLayout() {
+  for (const resolve of layoutWaiters) resolve();
+  layoutWaiters.clear();
+}
+watch(
+  () => [workspace.repoPath, workspace.repoId],
+  () => {
+    graphCursor.value = null;
+    graphPresentation.value = emptyGraphPresentation();
+    // Tree rows are also a deferred presentation: a new repository must never
+    // inherit clickable commits or branch headings from the previous one.
+    if (treeRaf) cancelAnimationFrame(treeRaf);
+    treeRaf = 0;
+    treeRows.value = [];
+    finishLayout();
+  },
+  { flush: "sync" },
+);
 
 function graphOptions() {
   return {
@@ -147,6 +181,9 @@ let graphRaf = 0;
 watch(
   () =>
     [
+      listMode.value,
+      workspace.repoPath,
+      workspace.repoId,
       log.commits,
       log.filters.text,
       log.filters.authors,
@@ -158,15 +195,26 @@ watch(
     ] as const,
   () => {
     if (graphRaf) cancelAnimationFrame(graphRaf);
+    graphRaf = 0;
+    // Tree rows do not display graph lanes. Release the old graph and avoid
+    // laying out every hidden edge on refresh; returning to flat schedules
+    // the current history before graph cells are shown again.
+    if (listMode.value !== "flat") {
+      graphCursor.value = null;
+      graphPresentation.value = emptyGraphPresentation();
+      finishLayout();
+      return;
+    }
     // Yield past the IPC/Pinia turn so scroll input can be processed first.
     graphRaf = requestAnimationFrame(() => {
       graphRaf = 0;
-      const { layout: next, cursor } = timedSync(
-        `log.graphLayout n=${log.commits.length}`,
-        () => layoutCommitGraphIncremental(log.commits, graphOptions(), graphCursor.value),
+      const commits = log.commits;
+      const { layout: next, cursor } = timedSync(`log.graphLayout n=${commits.length}`, () =>
+        layoutCommitGraphIncremental(commits, graphOptions(), graphCursor.value),
       );
       graphCursor.value = cursor;
-      graphLayout.value = next;
+      graphPresentation.value = { commits, layout: next };
+      finishLayout();
     });
   },
   { immediate: true },
@@ -174,14 +222,21 @@ watch(
 
 /** Tree rows are rebuilt off the scroll hot path (rAF) so loadMore appends
  * do not synchronously walk the whole history inside the scroll callback. */
-const treeRows = shallowRef<LogTreeRow[]>([]);
-let treeRaf = 0;
 watch(
-  () => [listMode.value, log.commits, t("log.treeOther")] as const,
+  () =>
+    [
+      listMode.value,
+      log.commits,
+      t("log.treeOther"),
+      workspace.repoPath,
+      workspace.repoId,
+    ] as const,
   ([mode, commits, other]) => {
     if (treeRaf) cancelAnimationFrame(treeRaf);
+    treeRaf = 0;
     if (mode !== "tree") {
       treeRows.value = [];
+      finishLayout();
       return;
     }
     treeRaf = requestAnimationFrame(() => {
@@ -189,10 +244,31 @@ watch(
       treeRows.value = timedSync(`log.treeRows n=${commits.length}`, () =>
         buildLogTreeRows(commits, String(other)),
       );
+      finishLayout();
     });
   },
   { immediate: true },
 );
+
+// Reuse the rendered order for navigation and ranges. Tree headings occupy
+// virtual rows but are not selectable commits.
+const commitNavigation = computed(() => {
+  const shas: string[] = [];
+  const positions = new Map<string, { orderIndex: number; rowIndex: number }>();
+  function add(sha: string, rowIndex: number) {
+    positions.set(sha, { orderIndex: shas.length, rowIndex });
+    shas.push(sha);
+  }
+  if (listMode.value === "tree") {
+    treeRows.value.forEach((row, index) => {
+      if (row.kind === "commit") add(row.commit.sha, index);
+    });
+  } else {
+    graphCommits.value.forEach((commit, index) => add(commit.sha, index));
+  }
+  return { shas, positions };
+});
+
 async function toggleChangedFilesListMode() {
   const next: ChangesListMode = changedFilesListMode.value === "tree" ? "flat" : "tree";
   const base = cloneJson(settings.settings ?? settings.emptySettings());
@@ -203,20 +279,43 @@ async function toggleChangedFilesListMode() {
 }
 
 let loadMoreTimer = 0;
+function cancelLoadMore() {
+  if (loadMoreTimer) window.clearTimeout(loadMoreTimer);
+  loadMoreTimer = 0;
+}
+// Invalidate synchronously, including A → B → A changes within one Vue tick.
+// Do not deeply traverse commits on every update: only their window identity
+// matters here. Filters are small and can also change in place.
+watch([listMode, () => log.commits], cancelLoadMore, { flush: "sync" });
+watch(() => log.filters, cancelLoadMore, { flush: "sync", deep: true });
+
+function nearListBottom(el: HTMLElement) {
+  return el.clientHeight > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+}
 /** Trailing debounce: only fetch after scroll settles so loadMore IPC + layout
  * do not collide with an in-flight wheel/thumb gesture. */
-function scheduleLoadMore() {
-  if (loadMoreTimer) window.clearTimeout(loadMoreTimer);
+function scheduleLoadMore(el: HTMLElement) {
+  cancelLoadMore();
+  const source = captureAction();
   loadMoreTimer = window.setTimeout(() => {
     loadMoreTimer = 0;
-    if (commitListRef.value?.pointerDown) return;
+    if (
+      !source.current() ||
+      commitListRef.value?.el !== el ||
+      commitListRef.value.pointerDown ||
+      !nearListBottom(el)
+    )
+      return;
     void log.loadMore();
   }, 180);
 }
 onUnmounted(() => {
   if (treeRaf) cancelAnimationFrame(treeRaf);
+  treeRaf = 0;
+  finishLayout();
   if (graphRaf) cancelAnimationFrame(graphRaf);
-  if (loadMoreTimer) window.clearTimeout(loadMoreTimer);
+  graphRaf = 0;
+  cancelLoadMore();
 });
 
 const scrollLeft = ref(0);
@@ -234,8 +333,8 @@ const graphMaxOffset = computed(() =>
   Math.max(0, graphLayout.value.colPx - graphColumnWidth.value),
 );
 const selectedNodeX = computed(() => {
-  const index = log.commits.findIndex((c) => c.sha === log.selectedSha);
-  return index < 0 ? 0 : 13 + (graphLayout.value.rows[index]?.graph.lane ?? 0) * 14;
+  const index = graphCommits.value.findIndex((c) => c.sha === log.selectedSha);
+  return index < 0 ? null : 13 + (graphLayout.value.rows[index]?.graph.lane ?? 0) * 14;
 });
 watch(graphPanel, (element, _, onCleanup) => {
   if (!element || typeof ResizeObserver === "undefined") return;
@@ -251,8 +350,10 @@ watch(
   [() => log.selectedSha, selectedNodeX, graphColumnWidth, graphMaxOffset],
   ([, node, width, maximum]) => {
     let offset = graphOffset.value;
-    if (node < offset + 8) offset = node - 8;
-    else if (node > offset + width - 8) offset = node - width + 8;
+    if (node !== null) {
+      if (node < offset + 8) offset = node - 8;
+      else if (node > offset + width - 8) offset = node - width + 8;
+    }
     graphOffset.value = Math.max(0, Math.min(maximum, offset));
   },
 );
@@ -288,55 +389,122 @@ watch(
 async function selectCommit(sha: string, multi = false, range = false) {
   const source = captureAction();
   try {
-    await log.select(sha, multi, range);
+    if (range) {
+      await log.select(sha, multi, range, commitNavigation.value.shas);
+    } else {
+      await log.select(sha, multi, range);
+    }
   } catch (error) {
     if (source.current()) toast({ title: t("log.failed"), description: formatErrorMessage(error) });
   }
 }
 
+async function retryCommitDetails() {
+  try {
+    await log.retryDetails();
+  } catch {
+    // The current selection's persistent error and retry remain in the panel.
+  }
+}
+
 async function onCommitKeydown(sha: string, event: KeyboardEvent) {
-  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-  const index = log.commits.findIndex((commit) => commit.sha === sha);
-  let target = index;
-  if (event.key === "ArrowDown") target++;
-  else if (event.key === "ArrowUp") target--;
-  else if (event.key === "Home") target = 0;
-  else if (event.key === "End") target = log.commits.length - 1;
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey
+  )
+    return;
+  const source = captureAction();
+  const navigation = commitNavigation.value;
+  const displayedCommits = listMode.value === "flat" ? graphCommits.value : log.commits;
+  const position = navigation.positions.get(sha);
+  if (!position) return;
+  let targetIndex = position.orderIndex;
+  let targetSha: string | undefined;
+  if (event.key === "ArrowDown") targetIndex++;
+  else if (event.key === "ArrowUp") targetIndex--;
+  else if (event.key === "Home") targetIndex = 0;
+  else if (event.key === "End") targetIndex = navigation.shas.length - 1;
   else if (event.key === "ArrowLeft") {
-    const parent = log.commits[index]?.parents[0];
+    const parent = displayedCommits.find((commit) => commit.sha === sha)?.parents[0];
     if (!parent) return;
     event.preventDefault();
-    target = log.commits.findIndex((commit) => commit.sha === parent);
-    if (target < 0) {
+    if (!log.commits.some((commit) => commit.sha === parent)) {
       log.goToInput = parent;
       try {
         const selected = await log.goToHashOrRef();
-        if (selected !== parent) return;
+        if (!source.current() || selected !== parent) return;
+        // The navigation already selected the parent and started its details.
+        await scrollToCommit(parent, undefined, true);
+        return;
       } catch (error) {
-        toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+        if (source.current())
+          toast({ title: t("log.failed"), description: formatErrorMessage(error) });
         return;
       }
-      target = log.commits.findIndex((commit) => commit.sha === parent);
     }
-    if (target < 0) return;
+    targetSha = parent;
   } else if (event.key === "ArrowRight") {
     event.preventDefault();
-    target = log.commits.findIndex((commit) => commit.parents.includes(sha));
-    if (target < 0) return;
+    targetSha = displayedCommits.find((commit) => commit.parents.includes(sha))?.sha;
+    if (!targetSha) return;
   } else if (event.key === "Enter") {
     event.preventDefault();
     if (!event.repeat && !event.shiftKey) await openCommitChanges(sha);
     return;
   } else return;
   event.preventDefault();
-  const commit = log.commits[Math.max(0, Math.min(log.commits.length - 1, target))];
-  if (!commit) return;
-  void selectCommit(commit.sha, false, event.shiftKey);
-  commitListRef.value?.scrollToIndex?.(Math.max(0, target));
+  targetSha ??= navigation.shas[Math.max(0, Math.min(navigation.shas.length - 1, targetIndex))];
+  if (!targetSha) return;
+  void selectCommit(targetSha, false, event.shiftKey);
+  await scrollToCommit(targetSha, undefined, true);
+}
+
+async function scrollToCommit(sha: string, align?: "nearest" | "center", focus = false) {
+  const source = captureAction();
+  await waitForLayout(source.current);
+  if (!source.current() || log.selectedSha !== sha) return;
+  const position = commitNavigation.value.positions.get(sha);
+  if (!position) return;
+  if (align) commitListRef.value?.scrollToIndex?.(position.rowIndex, align);
+  else commitListRef.value?.scrollToIndex?.(position.rowIndex);
+  if (focus) {
+    await nextTick();
+    if (!source.current() || log.selectedSha !== sha) return;
+    commitListRef.value?.el
+      ?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')
+      ?.focus({ preventScroll: true });
+  }
+}
+
+async function waitForLayout(current: () => boolean) {
   await nextTick();
-  commitListRef.value?.el
-    ?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')
-    ?.focus({ preventScroll: true });
+  // Navigation must target the same deferred rows that the user will see.
+  // Wait on the existing job without building a second graph on the input path.
+  while (current() && (listMode.value === "tree" ? treeRaf : graphRaf)) {
+    await new Promise<void>((resolve) => layoutWaiters.add(resolve));
+    await nextTick();
+  }
+}
+
+function onInputEnter(event: KeyboardEvent, action: () => Promise<void>) {
+  // Candidate confirmation and held keys must not publish drafts or navigate.
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.repeat ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return;
+  event.preventDefault();
+  void action();
 }
 
 async function applySearch() {
@@ -347,9 +515,18 @@ async function applySearch() {
   await reloadFilters();
 }
 
+function retrySearch() {
+  // The error panel disappears on retry. Keep keyboard focus in a stable
+  // input so the user can continue correcting the query while it is loading.
+  textInput.value?.focus({ preventScroll: true });
+  void applySearch();
+}
+
 async function reloadFilters() {
+  const source = captureAction();
   await log.applyFilters();
-  await nextTick();
+  await waitForLayout(source.current);
+  if (!source.current()) return;
   commitListRef.value?.scrollToIndex?.(0);
 }
 
@@ -361,14 +538,13 @@ async function clearSearch() {
 }
 
 async function goToCommit(reveal = false) {
+  const source = captureAction();
   try {
     const selected = reveal ? await log.revealNavigationTarget() : await log.goToHashOrRef();
-    if (!selected) return;
-    await nextTick();
-    const index = log.commits.findIndex((commit) => commit.sha === selected);
-    if (index >= 0) commitListRef.value?.scrollToIndex?.(index, "center");
+    if (!source.current() || !selected) return;
+    await scrollToCommit(selected, "center");
   } catch (error) {
-    toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+    if (source.current()) toast({ title: t("log.failed"), description: formatErrorMessage(error) });
   }
 }
 
@@ -384,9 +560,11 @@ function onListScroll(e: Event) {
   scrollLeft.value = el.scrollLeft;
   // Defer load-more while the scrollbar thumb is being dragged — appending
   // rows mid-drag changes scrollHeight and makes the thumb jam (GIT-40).
-  if (commitListRef.value?.pointerDown) return;
-  const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
-  if (remaining < 80) scheduleLoadMore();
+  if (commitListRef.value?.pointerDown || !nearListBottom(el)) {
+    cancelLoadMore();
+    return;
+  }
+  scheduleLoadMore(el);
 }
 
 function onCommitClick(sha: string, e: MouseEvent) {
@@ -407,33 +585,33 @@ function onCommitContext(sha: string, e: MouseEvent) {
       :title="t('log.noRepoTitle')"
       :description="t('log.noRepoHint')"
     />
-    <ErrorState v-else-if="log.error" :title="t('log.failed')" :message="log.error" />
     <template v-else>
       <div class="flex flex-wrap items-center gap-1 border-b bg-dbx-chrome px-2 py-1 text-[11px]">
         <Filter class="h-3.5 w-3.5 text-muted-foreground" />
         <input
+          ref="textInput"
           v-model="textDraft"
           class="h-6 w-36 rounded border bg-background px-1.5"
           :placeholder="t('log.searchPlaceholder')"
-          @keydown.enter="applySearch"
+          @keydown.enter="onInputEnter($event, applySearch)"
         />
         <input
           v-model="authorDraft"
           class="h-6 w-24 rounded border bg-background px-1.5"
           :placeholder="t('log.userPlaceholder')"
-          @keydown.enter="applySearch"
+          @keydown.enter="onInputEnter($event, applySearch)"
         />
         <input
           v-model="revDraft"
           class="h-6 w-28 rounded border bg-background px-1.5"
           :placeholder="t('log.branchPlaceholder')"
-          @keydown.enter="applySearch"
+          @keydown.enter="onInputEnter($event, applySearch)"
         />
         <input
           v-model="pathDraft"
           class="h-6 w-28 rounded border bg-background px-1.5"
           :placeholder="t('log.pathsPlaceholder')"
-          @keydown.enter="applySearch"
+          @keydown.enter="onInputEnter($event, applySearch)"
         />
         <Select
           :model-value="datePreset"
@@ -481,7 +659,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
             class="h-6 min-w-[8rem] flex-1 rounded border bg-background px-1.5"
             :placeholder="t('log.goToPlaceholder')"
             :disabled="log.locating"
-            @keydown.enter="!$event.isComposing && goToCommit()"
+            @keydown.enter="onInputEnter($event, goToCommit)"
           />
         </div>
         <span v-if="log.locating" role="status" class="text-muted-foreground">{{
@@ -491,8 +669,19 @@ function onCommitContext(sha: string, e: MouseEvent) {
           {{ indexLabel }}
         </span>
         <Tip :text="t('log.rebuildIndexTip')">
-          <Button size="xs" variant="ghost" @click="log.rebuildIndex()">
-            {{ t("log.rebuildIndex") }}
+          <Button
+            size="xs"
+            variant="ghost"
+            :disabled="log.rebuildingIndex"
+            :aria-busy="log.rebuildingIndex"
+            @click="log.rebuildIndex()"
+          >
+            <LoaderCircle
+              v-if="log.rebuildingIndex"
+              class="h-3 w-3 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            {{ log.rebuildingIndex ? t("log.rebuildingIndex") : t("log.rebuildIndex") }}
           </Button>
         </Tip>
       </div>
@@ -584,13 +773,27 @@ function onCommitContext(sha: string, e: MouseEvent) {
         </button>
       </div>
 
+      <div
+        v-if="log.loading"
+        role="status"
+        class="flex shrink-0 items-center gap-2 border-b px-2 py-1 text-xs text-muted-foreground"
+      >
+        <LoaderCircle class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        {{ t("log.loadingHistory") }}
+      </div>
+
       <Splitpanes class="min-h-0 flex-1">
         <Pane :size="18" min-size="12" max-size="36">
           <BranchesPane />
         </Pane>
-        <Pane :size="82" min-size="40">
+        <Pane :size="82" min-size="40" :aria-busy="log.loading">
+          <ErrorState v-if="log.error" role="alert" :title="t('log.failed')" :message="log.error">
+            <Button size="xs" variant="outline" @click="retrySearch">
+              {{ t("log.retryLoadMore") }}
+            </Button>
+          </ErrorState>
           <EmptyState
-            v-if="!log.loading && !log.commits.length"
+            v-else-if="!log.loading && !log.commits.length"
             :title="t('log.noMatchesTitle')"
             :description="t('log.noMatchesHint')"
           />
@@ -646,7 +849,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                 <VirtualList
                   v-if="listMode === 'flat'"
                   ref="commitListRef"
-                  :items="log.commits"
+                  :items="graphCommits"
                   :item-height="ROW_H"
                   :get-key="(c) => c.sha"
                   preserve-scroll-anchor
@@ -690,6 +893,8 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           :lane-labels="graphLayout.rows[idx]!.laneLabels"
                           :node-label="graphLayout.rows[idx]!.nodeLabel"
                           :lane-width="14"
+                          :viewport-left="graphOffset"
+                          :viewport-width="graphColumnWidth"
                           :style="{ transform: `translateX(${-graphOffset}px)` }"
                         />
                       </span>
@@ -818,8 +1023,10 @@ function onCommitContext(sha: string, e: MouseEvent) {
             <Pane :size="28" min-size="20">
               <Splitpanes horizontal class="h-full">
                 <Pane :size="45">
-                  <div class="flex h-full min-h-0 flex-col">
-                    <div class="flex items-center justify-between border-b px-2 py-1 text-[11px] font-medium">
+                  <div class="flex h-full min-h-0 flex-col" :aria-busy="log.detailsLoading">
+                    <div
+                      class="flex items-center justify-between border-b px-2 py-1 text-[11px] font-medium"
+                    >
                       <span>{{ t("log.changedFiles") }}</span>
                       <Tip :text="changedFilesListModeTip">
                         <Button
@@ -835,6 +1042,17 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         </Button>
                       </Tip>
                     </div>
+                    <div
+                      v-if="log.detailsLoading"
+                      role="status"
+                      class="flex items-center gap-2 p-2 text-xs text-muted-foreground"
+                    >
+                      <LoaderCircle
+                        class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      {{ t("log.loadingDetails", { sha: log.selectedSha?.slice(0, 7) ?? "" }) }}
+                    </div>
                     <PathTreeList
                       v-for="source in fileList ? [fileList] : []"
                       :key="source.id"
@@ -843,14 +1061,27 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :selected-path="selectedFile?.path"
                       @select="selectFile"
                       :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"
-                      empty-text=""
+                      :empty-text="t('log.noChangedFiles')"
                       @open="(file) => openChangedFile(source, file)"
                       @context="(payload) => onFileContext(source, payload)"
                     />
                   </div>
                 </Pane>
                 <Pane :size="55">
-                  <div v-if="log.details" class="h-full overflow-auto p-2 text-[12px]">
+                  <div
+                    v-if="log.detailsError"
+                    role="alert"
+                    class="h-full overflow-auto p-2 text-xs"
+                  >
+                    <p class="font-medium text-destructive">{{ t("log.detailsFailed") }}</p>
+                    <p class="mt-1 break-words whitespace-pre-wrap text-muted-foreground">
+                      {{ log.detailsError }}
+                    </p>
+                    <Button size="xs" variant="outline" class="mt-2" @click="retryCommitDetails">
+                      {{ t("log.retryLoadMore") }}
+                    </Button>
+                  </div>
+                  <div v-else-if="log.details" class="h-full overflow-auto p-2 text-[12px]">
                     <div class="font-mono text-[11px] text-muted-foreground">
                       {{ log.details.sha }}
                     </div>
@@ -871,6 +1102,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         {{ log.details.parents.map((p) => p.slice(0, 7)).join(", ") || "—" }}
                       </dd>
                     </dl>
+                  </div>
+                  <div v-else-if="!log.selectedSha" class="p-2 text-xs text-muted-foreground">
+                    {{ t("log.selectCommitHint") }}
                   </div>
                 </Pane>
               </Splitpanes>

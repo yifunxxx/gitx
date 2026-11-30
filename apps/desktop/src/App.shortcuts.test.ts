@@ -21,6 +21,7 @@ vi.mock("@/stores/updateStore", () => ({
 }));
 vi.mock("@/composables/useRepositoryRefresh", () => ({ useRepositoryRefresh: () => {} }));
 vi.mock("@/composables/useAppEvents", () => ({ useAppEvents: () => {} }));
+vi.mock("@/composables/useAutoFetch", () => ({ useAutoFetch: () => {} }));
 let wrapper: ReturnType<typeof shallowMount>;
 let input: HTMLInputElement;
 const key = (init: KeyboardEventInit, target: EventTarget = input) => {
@@ -32,10 +33,19 @@ beforeEach(async () => {
   vi.resetAllMocks();
   vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
   const modifierState = KeyboardEvent.prototype.getModifierState;
-  vi.spyOn(KeyboardEvent.prototype, "getModifierState").mockImplementation(function (this: KeyboardEvent, name) {
+  vi.spyOn(KeyboardEvent.prototype, "getModifierState").mockImplementation(function (
+    this: KeyboardEvent,
+    name,
+  ) {
     return name === "AltGraph" ? false : modifierState.call(this, name);
   });
   state.actions = [
+    {
+      id: "File.GoToFile",
+      title: "Go to File",
+      defaultShortcuts: { win: ["mod+p"] },
+      run: async () => {},
+    },
     {
       id: "Settings",
       title: "Settings",
@@ -52,6 +62,18 @@ beforeEach(async () => {
       id: "Git.Push",
       title: "Push",
       defaultShortcuts: { win: ["mod+shift+k"] },
+      run: async () => {},
+    },
+    {
+      id: "ToolWindow.ShowFile",
+      title: "Show File Tool Window",
+      defaultShortcuts: { win: ["alt+1"] },
+      run: async () => {},
+    },
+    {
+      id: "ToolWindow.ShowCommit",
+      title: "Show Commit Tool Window",
+      defaultShortcuts: { win: ["alt+0"] },
       run: async () => {},
     },
   ];
@@ -84,6 +106,20 @@ it("honors a rebound Settings shortcut from input without keeping the old bindin
   expect(state.run).toHaveBeenCalledOnce();
   expect(state.run.mock.calls[0]![0]).toBe("Settings");
 });
+it("opens file search from an editor but respects dialogs and IME", () => {
+  key({ key: "p", ctrlKey: true, isComposing: true });
+  expect(state.run).not.toHaveBeenCalled();
+  key({ key: "p", ctrlKey: true });
+  expect(state.run.mock.lastCall?.[0]).toBe("File.GoToFile");
+  state.run.mockClear();
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  document.body.append(dialog);
+  dialog.append(input);
+  key({ key: "p", ctrlKey: true });
+  expect(state.run).not.toHaveBeenCalled();
+  dialog.remove();
+});
 
 it("leaves other action shortcuts to editors and dialogs", () => {
   key({ key: "K", ctrlKey: true, shiftKey: true });
@@ -108,6 +144,22 @@ it("still runs File.Save from a contentEditable editor host", () => {
     expect.objectContaining({ source: "shortcut" }),
   );
   host.remove();
+});
+
+it("runs File and Commit tool-window shortcuts from editors while leaving dialogs modal", () => {
+  key({ key: "1", altKey: true });
+  key({ key: "0", altKey: true });
+  expect(state.run.mock.calls.map((args) => args[0])).toEqual([
+    "ToolWindow.ShowFile",
+    "ToolWindow.ShowCommit",
+  ]);
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  document.body.append(dialog);
+  key({ key: "1", altKey: true }, dialog);
+  key({ key: "0", altKey: true }, dialog);
+  expect(state.run).toHaveBeenCalledTimes(2);
+  dialog.remove();
 });
 
 it.each([{ repeat: true }, { isComposing: true }, { keyCode: 229 }])(

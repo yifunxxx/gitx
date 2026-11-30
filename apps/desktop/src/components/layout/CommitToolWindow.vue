@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Plus, Minus, RefreshCw, ListPlus, List, ListTree } from "@lucide/vue";
+import { Plus, Minus, RefreshCw, ListPlus, List, ListTree, LoaderCircle } from "@lucide/vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
 import Skeleton from "@/components/common/Skeleton.vue";
@@ -20,18 +20,29 @@ import { useLayoutStore } from "@/stores/layoutStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
+import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 import { useHistoryStore } from "@/stores/historyStore";
 import { toast } from "@/composables/useToast";
 import { confirmDialog, promptDialog } from "@/composables/useConfirm";
 import { getBackend, type ChangesListMode } from "@/lib/backend";
 import { runAction } from "@/actions";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { useWorkspaceOpen } from "@/composables/useWorkspaceOpen";
+import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
 import { openDialog } from "@/composables/useDialog";
 import StopTrackingDialog from "@/features/commit/StopTrackingDialog.vue";
 import RollbackChangesDialog from "@/features/commit/RollbackChangesDialog.vue";
+import CommitFilesDialog from "@/features/commit/CommitFilesDialog.vue";
 import MoveToChangelistDialog from "@/features/commit/MoveToChangelistDialog.vue";
 import { formatErrorMessage } from "@/lib/errors";
 import { cloneJson } from "@/lib/clone";
+import { commands } from "@/lib/backend/bindings";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { isTauri } from "@/lib/utils";
+import { writeClipboardText } from "@/lib/clipboard";
+import { changeLocation } from "@/features/commit/changeLocation";
+import { requestTerminalDirectory } from "@/features/terminal/terminalDirectoryRequest";
+import { addToVcsPaths } from "@/features/commit/addToVcsPaths";
 
 const { t } = useI18n();
 const workspace = useWorkspaceStore();
@@ -42,6 +53,7 @@ const rewrite = useRewriteStore();
 const stashShelf = useStashShelfStore();
 const files = useFileViewerStore();
 const history = useHistoryStore();
+const { pending: openingWorkspace, enableVcs } = useWorkspaceOpen();
 
 const changesListMode = computed<ChangesListMode>(
   () => settings.settings?.git?.changesListMode ?? "tree",
@@ -68,13 +80,22 @@ const ctxMenu = ref<{
   path: string | null;
   section: ChangesSection;
   header: boolean;
+  directory: boolean;
   target: ChangesTarget;
+  addPaths: string[];
 } | null>(null);
 
 const captureRepository = useRepositoryAction(closeCtx);
 watch(() => [changes.selectedSection, changes.stagingMode, ...changes.selectedPaths], closeCtx, {
   flush: "sync",
 });
+watch(
+  () => [...changes.checkedPaths],
+  () => {
+    if (ctxMenu.value?.section === "unversioned") closeCtx();
+  },
+  { flush: "sync" },
+);
 watch(
   () => changes.snapshot,
   () => {
@@ -84,7 +105,11 @@ watch(
       menu.section === "ignored"
         ? changes.ignored.map((file) => file.path)
         : changes.pathsForSection(menu.section);
-    if (menu.target.paths.some((path) => !available.includes(path))) closeCtx();
+    if (menu.directory) {
+      if (!available.some((path) => path === menu.path || path.startsWith(`${menu.path}/`)))
+        closeCtx();
+    } else if ([...menu.target.paths, ...menu.addPaths].some((path) => !available.includes(path)))
+      closeCtx();
   },
 );
 
@@ -96,6 +121,7 @@ const ctxIsTrackedChange = computed(
   () =>
     !!ctxMenu.value &&
     !ctxMenu.value.header &&
+    !ctxMenu.value.directory &&
     ctxMenu.value.section !== "unversioned" &&
     ctxMenu.value.section !== "ignored",
 );
@@ -106,6 +132,7 @@ const ctxChangelistId = computed(() => {
 const ctxCanDeleteChangelist = computed(
   () =>
     !!ctxMenu.value &&
+    !ctxMenu.value.directory &&
     !changes.stagingMode &&
     !!ctxChangelistId.value &&
     ctxChangelistId.value !== "default",
@@ -113,6 +140,7 @@ const ctxCanDeleteChangelist = computed(
 const ctxShowMoveChangelist = computed(
   () =>
     !!ctxMenu.value &&
+    !ctxMenu.value.directory &&
     !changes.stagingMode &&
     !ctxIsUnversioned.value &&
     ctxMenu.value.section !== "ignored" &&
@@ -121,7 +149,7 @@ const ctxShowMoveChangelist = computed(
 
 onMounted(() => {
   if (workspace.isRepo) {
-    void changes.refresh();
+    if (!ownsWorkspaceInitialReads(workspace)) void changes.refresh();
     void rewrite.refreshOpState();
   }
 });
@@ -130,17 +158,11 @@ watch(
   () => workspace.repoPath,
   () => {
     if (workspace.isRepo) {
-      void changes.refresh();
+      if (!ownsWorkspaceInitialReads(workspace)) void changes.refresh();
       void rewrite.refreshOpState();
     }
   },
 );
-
-async function enableVcs() {
-  await workspace.enableVcs("main");
-  toast({ title: t("empty.enableVcs"), description: t("welcome.repoCreated") });
-  await changes.refresh();
-}
 
 function openDiff(path: string, section: ChangesSection) {
   void openChangeDiff(path, section);
@@ -159,6 +181,17 @@ function captureSelection(paths = changes.selectedPaths, section = changes.selec
   };
 }
 type ChangesTarget = ReturnType<typeof captureSelection>;
+
+async function addSelected(target: ChangesTarget) {
+  if (!target.current() || !target.paths.length) return;
+  // Changelist metadata can remove an unversioned target without replacing status.
+  // Reject the frozen range instead of silently changing the menu's file count.
+  const available = new Set(changes.unversioned.map((file) => file.path));
+  if (target.paths.some((path) => !available.has(path))) return;
+  await changes.add(target.paths);
+  if (target.current())
+    toast({ title: t("actions.addToVcs"), description: `${target.paths.length}` });
+}
 
 async function stageSelected(target = captureSelection()) {
   if (!target.current() || !target.paths.length) return;
@@ -239,20 +272,26 @@ async function rollbackSelected(target: ChangesTarget) {
   });
   if (!choice?.paths.length || !target.current()) return;
   const paths = [...choice.paths];
-  // Freeze the section as well as paths: confirmation may outlive selection.
-  if (target.stagingMode && target.section === "staged") {
-    const stagedSet = new Set(changes.staged.map((file) => file.path));
-    const stagedPaths = paths.filter((path) => stagedSet.has(path));
-    if (stagedPaths.length) await changes.unstage(stagedPaths);
-  }
-  for (const filePath of paths) {
-    if (!target.current()) return;
-    await getBackend().checkoutPathFromRev({
-      repoId: target.repoId,
-      path: target.path,
-      rev: "HEAD",
-      filePath,
-    });
+  const editors = beginWorktreeRestore(target.path, paths);
+  try {
+    // Freeze the section as well as paths: confirmation may outlive selection.
+    if (target.stagingMode && target.section === "staged") {
+      const stagedSet = new Set(changes.staged.map((file) => file.path));
+      const stagedPaths = paths.filter((path) => stagedSet.has(path));
+      if (stagedPaths.length) await changes.unstage(stagedPaths);
+    }
+    for (const filePath of paths) {
+      if (!target.current()) return;
+      await getBackend().checkoutPathFromRev({
+        repoId: target.repoId,
+        path: target.path,
+        rev: "HEAD",
+        filePath,
+      });
+      editors.restored(filePath);
+    }
+  } finally {
+    editors.release();
   }
   if (!target.current()) return;
   toast({ title: t("commitTw.rollbackDone"), description: `${paths.length}` });
@@ -320,7 +359,7 @@ async function copyPath(target: ChangesTarget, relative: boolean) {
     relative || !target.path
       ? path
       : `${target.path.replace(/[\\/]+$/, "")}/${path}`.replace(/\\/g, "/");
-  await navigator.clipboard?.writeText(text);
+  await writeClipboardText(text);
   if (target.current()) toast({ title: t("commitTw.copiedPath"), description: text });
 }
 
@@ -335,16 +374,23 @@ async function createPatchSelected(target: ChangesTarget) {
   });
 }
 
-/** Commit Files… — include selected paths in the next commit and focus the message box. */
+/** Multi-file commits own their message and selection in the shared file-picker dialog. */
 async function commitFilesSelected(target: ChangesTarget) {
-  if (!target.current() || !target.paths.length) return;
+  if (!target.current() || !target.paths.length || !target.section) return;
+  if (target.paths.length > 1) {
+    await openDialog(CommitFilesDialog, {
+      initialPaths: [...target.paths],
+      section: target.section,
+    });
+    return;
+  }
   if (target.stagingMode) {
     if (target.section === "unversioned") await changes.add(target.paths);
     else if (target.section !== "staged" && target.section !== "ignored") {
       await changes.stage(target.paths);
     }
   } else if (target.section !== "ignored") {
-    changes.setChecked([...target.paths]);
+    changes.setChecked([...target.paths], target.section);
   }
   if (!target.current()) return;
   await focusCommitUi();
@@ -356,7 +402,11 @@ function onContext(payload: {
   x: number;
   y: number;
   header?: boolean;
+  directory?: boolean;
 }) {
+  if (payload.directory && payload.path) {
+    payload = { ...payload, path: payload.path.replace(/[\\/]+$/, "") };
+  }
   layout.vcsPopupOpen = false;
   const header = !!payload.header || !payload.path;
   let paths: string[];
@@ -366,6 +416,7 @@ function onContext(payload: {
         ? [...changes.selectedPaths]
         : changes.pathsForSection(payload.section);
   } else if (
+    !payload.directory &&
     changes.selectedSection === payload.section &&
     payload.path &&
     changes.selectedPaths.includes(payload.path)
@@ -383,7 +434,12 @@ function onContext(payload: {
     path: payload.path,
     section: payload.section,
     header,
+    directory: !!payload.directory,
     target,
+    addPaths:
+      payload.section === "unversioned" && !header && !payload.directory && payload.path
+        ? addToVcsPaths(changes, payload.path)
+        : [],
   };
 }
 
@@ -397,9 +453,32 @@ async function runCtx(action: string) {
   closeCtx();
   const target = menu.target;
   if (!target.current()) return;
+  if (
+    menu.directory &&
+    !["openExplorer", "openTerminal", "copyPath", "copyRelative", "refresh"].includes(action)
+  )
+    return;
   const path = target.paths[0];
   try {
     switch (action) {
+      case "openExplorer":
+      case "openTerminal": {
+        if (!menu.path || !target.path) break;
+        if (!isTauri()) {
+          toast({ title: t("terminal.desktopOnly") });
+          break;
+        }
+        const location = changeLocation(target.path, menu.path, menu.directory);
+        if (action === "openExplorer") {
+          if (menu.directory) await commands.workspaceOpenDirectory(location.path);
+          else await revealItemInDir(location.path);
+        } else {
+          requestTerminalDirectory(location.cwd, target.current);
+          layout.bottomOpen = true;
+          layout.activeBottomTab = "terminal";
+        }
+        break;
+      }
       case "showDiff":
         if (path && target.section) await openChangeDiff(path, target.section);
         break;
@@ -416,8 +495,10 @@ async function runCtx(action: string) {
         await rollbackSelected(target);
         break;
       case "stage":
-      case "add":
         await stageSelected(target);
+        break;
+      case "add":
+        await addSelected({ ...target, paths: [...menu.addPaths] });
         break;
       case "unstage":
         await unstageSelected(target);
@@ -529,7 +610,21 @@ async function runCtx(action: string) {
       :title="t('empty.notVcs')"
       :description="t('empty.notVcsHint')"
     >
-      <Button size="sm" @click="enableVcs">{{ t("empty.enableVcs") }}</Button>
+      <Button
+        size="sm"
+        class="gap-2"
+        :disabled="openingWorkspace"
+        :aria-busy="openingWorkspace"
+        :aria-label="t('empty.enableVcs')"
+        @click="enableVcs"
+      >
+        <LoaderCircle
+          v-if="openingWorkspace"
+          class="h-4 w-4 animate-spin motion-reduce:animate-none"
+        />
+        <span v-if="openingWorkspace" role="status">{{ t("common.loading") }}</span>
+        <span v-else>{{ t("empty.enableVcs") }}</span>
+      </Button>
     </EmptyState>
     <ErrorState v-else-if="changes.error" :message="t('empty.statusFailed')" :title="changes.error">
       <Button size="sm" variant="outline" @click="changes.refresh()">{{ t("empty.retry") }}</Button>
@@ -541,7 +636,23 @@ async function runCtx(action: string) {
         <Skeleton class="h-4 w-1/2" />
         <Skeleton class="h-4 w-3/4" />
       </div>
-      <ChangesTree v-else @open-diff="openDiff" @open-file="openFile" @context="onContext" />
+      <template v-else>
+        <div
+          v-if="changes.changelists?.warnings?.length"
+          role="status"
+          class="max-h-28 shrink-0 overflow-auto border-b px-3 py-2 text-xs text-amber-600 dark:text-amber-400"
+        >
+          {{ t("changelist.reviewRequired") }}
+          <div
+            v-for="warning in changes.changelists.warnings"
+            :key="warning"
+            class="mt-1 break-words"
+          >
+            {{ warning }}
+          </div>
+        </div>
+        <ChangesTree @open-diff="openDiff" @open-file="openFile" @context="onContext" />
+      </template>
       <CommitMessageEditor v-if="showMessageEditor" />
       <div v-else class="border-t px-2 py-1 text-[11px] text-muted-foreground">
         {{ t("commitTw.controlsHidden") }}
@@ -557,6 +668,25 @@ async function runCtx(action: string) {
       @close="closeCtx"
     >
       <template v-if="ctxMenu && !ctxMenu.header">
+        <button
+          role="menuitem"
+          type="button"
+          class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          @click="runCtx('openExplorer')"
+        >
+          {{ t("commitTw.openExplorer") }}
+        </button>
+        <button
+          role="menuitem"
+          type="button"
+          class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          @click="runCtx('openTerminal')"
+        >
+          {{ t("commitTw.openTerminal") }}
+        </button>
+        <div class="my-1 h-px bg-border" />
+      </template>
+      <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
         <button
           role="menuitem"
           type="button"
@@ -583,7 +713,7 @@ async function runCtx(action: string) {
         </button>
         <div class="my-1 h-px bg-border" />
       </template>
-      <template v-if="ctxMenu && !ctxMenu.header">
+      <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
         <button
           role="menuitem"
           v-if="ctxMenu.section !== 'ignored'"
@@ -625,13 +755,19 @@ async function runCtx(action: string) {
           role="menuitem"
           v-if="ctxIsUnversioned"
           type="button"
+          :disabled="!ctxMenu.addPaths.length"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
           @click="runCtx('add')"
         >
           {{ t("actions.addToVcs") }}
+          <span v-if="ctxMenu.addPaths.length > 1" class="ml-auto pl-3 text-muted-foreground">
+            ({{ ctxMenu.addPaths.length }})
+          </span>
         </button>
       </template>
-      <template v-if="ctxShowMoveChangelist || (!changes.stagingMode && ctxMenu)">
+      <template
+        v-if="!ctxMenu?.directory && (ctxShowMoveChangelist || (!changes.stagingMode && ctxMenu))"
+      >
         <button
           role="menuitem"
           v-if="ctxShowMoveChangelist"
@@ -660,7 +796,7 @@ async function runCtx(action: string) {
           {{ t("changelist.delete") }}
         </button>
       </template>
-      <template v-if="ctxMenu && !ctxMenu.header">
+      <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
         <div class="my-1 h-px bg-border" />
         <button
           role="menuitem"
@@ -707,6 +843,8 @@ async function runCtx(action: string) {
           {{ t("commitTw.untrack") }}
         </button>
         <div class="my-1 h-px bg-border" />
+      </template>
+      <template v-if="ctxMenu && !ctxMenu.header">
         <button
           role="menuitem"
           type="button"

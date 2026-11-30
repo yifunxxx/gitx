@@ -2,7 +2,11 @@
 
 #![allow(clippy::result_large_err)]
 
+mod branch_delete_guard;
+mod changelist_blobs;
+mod changelist_ops;
 mod clone_ops;
+mod compare_ops;
 mod conflict_ops;
 mod detect;
 mod head_state;
@@ -12,6 +16,7 @@ mod jobs;
 mod multi_root_checkout;
 mod multi_root_ops;
 mod ops;
+mod partial_commit;
 mod partial_ops;
 mod patch_ops;
 mod paths;
@@ -41,7 +46,7 @@ pub use detect::{
 };
 pub use jobs::{JobEvent, JobManager, JobProgress, JobState};
 pub use ops::RawLogCommit;
-pub use paths::{resolve_git_path, resolve_worktree_file};
+pub use paths::{parse_repository_probe, resolve_git_path, resolve_worktree_file, RepositoryProbe};
 pub use progress::ProgressParser;
 pub use runner::{helper_bin, GitInvocation, GitOutput, GitRunner, OpKind};
 pub use scheduler::RepoScheduler;

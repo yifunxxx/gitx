@@ -28,7 +28,7 @@ let lastRegistration = Date.now();
 
 /** One refresh at a time. Bursts are coalesced and events received during a
  * refresh cause one subsequent pass, with no overlapping polling requests. */
-export function useRepositoryRefresh() {
+export function useRepositoryRefresh(refreshFiles?: () => Promise<void>) {
   const ws = useWorkspaceStore();
   const changes = useChangesStore();
   const branches = useBranchesStore();
@@ -53,6 +53,42 @@ export function useRepositoryRefresh() {
   let nativeGeneration: number | undefined;
   let logPending = false;
   let configureChain = Promise.resolve();
+  let folderRefresh: { path: string; navigation: number; appliedOpen: number | null } | undefined;
+
+  function refreshNonRepositoryFiles() {
+    const path = ws.folderPath;
+    const navigation = ws.navigationToken();
+    const appliedOpen = ws.appliedOpenToken();
+    if (
+      disposed ||
+      ws.isRepo ||
+      !path ||
+      !refreshFiles ||
+      (folderRefresh?.path === path &&
+        folderRefresh.navigation === navigation &&
+        folderRefresh.appliedOpen === appliedOpen) ||
+      document.visibilityState === "hidden"
+    )
+      return;
+    // A slow read belongs to its published folder, not every subsequent open.
+    // Reopening the same path also creates a new File tree/cache generation.
+    const request = { path, navigation, appliedOpen };
+    folderRefresh = request;
+    const current = () =>
+      !disposed &&
+      !ws.isRepo &&
+      path === ws.folderPath &&
+      navigation === ws.navigationToken() &&
+      appliedOpen === ws.appliedOpenToken();
+    void Promise.resolve()
+      .then(() => (current() ? refreshFiles() : undefined))
+      .catch((error) => {
+        if (current()) console.append("stderr", formatErrorMessage(error));
+      })
+      .finally(() => {
+        if (folderRefresh === request) folderRefresh = undefined;
+      });
+  }
 
   function schedule(kinds: ChangeKind[]) {
     if (disposed || !ws.isRepo || !ws.repoPath) return;
@@ -80,12 +116,20 @@ export function useRepositoryRefresh() {
     pending.clear();
     const version = generation;
     const path = ws.repoPath;
-    const current = () => !disposed && version === generation && path === ws.repoPath;
+    const repoId = ws.repoId;
+    const navigation = ws.navigationToken();
+    const current = () =>
+      !disposed &&
+      version === generation &&
+      path === ws.repoPath &&
+      repoId === ws.repoId &&
+      navigation === ws.navigationToken();
     running = version;
     const tasks: Promise<unknown>[] = [];
     const run = (task: () => unknown) =>
       tasks.push(Promise.resolve().then(() => (current() ? task() : undefined)));
     if (kinds.size) run(() => changes.refresh(true));
+    if (refreshFiles && (kinds.has("worktree") || kinds.has("ignore"))) run(refreshFiles);
     if (kinds.has("refs")) {
       run(() => branches.refresh());
       run(() => worktrees.refresh());
@@ -106,8 +150,10 @@ export function useRepositoryRefresh() {
       run(() => rewrite.refreshOpState());
       run(() => conflicts.refresh());
     }
-    for (const tab of diffs.tabs) {
-      if (kinds.size && tab.kind === "file") run(() => diffs.reloadTab(tab.id, { soft: true }));
+    // Gitx metadata changes affect Changes/Shelf, not the compared file contents.
+    // Other kinds still refresh, including .gitignore edits and mixed bursts.
+    if ([...kinds].some((kind) => kind !== "metadata")) {
+      run(() => diffs.refreshLiveTabs());
     }
     const results = await Promise.allSettled(tasks);
     if (current()) {
@@ -154,9 +200,14 @@ export function useRepositoryRefresh() {
 
   function onFocus() {
     if (document.visibilityState !== "hidden") schedule(allKinds);
+    refreshNonRepositoryFiles();
   }
 
-  watch(() => [ws.repoPath, ws.isRepo, ws.roots] as const, configure, { flush: "sync" });
+  watch(
+    () => [ws.repoPath, ws.repoId, ws.isRepo, ws.roots, ws.navigationToken()] as const,
+    configure,
+    { flush: "sync" },
+  );
   onMounted(async () => {
     if (!isTauri()) return;
     try {
@@ -185,6 +236,9 @@ export function useRepositoryRefresh() {
     document.addEventListener("visibilitychange", onFocus);
     poll = setInterval(() => {
       if (fallback && document.visibilityState !== "hidden") schedule(allKinds);
+      // Non-Git folders have no repository watch. Reuse the existing bounded
+      // fallback cadence; the tree only rereads directories already opened.
+      refreshNonRepositoryFiles();
     }, 5000);
   });
   onUnmounted(() => {

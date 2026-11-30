@@ -16,7 +16,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/workspaceStore", () => ({
-  useWorkspaceStore: () => ({ repoPath: "repo", repoId: "repo", folderPath: "repo", isRepo: true, navigationToken: () => 1 }),
+  useWorkspaceStore: () => ({
+    repoPath: "repo",
+    repoId: "repo",
+    folderPath: "repo",
+    isRepo: true,
+    navigationToken: () => 1,
+  }),
 }));
 vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => mocks.changes }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
@@ -30,6 +36,8 @@ vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({}) }));
 vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => ({}) }));
 vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
 vi.mock("@/stores/logStore", () => ({ useLogStore: () => ({}) }));
+vi.mock("@/stores/jobsStore", () => ({ useJobsStore: () => ({}) }));
+vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({}) }));
 vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({}) }));
 vi.mock("@/stores/repoAtRevStore", () => ({ useRepoAtRevStore: () => ({}) }));
 vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
@@ -49,6 +57,8 @@ beforeEach(() => {
     loading: false,
     error: null,
     selectedPaths: ["中文 added.txt"],
+    checkedPaths: [],
+    unversioned: [],
     selectedSection: "changelist:default",
     staged: [],
     unstaged: [],
@@ -99,6 +109,29 @@ async function open(entry: "tree" | "context" | "shortcut", section: ChangesSect
 }
 
 describe.each(["tree", "context", "shortcut"] as const)("%s change diff", (entry) => {
+  it.each(["UU", "AA", "UD", "DU"])(
+    "shows a read-only HEAD/worktree comparison for %s in every changes section",
+    async (status) => {
+      const change = {
+        path: "中文 added.txt",
+        kind: "unmerged",
+        indexStatus: status[0],
+        worktreeStatus: status[1],
+      };
+      mocks.changes.staged = [change];
+      mocks.changes.unstaged = [change];
+      for (const section of ["staged", "unstaged", "changelist:default"] as const) {
+        mocks.openFileDiff.mockClear();
+        await open(entry, section);
+        expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith(
+          "中文 added.txt",
+          "head",
+          "worktree",
+        );
+      }
+    },
+  );
+
   it.each(["R", "C"])(
     "compares the original HEAD path for staged %s changes",
     async (indexStatus) => {
@@ -107,7 +140,7 @@ describe.each(["tree", "context", "shortcut"] as const)("%s change diff", (entry
       expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith(
         "中文 added.txt",
         "head",
-        "index",
+        "worktree",
         {
           leftPath: "old name.txt",
         },
@@ -115,14 +148,15 @@ describe.each(["tree", "context", "shortcut"] as const)("%s change diff", (entry
     },
   );
 
-  it("uses the destination path on both sides of an unstaged edit after a staged rename", async () => {
+  it("uses the original HEAD path for a renamed changelist file including its worktree edits", async () => {
     mocks.changes.staged = [{ path: "中文 added.txt", origPath: "old name.txt", indexStatus: "R" }];
     mocks.changes.unstaged = [{ path: "中文 added.txt" }];
     await open(entry, "changelist:default");
     expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith(
       "中文 added.txt",
-      "index",
+      "head",
       "worktree",
+      { leftPath: "old name.txt" },
     );
   });
 
@@ -133,28 +167,32 @@ describe.each(["tree", "context", "shortcut"] as const)("%s change diff", (entry
       // Other files' unstaged changes must not affect the selected file.
       mocks.changes.unstaged = [{ path: "other.txt", kind: "modified" }];
       await open(entry, "changelist:default");
-      expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith("中文 added.txt", "head", "index");
+      expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith(
+        "中文 added.txt",
+        "head",
+        "worktree",
+      );
     },
   );
 
-  it("shows unstaged edits when the file has both staged and unstaged changes", async () => {
+  it("shows all HEAD-to-worktree edits when a changelist file has both staging layers", async () => {
     mocks.changes.staged = [{ path: "中文 added.txt" }];
     mocks.changes.unstaged = [{ path: "中文 added.txt" }];
     await open(entry, "changelist:default");
     expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith(
       "中文 added.txt",
-      "index",
+      "head",
       "worktree",
     );
   });
 
   it.each(["unstaged", "unversioned", "ignored", "changelist:other"] as ChangesSection[])(
-    "keeps the working-tree comparison for %s without a staged-only change",
+    "uses the appropriate base for %s without a staged-only change",
     async (section) => {
       await open(entry, section);
       expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith(
         "中文 added.txt",
-        "index",
+        section === "unversioned" || section.startsWith("changelist:") ? "head" : "index",
         "worktree",
       );
     },

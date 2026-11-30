@@ -1,5 +1,5 @@
 import { GitBranch, GitFork, Layers, PanelBottom } from "@lucide/vue";
-import { ref } from "vue";
+import { defineAsyncComponent, nextTick, ref } from "vue";
 import { registerAction } from "../registry";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useWorktreesStore } from "@/stores/worktreesStore";
@@ -12,6 +12,13 @@ import { i18n } from "@/i18n";
 import { formatErrorMessage } from "@/lib/errors";
 import { submoduleFeedback } from "@/lib/submoduleFeedback";
 import { useChangesStore } from "@/stores/changesStore";
+import { focusCommitUi } from "@/features/commit/focusCommitUi";
+import { openDialog } from "@/composables/useDialog";
+import { registerEditorSearchActions } from "./editorSearchActions";
+
+const FileSearchDialog = defineAsyncComponent(
+  () => import("@/features/file-tree/FileSearchDialog.vue"),
+);
 
 function hasRepo() {
   const ws = useWorkspaceStore();
@@ -19,8 +26,71 @@ function hasRepo() {
 }
 
 export function registerM7Actions() {
+  registerEditorSearchActions();
+  registerAction({
+    id: "File.ReplaceInFiles",
+    title: "Replace in Files…",
+    titleKey: "contentSearch.replaceTitle",
+    scope: "global",
+    defaultShortcuts: { mac: ["mod+shift+h"], win: ["mod+shift+h"], linux: ["mod+shift+h"] },
+    enabled: () => !!useWorkspaceStore().folderPath,
+    async run() {
+      await openDialog(FileSearchDialog, { content: true, replace: true });
+    },
+  });
   const syncingForks = ref(new Set<string>());
   const updatingSubmodules = ref(new Set<string>());
+  registerAction({
+    id: "File.FindInFiles",
+    title: "Find in Files…",
+    titleKey: "fileSearch.contentTitle",
+    description: "Search text across the workspace 全局内容搜索",
+    // Ctrl+Shift+F conflicts on the user's Win11 setup; Ctrl+Shift+R is the
+    // default for workspace content search (Keymap still allows rebinding).
+    defaultShortcuts: { mac: ["mod+shift+r"], win: ["mod+shift+r"], linux: ["mod+shift+r"] },
+    scope: "global",
+    enabled: () => !!useWorkspaceStore().folderPath,
+    async run() {
+      await openDialog(FileSearchDialog, { content: true });
+    },
+  });
+  registerAction({
+    id: "File.GoToFile",
+    title: "Go to File…",
+    titleKey: "fileSearch.title",
+    description: "Find a file anywhere in the workspace 按文件名跳转",
+    defaultShortcuts: { mac: ["mod+p"], win: ["mod+p"], linux: ["mod+p"] },
+    scope: "global",
+    enabled: () => !!useWorkspaceStore().folderPath,
+    async run() {
+      await openDialog(FileSearchDialog);
+    },
+  });
+  registerAction({
+    id: "ToolWindow.ShowFile",
+    title: "Show File Tool Window",
+    titleKey: "fileTree.showToolWindow",
+    description: "Browse project files 项目文件",
+    defaultShortcuts: { mac: ["alt+1"], win: ["alt+1"], linux: ["alt+1"] },
+    scope: "global",
+    async run() {
+      useLayoutStore().showLeftTab("file");
+      await nextTick();
+      document
+        .querySelector<HTMLElement>('[data-gitx-context="projectFiles"] [role="tree"]')
+        ?.focus({ preventScroll: true });
+    },
+  });
+  registerAction({
+    id: "ToolWindow.ShowCommit",
+    title: "Show Commit Tool Window",
+    titleKey: "fileTree.showCommitToolWindow",
+    defaultShortcuts: { mac: ["alt+0"], win: ["alt+0"], linux: ["alt+0"] },
+    scope: "global",
+    async run() {
+      await focusCommitUi();
+    },
+  });
   registerAction({
     id: "Git.Show.WorkingTrees",
     title: "Show Worktrees",

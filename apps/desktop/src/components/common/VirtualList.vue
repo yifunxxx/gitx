@@ -1,5 +1,14 @@
 <script setup lang="ts" generic="T">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+  type ObjectDirective,
+} from "vue";
 import { isPerfLogEnabled, perfLog } from "@/lib/longTaskLog";
 
 const props = withDefaults(
@@ -7,9 +16,10 @@ const props = withDefaults(
     items: T[];
     itemHeight: number;
     getItemHeight?: (item: T, index: number) => number;
+    /** Minimum extra rows; also keep a viewport of pixels on either side. */
     overscan?: number;
     preserveScrollAnchor?: boolean;
-    /** Reuse slot VNodes by window index instead of item identity (cuts SVG remount thrash). */
+    /** Reuse a bounded pool of row elements across scroll windows. */
     recycleKeys?: boolean;
     scrollTabindex?: number;
     getKey: (item: T, index: number) => string | number;
@@ -66,10 +76,25 @@ const rowHeight = (index: number) =>
   offsets.value ? offsets.value[index + 1]! - offsets.value[index]! : props.itemHeight;
 const totalH = computed(() => offsets.value?.at(-1) ?? props.items.length * props.itemHeight);
 
-const start = computed(() => Math.max(0, rowAt(scrollTop.value) - props.overscan));
+// Native compositor scrolling can show a new position before JS receives the
+// scroll event. Keep a viewport ready in both directions, including reversals.
+// Row-count overscan remains a minimum; variable-height rows use pixel offsets
+// so a few tall rows do not multiply the buffer unnecessarily.
+const start = computed(() =>
+  Math.max(
+    0,
+    Math.min(rowAt(scrollTop.value) - props.overscan, rowAt(scrollTop.value - viewportH.value)),
+  ),
+);
 
 const end = computed(() =>
-  Math.min(props.items.length, rowAt(scrollTop.value + viewportH.value) + 1 + props.overscan),
+  Math.min(
+    props.items.length,
+    Math.max(
+      rowAt(scrollTop.value + viewportH.value) + 1 + props.overscan,
+      rowAt(scrollTop.value + 2 * viewportH.value) + 1,
+    ),
+  ),
 );
 
 const visible = computed(() => {
@@ -80,6 +105,35 @@ const visible = computed(() => {
   }
   return out;
 });
+
+// A fixed-height window spans the viewport plus its largest buffer on each side.
+// Indexing the pool by absolute row preserves overlapping cells on a one-row scroll.
+const poolSize = computed(() => {
+  const viewportRows = Math.ceil(viewportH.value / props.itemHeight);
+  return viewportRows + 1 + 2 * Math.max(props.overscan, viewportRows);
+});
+function rowKey(item: T, index: number, slot: number) {
+  if (!props.recycleKeys) return props.getKey(item, index);
+  return props.getItemHeight ? slot : index % poolSize.value;
+}
+
+// A recycled button must never keep keyboard focus after changing its target.
+// Move focus before patching the row, without scrolling back to its old offset.
+let unmounting = false;
+onBeforeUnmount(() => {
+  unmounting = true;
+});
+function releaseRowFocus(row: HTMLElement) {
+  if (unmounting || !props.recycleKeys || !root.value) return;
+  const active = row.ownerDocument.activeElement;
+  if (active && row.contains(active)) root.value.focus({ preventScroll: true });
+}
+const vRowIdentity: ObjectDirective<HTMLElement, string | number> = {
+  beforeUpdate(row, { value, oldValue }) {
+    if (value !== oldValue) releaseRowFocus(row);
+  },
+  beforeUnmount: releaseRowFocus,
+};
 
 const offsetY = computed(() => rowTop(start.value));
 
@@ -109,10 +163,8 @@ function flushScroll() {
   pendingScroll = null;
   if (!el) return;
   const top = el.scrollTop;
-  // Native scrolling moves the viewport immediately. Keep its bounded row
-  // window in sync once per frame, including while the scrollbar is held.
-  // Delaying rows by 50ms or until release exposes an empty part of the spacer.
-  // Only defer parent work (such as pagination that changes scrollHeight).
+  // Re-read for programmatic moves since the last event. Row rendering already
+  // follows native scroll events; only parent work is deferred to this frame.
   if (pointerDown.value) {
     scrollTop.value = top;
     return;
@@ -120,14 +172,26 @@ function flushScroll() {
   applyScrollTop(top, ev);
 }
 
-function stripTitles(target: HTMLElement) {
+function stripTitles(target: HTMLElement, updates: MutationRecord[] = []) {
+  // Vue may clear or replace a recycled row's title while it is suppressed.
+  // Consume those writes before scanning newly mounted descendants.
+  for (const update of updates) {
+    if (update.type !== "attributes" || !(update.target instanceof HTMLElement)) continue;
+    const el = update.target;
+    if (!target.contains(el)) continue;
+    const text = el.getAttribute("title");
+    if (text === null) el.removeAttribute(TITLE_HOLD);
+    else el.setAttribute(TITLE_HOLD, text);
+  }
   for (const el of target.querySelectorAll<HTMLElement>("[title]")) {
     const text = el.getAttribute("title");
     if (text === null) continue;
-    el.setAttribute(TITLE_HOLD, text);
-    el.removeAttribute("title");
+    if (text !== "" || !el.hasAttribute(TITLE_HOLD)) el.setAttribute(TITLE_HOLD, text);
+    // An empty attribute suppresses native tooltips but still lets a later
+    // removeAttribute produce a mutation, unlike an already absent title.
+    if (text !== "") el.setAttribute("title", "");
   }
-  // Discard records produced by our own removeAttribute("title") calls.
+  // Discard records produced by our own empty-title writes.
   titleObserver?.takeRecords?.();
 }
 
@@ -144,8 +208,8 @@ function startTitleSuppress() {
   if (!target) return;
   stripTitles(target);
   if (titleObserver) return;
-  titleObserver = new MutationObserver(() => {
-    if (windowEl.value) stripTitles(windowEl.value);
+  titleObserver = new MutationObserver((updates) => {
+    if (windowEl.value) stripTitles(windowEl.value, updates);
   });
   titleObserver.observe(target, {
     subtree: true,
@@ -156,6 +220,8 @@ function startTitleSuppress() {
 }
 
 function stopTitleSuppress() {
+  const updates = titleObserver?.takeRecords() ?? [];
+  if (windowEl.value && updates.length) stripTitles(windowEl.value, updates);
   titleObserver?.disconnect();
   titleObserver = null;
   if (windowEl.value) restoreTitles(windowEl.value);
@@ -190,6 +256,11 @@ function clearScrolling() {
 }
 
 function onScroll(e: Event) {
+  // The compositor can scroll past the old overscan before our next rAF.
+  // Publish the current position now so Vue can patch rows at this event's
+  // microtask checkpoint. Burst events still share Vue's queued update, and
+  // pagination remains coalesced below (and paused while the thumb is held).
+  if (root.value) scrollTop.value = root.value.scrollTop;
   markScrolling();
   ++scrollGeneration;
   pendingScroll = e;
@@ -269,19 +340,17 @@ watch(
     if (pointerDown.value) return;
     const previousTop = root.value?.scrollTop ?? scrollTop.value;
     const generation = scrollGeneration;
-    const headSame =
-      previous.length > 0 &&
-      items.length > 0 &&
-      props.getKey(previous[0] as T, 0) === props.getKey(items[0] as T, 0);
-    // Append-only growth (loadMore): pixel scrollTop stays valid — skip O(n) findIndex.
-    // Same-length replacements (variable row height) must still re-anchor.
-    const appendOnly = headSame && items.length > previous.length;
-    const oldIndex = appendOnly ? -1 : rowAt(previousTop, oldOffsets, oldHeight);
+    // An unchanged first row does not imply append-only growth: new files or
+    // expanded groups may insert rows before the viewport. Check its actual
+    // anchor; the same-index shortcut below keeps true appends O(1).
+    const oldIndex = rowAt(previousTop, oldOffsets, oldHeight);
     const oldItem = oldIndex >= 0 ? previous[oldIndex] : undefined;
     const key = oldItem === undefined ? null : props.getKey(oldItem, oldIndex);
     const newIndex =
-      !appendOnly && props.preserveScrollAnchor && key !== null
-        ? oldIndex >= 0 && oldIndex < items.length && props.getKey(items[oldIndex]!, oldIndex) === key
+      props.preserveScrollAnchor && key !== null
+        ? oldIndex >= 0 &&
+          oldIndex < items.length &&
+          props.getKey(items[oldIndex]!, oldIndex) === key
           ? oldIndex
           : items.findIndex((item, index) => props.getKey(item, index) === key)
         : -1;
@@ -332,11 +401,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col [app-region:no-drag]">
+  <div class="flex min-h-0 flex-1 flex-col">
     <div
       ref="root"
-      :tabindex="scrollTabindex"
-      class="min-h-0 flex-1 overflow-auto [overflow-anchor:none] [app-region:no-drag]"
+      :tabindex="scrollTabindex ?? (recycleKeys ? -1 : undefined)"
+      class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]"
       @scroll.passive="onScroll"
       @pointerdown="onPointerDown"
     >
@@ -346,16 +415,19 @@ defineExpose({
         (the classic native-scrollbar thumb "stick" with transform-only lists).
       -->
       <div class="relative w-full" :style="{ height: `${totalH}px` }">
+        <!-- Keep rows in the scroller's paint layer. A translated promoted
+             window can expose unpainted raster content during fast scrolling. -->
         <div
           ref="windowEl"
-          class="vl-window absolute left-0 right-0 top-0 will-change-transform"
+          class="vl-window absolute left-0 right-0"
           data-vl-window
           :data-scrolling="scrolling ? '' : undefined"
-          :style="{ transform: `translate3d(0, ${offsetY}px, 0)` }"
+          :style="{ top: `${offsetY}px` }"
         >
           <div
             v-for="(row, slot) in visible"
-            :key="recycleKeys ? slot : getKey(row.item, row.index)"
+            :key="rowKey(row.item, row.index, slot)"
+            v-row-identity="getKey(row.item, row.index)"
             class="[contain:layout_paint]"
             :style="{ height: `${rowHeight(row.index)}px` }"
           >

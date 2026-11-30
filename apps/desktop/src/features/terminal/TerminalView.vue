@@ -3,16 +3,32 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { Plus, Trash2, Copy, ClipboardPaste, Eraser, Terminal as TerminalIcon } from "@lucide/vue";
+import {
+  Plus,
+  Trash2,
+  Copy,
+  ClipboardPaste,
+  Eraser,
+  LoaderCircle,
+  CircleAlert,
+  Terminal as TerminalIcon,
+} from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { isTauri } from "@/lib/utils";
 import { formatErrorMessage } from "@/lib/errors";
+import { cancellableWait } from "@/lib/cancellableWait";
+import { readClipboardText, writeClipboardText } from "@/lib/clipboard";
 import type { TerminalShell } from "@/lib/backend/bindings";
 import { TerminalConnection } from "./terminalConnection";
+import { terminalSize } from "./terminalSize";
 import { isTerminalToggle } from "./terminalShortcut";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { markContextHandled } from "@/lib/contextMenu";
+import {
+  terminalDirectoryRequests,
+  takeTerminalDirectoryRequest,
+} from "./terminalDirectoryRequest";
 
 const props = defineProps<{ visible: boolean }>();
 const { t } = useI18n();
@@ -20,7 +36,16 @@ const workspace = useWorkspaceStore();
 const host = ref<HTMLElement | null>(null);
 const activeId = ref(0);
 const profile = ref<TerminalShell>("default");
-const error = ref("");
+const panelError = ref("");
+const pasting = ref(false);
+let pasteGeneration = 0;
+let cancelPaste: (() => void) | undefined;
+function invalidatePaste() {
+  ++pasteGeneration;
+  cancelPaste?.();
+  cancelPaste = undefined;
+  pasting.value = false;
+}
 const menu = ref<{ key: number; x: number; y: number } | null>(null);
 const menuActions = ["copy", "paste", "selectAll", "clear"] as const;
 function openMenu(event: MouseEvent | KeyboardEvent) {
@@ -59,7 +84,12 @@ type Session = {
   key: number;
   cwd: string;
   label: string;
-  status: "starting" | "running" | "exited" | "failed";
+  status: "starting" | "running" | "exited" | "failed" | "closing" | "close-failed";
+  closeError: string;
+  error: string;
+  clipboardError: string;
+  clipboardRequest: number;
+  clipboardCancel?: () => void;
   code: number | null;
   terminal: Terminal;
   fit: FitAddon;
@@ -73,28 +103,49 @@ let observer: ResizeObserver | undefined;
 let themeObserver: MutationObserver | undefined;
 let frame = 0;
 const active = computed(() => sessions.find((session) => session.key === activeId.value));
+function sessionError(session: Session) {
+  return [session.closeError, session.error, session.clipboardError].filter(Boolean).join("\n");
+}
+const displayedError = computed(() =>
+  [active.value && sessionError(active.value), panelError.value].filter(Boolean).join("\n"),
+);
 function update(session: Session, fields: Partial<Session>) {
   Object.assign(session, fields);
 }
-function showError(reason: unknown) {
-  if (!disposed) error.value = formatErrorMessage(reason);
+function isLive(session: Session) {
+  return !disposed && sessions.includes(session);
+}
+function cancelClipboard(session: Session) {
+  ++session.clipboardRequest;
+  session.clipboardCancel?.();
+  session.clipboardCancel = undefined;
 }
 function colors() {
   const css = getComputedStyle(document.documentElement);
-  const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  const color = (name: string, fallback: string) => {
+    const [channels, alpha] = (css.getPropertyValue(name).trim() || fallback).split("/");
+    // xterm's canvas fallback rejects translucent space-separated CSS colors.
+    const rgb = channels.trim().split(/\s+/).join(", ");
+    return alpha === undefined ? `rgb(${rgb})` : `rgba(${rgb}, ${alpha.trim()})`;
+  };
   return {
-    background: `rgb(${color("--background", "20 20 23")})`,
-    foreground: `rgb(${color("--foreground", "225 225 230")})`,
-    cursor: `rgb(${color("--foreground", "225 225 230")})`,
-    selectionBackground: `rgb(${color("--selection", "55 85 135")})`,
+    background: color("--background", "20 20 23"),
+    foreground: color("--foreground", "225 225 230"),
+    cursor: color("--foreground", "225 225 230"),
+    cursorAccent: color("--background", "20 20 23"),
+    selectionBackground: color("--selection", "55 85 135"),
+    selectionForeground: color("--selection-foreground", "225 225 230"),
   };
 }
 function fitActive() {
   frame = 0;
   const session = active.value;
   if (!props.visible || !host.value?.clientWidth || !host.value.clientHeight || !session) return;
-  session.fit.fit();
-  session.connection.resize(session.terminal.cols, session.terminal.rows);
+  const proposed = session.fit.proposeDimensions();
+  const size = proposed && terminalSize(proposed.cols, proposed.rows);
+  if (!size) return;
+  session.terminal.resize(size.cols, size.rows);
+  session.connection.resize(size.cols, size.rows);
 }
 function scheduleFit() {
   if (!frame && !disposed) frame = requestAnimationFrame(fitActive);
@@ -107,9 +158,13 @@ async function activate(key: number, focus = true) {
   fitActive();
   if (focus && props.visible) active.value?.terminal.focus();
 }
-async function create() {
-  if (!desktop || !directory.value || !host.value || sessions.length >= 16 || disposed) return;
-  error.value = "";
+async function create(cwd = directory.value, current: () => boolean = () => true) {
+  if (!desktop || !cwd || !host.value || disposed || !current()) return;
+  if (sessions.length >= 16) {
+    panelError.value = t("terminal.sessionLimit");
+    return;
+  }
+  panelError.value = "";
   const element = document.createElement("div");
   const shell = profile.value;
   element.className = "h-full min-h-0 overflow-hidden";
@@ -119,6 +174,7 @@ async function create() {
     scrollback: 5000,
     fontSize: 12,
     lineHeight: 1.2,
+    minimumContrastRatio: 4.5,
     fontFamily:
       getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() ||
       "monospace",
@@ -132,9 +188,13 @@ async function create() {
   terminal.open(element);
   const session = shallowReactive<Session>({
     key: ++serial,
-    cwd: directory.value,
+    cwd,
     label: windows ? (profile.value === "cmd" ? "cmd" : "PowerShell") : "Shell",
     status: "starting",
+    closeError: "",
+    error: "",
+    clipboardError: "",
+    clipboardRequest: 0,
     code: null,
     terminal,
     fit,
@@ -149,43 +209,79 @@ async function create() {
       update(session, { label: info.shell, cwd: info.cwd, status: "running" });
     },
     exited: (code) => {
-      update(session, { status: "exited", code });
+      if (active.value === session) invalidatePaste();
+      update(session, { code });
+      if (session.status !== "closing" && session.status !== "close-failed")
+        update(session, { status: "exited" });
       terminal.options.disableStdin = true;
     },
-    error: (reason) => {
-      showError(reason);
+    error: (reason, source) => {
+      if (!isLive(session)) return;
+      if (source === "close") {
+        update(session, {
+          status: session.status === "closing" ? "closing" : "close-failed",
+          closeError: t("terminal.closeFailedDetail", { error: formatErrorMessage(reason) }),
+        });
+        return;
+      }
+      session.error = formatErrorMessage(
+        source === "input"
+          ? t("terminal.inputFailed", { error: formatErrorMessage(reason) })
+          : reason,
+      );
       if (session.status === "starting") update(session, { status: "failed" });
     },
   });
   const inputSubscription = terminal.onData((data) => session.connection.write(data));
   session.cancel.push(() => inputSubscription.dispose());
   terminal.attachCustomKeyEventHandler((event) => {
-    if (event.type !== "keydown" || event.isComposing) return true;
+    if (event.type !== "keydown") return true;
+    if (event.defaultPrevented) return false;
+    if (event.isComposing || event.keyCode === 229) {
+      invalidatePaste();
+      return true;
+    }
+    const matchesKey = (code: string, key: string) =>
+      event.code === code || (!event.code && event.key.toLowerCase() === key);
+    const mod = event.ctrlKey !== event.metaKey && !event.altKey;
+    const pasteShortcut = mod && event.shiftKey && matchesKey("KeyV", "v");
+    // New keyboard input changes the shell's insertion point. Parser replies
+    // arrive through onData too, so they must not invalidate clipboard reads.
+    if (!pasteShortcut && !["Control", "Shift", "Alt", "Meta", "CapsLock"].includes(event.key))
+      invalidatePaste();
     if (isTerminalToggle(event)) return false;
-    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-      void openMenu(event);
+    const menuShortcut =
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      ((!event.shiftKey && event.key === "ContextMenu") || (event.shiftKey && event.key === "F10"));
+    if (menuShortcut) {
+      event.preventDefault();
+      if (!event.repeat) void openMenu(event);
       return false;
     }
-    const mod = event.ctrlKey || event.metaKey;
-    if (mod && event.shiftKey && event.code === "KeyC") {
+    if (
+      mod &&
+      matchesKey("KeyC", "c") &&
+      (event.shiftKey || (event.ctrlKey && terminal.hasSelection()))
+    ) {
       event.preventDefault();
-      void copy(session);
+      if (!event.repeat) void copy(session);
       return false;
     }
-    if (mod && event.shiftKey && event.code === "KeyV") {
+    if (pasteShortcut) {
       event.preventDefault();
-      void paste(session);
-      return false;
-    }
-    if (event.ctrlKey && event.code === "KeyC" && terminal.hasSelection()) {
-      event.preventDefault();
-      void copy(session);
+      if (!event.repeat) void paste(session);
       return false;
     }
     return true;
   });
   sessions.push(session);
   await activate(session.key);
+  if (!current()) {
+    await close(session);
+    return;
+  }
   if (!disposed && sessions.includes(session)) {
     void session.connection.start({
       cwd: session.cwd,
@@ -196,34 +292,98 @@ async function create() {
   }
 }
 async function close(session: Session) {
+  if (!sessions.includes(session) || session.status === "closing") return;
+  cancelClipboard(session);
+  update(session, { status: "closing", closeError: "" });
+  session.terminal.options.disableStdin = true;
+  if (active.value === session) {
+    invalidatePaste();
+    menu.value = null;
+  }
+  const closed = await session.connection.close();
+  if (disposed) return;
+  if (!closed) {
+    update(session, { status: "close-failed" });
+    return;
+  }
+  await removeSession(session);
+}
+async function removeSession(session: Session) {
   const index = sessions.indexOf(session);
   if (index < 0) return;
+  cancelClipboard(session);
   sessions.splice(index, 1);
+  panelError.value = "";
   session.cancel.forEach((cancel) => cancel());
-  const closing = session.connection.close();
   session.terminal.dispose();
   session.element.remove();
-  if (activeId.value === session.key)
+  if (!disposed && activeId.value === session.key)
     await activate(sessions[Math.min(index, sessions.length - 1)]?.key ?? 0);
-  await closing;
 }
 async function copy(session = active.value) {
-  if (!session?.terminal.hasSelection()) return;
+  if (!session || !isLive(session) || !session.terminal.hasSelection()) return;
+  invalidatePaste();
+  cancelClipboard(session);
+  const request = session.clipboardRequest;
+  session.clipboardError = "";
+  let cancel: (() => void) | undefined;
   try {
-    await navigator.clipboard.writeText(session.terminal.getSelection());
+    const wait = cancellableWait(writeClipboardText(session.terminal.getSelection()));
+    session.clipboardCancel = cancel = wait.cancel;
+    await wait.result;
   } catch (reason) {
-    showError(reason);
+    if (isLive(session) && request === session.clipboardRequest)
+      session.clipboardError = formatErrorMessage(reason);
+  } finally {
+    if (session.clipboardCancel === cancel) session.clipboardCancel = undefined;
   }
 }
 async function paste(session = active.value) {
-  if (!session || session.status !== "running") return;
+  if (
+    !session ||
+    session.status !== "running" ||
+    disposed ||
+    !props.visible ||
+    active.value !== session ||
+    pasting.value
+  )
+    return;
+  const request = ++pasteGeneration;
+  cancelClipboard(session);
+  const clipboardRequest = session.clipboardRequest;
+  const opener = document.activeElement;
+  const current = () => {
+    const focused = document.activeElement;
+    return (
+      !disposed &&
+      request === pasteGeneration &&
+      clipboardRequest === session.clipboardRequest &&
+      props.visible &&
+      active.value === session &&
+      sessions.includes(session) &&
+      session.status === "running" &&
+      (focused === opener ||
+        focused === document.body ||
+        (focused !== null && session.element.contains(focused)))
+    );
+  };
+  pasting.value = true;
+  session.clipboardError = "";
+  let cancel: (() => void) | undefined;
   try {
-    const text = await navigator.clipboard.readText();
-    if (disposed || !sessions.includes(session) || session.status !== "running") return;
-    session.terminal.paste(text);
+    const wait = cancellableWait(readClipboardText());
+    session.clipboardCancel = cancelPaste = cancel = wait.cancel;
+    const result = await wait.result;
+    if (result.cancelled || !current()) return;
+    session.terminal.paste(result.value);
     session.terminal.focus();
   } catch (reason) {
-    showError(reason);
+    if (current()) session.clipboardError = formatErrorMessage(reason);
+  } finally {
+    if (session.clipboardCancel === cancel) session.clipboardCancel = undefined;
+    if (cancelPaste === cancel) cancelPaste = undefined;
+    // A canceled read may settle after another session starts a new request.
+    if (request === pasteGeneration) pasting.value = false;
   }
 }
 function clear() {
@@ -231,7 +391,16 @@ function clear() {
   active.value?.terminal.focus();
 }
 function sessionKey(event: KeyboardEvent, index: number) {
-  if (event.isComposing) return;
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return;
   const next =
     event.key === "ArrowRight"
       ? (index + 1) % sessions.length
@@ -250,6 +419,14 @@ function sessionKey(event: KeyboardEvent, index: number) {
     ?.focus();
 }
 watch(
+  () => [activeId.value, props.visible, directory.value, workspace.navigationToken()] as const,
+  () => {
+    invalidatePaste();
+    menu.value = null;
+  },
+  { flush: "sync" },
+);
+watch(
   host,
   (element) => {
     observer?.disconnect();
@@ -262,19 +439,33 @@ watch(
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class", "data-palette", "style"],
+      attributeFilter: ["class", "data-theme", "data-palette", "style"],
     });
   },
   { flush: "post" },
 );
+let openingRequested = false;
 watch(
-  () => [props.visible, directory.value, host.value] as const,
+  () => [props.visible, directory.value, host.value, terminalDirectoryRequests.value] as const,
   async ([visible]) => {
     if (!visible) {
       menu.value = null;
       return;
     }
     await nextTick();
+    if (disposed || !props.visible || !host.value || openingRequested) return;
+    if (terminalDirectoryRequests.value.length) {
+      openingRequested = true;
+      try {
+        while (terminalDirectoryRequests.value.length && !disposed && props.visible) {
+          const request = takeTerminalDirectoryRequest();
+          if (request?.current()) await create(request.cwd, request.current);
+        }
+      } finally {
+        openingRequested = false;
+      }
+      return;
+    }
     if (!sessions.length) await create();
     else await activate(activeId.value);
   },
@@ -282,10 +473,14 @@ watch(
 );
 onBeforeUnmount(() => {
   disposed = true;
+  invalidatePaste();
   observer?.disconnect();
   themeObserver?.disconnect();
   if (frame) cancelAnimationFrame(frame);
-  for (const session of sessions.slice()) void close(session);
+  for (const session of sessions.slice()) {
+    void session.connection.close();
+    void removeSession(session);
+  }
 });
 </script>
 
@@ -316,11 +511,25 @@ onBeforeUnmount(() => {
           @keydown="sessionKey($event, index)"
         >
           <TerminalIcon class="size-3.5" /> {{ session.key }}: {{ session.label }}
+          <span
+            v-if="sessionError(session)"
+            data-terminal-error
+            role="img"
+            :aria-label="t('terminal.hasError')"
+            :title="sessionError(session)"
+            class="text-destructive"
+          >
+            <CircleAlert class="size-3.5" aria-hidden="true" />
+          </span>
           <span v-if="session.status === 'exited'"
             >({{ t("terminal.exited", { code: session.code ?? "?" }) }})</span
           >
           <span v-else-if="session.status === 'starting'">…</span>
           <span v-else-if="session.status === 'failed'">({{ t("terminal.failed") }})</span>
+          <span v-else-if="session.status === 'closing'">({{ t("terminal.closing") }})</span>
+          <span v-else-if="session.status === 'close-failed'"
+            >({{ t("terminal.closeFailed") }})</span
+          >
         </button>
       </div>
       <select
@@ -338,7 +547,7 @@ onBeforeUnmount(() => {
         :aria-label="t('terminal.new')"
         class="rounded p-1 hover:bg-accent disabled:opacity-40"
         :disabled="!desktop || !directory || sessions.length >= 16"
-        @click="create"
+        @click="create()"
       >
         <Plus class="size-4" />
       </button>
@@ -356,11 +565,13 @@ onBeforeUnmount(() => {
         type="button"
         :title="t('terminal.paste')"
         :aria-label="t('terminal.paste')"
+        :aria-busy="pasting"
         class="rounded p-1 hover:bg-accent disabled:opacity-40"
-        :disabled="active?.status !== 'running'"
+        :disabled="active?.status !== 'running' || pasting"
         @click="paste()"
       >
-        <ClipboardPaste class="size-3.5" />
+        <LoaderCircle v-if="pasting" class="size-3.5 animate-spin motion-reduce:animate-none" />
+        <ClipboardPaste v-else class="size-3.5" />
       </button>
       <button
         type="button"
@@ -376,19 +587,24 @@ onBeforeUnmount(() => {
         type="button"
         :title="t('terminal.close')"
         :aria-label="t('terminal.close')"
+        :aria-busy="active?.status === 'closing'"
         class="rounded p-1 hover:bg-accent disabled:opacity-40"
-        :disabled="!active"
+        :disabled="!active || active.status === 'closing'"
         @click="active && close(active)"
       >
-        <Trash2 class="size-3.5" />
+        <LoaderCircle
+          v-if="active?.status === 'closing'"
+          class="size-3.5 animate-spin motion-reduce:animate-none"
+        />
+        <Trash2 v-else class="size-3.5" />
       </button>
     </div>
     <p
-      v-if="error"
+      v-if="displayedError"
       role="alert"
-      class="max-h-16 overflow-auto break-words px-2 py-1 text-destructive"
+      class="max-h-16 overflow-auto whitespace-pre-line break-words px-2 py-1 text-destructive"
     >
-      {{ error }}
+      {{ displayedError }}
     </p>
     <p
       v-if="active"
@@ -404,7 +620,15 @@ onBeforeUnmount(() => {
     <div v-else-if="!sessions.length" class="p-4 text-muted-foreground">
       {{ t("terminal.empty") }}
     </div>
-    <div ref="host" data-terminal-host class="min-h-0 flex-1 overflow-hidden p-1" @contextmenu="openMenu" />
+    <div
+      ref="host"
+      data-terminal-host
+      class="min-h-0 flex-1 overflow-hidden p-1"
+      @contextmenu="openMenu"
+      @compositionstart.capture="invalidatePaste"
+      @beforeinput.capture="invalidatePaste"
+      @paste.capture="invalidatePaste"
+    />
     <ContextMenuSurface
       :label="t('toolWindows.terminal')"
       :open="!!menu"
@@ -423,7 +647,7 @@ onBeforeUnmount(() => {
           class="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none disabled:opacity-40"
           :disabled="
             action === 'paste'
-              ? active?.status !== 'running'
+              ? active?.status !== 'running' || pasting
               : action === 'copy'
                 ? !active?.terminal.hasSelection()
                 : !active

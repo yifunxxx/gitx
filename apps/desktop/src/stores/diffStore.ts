@@ -1,11 +1,13 @@
 import { defineStore } from "pinia";
-import { ref, watch } from "vue";
+import { ref, shallowRef, watch } from "vue";
 import { getBackend } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
+import { revisionLabel } from "@/lib/revisionLabel";
 import type { DiffFileResult, DiffSide, IgnoreWhitespace } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useLayoutStore } from "./layoutStore";
 import { sameDiffResult } from "@/features/diff/sameDiffResult";
+import { isLiveComparison } from "@/features/diff/comparisonSources";
 import { diffViewKey, type DiffPaneSide, type DiffPaneSnapshot, type DiffPaneViewState } from "@/features/diff/diffViewState";
 
 export type DiffTab = {
@@ -31,7 +33,9 @@ export type DiffTab = {
 };
 
 export const useDiffStore = defineStore("diff", () => {
-  const tabs = ref<DiffTab[]>([]);
+  // Tab updates replace their slot/array; diff payloads are read-only snapshots.
+  // Avoid tracking every hunk and line while preparing large editor documents.
+  const tabs = shallowRef<DiffTab[]>([]);
   const activeId = ref<string | null>(null);
   let nextContentVersion = 0;
   const paneStates = new Map<string, {
@@ -40,12 +44,17 @@ export const useDiffStore = defineStore("diff", () => {
   }>();
   /** Per-tab load generation — stale responses are dropped. */
   const loadGen = new Map<string, number>();
+  // Hidden tabs keep their paint and coalesce repository events into one read
+  // when shown again. A Set avoids reactive churn for every hidden tab.
+  const staleTabs = new Set<string>();
   let nextGeneration = 0;
   const workspace = useWorkspaceStore();
+  const layout = useLayoutStore();
   watch(
-    () => workspace.repoPath,
+    () => [workspace.repoPath, workspace.repoId, workspace.navigationToken()],
     () => {
       loadGen.clear();
+      staleTabs.clear();
       paneStates.clear();
       tabs.value = [];
       activeId.value = null;
@@ -71,10 +80,32 @@ export const useDiffStore = defineStore("diff", () => {
     return loadGen.get(id) === gen;
   }
 
-  /** Always read the reactive proxy from `tabs` — never keep a raw insert object. */
+  /** Read the current snapshot; captured tab objects may have been replaced. */
   function liveTab(id: string): DiffTab | undefined {
     return tabs.value.find((t) => t.id === id);
   }
+
+  function refreshVisibleTab() {
+    const id = activeId.value;
+    if (layout.activeEditorKind !== "diff" ||
+      (layout.bottomOpen && layout.bottomMaximized) || !id || !staleTabs.has(id)) return;
+    return reloadTab(id, { soft: true });
+  }
+
+  /** Repository events invalidate live sources; only the visible tab reads now. */
+  function refreshLiveTabs() {
+    for (const tab of tabs.value) {
+      if (tab.kind === "file" || isLiveComparison(tab)) staleTabs.add(tab.id);
+    }
+    return refreshVisibleTab();
+  }
+
+  watch(
+    () => [activeId.value, layout.activeEditorKind, layout.bottomOpen, layout.bottomMaximized],
+    () => { void refreshVisibleTab(); },
+    // Mark the revealed cached tab loading before its write controls render.
+    { flush: "sync" },
+  );
 
   function savePaneViewState(id: string, snapshot: DiffPaneSnapshot) {
     const tab = liveTab(id);
@@ -94,15 +125,11 @@ export const useDiffStore = defineStore("diff", () => {
     return tab && saved?.key === diffViewKey(tab) ? saved.panes[side] : undefined;
   }
 
-  /**
-   * Patch through the array proxy (or replace the slot). Mutating a *raw*
-   * object that was pushed into `tabs` bypasses Vue setters and leaves Diff
-   * stuck until an unrelated parent re-render (tool-window tab flip).
-   */
+  /** Publish every change through a new array so shallow consumers update. */
   function patchTab(id: string, patch: Partial<DiffTab>) {
     const i = tabs.value.findIndex((t) => t.id === id);
     if (i < 0) return;
-    // Immutable slot replace — never mutate a raw insert object (bypasses Vue).
+    // Keep previous tab/result snapshots stable for readers and cached panes.
     const next: DiffTab = { ...tabs.value[i]!, ...patch };
     tabs.value = [...tabs.value.slice(0, i), next, ...tabs.value.slice(i + 1)];
   }
@@ -141,12 +168,15 @@ export const useDiffStore = defineStore("diff", () => {
       collapseUnchanged: true,
       kind: "file",
     });
+    const refresh = !!opts?.force || staleTabs.has(id);
+    // This entry point owns the read; activation must not also start one.
+    if (refresh || !tab.result) staleTabs.delete(id);
     activeId.value = id;
-    useLayoutStore().activeEditorKind = "diff";
+    layout.activeEditorKind = "diff";
 
-    // Instant reactivation from cache. Soft refresh only when forced (e.g. after stage).
+    // Fresh cached tabs reactivate instantly; invalidated tabs catch up once.
     if (tab.result) {
-      if (opts?.force) await reloadTab(id, { soft: true });
+      if (refresh) await reloadTab(id, { soft: true });
       return;
     }
     await reloadTab(id);
@@ -170,7 +200,7 @@ export const useDiffStore = defineStore("diff", () => {
       leftRev,
       rightRev,
       leftPath: originalPath,
-      title: `${filePath.split(/[\\/]/).pop() ?? filePath} (${leftRev.slice(0, 7)}…${rightRev.slice(0, 7)})`,
+      title: `${filePath.split(/[\\/]/).pop() ?? filePath} (${revisionLabel(leftRev)}…${revisionLabel(rightRev)})`,
       result: null,
       loading: true,
       unified: false,
@@ -178,9 +208,14 @@ export const useDiffStore = defineStore("diff", () => {
       collapseUnchanged: true,
       kind: "compare",
     });
+    const refresh = isLiveComparison(tab) || staleTabs.has(id);
+    if (refresh || !tab.result) staleTabs.delete(id);
     activeId.value = id;
-    useLayoutStore().activeEditorKind = "diff";
-    if (tab.result) return;
+    layout.activeEditorKind = "diff";
+    if (tab.result) {
+      if (refresh) await reloadTab(id, { soft: true });
+      return;
+    }
     await reloadTab(id);
   }
 
@@ -194,6 +229,8 @@ export const useDiffStore = defineStore("diff", () => {
     const tab = liveTab(id);
     if (!tab) return;
 
+    // Consume only events known at start; events during this read stay pending.
+    staleTabs.delete(id);
     const gen = bumpGen(id);
     // Keep existing paint during refresh, but always expose the pending state.
     patchTab(id, { loading: true, error: null });
@@ -210,7 +247,7 @@ export const useDiffStore = defineStore("diff", () => {
       let result: DiffFileResult;
       // Re-read live fields after possible concurrent patches.
       const live = liveTab(id)!;
-      if ((live.leftRev && live.rightRev) || live.leftPath) {
+      if ((live.leftRev !== undefined && live.rightRev !== undefined) || live.leftPath) {
         result = await backend.diffFileAt({
           repoId: workspace.repoId,
           path: workspace.repoPath,
@@ -261,6 +298,7 @@ export const useDiffStore = defineStore("diff", () => {
 
   function closeTab(id: string) {
     bumpGen(id);
+    staleTabs.delete(id);
     paneStates.delete(id);
     tabs.value = tabs.value.filter((t) => t.id !== id);
     loadGen.delete(id);
@@ -340,5 +378,6 @@ export const useDiffStore = defineStore("diff", () => {
     stageHunks,
     unstageHunks,
     reloadTab,
+    refreshLiveTabs,
   };
 });

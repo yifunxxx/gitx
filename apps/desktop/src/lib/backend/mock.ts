@@ -6,6 +6,7 @@ import type {
   DiffFileResult,
   DiffHunk,
   FileChange,
+  FsEntry,
   JobHandle,
   LogCommit,
   ShelfEntry,
@@ -25,6 +26,9 @@ const defaultSettings: AppSettings = {
   recentWorkspaces: ["/tmp/demo-repo"],
   stagingMode: false,
   showIgnoredFiles: false,
+  showIgnoredInFileTree: false,
+  showHiddenInFileTree: false,
+  compactFileTree: false,
   logIndexing: true,
   keymapOverrides: {},
   git: {
@@ -59,6 +63,7 @@ const defaultSettings: AppSettings = {
 let settings = structuredClone(defaultSettings);
 let amendMessage = "Initial commit\n";
 let nextSha = 2;
+const workspaceTexts = new Map<string, string>();
 
 const files: FileChange[] = [
   {
@@ -722,6 +727,12 @@ export const mockBackend: Backend = {
   async appInfo() {
     return { name: "gitx", version: "0.1.3-web" };
   },
+  async appStartupOpenPath() {
+    return null;
+  },
+  async appOpenNewWindow() {
+    return null;
+  },
   async appCheckForUpdates() {
     return {
       currentVersion: "0.1.3-web",
@@ -763,7 +774,12 @@ export const mockBackend: Backend = {
     return JSON.parse(JSON.stringify(settings));
   },
   async settingsSet(next) {
-    settings = JSON.parse(JSON.stringify(next));
+    settings = JSON.parse(
+      JSON.stringify({
+        ...next,
+        recentWorkspaces: settings.recentWorkspaces ?? [],
+      }),
+    );
     return JSON.parse(JSON.stringify(settings));
   },
   async jobList() {
@@ -847,6 +863,73 @@ export const mockBackend: Backend = {
     }
     return null;
   },
+  async fsReadDir(req) {
+    const prefix = req.dir ? `${req.dir}/` : "";
+    const paths = [
+      ...new Set([
+        "README.md",
+        "src/main.ts",
+        ".gitignore",
+        "node_modules/example/index.js",
+        ...files.map((file) => file.path),
+      ]),
+    ];
+    const entries = new Map<string, FsEntry>();
+    for (const path of paths) {
+      if (!path.startsWith(prefix)) continue;
+      const suffix = path.slice(prefix.length);
+      const name = suffix.split("/")[0]!;
+      if (!name || (!req.showHidden && name.startsWith("."))) continue;
+      if (!req.showIgnored && path.startsWith("node_modules/")) continue;
+      entries.set(name, {
+        name,
+        path: `${prefix}${name}`,
+        kind: suffix.includes("/") ? "directory" : "file",
+      });
+    }
+    return [...entries.values()].sort(
+      (a, b) =>
+        Number(b.kind === "directory") - Number(a.kind === "directory") ||
+        a.name.localeCompare(b.name),
+    );
+  },
+  async fsReadFile(req) {
+    return workspaceTexts.get(`${req.folderPath}/${req.filePath}`) ?? `// ${req.filePath}\n`;
+  },
+  async fsWriteFile(req) {
+    workspaceTexts.set(`${req.folderPath}/${req.filePath}`, req.content);
+    return null;
+  },
+  async fsMutate() {
+    throw new Error("File operations require the desktop application");
+  },
+  async fsSearchFiles(req) {
+    if (req.content) throw new Error("Content search requires the desktop application");
+    const paths = ["README.md", "src/main.ts", ...files.map((file) => file.path)];
+    return {
+      matches: paths
+        .filter((path) => path.toLowerCase().includes(req.query.toLowerCase()))
+        .map((path) => ({ path, score: 0, line: null, column: null, preview: null })),
+      scanned: paths.length,
+      skipped: 0,
+      truncated: false,
+    };
+  },
+  async fsStartContentSearch() {
+    throw new Error("Content search requires the desktop application");
+  },
+  async fsContentSearchPage() {
+    throw new Error("Content search requires the desktop application");
+  },
+  async fsReplaceContent() {
+    throw new Error("Content replacement requires the desktop application");
+  },
+  async fsCancelSearch() {
+    return null;
+  },
+  async fsStopContentSearch() {
+    return false;
+  },
   async stagePaths(req) {
     emitConsole("cmd", `git add -A -- ${req.paths.join(" ")}`);
     for (const p of req.paths) {
@@ -883,21 +966,14 @@ export const mockBackend: Backend = {
   async addPaths(req) {
     return this.stagePaths(req);
   },
-  async stageHunks(req) {
-    emitConsole("cmd", `# stage hunks ${req.hunkIndexes.join(",")} on ${req.filePath}`);
-    return this.stagePaths({
-      repoId: req.repoId,
-      path: req.path,
-      paths: [req.filePath],
-    });
+  async stageHunks() {
+    throw new Error("Block operations require the desktop application");
   },
-  async unstageHunks(req) {
-    emitConsole("cmd", `# unstage hunks ${req.hunkIndexes.join(",")} on ${req.filePath}`);
-    return this.unstagePaths({
-      repoId: req.repoId,
-      path: req.path,
-      paths: [req.filePath],
-    });
+  async unstageHunks() {
+    throw new Error("Block operations require the desktop application");
+  },
+  async revertHunks() {
+    throw new Error("Block operations require the desktop application");
   },
   async diffFile(req): Promise<DiffFileResult> {
     const includeTexts = req.includeTexts !== false;
@@ -915,6 +991,8 @@ export const mockBackend: Backend = {
     };
   },
   async commitCreate(req) {
+    if (req.changelistFiles?.some((file) => file.expectedToken != null))
+      throw new Error("Partial changelist commits require the desktop application");
     if (!req.message.trim()) {
       throw { code: "emptyCommitMessage", message: "commit message is empty" };
     }
@@ -926,9 +1004,10 @@ export const mockBackend: Backend = {
     );
     emitConsole("stdout", `[main ${sha.slice(0, 7)}] ${req.message.trim().split("\n")[0]}`);
     if (req.amend) amendMessage = req.message;
-    // Clear staged mock files
+    const selected = req.changelistFiles?.map((file) => file.path) ?? req.paths;
+    // Match path-scoped commits in the desktop contract.
     for (const f of [...files]) {
-      if (f.indexStatus !== "." && f.indexStatus !== "?") {
+      if (selected ? selected.includes(f.path) : f.indexStatus !== "." && f.indexStatus !== "?") {
         const i = files.indexOf(f);
         if (i >= 0) files.splice(i, 1);
       }
@@ -1377,7 +1456,9 @@ export const mockBackend: Backend = {
   async repoStateGet() {
     return { isShallow: false };
   },
-  async smartRestoreChanges() { return null; },
+  async smartRestoreChanges() {
+    return null;
+  },
   async repoOpStateGet() {
     return {
       kind: "normal" as const,
@@ -1749,9 +1830,7 @@ export const mockBackend: Backend = {
       throw new Error("default Changes list cannot be deleted");
     }
     const target =
-      req.moveTo ??
-      mockChangelists.lists.find((l) => l.active && l.id !== req.id)?.id ??
-      "default";
+      req.moveTo ?? mockChangelists.lists.find((l) => l.active && l.id !== req.id)?.id ?? "default";
     for (const a of mockChangelists.assignments) {
       if (a.listId === req.id) a.listId = target;
     }
@@ -1772,6 +1851,9 @@ export const mockBackend: Backend = {
       else mockChangelists.assignments.push({ path: p, listId: req.targetListId, hunkRanges: [] });
     }
     return structuredClone(mockChangelists);
+  },
+  async changelistMoveHunks() {
+    throw new Error("Moving individual blocks requires the desktop application");
   },
   async stashList() {
     return structuredClone(mockStashes);
@@ -1859,10 +1941,16 @@ export const mockBackend: Backend = {
   async shelfUnshelve(req) {
     const entry = mockShelves.find((s) => s.id === req.id);
     if (!entry) throw { code: "notFound", message: "shelf not found" };
+    const selected = new Set(req.paths ?? entry.paths);
+    if (!selected.size || [...selected].some((path) => !entry.paths.includes(path)))
+      throw { code: "invalidArgument", message: "Select files still present in the Shelf" };
+    const applied = entry.paths.filter((path) => selected.has(path));
     if (req.removeApplied !== false) {
-      moveShelfToDeleted(req.id);
+      const remaining = entry.paths.filter((path) => !selected.has(path));
+      if (!remaining.length) moveShelfToDeleted(req.id);
+      else entry.paths = remaining;
     }
-    return { applied: [...entry.paths], failed: [] };
+    return { applied, failed: [] };
   },
   async shelfDelete(req) {
     moveShelfToDeleted(req.id);

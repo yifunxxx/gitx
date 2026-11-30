@@ -5,6 +5,20 @@ import type {
   AppInstallUpdateReq,
   AppUpdateInfo,
   AppSettings,
+  FsEntry,
+  FsReadDirReq,
+  FsReadFileReq,
+  FsWriteFileReq,
+  FsMutateReq,
+  FsMutateResult,
+  FsSearchReq,
+  ContentSearchReq,
+  ContentSearchPageReq,
+  ContentSearchPage,
+  ContentReplaceReq,
+  ContentReplaceResult,
+  FsSearchResult,
+  FsCancelSearchReq,
   BlameReq,
   BlameResult,
   BlobContent,
@@ -130,6 +144,7 @@ import type {
   ChangelistDeleteReq,
   ChangelistIdReq,
   ChangelistMoveReq,
+  ChangelistHunksReq,
   ChangelistsState,
   StashPathReq,
   StashCreateReq,
@@ -184,9 +199,12 @@ import type {
 import { commands } from "./bindings";
 import { mockBackend } from "./mock";
 import { isTauri } from "@/lib/utils";
+import { withBackendActivity } from "./activity";
 
 export type Backend = {
   appInfo(): Promise<AppInfo>;
+  appStartupOpenPath(): Promise<string | null>;
+  appOpenNewWindow(path: string): Promise<null>;
   appCheckForUpdates(): Promise<AppUpdateInfo>;
   appDownloadUpdate(req: AppDownloadUpdateReq): Promise<AppDownloadUpdateRes>;
   appInstallUpdate(req: AppInstallUpdateReq): Promise<null>;
@@ -205,11 +223,22 @@ export type Backend = {
   vcsEnable(req: VcsEnableReq): Promise<WorkspaceOpenRes>;
   statusGet(req: StatusGetReq): Promise<StatusSnapshot>;
   fileWriteWorktree(req: FileWriteWorktreeReq): Promise<null>;
+  fsReadDir(req: FsReadDirReq): Promise<FsEntry[]>;
+  fsReadFile(req: FsReadFileReq): Promise<string>;
+  fsWriteFile(req: FsWriteFileReq): Promise<null>;
+  fsMutate(req: FsMutateReq): Promise<FsMutateResult>;
+  fsSearchFiles(req: FsSearchReq): Promise<FsSearchResult>;
+  fsStartContentSearch(req: ContentSearchReq): Promise<null>;
+  fsContentSearchPage(req: ContentSearchPageReq): Promise<ContentSearchPage>;
+  fsReplaceContent(req: ContentReplaceReq): Promise<ContentReplaceResult>;
+  fsCancelSearch(req: FsCancelSearchReq): Promise<null>;
+  fsStopContentSearch(req: FsCancelSearchReq): Promise<boolean>;
   stagePaths(req: PathsReq): Promise<null>;
   unstagePaths(req: PathsReq): Promise<null>;
   addPaths(req: AddPathsReq): Promise<null>;
   stageHunks(req: HunksReq): Promise<null>;
   unstageHunks(req: HunksReq): Promise<null>;
+  revertHunks(req: HunksReq): Promise<null>;
   diffFile(req: DiffFileReq): Promise<DiffFileResult>;
   diffFileAt(req: DiffFileAtReq): Promise<DiffFileResult>;
   diffRefs(req: DiffRefsReq): Promise<DiffRefsResult>;
@@ -305,6 +334,7 @@ export type Backend = {
   changelistDelete(req: ChangelistDeleteReq): Promise<ChangelistsState>;
   changelistSetActive(req: ChangelistIdReq): Promise<ChangelistsState>;
   changelistMove(req: ChangelistMoveReq): Promise<ChangelistsState>;
+  changelistMoveHunks(req: ChangelistHunksReq): Promise<ChangelistsState>;
   stashList(req: StashPathReq): Promise<StashEntry[]>;
   stashCreate(req: StashCreateReq): Promise<null>;
   stashApply(req: StashRefReq): Promise<null>;
@@ -353,6 +383,8 @@ export type Backend = {
 
 export const tauriBackend: Backend = {
   appInfo: () => commands.appInfo(),
+  appStartupOpenPath: () => commands.appStartupOpenPath(),
+  appOpenNewWindow: (path) => commands.appOpenNewWindow(path),
   appCheckForUpdates: () => commands.appCheckForUpdates(),
   appDownloadUpdate: (req) => commands.appDownloadUpdate(req),
   appInstallUpdate: (req) => commands.appInstallUpdate(req),
@@ -371,11 +403,22 @@ export const tauriBackend: Backend = {
   vcsEnable: (req) => commands.vcsEnable(req),
   statusGet: (req) => commands.statusGet(req),
   fileWriteWorktree: (req) => commands.fileWriteWorktree(req),
+  fsReadDir: (req) => commands.fsReadDir(req),
+  fsReadFile: (req) => commands.fsReadFile(req),
+  fsWriteFile: (req) => commands.fsWriteFile(req),
+  fsMutate: (req) => commands.fsMutate(req),
+  fsSearchFiles: (req) => commands.fsSearchFiles(req),
+  fsStartContentSearch: (req) => commands.fsStartContentSearch(req),
+  fsContentSearchPage: (req) => commands.fsContentSearchPage(req),
+  fsReplaceContent: (req) => commands.fsReplaceContent(req),
+  fsCancelSearch: (req) => commands.fsCancelSearch(req),
+  fsStopContentSearch: (req) => commands.fsStopContentSearch(req),
   stagePaths: (req) => commands.stagePaths(req),
   unstagePaths: (req) => commands.unstagePaths(req),
   addPaths: (req) => commands.addPaths(req),
   stageHunks: (req) => commands.stageHunks(req),
   unstageHunks: (req) => commands.unstageHunks(req),
+  revertHunks: (req) => commands.revertHunks(req),
   diffFile: (req) => commands.diffFile(req),
   diffFileAt: (req) => commands.diffFileAt(req),
   diffRefs: (req) => commands.diffRefs(req),
@@ -466,6 +509,7 @@ export const tauriBackend: Backend = {
   changelistDelete: (req) => commands.changelistDelete(req),
   changelistSetActive: (req) => commands.changelistSetActive(req),
   changelistMove: (req) => commands.changelistMove(req),
+  changelistMoveHunks: (req) => commands.changelistMoveHunks(req),
   stashList: (req) => commands.stashList(req),
   stashCreate: (req) => commands.stashCreate(req),
   stashApply: (req) => commands.stashApply(req),
@@ -511,9 +555,11 @@ export const tauriBackend: Backend = {
   credentialSessionClear: () => commands.credentialSessionClear(),
 };
 
+const trackedTauriBackend = withBackendActivity(tauriBackend);
+const trackedMockBackend = withBackendActivity(mockBackend);
+
 export function getBackend(): Backend {
-  if (isTauri()) return tauriBackend;
-  return mockBackend;
+  return isTauri() ? trackedTauriBackend : trackedMockBackend;
 }
 
 export * from "./bindings";

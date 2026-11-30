@@ -4,13 +4,17 @@ import { createPinia, setActivePinia } from "pinia";
 import { nextTick, reactive } from "vue";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import { undo } from "@codemirror/commands";
+import { redo, undo } from "@codemirror/commands";
+import { SearchQuery, replaceAll, setSearchQuery } from "@codemirror/search";
 import FileViewer from "./FileViewer.vue";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
+import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 
 const mocks = vi.hoisted(() => ({
   diffFile: vi.fn(),
   fileWriteWorktree: vi.fn(),
+  fsReadFile: vi.fn(),
+  fsWriteFile: vi.fn(),
   workspace: {} as any,
   layout: {} as any,
   changes: { refresh: vi.fn() },
@@ -20,6 +24,9 @@ vi.mock("@/lib/backend", () => ({ getBackend: () => mocks }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => mocks.layout }));
 vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => mocks.changes }));
+vi.mock("@/stores/conflictsStore", () => ({
+  useConflictsStore: () => ({ busy: false, mergeTabs: [] }),
+}));
 vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("vue-i18n", async (original) => ({
@@ -39,6 +46,9 @@ beforeEach(() => {
   });
   mocks.layout = reactive({ activeEditorKind: "welcome" });
   mocks.fileWriteWorktree.mockResolvedValue(null);
+  mocks.fsWriteFile.mockResolvedValue(null);
+  mocks.fsReadFile.mockResolvedValue("base\n");
+  mocks.diffFile.mockResolvedValue({ rightText: "base\n", hunks: [] });
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: {
@@ -62,25 +72,91 @@ const result = (text: string) => ({ rightText: text, hunks: [] });
 const editor = (wrapper: ReturnType<typeof mount>) =>
   EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)!;
 
+it("temporarily protects a restored file without losing selection or undo after failure", async () => {
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const tab = store.tabs[0]!;
+  const wrapper = mount(FileViewer, { props: { tabId: tab.id } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  cm.dispatch({ changes: { from: 0, to: 4, insert: "saved" }, selection: { anchor: 3 } });
+  await store.save(tab.id);
+  const selection = cm.state.selection;
+  const lock = beginWorktreeRestore("repo-A", ["a.txt"]);
+  await flushPromises();
+  expect(editor(wrapper)).toBe(cm);
+  expect(cm.state.facet(EditorState.readOnly)).toBe(true);
+  expect(wrapper.get('[role="status"]').text()).toContain("history.restoring");
+  expect(wrapper.attributes("aria-busy")).toBe("true");
+  expect(cm.contentDOM.getAttribute("contenteditable")).toBe("false");
+  expect(undo(cm)).toBe(false);
+  expect(cm.state.doc.toString()).toBe("saved\n");
+  lock.release();
+  await flushPromises();
+  expect(editor(wrapper)).toBe(cm);
+  expect(cm.state.selection.eq(selection)).toBe(true);
+  expect(cm.state.facet(EditorState.readOnly)).toBe(false);
+  expect(undo(cm)).toBe(true);
+  expect(tab.text).toBe("base\n");
+  expect(tab.dirty).toBe(true);
+});
+it("reveals a search result after loading and keeps a cached draft and undo history", async () => {
+  mocks.fsReadFile.mockResolvedValue("first\n😀 match\nlast");
+  const store = useFileViewerStore();
+  const pending = store.open("a.txt", { folderPath: "C:/plain", line: 2, column: 4 });
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await pending;
+  await flushPromises();
+  const view = editor(wrapper);
+  expect(view.state.selection.main.head).toBe(9);
+  view.dispatch({ changes: { from: view.state.doc.length, insert: " draft" } });
+  await store.open("a.txt", { folderPath: "C:/plain", line: 999, column: 999 });
+  await flushPromises();
+  expect(editor(wrapper)).toBe(view);
+  expect(view.state.selection.main.head).toBe(view.state.doc.length);
+  expect(view.state.doc.toString()).toContain(" draft");
+  undo(view);
+  expect(view.state.doc.toString()).not.toContain(" draft");
+});
+
 it("renders the first asynchronous file result after the loading host is replaced", async () => {
   const response = deferred();
-  mocks.diffFile.mockReturnValue(response.promise);
+  mocks.fsReadFile.mockReturnValue(response.promise);
   const store = useFileViewerStore();
   const pending = store.open("a.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
   expect(wrapper.text()).toContain("Loading");
   expect(wrapper.find(".cm-editor").exists()).toBe(false);
-  response.resolve(result("base\nworking\n"));
+  response.resolve("base\nworking\n");
   await pending;
   await flushPromises();
   expect(wrapper.text()).not.toContain("Loading");
   expect(editor(wrapper).state.doc.toString()).toBe("base\nworking\n");
   expect(wrapper.findAll(".cm-editor")).toHaveLength(1);
 });
+it("preserves the editor instance and undo on rename and can reopen the old path", async () => {
+  mocks.fsReadFile.mockResolvedValue("original");
+  const store = useFileViewerStore();
+  await store.open("a.txt", { folderPath: "C:/plain" });
+  const id = store.activeId!;
+  const wrapper = mount(FileViewer, { props: { tabId: id } });
+  await flushPromises();
+  const view = editor(wrapper);
+  view.dispatch({ changes: { from: 0, to: 8, insert: "draft" } });
+  store.applyFileMutation("C:/plain", "rename", [{ path: "a.txt", destination: "b.txt" }]);
+  await flushPromises();
+  expect(editor(wrapper)).toBe(view);
+  expect(store.activeId).toBe(id);
+  expect(store.tabs[0]?.path).toBe("b.txt");
+  undo(view);
+  expect(view.state.doc.toString()).toBe("original");
+  await store.open("a.txt", { folderPath: "C:/plain" });
+  expect(new Set(store.tabs.map((tab) => tab.id)).size).toBe(2);
+});
 
 it("displays an asynchronous load failure instead of a blank document", async () => {
   const response = deferred();
-  mocks.diffFile.mockReturnValue(response.promise);
+  mocks.fsReadFile.mockReturnValue(response.promise);
   const store = useFileViewerStore();
   const pending = store.open("missing.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
@@ -90,8 +166,24 @@ it("displays an asynchronous load failure instead of a blank document", async ()
   expect(editor(wrapper).state.doc.toString()).toContain("missing file");
 });
 
+it("renders a rejected binary Commit file read-only and refuses editing or saving", async () => {
+  mocks.fsReadFile.mockRejectedValueOnce(new Error("binary files cannot be edited as text"));
+  mocks.diffFile.mockResolvedValue({ rightText: null, hunks: [], binary: true });
+  const store = useFileViewerStore();
+  await store.open("binary.dat");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  expect(cm.state.facet(EditorState.readOnly)).toBe(true);
+  expect(cm.contentDOM.getAttribute("contenteditable")).toBe("false");
+  store.setDocument(store.activeId!, "overwrite");
+  expect(store.tabs[0]!.text).toContain("binary files cannot be edited as text");
+  expect(await store.saveActive()).toBe(false);
+  expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();
+});
+
 it("renders cached empty files and releases each editor when switching through a loading file", async () => {
-  mocks.diffFile.mockResolvedValueOnce(result(""));
+  mocks.fsReadFile.mockResolvedValueOnce("");
   const store = useFileViewerStore();
   await store.open("empty.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
@@ -101,12 +193,12 @@ it("renders cached empty files and releases each editor when switching through a
   const firstDestroy = vi.spyOn(first, "destroy");
 
   const response = deferred();
-  mocks.diffFile.mockReturnValueOnce(response.promise);
+  mocks.fsReadFile.mockReturnValueOnce(response.promise);
   const pending = store.open("later.txt");
   await wrapper.setProps({ tabId: store.activeId! });
   expect(wrapper.text()).toContain("Loading");
   expect(firstDestroy).toHaveBeenCalledOnce();
-  response.resolve(result("later"));
+  response.resolve("later");
   await pending;
   await flushPromises();
   const second = editor(wrapper);
@@ -119,16 +211,16 @@ it("renders cached empty files and releases each editor when switching through a
 
 it("clears repository-specific file tabs and ignores an old response after A → B → A", async () => {
   const old = deferred();
-  mocks.diffFile.mockReturnValueOnce(old.promise);
+  mocks.fsReadFile.mockReturnValueOnce(old.promise);
   const store = useFileViewerStore();
   const pending = store.open("a.txt");
   mocks.workspace.repoPath = "repo-B";
   expect(store.tabs).toEqual([]);
   expect(store.activeId).toBeNull();
   mocks.workspace.repoPath = "repo-A";
-  mocks.diffFile.mockResolvedValueOnce(result("current"));
+  mocks.fsReadFile.mockResolvedValueOnce("current");
   await store.open("a.txt");
-  old.resolve(result("obsolete"));
+  old.resolve("obsolete");
   await pending;
   expect(store.tabs).toHaveLength(1);
   expect(store.tabs[0]!.text).toBe("current");
@@ -136,20 +228,20 @@ it("clears repository-specific file tabs and ignores an old response after A →
 
 it("does not overwrite a reopened file with the closed tab's late response", async () => {
   const old = deferred();
-  mocks.diffFile.mockReturnValueOnce(old.promise);
+  mocks.fsReadFile.mockReturnValueOnce(old.promise);
   const store = useFileViewerStore();
   const pending = store.open("a.txt");
   store.closeTab(store.activeId!);
-  mocks.diffFile.mockResolvedValueOnce(result("reopened"));
+  mocks.fsReadFile.mockResolvedValueOnce("reopened");
   await store.open("a.txt");
-  old.resolve(result("closed"));
+  old.resolve("closed");
   await pending;
   expect(store.tabs).toHaveLength(1);
   expect(store.tabs[0]!.text).toBe("reopened");
 });
 
 it("marks the tab dirty after edits and clears dirty when restored to baseline", async () => {
-  mocks.diffFile.mockResolvedValueOnce(result("base\n"));
+  mocks.fsReadFile.mockResolvedValueOnce("base\n");
   const store = useFileViewerStore();
   await store.open("a.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
@@ -168,6 +260,209 @@ it("marks the tab dirty after edits and clears dirty when restored to baseline",
   });
   await flushPromises();
   expect(store.tabs[0]!.dirty).toBe(false);
+});
+
+it.each([
+  ["BOM and CRLF", "\ufefffirst\r\nsecond\r\n"],
+  ["mixed line endings", "\ufefffirst\r\nsecond\nthird\rfourth\r\n"],
+])("restores the exact saved %s bytes after undo", async (_label, baseline) => {
+  mocks.fsReadFile.mockResolvedValueOnce(baseline);
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  cm.dispatch({ changes: { from: 1, to: 6, insert: "changed" } });
+  expect(store.tabs[0]!.dirty).toBe(true);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(baseline);
+  expect(store.tabs[0]!.dirty).toBe(false);
+  expect(await store.saveActive()).toBe(true);
+  expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();
+  expect(redo(cm)).toBe(true);
+  expect(store.tabs[0]!.dirty).toBe(true);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(baseline);
+  expect(store.tabs[0]!.dirty).toBe(false);
+});
+
+it("compares undo against the latest successful save instead of the initial baseline", async () => {
+  const baseline = "\ufefffirst\r\nsecond\nthird\r";
+  mocks.fsReadFile.mockResolvedValueOnce(baseline);
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  cm.dispatch({ changes: { from: 1, to: 6, insert: "saved" }, userEvent: "input.paste" });
+  const saved = store.tabs[0]!.text;
+  expect(await store.saveActive()).toBe(true);
+  cm.dispatch({
+    changes: { from: cm.state.doc.length, insert: "later" },
+    userEvent: "input.paste",
+  });
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(saved);
+  expect(store.tabs[0]!.dirty).toBe(false);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.dirty).toBe(true);
+  expect(store.tabs[0]!.baseline).toBe(saved);
+});
+
+it.each([
+  ["CRLF", "first\r\nsecond\r\n"],
+  ["BOM and mixed endings", "\ufefffirst\r\nsecond\nthird\rfourth"],
+  ["CR", "first\rsecond\r"],
+  ["LF", "first\nsecond\n"],
+])("preserves untouched %s bytes when editing and saving one word", async (_label, baseline) => {
+  mocks.fsReadFile.mockResolvedValueOnce(baseline);
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  const from = cm.state.doc.toString().indexOf("second");
+  cm.dispatch({ changes: { from, to: from + 6, insert: "changed" } });
+  const expected = baseline.replace("second", "changed");
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(await store.saveActive()).toBe(true);
+  expect(mocks.fileWriteWorktree.mock.calls[0]![0].content).toBe(expected);
+  expect(store.tabs[0]!.dirty).toBe(false);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(baseline);
+  expect(store.tabs[0]!.dirty).toBe(true);
+  expect(redo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(store.tabs[0]!.dirty).toBe(false);
+});
+
+it("uses the existing newline style for inserted lines in a non-Git file", async () => {
+  const baseline = "\ufeffone\r\ntwo\nthree\rfour";
+  mocks.workspace.isRepo = false;
+  mocks.fsReadFile.mockResolvedValueOnce(baseline);
+  const store = useFileViewerStore();
+  await store.open("note.txt", { folderPath: "C:/plain" });
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  cm.dispatch({ changes: { from: 4, insert: "\nnew" } });
+  const expected = "\ufeffone\r\nnew\r\ntwo\nthree\rfour";
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(await store.saveActive()).toBe(true);
+  expect(mocks.fsWriteFile.mock.calls[0]![0].content).toBe(expected);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(baseline);
+  expect(redo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(expected);
+});
+
+it("restores mixed endings across a multi-line deletion after saving and remounting", async () => {
+  const baseline = "one\r\ntwo\nthree\rfour";
+  mocks.fsReadFile.mockResolvedValueOnce(baseline);
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  cm.dispatch({ changes: { from: 2, to: 10, insert: "X\nY" } });
+  const expected = "onX\r\nYree\rfour";
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(await store.saveActive()).toBe(true);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(baseline);
+  expect(redo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(expected);
+  wrapper.unmount();
+  const remounted = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const reopened = editor(remounted);
+  reopened.dispatch({ changes: { from: 0, insert: "edited " } });
+  expect(await store.saveActive()).toBe(true);
+  expect(mocks.fileWriteWorktree.mock.calls[1]![0].content).toBe("edited " + expected);
+});
+
+it("keeps each original separator through Replace All, save and undo", async () => {
+  const baseline = "\ufeffmatch\r\nmatch\nmatch\rlast";
+  mocks.fsReadFile.mockResolvedValueOnce(baseline);
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  cm.dispatch({
+    effects: setSearchQuery.of(new SearchQuery({ search: "match", replace: "done" })),
+  });
+  expect(replaceAll(cm)).toBe(true);
+  const expected = "\ufeffdone\r\ndone\ndone\rlast";
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(await store.saveActive()).toBe(true);
+  expect(mocks.fileWriteWorktree.mock.calls[0]![0].content).toBe(expected);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(baseline);
+  expect(redo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(store.tabs[0]!.dirty).toBe(false);
+});
+
+it.each(["middle", "end"])(
+  "preserves line endings and caret position when pasting CRLF text at the %s",
+  async (position) => {
+    const baseline = "\ufeffone\r\nlast tail";
+    mocks.fsReadFile.mockResolvedValueOnce(baseline);
+    const clipboard = deferred();
+    vi.mocked(navigator.clipboard.readText).mockReturnValueOnce(clipboard.promise);
+    const store = useFileViewerStore();
+    await store.open("a.txt");
+    const wrapper = mount(FileViewer, {
+      props: { tabId: store.activeId! },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const cm = editor(wrapper);
+    const from = position === "middle" ? 1 : cm.state.doc.length;
+    cm.dispatch({ selection: { anchor: from } });
+    await clickEditorMenu(wrapper, "paste");
+    // Avoid happy-dom's synchronous selectionchange during a focused CM update.
+    cm.contentDOM.blur();
+    clipboard.resolve("A\r\nB");
+    await flushPromises();
+    const expected = position === "middle" ? "\ufeffA\r\nBone\r\nlast tail" : baseline + "A\r\nB";
+    expect(store.tabs[0]!.text).toBe(expected);
+    expect(cm.state.selection.main.head).toBe(from + 3);
+    expect(await store.saveActive()).toBe(true);
+    expect(mocks.fileWriteWorktree.mock.calls[0]![0].content).toBe(expected);
+    expect(undo(cm)).toBe(true);
+    expect(store.tabs[0]!.text).toBe(baseline);
+  },
+);
+
+it("keeps newline metadata with edits made during a pending save", async () => {
+  const baseline = "one\r\ntwo\nthree\r";
+  mocks.fsReadFile.mockResolvedValueOnce(baseline);
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  cm.dispatch({ changes: { from: 0, insert: "saved " }, userEvent: "input.paste" });
+  const write = deferred();
+  mocks.fileWriteWorktree.mockReturnValueOnce(write.promise);
+  const saving = store.saveActive();
+  cm.dispatch({
+    changes: { from: cm.state.doc.length, insert: "later\n" },
+    userEvent: "input.paste",
+  });
+  write.resolve(null);
+  expect(await saving).toBe(true);
+  expect(store.tabs[0]!.baseline).toBe("saved " + baseline);
+  expect(store.tabs[0]!.text).toBe("saved " + baseline + "later\r\n");
+  expect(store.tabs[0]!.dirty).toBe(true);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe("saved " + baseline);
+  expect(store.tabs[0]!.dirty).toBe(false);
+  expect(redo(cm)).toBe(true);
+  expect(await store.saveActive()).toBe(true);
+  expect(mocks.fileWriteWorktree.mock.calls[1]![0].content).toBe("saved " + baseline + "later\r\n");
 });
 
 it("writes through Ctrl/Cmd+S path, clears dirty, and refreshes Changes", async () => {
@@ -200,7 +495,7 @@ it("writes through Ctrl/Cmd+S path, clears dirty, and refreshes Changes", async 
 });
 
 it("offers Cut/Copy on a selection and Save/Undo on empty editor chrome", async () => {
-  mocks.diffFile.mockResolvedValueOnce(result("hello\n"));
+  mocks.fsReadFile.mockResolvedValueOnce("hello\n");
   const store = useFileViewerStore();
   await store.open("a.txt");
   const wrapper = mount(FileViewer, {
@@ -276,6 +571,37 @@ it("retains edits made during a save and gutter refresh, and saves them on the n
   expect(store.tabs[0]!.dirty).toBe(false);
 });
 
+it("allows a second save and keeps selection and undo while Git line marks are pending", async () => {
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const cm = editor(wrapper);
+  const read = deferred();
+  mocks.diffFile.mockReturnValueOnce(read.promise);
+  cm.dispatch({ changes: { from: 0, insert: "first " }, userEvent: "input.paste" });
+  const first = store.saveActive();
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("editor.saving");
+  cm.dispatch({
+    changes: { from: 0, insert: "second " },
+    selection: { anchor: 2, head: 4 },
+    userEvent: "input.paste",
+  });
+  mocks.diffFile.mockResolvedValueOnce(result("second first base\n"));
+  const second = store.saveActive();
+  await flushPromises();
+  expect(mocks.fileWriteWorktree.mock.calls[1]![0].content).toBe("second first base\n");
+  read.resolve(result("first base\n"));
+  expect(await Promise.all([first, second])).toEqual([true, true]);
+  await flushPromises();
+  expect(editor(wrapper)).toBe(cm);
+  expect(cm.state.selection.main.anchor).toBe(2);
+  expect(cm.state.selection.main.head).toBe(4);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]).toMatchObject({ text: "first base\n", dirty: true });
+});
+
 it("retains the editor, selection and undo history when saved highlights refresh", async () => {
   mocks.diffFile.mockResolvedValueOnce(result("base\n")).mockResolvedValueOnce({
     rightText: "saved\n",
@@ -346,7 +672,7 @@ async function clickEditorMenu(wrapper: ReturnType<typeof mount>, action: string
 it("does not apply a pending paste to a different file or the disposed editor", async () => {
   const clipboard = deferred();
   vi.mocked(navigator.clipboard.readText).mockReturnValueOnce(clipboard.promise);
-  mocks.diffFile.mockResolvedValueOnce(result("first")).mockResolvedValueOnce(result("second"));
+  mocks.fsReadFile.mockResolvedValueOnce("first").mockResolvedValueOnce("second");
   const store = useFileViewerStore();
   await store.open("a.txt");
   const first = store.tabs[0]!;
@@ -368,7 +694,7 @@ it("does not apply a pending paste to a different file or the disposed editor", 
 it("does not cut stale positions after the draft changed while copying", async () => {
   const clipboard = deferred();
   vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(clipboard.promise);
-  mocks.diffFile.mockResolvedValueOnce(result("hello world"));
+  mocks.fsReadFile.mockResolvedValueOnce("hello world");
   const store = useFileViewerStore();
   await store.open("a.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
@@ -386,7 +712,7 @@ it("does not cut stale positions after the draft changed while copying", async (
 it("abandons pending paste after the user moves the selection", async () => {
   const clipboard = deferred();
   vi.mocked(navigator.clipboard.readText).mockReturnValueOnce(clipboard.promise);
-  mocks.diffFile.mockResolvedValueOnce(result("hello world"));
+  mocks.fsReadFile.mockResolvedValueOnce("hello world");
   const store = useFileViewerStore();
   await store.open("a.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
@@ -406,9 +732,10 @@ it.each(["cut", "paste"])(
   "still applies a current %s operation as an undoable edit",
   async (action) => {
     const clipboard = deferred();
-    if (action === "cut") vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(clipboard.promise);
+    if (action === "cut")
+      vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(clipboard.promise);
     else vi.mocked(navigator.clipboard.readText).mockReturnValueOnce(clipboard.promise);
-    mocks.diffFile.mockResolvedValueOnce(result("hello world"));
+    mocks.fsReadFile.mockResolvedValueOnce("hello world");
     const store = useFileViewerStore();
     await store.open("a.txt");
     const wrapper = mount(FileViewer, {
@@ -433,7 +760,7 @@ it.each(["cut", "paste"])(
 it("abandons a pending paste after closing and reopening the same file", async () => {
   const clipboard = deferred();
   vi.mocked(navigator.clipboard.readText).mockReturnValueOnce(clipboard.promise);
-  mocks.diffFile.mockResolvedValueOnce(result("first")).mockResolvedValueOnce(result("reopened"));
+  mocks.fsReadFile.mockResolvedValueOnce("first").mockResolvedValueOnce("reopened");
   const store = useFileViewerStore();
   await store.open("a.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
@@ -452,54 +779,229 @@ it("abandons a pending paste after closing and reopening the same file", async (
   expect(store.tabs[0]!.dirty).toBe(false);
 });
 
-it("seeds the find bar from the selected word, navigates matches, and supports undoable replace-all", async () => {
-  mocks.diffFile.mockResolvedValueOnce(
-    result("const alpha = 1;\nconst beta = alpha + alpha;\n// done\n"),
+it("edits and saves a non-Git file through the same editor component", async () => {
+  mocks.workspace.isRepo = false;
+  mocks.workspace.folderPath = "C:/plain";
+  mocks.workspace.repoPath = "C:/plain";
+  mocks.fsReadFile.mockResolvedValue("plain text\n");
+  const store = useFileViewerStore();
+  await store.open("note.txt", { folderPath: "C:/plain" });
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  const view = editor(wrapper);
+  view.dispatch({ changes: { from: 0, insert: "edited " } });
+  await store.saveActive();
+  expect(mocks.fsWriteFile).toHaveBeenCalledExactlyOnceWith({
+    folderPath: "C:/plain",
+    filePath: "note.txt",
+    content: "edited plain text\n",
+  });
+  expect(mocks.diffFile).not.toHaveBeenCalled();
+  expect(store.tabs[0]!.dirty).toBe(false);
+});
+
+async function clipboardFixture(action: string) {
+  const request = deferred();
+  const method = vi.mocked(
+    action === "paste" ? navigator.clipboard.readText : navigator.clipboard.writeText,
   );
+  method.mockReturnValueOnce(request.promise);
+  mocks.fsReadFile.mockResolvedValueOnce("hello world");
   const store = useFileViewerStore();
-  await store.open("sample.ts");
-  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, {
+    props: { tabId: store.activeId! },
+    attachTo: document.body,
+  });
   await flushPromises();
   const cm = editor(wrapper);
+  cm.dispatch({ selection: { anchor: 0, head: 5 } });
+  return { request, method, store, wrapper, cm };
+}
 
-  // Lightweight syntax highlight marks should be rendered for .ts files.
-  expect(wrapper.find(".cm-tok-keyword").exists()).toBe(true);
-  expect(wrapper.find(".cm-tok-comment").exists()).toBe(true);
+it.each(["copy", "cut", "paste"])(
+  "shows a pending %s request and prevents duplicate clipboard menu operations",
+  async (action) => {
+    const { request, method, wrapper } = await clipboardFixture(action);
+    await clickEditorMenu(wrapper, action);
+    expect(wrapper.get('[role="status"]').text()).toContain(`editor.clipboardPending.${action}`);
+    expect(wrapper.attributes("aria-busy")).toBe("true");
+    await wrapper.get("[data-file-viewer-host]").trigger("contextmenu");
+    await flushPromises();
+    for (const name of ["copy", "cut", "paste"]) {
+      const button = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ).find((item) => item.textContent?.includes(`editor.${name}`))!;
+      expect(button.disabled).toBe(true);
+      button.click();
+    }
+    expect(method).toHaveBeenCalledOnce();
+    request.reject(new Error("clipboard denied"));
+    await flushPromises();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(wrapper.attributes("aria-busy")).toBeUndefined();
+  },
+);
 
-  // Select "alpha" and press Ctrl+F
-  cm.dispatch({ selection: { anchor: 6, head: 11 } });
-  await wrapper.trigger("keydown", { key: "f", ctrlKey: true });
+it.each(["copy", "cut", "paste"])(
+  "reports a failed %s, keeps the text intact, and allows an explicit retry",
+  async (action) => {
+    const { request, method, store, wrapper, cm } = await clipboardFixture(action);
+    await clickEditorMenu(wrapper, action);
+    request.reject(new Error("clipboard denied"));
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(`editor.clipboardFailed.${action}`);
+    expect(wrapper.get('[role="alert"]').text()).toContain("clipboard denied");
+    expect(store.tabs[0]!.text).toBe("hello world");
+    const retry = deferred();
+    method.mockReturnValueOnce(retry.promise);
+    await wrapper.get("[data-clipboard-retry]").trigger("click");
+    expect(method).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    cm.contentDOM.blur();
+    retry.resolve(action === "paste" ? "new" : undefined);
+    await flushPromises();
+    expect(store.tabs[0]!.text).toBe(
+      action === "copy" ? "hello world" : action === "cut" ? " world" : "new world",
+    );
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    if (action !== "copy") {
+      expect(undo(cm)).toBe(true);
+      expect(store.tabs[0]!.text).toBe("hello world");
+    }
+  },
+);
+
+it.each(["copy", "cut", "paste"])(
+  "does not attach an old %s error to another file or clear its pending request",
+  async (action) => {
+    const { request, method, store, wrapper } = await clipboardFixture(action);
+    await clickEditorMenu(wrapper, action);
+    await store.open("b.txt");
+    await wrapper.setProps({ tabId: store.activeId! });
+    editor(wrapper).dispatch({ selection: { anchor: 0, head: 4 } });
+    const second = deferred();
+    method.mockReturnValueOnce(second.promise);
+    await clickEditorMenu(wrapper, action);
+    request.reject(new Error("old clipboard failure"));
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toContain(`editor.clipboardPending.${action}`);
+    second.reject(new Error("current clipboard failure"));
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain("current clipboard failure");
+    expect(wrapper.get('[role="alert"]').text()).not.toContain("old clipboard failure");
+  },
+);
+
+it("does not read or write the clipboard just by mounting, focusing or opening its menu", async () => {
+  const { wrapper, cm } = await clipboardFixture("paste");
+  cm.focus();
+  await wrapper.get("[data-file-viewer-host]").trigger("contextmenu");
   await flushPromises();
-
-  const findInput = wrapper.get<HTMLInputElement>("[data-editor-find-input]");
-  expect(findInput.element.value).toBe("alpha");
-  expect(wrapper.get("[data-editor-find-count]").text()).toBe("1 / 3");
-
-  await wrapper.get("[data-editor-find-next]").trigger("click");
-  expect(wrapper.get("[data-editor-find-count]").text()).toBe("2 / 3");
-
-  // Open replace via Ctrl+H and replace all
-  await wrapper.trigger("keydown", { key: "h", ctrlKey: true });
-  await flushPromises();
-  await wrapper.get("[data-editor-replace-input]").setValue("gamma");
-  await wrapper.get("[data-editor-replace-all]").trigger("click");
-  await flushPromises();
-
-  expect(store.tabs[0]!.text).toBe("const gamma = 1;\nconst beta = gamma + gamma;\n// done\n");
-  expect(store.tabs[0]!.dirty).toBe(true);
-
-  // Single undo restores all replaced occurrences
-  expect(undo(cm)).toBe(true);
-  expect(store.tabs[0]!.text).toBe("const alpha = 1;\nconst beta = alpha + alpha;\n// done\n");
+  expect(navigator.clipboard.readText).not.toHaveBeenCalled();
+  expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
 });
 
-it("highlights active multi-line paragraph and reveals target line via openAt", async () => {
-  mocks.diffFile.mockResolvedValueOnce(result("intro\n\npara one\npara two\n\ntail\n"));
-  const store = useFileViewerStore();
-  await store.openAt("notes.md", 3, 5, 3);
-  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
+it.each(["edit", "selection", "close", "unmount"])(
+  "does not publish a clipboard failure after %s invalidates its target",
+  async (change) => {
+    const { request, store, wrapper, cm } = await clipboardFixture("paste");
+    await clickEditorMenu(wrapper, "paste");
+    cm.contentDOM.blur();
+    if (change === "edit") cm.dispatch({ changes: { from: 0, insert: "new " } });
+    if (change === "selection") cm.dispatch({ selection: { anchor: 2 } });
+    if (change === "close") store.closeTab(store.activeId!);
+    if (change === "unmount") wrapper.unmount();
+    await flushPromises();
+    request.reject(new Error("obsolete clipboard failure"));
+    await flushPromises();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["edit", "selection"])("clears the old retry after a new %s", async (change) => {
+  const { request, wrapper, cm } = await clipboardFixture("cut");
+  await clickEditorMenu(wrapper, "cut");
+  request.reject(new Error("clipboard failed"));
   await flushPromises();
-  const cm = editor(wrapper);
-  expect(cm.state.sliceDoc(cm.state.selection.main.from, cm.state.selection.main.to)).toBe("one");
-  expect(wrapper.findAll(".cm-active-paragraph").length).toBeGreaterThanOrEqual(2);
+  expect(wrapper.find("[data-clipboard-retry]").exists()).toBe(true);
+  cm.contentDOM.blur();
+  if (change === "edit") cm.dispatch({ changes: { from: 0, insert: "new " } });
+  else cm.dispatch({ selection: { anchor: 2 } });
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
 });
+
+it("disables retry during a disk restore and re-enables it after failure", async () => {
+  const { request, wrapper, cm } = await clipboardFixture("paste");
+  await clickEditorMenu(wrapper, "paste");
+  request.reject(new Error("clipboard failed"));
+  await flushPromises();
+  const lock = beginWorktreeRestore("repo-A", ["a.txt"]);
+  await flushPromises();
+  expect(wrapper.get("[data-clipboard-retry]").attributes("disabled")).toBeDefined();
+  expect(cm.state.readOnly).toBe(true);
+  lock.release();
+  await flushPromises();
+  expect(wrapper.get("[data-clipboard-retry]").attributes("disabled")).toBeUndefined();
+});
+
+it("returns focus to the editor when dismissing the clipboard error", async () => {
+  const { request, wrapper, cm } = await clipboardFixture("copy");
+  await clickEditorMenu(wrapper, "copy");
+  request.reject(new Error("clipboard failed"));
+  await flushPromises();
+  const button = wrapper.get('[role="alert"]').findAll("button")[1]!;
+  (button.element as HTMLButtonElement).focus();
+  await button.trigger("click");
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(cm.hasFocus).toBe(true);
+});
+
+it("shows clipboard API unavailability as a failure instead of silently doing nothing", async () => {
+  const { wrapper } = await clipboardFixture("paste");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  await clickEditorMenu(wrapper, "paste");
+  expect(wrapper.get('[role="alert"]').text()).toContain("editor.clipboardFailed.paste");
+  expect(wrapper.attributes("aria-busy")).toBeUndefined();
+});
+
+it.each(
+  ["copy", "cut", "paste"].flatMap((action) =>
+    ["switch", "close", "unmount", "loading"].map((change) => [action, change]),
+  ),
+)(
+  "settles the %s menu handler after %s without waiting for the clipboard",
+  async (action, change) => {
+    const { request, store, wrapper, cm } = await clipboardFixture(action!);
+    const handler = wrapper.vm as unknown as { runMenu(action: string): Promise<void> };
+    let finished = false;
+    const running = handler.runMenu(action!).then(() => {
+      finished = true;
+    });
+    await flushPromises();
+    expect(finished).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toContain(`editor.clipboardPending.${action}`);
+    const original = store.tabs[0]!;
+    cm.contentDOM.blur();
+    if (change === "switch") {
+      await store.open("other.txt");
+      await wrapper.setProps({ tabId: store.activeId! });
+    } else if (change === "close") store.closeTab(original.id);
+    else if (change === "unmount") wrapper.unmount();
+    else original.loading = true;
+    await flushPromises();
+    expect(finished).toBe(true);
+    await running;
+    expect(original.text).toBe("hello world");
+    // The browser operation itself may still settle later, including rejection.
+    request.reject(new Error("late permission rejection"));
+    await flushPromises();
+    expect(original.text).toBe("hello world");
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  },
+);

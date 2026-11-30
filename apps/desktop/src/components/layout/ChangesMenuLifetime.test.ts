@@ -3,11 +3,14 @@ import { flushPromises, shallowMount } from "@vue/test-utils";
 import { reactive } from "vue";
 import CommitToolWindow from "./CommitToolWindow.vue";
 import ChangesTree from "@/features/commit/ChangesTree.vue";
+import { terminalDirectoryRequests } from "@/features/terminal/terminalDirectoryRequest";
 
 const mocks = vi.hoisted(() => ({
   ws: {} as any,
   changes: {} as any,
   settings: {} as any,
+  files: {} as any,
+  conflicts: {} as any,
   layout: {
     commitTwMode: "docked" as string,
     leftOpen: true,
@@ -21,16 +24,22 @@ const mocks = vi.hoisted(() => ({
   patch: vi.fn(),
   dialog: vi.fn(),
   focusCommitUi: vi.fn(),
+  reveal: vi.fn(),
+  openDirectory: vi.fn(),
 }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
 vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => mocks.changes }));
+vi.mock("@/stores/logStore", () => ({ useLogStore: () => ({}) }));
+vi.mock("@/stores/jobsStore", () => ({ useJobsStore: () => ({}) }));
+vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({}) }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => mocks.layout }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({ refreshOpState: vi.fn() }) }));
 vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({}) }));
-vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => ({ open: mocks.open }) }));
+vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => mocks.files }));
+vi.mock("@/stores/conflictsStore", () => ({ useConflictsStore: () => mocks.conflicts }));
 vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
 vi.mock("@/features/commit/focusCommitUi", () => ({ focusCommitUi: mocks.focusCommitUi }));
@@ -42,17 +51,28 @@ vi.mock("@/composables/useConfirm", () => ({
 vi.mock("@/composables/useDialog", () => ({ openDialog: mocks.dialog }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => ({ checkoutPathFromRev: mocks.checkout }) }));
 vi.mock("@/actions", () => ({ runAction: mocks.patch }));
+vi.mock("@/lib/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/utils")>()),
+  isTauri: () => true,
+}));
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: mocks.reveal }));
+vi.mock("@/lib/backend/bindings", () => ({
+  commands: { workspaceOpenDirectory: mocks.openDirectory },
+}));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 let wrapper: ReturnType<typeof shallowMount>;
 beforeEach(() => {
   vi.resetAllMocks();
+  terminalDirectoryRequests.value = [];
   mocks.ws = reactive({
     repoPath: "A",
     repoId: "A",
@@ -81,6 +101,7 @@ beforeEach(() => {
     ignored: [],
     changelists: { lists: [] },
     checkedPaths: [],
+    pathsForSection: vi.fn(() => ["first.txt", "second.txt"]),
     refresh: vi.fn(),
     stage: vi.fn(),
     unstage: vi.fn(),
@@ -98,6 +119,17 @@ beforeEach(() => {
     }),
   });
   mocks.confirm.mockResolvedValue(true);
+  mocks.files = reactive({
+    open: mocks.open,
+    tabs: [],
+    fileMutationPending: false,
+    affectedByFiles: (_root: string, paths: string[]) =>
+      mocks.files.tabs.filter((tab: any) => paths.includes(tab.path)),
+    closeTab: (id: string) => {
+      mocks.files.tabs = mocks.files.tabs.filter((tab: any) => tab.id !== id);
+    },
+  });
+  mocks.conflicts = reactive({ busy: false, mergeTabs: [] });
   wrapper = shallowMount(CommitToolWindow, {
     global: {
       stubs: {
@@ -128,6 +160,64 @@ async function click(label: string) {
     .trigger("click");
   await flushPromises();
 }
+
+it("opens the actually clicked file location when multiple files are selected", async () => {
+  mocks.ws.repoPath = "C:/repo";
+  mocks.changes.selectedPaths = ["first/a.txt", "second/O'Brien & $x.txt"];
+  wrapper.findComponent(ChangesTree).vm.$emit("context", {
+    path: "second/O'Brien & $x.txt",
+    section: "staged",
+    x: 10,
+    y: 10,
+  });
+  await flushPromises();
+  await click("commitTw.openExplorer");
+  expect(mocks.reveal).toHaveBeenCalledWith("C:/repo/second/O'Brien & $x.txt");
+  wrapper.findComponent(ChangesTree).vm.$emit("context", {
+    path: "second/O'Brien & $x.txt",
+    section: "staged",
+    x: 10,
+    y: 10,
+  });
+  await flushPromises();
+  await click("commitTw.openTerminal");
+  expect(terminalDirectoryRequests.value[0]?.cwd).toBe("C:/repo/second");
+  expect(mocks.layout).toMatchObject({ bottomOpen: true, activeBottomTab: "terminal" });
+  mocks.ws.generation++;
+  expect(terminalDirectoryRequests.value[0]?.current()).toBe(false);
+});
+
+it("offers directory location and copy actions without file mutations", async () => {
+  mocks.ws.repoPath = "C:/repo";
+  mocks.changes.stagingMode = false;
+  const context = {
+    path: "src/nested",
+    directory: true,
+    section: "changelist:default",
+    x: 10,
+    y: 10,
+  };
+  wrapper.findComponent(ChangesTree).vm.$emit("context", context);
+  await flushPromises();
+  expect(
+    wrapper
+      .get("[data-menu]")
+      .findAll("button")
+      .map((button) => button.text()),
+  ).toEqual([
+    "commitTw.openExplorer",
+    "commitTw.openTerminal",
+    "commitTw.copyPath",
+    "commitTw.copyRelativePath",
+    "actions.refreshStatus",
+  ]);
+  await click("commitTw.openExplorer");
+  expect(mocks.openDirectory).toHaveBeenCalledWith("C:/repo/src/nested");
+  wrapper.findComponent(ChangesTree).vm.$emit("context", context);
+  await flushPromises();
+  await click("commitTw.openTerminal");
+  expect(terminalDirectoryRequests.value[0]?.cwd).toBe("C:/repo/src/nested");
+});
 
 it.each(["repository", "navigation", "selection", "section"])(
   "closes an open menu after %s changes",
@@ -194,6 +284,61 @@ it.each(["unstage", "checkout"])("stops rollback after navigation during %s", as
   expect(mocks.toast).not.toHaveBeenCalled();
 });
 
+it.each(["dirty", "saving", "loading", "file operation", "merge"])(
+  "rejects rollback before unstaging when selected editors have %s work",
+  async (kind) => {
+    mocks.files.tabs = [
+      {
+        id: "first",
+        path: "first.txt",
+        text: "keep",
+        editable: true,
+        dirty: kind === "dirty",
+        saving: kind === "saving",
+        loading: kind === "loading",
+      },
+    ];
+    mocks.files.fileMutationPending = kind === "file operation";
+    if (kind === "merge") mocks.conflicts.mergeTabs = [{ path: "first.txt" }];
+    mocks.dialog.mockResolvedValue({ paths: ["first.txt", "second.txt"] });
+    await openMenu();
+    await click("commitTw.rollback");
+    expect(mocks.changes.unstage).not.toHaveBeenCalled();
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(mocks.files.tabs[0]?.text).toBe("keep");
+    expect(mocks.toast).toHaveBeenCalled();
+    expect(mocks.files.fileMutationPending).toBe(kind === "file operation");
+  },
+);
+
+it("retains failed rollback buffers, closes successful ones, and releases the shared write lock", async () => {
+  mocks.files.tabs = ["first.txt", "second.txt"].map((path) => ({
+    id: path,
+    path,
+    text: path,
+    editable: true,
+    dirty: false,
+  }));
+  const second = mocks.files.tabs[1];
+  const pending = deferred<null>();
+  mocks.checkout.mockResolvedValueOnce(null).mockReturnValueOnce(pending.promise);
+  mocks.dialog.mockResolvedValue({ paths: ["first.txt", "second.txt"] });
+  await openMenu();
+  await click("commitTw.rollback");
+  expect(mocks.files.fileMutationPending).toBe(true);
+  expect(mocks.files.tabs).toEqual([second]);
+  expect(second.restorePending).toBe(true);
+  pending.reject(new Error("second file locked"));
+  await flushPromises();
+  expect(mocks.files.fileMutationPending).toBe(false);
+  expect(second.editable).toBe(true);
+  expect(second.restorePending).toBe(false);
+  expect(second.text).toBe("second.txt");
+  expect(mocks.toast).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "second file locked" }),
+  );
+});
+
 it("cancels untracking when its confirmation is dismissed", async () => {
   mocks.dialog.mockResolvedValue(null);
   await openMenu();
@@ -251,23 +396,29 @@ it("Commit Files… stages unstaged paths then focuses the commit UI", async () 
   expect(mocks.focusCommitUi).toHaveBeenCalledOnce();
 });
 
-it("Commit Files… checks paths in changelist mode and focuses the commit UI", async () => {
+it("Commit Files… opens the same dialog in changelist mode without changing panel state", async () => {
+  mocks.dialog.mockResolvedValue({ paths: ["first.txt", "second.txt"] });
   mocks.changes.stagingMode = false;
   mocks.changes.selectedSection = "changelist:default";
   mocks.changes.selectedPaths = ["first.txt", "second.txt"];
   await openMenu();
   await click("commitTw.commitFiles");
-  expect(mocks.changes.setChecked).toHaveBeenCalledWith(["first.txt", "second.txt"]);
+  expect(mocks.dialog.mock.calls[0]?.[1]).toEqual({
+    initialPaths: ["first.txt", "second.txt"],
+    section: "changelist:default",
+  });
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
   expect(mocks.changes.stage).not.toHaveBeenCalled();
-  expect(mocks.focusCommitUi).toHaveBeenCalledOnce();
+  expect(mocks.focusCommitUi).not.toHaveBeenCalled();
 });
 
 it("Commit Files… does not stage already-staged paths", async () => {
+  mocks.dialog.mockResolvedValue({ paths: ["first.txt", "second.txt"] });
   await openMenu();
   await click("commitTw.commitFiles");
   expect(mocks.changes.stage).not.toHaveBeenCalled();
   expect(mocks.changes.add).not.toHaveBeenCalled();
-  expect(mocks.focusCommitUi).toHaveBeenCalledOnce();
+  expect(mocks.focusCommitUi).not.toHaveBeenCalled();
 });
 
 it("Commit Files… stops after navigation invalidates staging", async () => {
@@ -280,5 +431,53 @@ it("Commit Files… stops after navigation invalidates staging", async () => {
   mocks.ws.generation++;
   pending.resolve();
   await flushPromises();
+  expect(mocks.focusCommitUi).not.toHaveBeenCalled();
+});
+
+it("Commit Files… keeps the captured selection in the dialog and does not stage after it closes", async () => {
+  const answer = deferred<{ paths: string[] }>();
+  mocks.dialog.mockReturnValue(answer.promise);
+  mocks.changes.stagingMode = false;
+  mocks.changes.selectedSection = "changelist:default";
+  await openMenu();
+  await click("commitTw.commitFiles");
+  expect(mocks.dialog.mock.calls[0]?.[1]).toEqual({
+    initialPaths: ["first.txt", "second.txt"],
+    section: "changelist:default",
+  });
+  mocks.changes.selectedPaths = ["unrelated.txt"];
+  mocks.changes.pathsForSection.mockReturnValue(["second.txt", "unrelated.txt"]);
+  answer.resolve({ paths: ["first.txt", "second.txt", "unrelated.txt", "second.txt"] });
+  await flushPromises();
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+  expect(mocks.focusCommitUi).not.toHaveBeenCalled();
+});
+
+it.each(["cancel", "empty", "navigation", "mode"])(
+  "Commit Files… aborts without staging or focusing on %s",
+  async (kind) => {
+    const answer = deferred<{ paths: string[] } | null>();
+    mocks.dialog.mockReturnValue(answer.promise);
+    mocks.changes.selectedSection = "unstaged";
+    await openMenu();
+    await click("commitTw.commitFiles");
+    if (kind === "navigation") mocks.ws.generation++;
+    if (kind === "mode") mocks.changes.stagingMode = false;
+    answer.resolve(kind === "cancel" ? null : { paths: kind === "empty" ? [] : ["second.txt"] });
+    await flushPromises();
+    expect(mocks.changes.stage).not.toHaveBeenCalled();
+    expect(mocks.changes.add).not.toHaveBeenCalled();
+    expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+    expect(mocks.focusCommitUi).not.toHaveBeenCalled();
+  },
+);
+
+it("Commit Files… leaves staging to the dialog's explicit commit action", async () => {
+  mocks.changes.selectedSection = "unstaged";
+  mocks.dialog.mockResolvedValue({ paths: ["second.txt"] });
+  await openMenu();
+  await click("commitTw.commitFiles");
+  expect(mocks.changes.stage).not.toHaveBeenCalled();
+  expect(mocks.changes.unstage).not.toHaveBeenCalled();
   expect(mocks.focusCommitUi).not.toHaveBeenCalled();
 });

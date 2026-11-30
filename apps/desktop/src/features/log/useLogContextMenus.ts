@@ -12,6 +12,7 @@ import { useLayoutStore } from "@/stores/layoutStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import type { ChangedFile } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
+import { writeClipboardText } from "@/lib/clipboard";
 
 export type LogMenuTarget = {
   id: number;
@@ -174,7 +175,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
   }
   async function ctxCopy(menu: LogMenuTarget) {
     // An unavailable clipboard must not be reported as a successful copy.
-    await navigator.clipboard.writeText(menu.sha);
+    await writeClipboardText(menu.sha);
     if (menu.current()) toast({ title: t("log.copiedRevision") });
   }
   async function ctxCompareLocal(menu: LogMenuTarget) {

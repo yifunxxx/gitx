@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Bell, GitBranch, LoaderCircle } from "@lucide/vue";
+import { Bell, GitBranch, LoaderCircle, CircleAlert } from "@lucide/vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { useJobsStore } from "@/stores/jobsStore";
+import { useJobsStore, type JobUi } from "@/stores/jobsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useBranchesStore } from "@/stores/branchesStore";
 
@@ -19,9 +19,26 @@ const branchText = computed(() => {
   return b.head;
 });
 
+function jobTitle(job: JobUi) {
+  return job.cancelling ? `${job.title} · ${t("status.jobCancelling")}` : job.title;
+}
 const busyText = computed(() =>
-  jobs.count ? t("status.busy", { count: jobs.count }) : t("status.idle"),
+  jobs.count
+    ? jobTitle(jobs.running[0]!)
+    : jobs.refreshing
+      ? t("status.jobsLoading")
+      : jobs.refreshError
+        ? t("status.jobsUnavailable")
+        : t("status.idle"),
 );
+const jobsTitle = computed(() => {
+  const titles = jobs.running.map(
+    (job) => jobTitle(job) + (job.message ? ` — ${job.message}` : ""),
+  );
+  if (jobs.refreshError) titles.push(`${t("status.jobsRefreshFailed")} ${jobs.refreshError}`);
+  if (jobs.refreshing) titles.push(t("status.jobsLoading"));
+  return titles.join("\n") || busyText.value;
+});
 
 function toggleJobsPopup(event: MouseEvent) {
   if (jobs.popupOpen) {
@@ -41,17 +58,29 @@ function toggleJobsPopup(event: MouseEvent) {
 
 <template>
   <footer
-    class="flex h-6 shrink-0 items-center gap-3 border-t bg-dbx-chrome px-2 text-[11px] text-muted-foreground"
+    class="glass-chrome flex h-6 shrink-0 items-center gap-3 border-t bg-dbx-chrome px-2 text-[11px] text-muted-foreground"
   >
     <button
       type="button"
-      class="flex items-center gap-1 rounded px-1 hover:bg-accent/60 hover:text-foreground"
+      class="flex min-w-0 max-w-[45%] items-center gap-1 rounded px-1 hover:bg-accent/60 hover:text-foreground"
       :aria-expanded="jobs.popupOpen"
+      aria-haspopup="dialog"
       :aria-label="t('status.jobsTitle')"
+      :title="jobsTitle"
       @click="toggleJobsPopup"
     >
-      <LoaderCircle v-if="jobs.count" class="h-3 w-3 animate-spin" />
-      <span>{{ busyText }}</span>
+      <LoaderCircle
+        v-if="jobs.count || jobs.refreshing"
+        class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+      />
+      <CircleAlert
+        v-if="jobs.refreshError"
+        class="h-3 w-3 shrink-0 text-destructive"
+        :aria-label="t('status.jobsUnavailable')"
+        role="img"
+      />
+      <span class="truncate" role="status" aria-live="polite">{{ busyText }}</span>
+      <span v-if="jobs.count > 1" class="shrink-0">({{ jobs.count }})</span>
     </button>
     <div class="h-3 w-px bg-border" />
     <button

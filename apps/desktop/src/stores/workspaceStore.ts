@@ -1,8 +1,10 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, onScopeDispose, ref } from "vue";
 import { getBackend } from "@/lib/backend";
 import type { BranchInfo, RepoRoot, WslPathInfo } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
+import { toast } from "@/composables/useToast";
+import { i18n } from "@/i18n";
 
 export const useWorkspaceStore = defineStore("workspace", () => {
   const folderPath = ref<string | null>(null);
@@ -20,8 +22,15 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   const recent = ref<string[]>([]);
   const branch = ref<BranchInfo | null>(null);
   const openGeneration = ref(0);
+  // Distinguish a published open result from a picker/backend still pending.
+  const appliedOpenGeneration = ref<number | null>(null);
   let rootsGeneration = 0;
   let recentGeneration = 0;
+  let disposed = false;
+  onScopeDispose(() => {
+    disposed = true;
+    ++recentGeneration;
+  });
 
   const activeRoot = computed(
     () => roots.value.find((r) => r.id === activeRepoId.value) ?? roots.value[0] ?? null,
@@ -67,6 +76,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
           ]
         : [];
     activeRepoId.value = roots.value[0]?.id ?? null;
+    appliedOpenGeneration.value = openGeneration.value;
   }
 
   async function detectGit() {
@@ -86,10 +96,20 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function loadRecent() {
+    if (disposed) return;
     const generation = ++recentGeneration;
-    const backend = getBackend();
-    const res = await backend.workspaceRecent();
-    if (generation === recentGeneration) recent.value = res.paths;
+    try {
+      const res = await getBackend().workspaceRecent();
+      if (generation === recentGeneration) recent.value = res.paths;
+    } catch (error) {
+      if (generation !== recentGeneration) return;
+      // This shared list is auxiliary: keep the last known entries and report
+      // its failure without aborting a successful open or startup Git detection.
+      toast({
+        title: i18n.global.t("welcome.recentRefreshFailed"),
+        description: formatErrorMessage(error),
+      });
+    }
   }
 
   async function openFolder(path: string) {
@@ -98,7 +118,9 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const res = await backend.workspaceOpen({ path });
     if (generation !== openGeneration.value) return res;
     applyOpenRes(res);
-    await loadRecent();
+    // Recent projects are auxiliary. Their IPC must not delay the initial
+    // repository reads; loadRecent handles errors and obsolete completions.
+    void loadRecent();
     return res;
   }
 
@@ -139,7 +161,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const res = await backend.initRun({ path, initialBranch });
     if (generation !== openGeneration.value) return res;
     applyOpenRes(res);
-    await loadRecent();
+    void loadRecent();
     return res;
   }
 
@@ -180,6 +202,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     repoId,
     repoPath,
     navigationToken: () => openGeneration.value,
+    appliedOpenToken: () => appliedOpenGeneration.value,
     detectGit,
     loadRecent,
     openFolder,

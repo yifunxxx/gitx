@@ -7,12 +7,13 @@ mod state;
 mod terminal;
 
 use commands::app::{
-    app_check_for_updates, app_download_update, app_info, app_install_update, git_detect,
-    git_test_executable, log_frontend, settings_get, settings_reload, settings_set,
+    app_check_for_updates, app_download_update, app_info, app_install_update, app_open_new_window,
+    app_startup_open_path, git_detect, git_test_executable, log_frontend, parse_startup_open_path,
+    settings_get, settings_reload, settings_set, StartupOpenPath,
 };
 use commands::changelist::{
-    changelist_create, changelist_delete, changelist_list, changelist_move, changelist_rename,
-    changelist_set_active,
+    changelist_create, changelist_delete, changelist_list, changelist_move, changelist_move_hunks,
+    changelist_rename, changelist_set_active,
 };
 use commands::clone_cmd::{clone_check_url, clone_run, repo_state_get, unshallow_run};
 use commands::commit::{commit_create, commit_head_message};
@@ -21,16 +22,22 @@ use commands::conflicts::{
     conflict_accept_side, conflict_mark_resolved, conflict_merge3, conflict_resolve_simple,
     conflict_save_result, conflict_versions, conflicts_list,
 };
+use commands::content_search::{
+    fs_content_search_page, fs_replace_content, fs_start_content_search, fs_stop_content_search,
+};
 use commands::credential::{credential_session_clear, credential_session_set};
 use commands::diff::diff_file;
+use commands::filesystem::{fs_read_dir, fs_read_file, fs_write_file};
+use commands::filesystem_ops::fs_mutate;
+use commands::filesystem_search::{fs_cancel_search, fs_search_files};
 use commands::history::{
     blame_file, blob_read, checkout_path_from_rev, file_history, list_refs, log_changed_files,
     log_commit_details, log_index_rebuild, log_index_status, log_locate, log_query, tree_list,
 };
 use commands::ignore::{exclude_open, ignore_add, ignore_suggest_patterns, rm_cached};
 use commands::index_ops::{
-    add_paths, revert_lines, stage_hunks, stage_lines, stage_paths, unstage_hunks, unstage_lines,
-    unstage_paths,
+    add_paths, revert_hunks, revert_lines, stage_hunks, stage_lines, stage_paths, unstage_hunks,
+    unstage_lines, unstage_paths,
 };
 use commands::jobs::{job_cancel, job_list};
 use commands::multi_root::{
@@ -69,7 +76,9 @@ use commands::terminal::{
     terminal_close, terminal_open, terminal_read, terminal_resize, terminal_write,
 };
 use commands::watch::{workspace_unwatch, workspace_watch};
-use commands::workspace::{init_run, status_probe, vcs_enable, workspace_open, workspace_recent};
+use commands::workspace::{
+    init_run, status_probe, vcs_enable, workspace_open, workspace_open_directory, workspace_recent,
+};
 use commands::worktree::{
     worktree_add, worktree_default_path, worktree_list, worktree_lock, worktree_open_ref,
     worktree_prune, worktree_prune_preview, worktree_remove, worktree_unlock,
@@ -87,9 +96,11 @@ pub fn run() {
         )
         .init();
 
-    let specta_builder =
-        tauri_specta::Builder::<tauri::Wry>::new().commands(tauri_specta::collect_commands![
+    let specta_builder = tauri_specta::Builder::<tauri::Wry>::new()
+        .commands(tauri_specta::collect_commands![
             app_info,
+            app_startup_open_path,
+            app_open_new_window,
             app_check_for_updates,
             app_download_update,
             app_install_update,
@@ -107,6 +118,7 @@ pub fn run() {
             terminal_resize,
             terminal_close,
             workspace_open,
+            workspace_open_directory,
             workspace_watch,
             workspace_unwatch,
             workspace_recent,
@@ -115,6 +127,16 @@ pub fn run() {
             vcs_enable,
             status_get,
             file_write_worktree,
+            fs_read_dir,
+            fs_mutate,
+            fs_search_files,
+            fs_start_content_search,
+            fs_stop_content_search,
+            fs_content_search_page,
+            fs_replace_content,
+            fs_cancel_search,
+            fs_read_file,
+            fs_write_file,
             stage_paths,
             unstage_paths,
             add_paths,
@@ -209,12 +231,14 @@ pub fn run() {
             stage_lines,
             unstage_lines,
             revert_lines,
+            revert_hunks,
             changelist_list,
             changelist_create,
             changelist_rename,
             changelist_delete,
             changelist_set_active,
             changelist_move,
+            changelist_move_hunks,
             stash_list,
             stash_create,
             stash_apply,
@@ -259,7 +283,10 @@ pub fn run() {
             submodule_update,
             credential_session_set,
             credential_session_clear,
-        ]);
+        ])
+        // Frontend callers expect rejected promises for AppError and catch them.
+        // Keep explicit exports consistent with that invoke contract.
+        .error_handling(tauri_specta::ErrorHandlingMode::Throw);
 
     #[cfg(debug_assertions)]
     match bindings_export::export_when_requested(std::env::var_os("GITX_EXPORT_BINDINGS"), || {
@@ -284,6 +311,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(specta_builder.invoke_handler())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
@@ -296,6 +324,9 @@ pub fn run() {
         })
         .setup(move |app| {
             specta_builder.mount_events(app);
+
+            let startup_open = parse_startup_open_path(std::env::args());
+            app.manage(StartupOpenPath(std::sync::Mutex::new(startup_open)));
 
             let config_dir = app
                 .path()

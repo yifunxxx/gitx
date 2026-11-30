@@ -11,6 +11,7 @@ import { i18n } from "@/i18n";
 import { useJobsStore } from "./jobsStore";
 import { useChangesStore } from "./changesStore";
 import { useLogStore } from "./logStore";
+import { sameRefsList, sameRemotes } from "./branchSnapshots";
 
 export const useBranchesStore = defineStore("branches", () => {
   // Shallow: thousands of refs must not be deep-proxied on every refresh.
@@ -24,6 +25,7 @@ export const useBranchesStore = defineStore("branches", () => {
   const lastFetchAt = ref<number | null>(null);
   const fetching = ref(false);
   const checkingOut = ref(false);
+  const checkoutTargetName = ref<string | null>(null);
   const selectedFullName = ref<string | null>(null);
 
   const workspace = () => useWorkspaceStore();
@@ -56,13 +58,13 @@ export const useBranchesStore = defineStore("branches", () => {
   const filteredRemote = computed(() => filterRefs(refs.value?.remote ?? [], search.value));
   const filteredTags = computed(() => filterRefs(refs.value?.tags ?? [], search.value));
 
-  async function refresh() {
+  async function refresh(stillCurrent: () => boolean = () => true) {
     if (favoriteWrites) return;
     const generation = ++refreshGeneration;
     const ws = workspace();
     const path = ws.repoPath;
     const navigation = ws.navigationToken();
-    const current = () => generation === refreshGeneration && ws.repoPath === path && ws.navigationToken() === navigation;
+    const current = () => stillCurrent() && generation === refreshGeneration && ws.repoPath === path && ws.navigationToken() === navigation;
     if (!ws.repoPath || !ws.isRepo) {
       refs.value = null;
       remotes.value = [];
@@ -81,8 +83,8 @@ export const useBranchesStore = defineStore("branches", () => {
         backend.remoteList({ path: ws.repoPath }),
       ]);
       if (!current()) return;
-      refs.value = list;
-      remotes.value = remoteList;
+      if (!sameRefsList(refs.value, list)) refs.value = list;
+      if (!sameRemotes(remotes.value, remoteList)) remotes.value = remoteList;
     } catch (e) {
       if (current()) error.value = formatErrorMessage(e);
     } finally {
@@ -192,6 +194,9 @@ export const useBranchesStore = defineStore("branches", () => {
               onClick: () => {
                 if (!current() || checkingOut.value) return false;
                 checkingOut.value = true;
+                checkoutTargetName.value = checkoutTarget;
+                const jobs = useJobsStore();
+                const recoveryJob = jobs.begin(i18n.global.t("operations.rollbackCheckout"), path);
                 void (async () => {
                   try {
                     const recovery = await getBackend().multiRootRollback({ steps: result.steps });
@@ -202,8 +207,13 @@ export const useBranchesStore = defineStore("branches", () => {
                   } catch (reason) {
                     reportFailure(result, reason);
                   } finally {
-                    await refreshCurrent();
-                    checkingOut.value = false;
+                    try {
+                      await refreshCurrent();
+                    } finally {
+                      checkingOut.value = false;
+                      checkoutTargetName.value = null;
+                      jobs.finished(recoveryJob);
+                    }
                   }
                 })().catch((reason) => {
                   checkingOut.value = false;
@@ -219,6 +229,9 @@ export const useBranchesStore = defineStore("branches", () => {
       });
     };
     checkingOut.value = true;
+    checkoutTargetName.value = checkoutTarget;
+    const jobs = useJobsStore();
+    const checkoutJob = jobs.begin(`${i18n.global.t("operations.checkout")} · ${checkoutTarget}`, path);
     try {
       if (allRoots) {
         const result = await getBackend().multiRootCheckout({
@@ -256,61 +269,79 @@ export const useBranchesStore = defineStore("branches", () => {
         await refreshCurrent();
       } finally {
         checkingOut.value = false;
+        checkoutTargetName.value = null;
+        jobs.finished(checkoutJob);
       }
     }
     return current();
   }
 
-  async function createBranch(name: string, startPoint?: string, checkout = true, force = false) {
+  function captureMutation() {
     const ws = workspace();
-    if (!ws.repoPath) return;
+    const path = ws.repoPath;
+    const repoId = ws.repoId;
+    const navigation = ws.navigationToken();
+    if (!path || !ws.isRepo) return null;
+    return {
+      path,
+      gitDir: ws.gitDir,
+      async refresh() {
+        if (ws.repoPath === path && ws.repoId === repoId && ws.navigationToken() === navigation)
+          await refresh();
+      },
+    };
+  }
+
+  async function createBranch(name: string, startPoint?: string, checkout = true, force = false) {
+    const source = captureMutation();
+    if (!source) return;
     await getBackend().branchCreate({
-      path: ws.repoPath,
+      path: source.path,
       name,
       startPoint: startPoint ?? null,
       checkout,
       force,
     });
-    await refresh();
+    await source.refresh();
   }
 
   async function renameBranch(oldName: string, newName: string, unsetUpstream: boolean) {
-    const ws = workspace();
-    if (!ws.repoPath) return;
+    const source = captureMutation();
+    if (!source) return;
     await getBackend().branchRename({
-      path: ws.repoPath,
+      path: source.path,
       oldName,
       newName,
       unsetUpstream,
       force: false,
-      gitDir: ws.gitDir,
+      gitDir: source.gitDir,
     });
-    await refresh();
+    await source.refresh();
   }
 
   async function deleteBranch(name: string, force: boolean) {
-    const ws = workspace();
-    if (!ws.repoPath) return;
-    const res = await getBackend().branchDelete({ path: ws.repoPath, name, force });
-    await refresh();
+    const source = captureMutation();
+    if (!source) return;
+    const res = await getBackend().branchDelete({ path: source.path, name, force });
+    await source.refresh();
     return res.sha;
   }
 
   async function restoreBranch(name: string, sha: string) {
-    const ws = workspace();
-    if (!ws.repoPath) return;
-    await getBackend().branchRestore({ path: ws.repoPath, name, sha });
-    await refresh();
+    const source = captureMutation();
+    if (!source) return;
+    await getBackend().branchRestore({ path: source.path, name, sha });
+    await source.refresh();
   }
 
   async function updateBranch(local: string, remoteRef: string) {
-    const ws = workspace();
-    if (!ws.repoPath) return;
-    await getBackend().branchUpdate({ path: ws.repoPath, local, remoteRef });
-    await refresh();
+    const source = captureMutation();
+    if (!source) return;
+    await getBackend().branchUpdate({ path: source.path, local, remoteRef });
+    await source.refresh();
   }
 
-  async function fetch(remote?: string) {
+  async function fetch(remote?: string, options: { background?: boolean; current?: () => boolean } = {}) {
     if (fetching.value) return null;
     const ws = workspace();
     if (!ws.repoPath) {
@@ -319,37 +350,43 @@ export const useBranchesStore = defineStore("branches", () => {
     }
     const path = ws.repoPath;
     const request = repositoryGeneration;
+    const navigation = ws.navigationToken();
+    const current = () => request === repositoryGeneration && ws.repoPath === path &&
+      ws.navigationToken() === navigation && (options.current?.() ?? true);
+    if (!current()) return null;
     const url = (remote ? remotes.value.find((r) => r.name === remote) : remotes.value[0])
       ?.fetchUrl;
     const jobs = useJobsStore();
     const jobId = `fetch-${Date.now()}`;
     fetching.value = true;
-    jobs.started({
+    // Background fetch owns a cancellable native job, avoiding duplicate rows.
+    if (!options.background) jobs.started({
       id: jobId,
       title: remote ? `Fetching ${remote}…` : "Fetching remotes…",
     });
     const run = async () => {
-      if (request !== repositoryGeneration) return null;
+      if (!current()) return null;
       const summary = await getBackend().fetchRun({
         path,
         remote: remote ?? null,
         prune: true,
+        background: options.background ?? false,
       });
-      if (request !== repositoryGeneration) return null;
+      if (!current()) return null;
       lastFetchAt.value = Date.now();
       hasUnfetched.value = false;
-      await refresh();
+      await refresh(current);
       return summary;
     };
     try {
       return await run();
     } catch (e) {
-      if (request !== repositoryGeneration) throw e;
+      if (!current() || options.background) throw e;
       const retryOk = await handleAuthFailure(e, {
         title: String(i18n.global.t("auth.title")),
         url,
       });
-      if (request !== repositoryGeneration) throw e;
+      if (!current()) throw e;
       if (retryOk) {
         try {
           return await run();
@@ -369,13 +406,13 @@ export const useBranchesStore = defineStore("branches", () => {
         action: {
           label: String(i18n.global.t("auth.enterCredentials")),
           onClick: () => {
-            if (request !== repositoryGeneration) return;
+            if (!current()) return;
             void handleAuthFailure(e, {
               title: String(i18n.global.t("auth.title")),
               url,
             })
               .then(async (ok) => {
-                if (ok && request === repositoryGeneration) await fetch(remote);
+                if (ok && current()) await fetch(remote);
               })
               .catch(() => {
                 /* fetch reports its own error */
@@ -386,7 +423,7 @@ export const useBranchesStore = defineStore("branches", () => {
       throw e;
     } finally {
       fetching.value = false;
-      jobs.finished(jobId);
+      if (!options.background) jobs.finished(jobId);
     }
   }
 
@@ -429,6 +466,7 @@ export const useBranchesStore = defineStore("branches", () => {
     lastFetchAt,
     fetching,
     checkingOut,
+    checkoutTargetName,
     selectedFullName,
     filteredLocal,
     filteredRemote,

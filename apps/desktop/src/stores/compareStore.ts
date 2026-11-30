@@ -7,6 +7,8 @@ import { useLayoutStore } from "./layoutStore";
 import { useDiffStore } from "./diffStore";
 import { formatErrorMessage } from "@/lib/errors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { i18n } from "@/i18n";
+import { revisionLabel } from "@/lib/revisionLabel";
 
 export type CompareTab = {
   id: string;
@@ -18,9 +20,21 @@ export type CompareTab = {
   leftOnly: LogCommit[];
   rightOnly: LogCommit[];
   loading: boolean;
+  combinedLoading: boolean;
   error: string | null;
   combined: CombinedDiffResult | null;
 };
+
+function comparisonTitle(tab: Pick<CompareTab, "left" | "right">) {
+  const label = (rev: string) =>
+    rev === "WORKTREE" ? String(i18n.global.t("diff.sideLocal")) : revisionLabel(rev);
+  return String(
+    i18n.global.t("history.comparisonTabTitle", {
+      left: label(tab.left),
+      right: label(tab.right),
+    }),
+  );
+}
 
 export const useCompareStore = defineStore("compare", () => {
   const tabs = ref<CompareTab[]>([]);
@@ -39,71 +53,56 @@ export const useCompareStore = defineStore("compare", () => {
     requests.set(tab, state);
     const generation = ++state.load;
     ++state.combined;
+    tab.combinedLoading = false;
     const source = capture();
     return { ...source, current: () => source.current() && live(tab) && generation === state.load };
   }
 
-  async function compareVersions(a: string, b: string) {
+  async function openComparison(left: string, right: string, mode: CompareTab["mode"]) {
     const workspace = useWorkspaceStore();
     if (!workspace.repoPath || !workspace.repoId || !capture().current()) return;
-    const id = `compare:${a}:${b}`;
+    const id = `${mode === "refs" ? "compare-refs" : "compare"}:${left}:${right}`;
     let tab = tabs.value.find((t) => t.id === id);
     if (!tab) {
       tab = {
         id,
-        title: `Compare ${a.slice(0, 7)}…${b.slice(0, 7)}`,
-        left: a,
-        right: b,
-        mode: "commits",
-        files: [],
-        leftOnly: [],
-        rightOnly: [],
-        loading: true,
-        error: null,
-        combined: null,
-      };
-      tabs.value = [...tabs.value, tab];
-    }
-    tab = tabs.value.find((t) => t.id === id)!;
-    activeId.value = id;
-    useLayoutStore().activeEditorKind = "compare";
-    return await reload(tab);
-  }
-
-  async function compareWithLocal(rev: string) {
-    const tab = await compareVersions(rev, "WORKTREE");
-    if (tab) {
-      tab.mode = "local";
-      tab.title = `Compare ${rev.slice(0, 7)} with Local`;
-    }
-    return tab;
-  }
-
-  async function compareRefs(left: string, right: string) {
-    const workspace = useWorkspaceStore();
-    if (!workspace.repoPath || !workspace.repoId || !capture().current()) return;
-    const id = `compare-refs:${left}:${right}`;
-    let tab = tabs.value.find((t) => t.id === id);
-    if (!tab) {
-      tab = {
-        id,
-        title: `${left} ↔ ${right}`,
+        get title() {
+          return comparisonTitle(this);
+        },
         left,
         right,
-        mode: "refs",
+        mode,
         files: [],
         leftOnly: [],
         rightOnly: [],
         loading: true,
+        combinedLoading: false,
         error: null,
         combined: null,
       };
       tabs.value = [...tabs.value, tab];
     }
     tab = tabs.value.find((t) => t.id === id)!;
+    // A tab can have been swapped since it was opened. A new explicit action
+    // uses its requested targets; activating or refreshing the tab keeps them.
+    tab.left = left;
+    tab.right = right;
+    tab.mode = mode;
     activeId.value = id;
     useLayoutStore().activeEditorKind = "compare";
     return await reload(tab);
+  }
+
+  function compareVersions(a: string, b: string) {
+    return openComparison(a, b, "commits");
+  }
+
+  function compareWithLocal(rev: string) {
+    return openComparison(rev, "WORKTREE", "local");
+  }
+
+  function compareRefs(left: string, right: string) {
+    return openComparison(left, right, "refs");
   }
 
   async function reload(tab: CompareTab) {
@@ -170,7 +169,15 @@ export const useCompareStore = defineStore("compare", () => {
 
   async function showCombined(tab: CompareTab) {
     const source = capture();
-    if (!source.current() || !source.path || !source.repoId || !live(tab) || tab.loading) return;
+    if (
+      !source.current() ||
+      !source.path ||
+      !source.repoId ||
+      !live(tab) ||
+      tab.loading ||
+      tab.combinedLoading
+    )
+      return;
     const state = requests.get(tab);
     if (!state) return;
     const generation = ++state.combined;
@@ -182,6 +189,8 @@ export const useCompareStore = defineStore("compare", () => {
       tab.left === left &&
       tab.right === right;
     tab.error = null;
+    tab.combined = null;
+    tab.combinedLoading = true;
     try {
       // The combined endpoint takes the destination first, including WORKTREE.
       const result = await getBackend().diffCombined({
@@ -194,6 +203,8 @@ export const useCompareStore = defineStore("compare", () => {
       if (current()) tab.combined = result;
     } catch (e) {
       if (current()) tab.error = formatErrorMessage(e);
+    } finally {
+      if (current()) tab.combinedLoading = false;
     }
   }
 

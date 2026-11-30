@@ -15,9 +15,12 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => mocks.branches }));
 vi.mock("@/stores/logStore", () => ({ useLogStore: () => mocks.log }));
-vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => ({}) }));
+vi.mock("@/stores/workspaceStore", () => ({
+  useWorkspaceStore: () => ({ repoPath: "A", repoId: "A", isRepo: true, navigationToken: () => 0 }),
+}));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => ({}) }));
 vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({}) }));
@@ -52,7 +55,7 @@ it("keeps favorite clicks separate from branch selection and checkout", async ()
   expect(mocks.branches.checkout).not.toHaveBeenCalled();
   const branch = wrapper.findAll("button").find((b) => b.text().includes("main"))!;
   await branch.trigger("click");
-  expect(mocks.log.setRevisions).toHaveBeenCalledWith(["main"]);
+  expect(mocks.log.setRevisions).toHaveBeenCalledWith(["refs/heads/main"]);
   await branch.trigger("dblclick");
   await flushPromises();
   expect(mocks.branches.checkout).toHaveBeenCalledWith(mocks.branches.filteredLocal[0]);

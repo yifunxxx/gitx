@@ -123,6 +123,27 @@ impl GitRunner {
             .or_else(|| parse_wsl_git_bin(&inv.git_bin).map(|(d, _)| d))
     }
 
+    pub(crate) fn path_for_git_shell(&self, cwd: &Path, path: &Path) -> Result<String, AppError> {
+        let invocation = GitInvocation::new(cwd, ["rev-parse"]).git_bin(self.git_bin.clone());
+        if let Some(distro) = self.invocation_distro(&invocation) {
+            return crate::detect::wsl_translate_path(&distro, &path.to_string_lossy()).ok_or_else(
+                || {
+                    AppError::new(
+                        ErrorCode::FsError,
+                        "cannot translate deletion guard path for WSL",
+                    )
+                },
+            );
+        }
+        let path = path
+            .to_str()
+            .ok_or_else(|| AppError::new(ErrorCode::FsError, "deletion guard path is not UTF-8"))?;
+        #[cfg(windows)]
+        return Ok(path.replace('\\', "/"));
+        #[cfg(not(windows))]
+        Ok(path.to_owned())
+    }
+
     pub async fn run(
         &self,
         mut inv: GitInvocation,

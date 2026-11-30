@@ -10,6 +10,91 @@ use gitx_core::{
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) struct CommitIndexLock {
+    pub(crate) path: std::path::PathBuf,
+    pub(crate) file: Option<std::fs::File>,
+}
+
+impl CommitIndexLock {
+    pub(crate) fn acquire(git_dir: &Path) -> Result<Self, AppError> {
+        let path = git_dir.join("index.lock");
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    AppError::new(
+                        ErrorCode::IndexLocked,
+                        "Git index.lock already exists. Wait for other Git operations to finish, then retry.",
+                    )
+                } else {
+                    AppError::new(ErrorCode::FsError, format!("cannot lock Git index: {error}"))
+                }
+            })?;
+        Ok(Self {
+            path,
+            file: Some(file),
+        })
+    }
+}
+
+impl Drop for CommitIndexLock {
+    fn drop(&mut self) {
+        self.file.take();
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn read_worktree_blob(
+    cwd: &Path,
+    path: &str,
+    directories_absent: bool,
+) -> Result<Option<Vec<u8>>, AppError> {
+    let full = cwd.join(path);
+    match std::fs::read(&full) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error)
+            if directories_absent
+                && (error.kind() == std::io::ErrorKind::NotADirectory
+                    || std::fs::symlink_metadata(&full)
+                        .is_ok_and(|metadata| metadata.is_dir())) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(AppError::new(
+            ErrorCode::FsError,
+            format!("read worktree file: {error}"),
+        )),
+    }
+}
+
+fn lookup_is_directory(output: &[u8], rev: &str, path: &str) -> bool {
+    let path = path.as_bytes();
+    let mut records = output
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+        .peekable();
+    if records.peek().is_none() {
+        return false;
+    }
+    records.all(|entry| {
+        let Some(tab) = entry.iter().position(|byte| *byte == b'\t') else {
+            return false;
+        };
+        let name = &entry[tab + 1..];
+        if rev.is_empty() {
+            // The index has no ordinary directory entries. Only descendants,
+            // with no exact entry at any stage, prove there is no file here.
+            name.strip_prefix(path)
+                .is_some_and(|suffix| suffix.starts_with(b"/"))
+        } else {
+            name == path && entry[..tab].starts_with(b"040000 tree ")
+        }
+    })
+}
+
 impl GitRunner {
     pub async fn status_get(
         &self,
@@ -181,29 +266,20 @@ impl GitRunner {
             return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
         }
         match side {
-            DiffSide::Worktree => {
-                let full = cwd.join(path);
-                match std::fs::read(&full) {
-                    Ok(bytes) => Ok(Some(bytes)),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                    Err(error) => Err(AppError::new(
-                        ErrorCode::FsError,
-                        format!("read worktree file: {error}"),
-                    )),
-                }
-            }
-            DiffSide::Index => self.read_git_blob(cwd, "", path, cancel).await,
-            DiffSide::Head => self.read_git_blob(cwd, "HEAD", path, cancel).await,
+            DiffSide::Worktree => read_worktree_blob(cwd, path, false),
+            DiffSide::Index => self.read_git_blob(cwd, "", path, false, cancel).await,
+            DiffSide::Head => self.read_git_blob(cwd, "HEAD", path, false, cancel).await,
         }
     }
 
     // Keep the successful read to one process. Only failed reads need a tree/index
     // lookup to prove that a file is absent; exit 128 alone is not that proof.
-    async fn read_git_blob(
+    pub(crate) async fn read_git_blob(
         &self,
         cwd: &Path,
         rev: &str,
         path: &str,
+        directories_absent: bool,
         cancel: &CancellationToken,
     ) -> Result<Option<Vec<u8>>, AppError> {
         let spec = if rev.is_empty() {
@@ -236,6 +312,22 @@ impl GitRunner {
         };
         match self.run(GitInvocation::new(cwd, args), cancel).await {
             Ok(out) if out.stdout.is_empty() => Ok(None),
+            Ok(out) if directories_absent && lookup_is_directory(&out.stdout, rev, path) => {
+                if !rev.is_empty() {
+                    // ls-tree can list an entry whose object is missing. Confirm
+                    // the tree exists before treating this endpoint as no file.
+                    let kind = self
+                        .run(
+                            GitInvocation::new(cwd, ["cat-file", "-t", "--", &spec]),
+                            cancel,
+                        )
+                        .await?;
+                    if kind.stdout != b"tree\n" {
+                        return Err(error);
+                    }
+                }
+                Ok(None)
+            }
             // Existing entries include unmerged index stages and non-blob
             // objects. Neither is a deleted file; retain the original error.
             Ok(_) => Err(error),
@@ -250,7 +342,7 @@ impl GitRunner {
         }
     }
 
-    async fn head_is_unborn(
+    pub(crate) async fn head_is_unborn(
         &self,
         cwd: &Path,
         cancel: &CancellationToken,
@@ -337,7 +429,7 @@ impl GitRunner {
             .await
     }
 
-    /// Commit with optional pathspec (`--only`) or partial line selections via temp index (#66).
+    /// Commit selected files or lines through the same private-index transaction.
     #[allow(clippy::too_many_arguments)]
     pub async fn commit_create_ex(
         &self,
@@ -357,6 +449,41 @@ impl GitRunner {
             ));
         }
 
+        if let Some(partial) = partial {
+            // Do not fall back to committing the entire index for an empty
+            // partial request, or silently ignore a simultaneous path selection.
+            if partial.is_empty() || paths.is_some_and(|paths| !paths.is_empty()) {
+                return Err(AppError::new(
+                    ErrorCode::InvalidArgument,
+                    "provide nonempty partial selections without a whole-file selection",
+                ));
+            }
+            let result = self
+                .commit_partial(cwd, trimmed, amend, no_verify, partial, cancel)
+                .await?;
+            return if result.warning.is_some() {
+                Ok(result)
+            } else {
+                Ok(self.restore_after_commit(cwd, result).await)
+            };
+        }
+
+        if let Some(paths) = paths.filter(|paths| !paths.is_empty()) {
+            let selections = paths
+                .iter()
+                .cloned()
+                .map(|path| crate::partial_commit::CommitSelection::Whole { path })
+                .collect::<Vec<_>>();
+            let result = self
+                .commit_selections(cwd, trimmed, amend, no_verify, &selections, None, cancel)
+                .await?;
+            return if result.warning.is_some() {
+                Ok(result)
+            } else {
+                Ok(self.restore_after_commit(cwd, result).await)
+            };
+        }
+
         // Linked worktrees have a `.git` *file*; always resolve the real git dir.
         let gitx_dir = self.git_dir(cwd, cancel).await?.join("gitx");
         std::fs::create_dir_all(&gitx_dir)
@@ -365,18 +492,6 @@ impl GitRunner {
         std::fs::write(&msg_path, format!("{trimmed}\n"))
             .map_err(|e| AppError::new(ErrorCode::FsError, format!("write commit message: {e}")))?;
 
-        // Partial line selections → temporary index.
-        if let Some(partial) = partial {
-            if !partial.is_empty() {
-                let result = self
-                    .commit_partial(cwd, &msg_path, amend, no_verify, partial, cancel)
-                    .await;
-                let _ = std::fs::remove_file(&msg_path);
-                let result = result?;
-                return Ok(self.restore_after_commit(cwd, result).await);
-            }
-        }
-
         let mut args = vec![
             "commit".to_string(),
             "-F".to_string(),
@@ -389,203 +504,9 @@ impl GitRunner {
         if no_verify {
             args.push("--no-verify".into());
         }
-        if let Some(paths) = paths {
-            if !paths.is_empty() {
-                // Add untracked first, then commit --only.
-                let _ = self.add_paths(cwd, paths, false, cancel).await;
-                args.push("--only".into());
-                args.push("--".into());
-                args.extend(paths.iter().cloned());
-            }
-        }
-
         let result = self.run_commit_and_result(cwd, args, amend, cancel).await;
         let _ = std::fs::remove_file(&msg_path);
         Ok(self.restore_after_commit(cwd, result?).await)
-    }
-
-    async fn commit_partial(
-        &self,
-        cwd: &Path,
-        msg_path: &Path,
-        amend: bool,
-        no_verify: bool,
-        partial: &[gitx_core::PartialFileSelection],
-        cancel: &CancellationToken,
-    ) -> Result<CommitResult, AppError> {
-        let git_dir = self.git_dir(cwd, cancel).await?;
-        let gitx = git_dir.join("gitx");
-        std::fs::create_dir_all(&gitx)
-            .map_err(|e| AppError::new(ErrorCode::FsError, format!("create gitx dir: {e}")))?;
-        let tmp_index = gitx.join("partial-index");
-        let _ = std::fs::remove_file(&tmp_index);
-
-        // Seed from HEAD (or an empty tree), not the live index — unrelated staged
-        // files must stay out of the partial commit and remain staged afterward.
-        let head_ok = self
-            .run(
-                GitInvocation::new(cwd, ["rev-parse", "--verify", "HEAD"])
-                    .kind(OpKind::Read)
-                    .git_bin(self.git_bin.clone()),
-                cancel,
-            )
-            .await
-            .is_ok();
-        self.run_with_index_env(
-            cwd,
-            &tmp_index,
-            if head_ok {
-                vec!["read-tree".into(), "HEAD".into()]
-            } else {
-                vec!["read-tree".into(), "--empty".into()]
-            },
-            cancel,
-        )
-        .await?;
-
-        for sel in partial {
-            let head_bytes = self
-                .read_blob_side(cwd, &sel.path, DiffSide::Head, cancel)
-                .await?;
-            let work_bytes = self
-                .read_blob_side(cwd, &sel.path, DiffSide::Worktree, cancel)
-                .await?;
-            let head_text = gitx_diff::decode_lossy(head_bytes.as_deref()).unwrap_or_default();
-            let work_text = gitx_diff::decode_lossy(work_bytes.as_deref()).unwrap_or_default();
-            let new_text = gitx_diff::apply_selected_lines_to_base(
-                &head_text,
-                &work_text,
-                &sel.selected_lines,
-            );
-            let mode = self
-                .file_mode_in_index(cwd, &sel.path, cancel)
-                .await
-                .unwrap_or_else(|_| "100644".into());
-            self.stage_hunk_text_in_index(cwd, &tmp_index, &sel.path, &new_text, &mode, cancel)
-                .await?;
-        }
-
-        let mut args = vec![
-            "commit".to_string(),
-            "-F".to_string(),
-            msg_path.to_string_lossy().into_owned(),
-            "--cleanup=strip".to_string(),
-        ];
-        if amend {
-            args.push("--amend".into());
-        }
-        if no_verify {
-            args.push("--no-verify".into());
-        }
-
-        // Run commit with GIT_INDEX_FILE via a wrapper script approach:
-        // `git -c ...` cannot set env; use std::process with env for this one call.
-        let result = self.run_with_index_env(cwd, &tmp_index, args, cancel).await;
-
-        // Only on success: reset selected paths on the real index so remaining
-        // worktree lines stay unstaged. Failed commits must leave the index alone.
-        if result.is_ok() {
-            let paths: Vec<String> = partial.iter().map(|p| p.path.clone()).collect();
-            let _ = self
-                .run(
-                    GitInvocation::new(cwd, {
-                        let mut a = vec!["reset".into(), "-q".into(), "--".into()];
-                        a.extend(paths);
-                        a
-                    })
-                    .kind(OpKind::Write)
-                    .git_bin(self.git_bin.clone()),
-                    cancel,
-                )
-                .await;
-        }
-
-        let _ = std::fs::remove_file(&tmp_index);
-        result
-    }
-
-    async fn stage_hunk_text_in_index(
-        &self,
-        cwd: &Path,
-        index_file: &Path,
-        path: &str,
-        new_index_text: &str,
-        mode: &str,
-        cancel: &CancellationToken,
-    ) -> Result<(), AppError> {
-        let inv = GitInvocation::new(
-            cwd,
-            ["hash-object", "-w", "--stdin", &format!("--path={path}")],
-        )
-        .kind(OpKind::Write)
-        .git_bin(self.git_bin.clone())
-        .stdin(new_index_text.as_bytes().to_vec());
-        let out = self.run(inv, cancel).await?;
-        let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let cacheinfo = format!("{mode},{sha},{path}");
-        self.run_with_index_env(
-            cwd,
-            index_file,
-            vec![
-                "update-index".into(),
-                "--add".into(),
-                "--cacheinfo".into(),
-                cacheinfo,
-            ],
-            cancel,
-        )
-        .await
-        .map(|_| ())
-    }
-
-    async fn run_with_index_env(
-        &self,
-        cwd: &Path,
-        index_file: &Path,
-        args: Vec<String>,
-        cancel: &CancellationToken,
-    ) -> Result<CommitResult, AppError> {
-        // For non-commit commands we only care about success; for commit we parse result.
-        let is_commit = args.first().map(|s| s.as_str()) == Some("commit");
-        let mut cmd = tokio::process::Command::new(&self.git_bin);
-        cmd.args(&args)
-            .current_dir(cwd)
-            .env("GIT_INDEX_FILE", index_file)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
-        crate::process_win::hide_console_tokio(&mut cmd);
-        if cancel.is_cancelled() {
-            return Err(AppError::new(ErrorCode::Cancelled, "cancelled"));
-        }
-        let output = cmd
-            .output()
-            .await
-            .map_err(|e| AppError::new(ErrorCode::GitCommandFailed, format!("spawn git: {e}")))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            if stderr.contains("nothing to commit") {
-                return Err(AppError::new(
-                    ErrorCode::NothingToCommit,
-                    "nothing to commit",
-                ));
-            }
-            return Err(AppError::new(
-                ErrorCode::GitCommandFailed,
-                format!("git {} failed", args.first().unwrap_or(&"?".into())),
-            )
-            .with_stderr(stderr)
-            .with_exit_code(output.status.code().unwrap_or(1)));
-        }
-        if !is_commit {
-            return Ok(CommitResult {
-                warning: None,
-                sha: String::new(),
-                subject: String::new(),
-                amended: false,
-            });
-        }
-        let amend = args.iter().any(|a| a == "--amend");
-        self.commit_result_from_head(cwd, amend, cancel).await
     }
 
     async fn run_commit_and_result(
@@ -600,32 +521,11 @@ impl GitRunner {
             .git_bin(self.git_bin.clone())
             .timeout(Some(std::time::Duration::from_secs(120)));
 
-        match self.run(inv, cancel).await {
-            Ok(_) => {}
-            Err(err) => {
-                let stderr = err.git_stderr.clone().unwrap_or_default();
-                if stderr.contains("nothing to commit") {
-                    return Err(AppError::new(
-                        ErrorCode::NothingToCommit,
-                        "nothing to commit",
-                    ));
-                }
-                if stderr.to_lowercase().contains("hook")
-                    || stderr.contains("pre-commit")
-                    || stderr.contains("commit-msg")
-                {
-                    return Err(AppError::new(ErrorCode::HookFailed, err.message)
-                        .with_stderr(stderr)
-                        .with_command(err.command.unwrap_or_default())
-                        .with_exit_code(err.exit_code.unwrap_or(1)));
-                }
-                return Err(err);
-            }
-        }
+        self.run(inv, cancel).await.map_err(classify_commit_error)?;
         self.commit_result_from_head(cwd, amend, cancel).await
     }
 
-    async fn commit_result_from_head(
+    pub(crate) async fn commit_result_from_head(
         &self,
         cwd: &Path,
         amend: bool,
@@ -790,6 +690,11 @@ impl GitRunner {
         right: &str,
         cancel: &CancellationToken,
     ) -> Result<Vec<ChangedFile>, AppError> {
+        let left_worktree = left.eq_ignore_ascii_case("WORKTREE") || left.is_empty();
+        let right_worktree = right.eq_ignore_ascii_case("WORKTREE") || right.is_empty();
+        if left_worktree && right_worktree {
+            return Ok(Vec::new());
+        }
         let empty_tree = if left == "EMPTY" || right == "EMPTY" {
             Some(self.empty_tree(cwd, cancel).await?)
         } else {
@@ -805,19 +710,24 @@ impl GitRunner {
         } else {
             right
         };
-        // right empty / WORKTREE → diff against working tree
         let mut args = vec![
             "diff".to_string(),
             "--name-status".into(),
             "-z".into(),
             "-M".into(),
         ];
-        if right.eq_ignore_ascii_case("WORKTREE") || right.is_empty() {
+        if left_worktree {
+            // Git accepts a working tree only as the destination; -R reverses
+            // statuses and rename paths as well as the displayed direction.
+            args.push("-R".into());
+            args.push(right.to_string());
+        } else if right_worktree {
             args.push(left.to_string());
         } else {
             args.push(left.to_string());
             args.push(right.to_string());
         }
+        args.push("--".into());
         let inv = GitInvocation::new(cwd, args)
             .kind(OpKind::Read)
             .git_bin(self.git_bin.clone());
@@ -861,7 +771,34 @@ impl GitRunner {
                 .read_blob_side(cwd, path, DiffSide::Index, cancel)
                 .await;
         }
-        self.read_git_blob(cwd, rev, path, cancel).await
+        self.read_git_blob(cwd, rev, path, false, cancel).await
+    }
+
+    /// Read one file endpoint for display-only diffs. A directory at the same
+    /// path has no file content, as does a child blocked by a replacement file.
+    /// Explicit previews and partial writes keep the strict blob reader above.
+    pub async fn read_diff_blob_at(
+        &self,
+        cwd: &Path,
+        rev: &str,
+        path: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Option<Vec<u8>>, AppError> {
+        if cancel.is_cancelled() {
+            return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
+        }
+        if rev == "EMPTY" {
+            return Ok(None);
+        }
+        if rev.eq_ignore_ascii_case("WORKTREE") || rev.is_empty() {
+            return read_worktree_blob(cwd, path, true);
+        }
+        let git_rev = if rev.eq_ignore_ascii_case("INDEX") || rev == ":0" {
+            ""
+        } else {
+            rev
+        };
+        self.read_git_blob(cwd, git_rev, path, true, cancel).await
     }
 
     pub async fn file_history(
@@ -873,12 +810,13 @@ impl GitRunner {
         all_branches: bool,
         cancel: &CancellationToken,
     ) -> Result<HistoryPage, AppError> {
-        let skip = offset.to_string();
-        let max = (limit + 1).to_string();
+        // --skip can bypass the rename records needed by --follow and lose all
+        // history under the earlier path. Follow from the tip, then discard the
+        // prefix while parsing; only the requested page is materialized.
+        let max = (u64::from(offset) + u64::from(limit) + 1).to_string();
         let mut args: Vec<String> = vec![
             "--literal-pathspecs".into(),
             "log".into(),
-            format!("--skip={skip}"),
             format!("--max-count={max}"),
             "--follow".into(),
             "--name-status".into(),
@@ -917,7 +855,7 @@ impl GitRunner {
             Err(err) => return Err(err),
         };
 
-        let mut commits = parse_file_history_z(&out.stdout, path)
+        let mut commits = parse_file_history_z(&out.stdout, path, offset)
             .map_err(|error| error.with_command(out.command))?;
 
         let truncated = commits.len() as u32 > limit;
@@ -1080,13 +1018,7 @@ impl GitRunner {
             .kind(OpKind::Read)
             .git_bin(self.git_bin.clone());
         let out = self.run(inv, cancel).await?;
-        let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let path = std::path::PathBuf::from(&p);
-        if path.is_absolute() {
-            Ok(path)
-        } else {
-            Ok(cwd.join(path))
-        }
+        crate::paths::parse_git_path_output(cwd, &out.stdout)
     }
 
     pub async fn log_commit_details(
@@ -1215,6 +1147,23 @@ pub(crate) fn pathspec_nul(paths: &[String]) -> Vec<u8> {
     buf
 }
 
+pub(crate) fn classify_commit_error(err: AppError) -> AppError {
+    let stderr = err.git_stderr.clone().unwrap_or_default();
+    if stderr.contains("nothing to commit") {
+        return AppError::new(ErrorCode::NothingToCommit, "nothing to commit");
+    }
+    if stderr.to_lowercase().contains("hook")
+        || stderr.contains("pre-commit")
+        || stderr.contains("commit-msg")
+    {
+        return AppError::new(ErrorCode::HookFailed, err.message)
+            .with_stderr(stderr)
+            .with_command(err.command.unwrap_or_default())
+            .with_exit_code(err.exit_code.unwrap_or(1));
+    }
+    err
+}
+
 fn looks_like_sha(s: &str) -> bool {
     let len = s.len();
     (7..=40).contains(&len) && s.chars().all(|c| c.is_ascii_hexdigit())
@@ -1311,7 +1260,11 @@ fn parse_ls_tree_z(stdout: &[u8], prefix: &str) -> Vec<TreeEntry> {
     out
 }
 
-fn parse_file_history_z(stdout: &[u8], path: &str) -> Result<Vec<HistoryCommit>, AppError> {
+fn parse_file_history_z(
+    stdout: &[u8],
+    path: &str,
+    offset: u32,
+) -> Result<Vec<HistoryCommit>, AppError> {
     let invalid = || {
         AppError::new(
             ErrorCode::GitCommandFailed,
@@ -1322,68 +1275,72 @@ fn parse_file_history_z(stdout: &[u8], path: &str) -> Result<Vec<HistoryCommit>,
         return Err(invalid());
     }
     let text = String::from_utf8_lossy(stdout);
-    let fields = text.split('\0').collect::<Vec<_>>();
+    let mut fields = text.split('\0').peekable();
     let mut commits = Vec::new();
-    let mut i = 0;
-    // Each record starts with NUL and six header fields. Status records have
-    // one path, or two for a rename/copy. Consume that arity before looking for
-    // the next header; filenames may contain newlines, tabs and record separators.
-    while i < fields.len() {
-        while fields.get(i) == Some(&"") {
-            i += 1;
+    let mut remaining = offset;
+    // Each record has six header fields followed by status/path tuples. Walk
+    // borrowed fields so skipped commits do not allocate models or a field index.
+    while let Some(sha) = fields.next() {
+        if sha.is_empty() {
+            continue;
         }
-        if i == fields.len() {
-            break;
-        }
-        let header = fields.get(i..i + 6).ok_or_else(invalid)?;
-        if !matches!(header[0].len(), 40 | 64) || !header[0].bytes().all(|b| b.is_ascii_hexdigit())
-        {
+        if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(invalid());
         }
-        let mut commit = HistoryCommit {
-            sha: header[0].to_string(),
-            short_sha: header[0].chars().take(7).collect(),
-            parents: header[1].split_whitespace().map(str::to_string).collect(),
-            author: header[2].to_string(),
-            author_email: header[3].to_string(),
-            author_time: header[4].parse().map_err(|_| invalid())?,
-            subject: header[5].to_string(),
+        let parents = fields.next().ok_or_else(invalid)?;
+        let author = fields.next().ok_or_else(invalid)?;
+        let email = fields.next().ok_or_else(invalid)?;
+        let author_time = fields
+            .next()
+            .ok_or_else(invalid)?
+            .parse()
+            .map_err(|_| invalid())?;
+        let subject = fields.next().ok_or_else(invalid)?;
+        let mut commit = (remaining == 0).then(|| HistoryCommit {
+            sha: sha.to_string(),
+            short_sha: sha.chars().take(7).collect(),
+            parents: parents.split_whitespace().map(str::to_string).collect(),
+            author: author.to_string(),
+            author_email: email.to_string(),
+            author_time,
+            subject: subject.to_string(),
             path_at_commit: path.to_string(),
             status: None,
             orig_path: None,
-        };
-        i += 6;
-        while let Some(raw) = fields.get(i).filter(|field| !field.is_empty()) {
-            // The pretty-format/name-status boundary adds a newline. Only the
-            // status token is trimmed; path and metadata bytes stay untouched.
-            let status = raw.trim_start_matches('\n');
+        });
+        remaining = remaining.saturating_sub(1);
+        while fields.peek().is_some_and(|field| !field.is_empty()) {
+            // Only trim the status boundary; filenames may contain whitespace,
+            // newlines, tabs and record separators and remain separate fields.
+            let status = fields.next().ok_or_else(invalid)?.trim_start_matches('\n');
             let code = status.as_bytes().first().copied().ok_or_else(invalid)?;
             if !b"ACDMRTUXB".contains(&code)
                 || !status.as_bytes()[1..].iter().all(u8::is_ascii_digit)
             {
                 return Err(invalid());
             }
-            i += 1;
             let first = fields
-                .get(i)
+                .next()
                 .filter(|path| !path.is_empty())
                 .ok_or_else(invalid)?;
-            i += 1;
             let (original, current) = if matches!(code, b'R' | b'C') {
                 let second = fields
-                    .get(i)
+                    .next()
                     .filter(|path| !path.is_empty())
                     .ok_or_else(invalid)?;
-                i += 1;
-                (Some((*first).to_string()), *second)
+                (Some(first), second)
             } else {
-                (None, *first)
+                (None, first)
             };
-            commit.status = Some(char::from(code).to_string());
-            commit.path_at_commit = current.to_string();
-            commit.orig_path = original;
+            if let Some(commit) = &mut commit {
+                commit.status = Some(char::from(code).to_string());
+                commit.path_at_commit = current.to_string();
+                commit.orig_path = original.map(str::to_string);
+            }
         }
-        commits.push(commit);
+        if let Some(commit) = commit {
+            commits.push(commit);
+        }
     }
     Ok(commits)
 }

@@ -18,14 +18,18 @@ import CompareBranchesDialog from "./CompareBranchesDialog.vue";
 import CreateTagDialog from "./CreateTagDialog.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { branchListRows, type BranchListRow } from "./branchListRows";
+import { currentRevision } from "./refTargets";
+import { notifyBranchDeleted } from "./branchRestoreToast";
 import type { RefEntry } from "@/lib/backend";
 import { runAction } from "@/actions";
 import type { ActionContext } from "@/actions";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useSyncStore } from "@/stores/syncStore";
 import { formatErrorMessage } from "@/lib/errors";
+import { writeClipboardText } from "@/lib/clipboard";
 import { markContextHandled } from "@/lib/contextMenu";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
+import { useRepositoryAction } from "@/composables/useRepositoryAction";
 
 const { t } = useI18n();
 const branches = useBranchesStore();
@@ -38,6 +42,10 @@ const sync = useSyncStore();
 
 const menuFor = ref<RefEntry | null>(null);
 const menuPos = ref({ x: 0, y: 0 });
+const captureAction = useRepositoryAction(() => {
+  closeMenu();
+  branches.closePopup();
+});
 const dialog = useDialogState();
 watch(
   dialog,
@@ -106,49 +114,61 @@ watch(
   },
 );
 
-async function afterBranchChange() {
+async function afterBranchChange(source: ReturnType<typeof captureAction>) {
+  if (!source.current()) return;
   await changes.refresh();
+  if (!source.current()) return;
   await log.load(true);
+  if (!source.current()) return;
   await branches.refresh();
 }
 
 async function onCheckout(entry: RefEntry) {
+  const source = captureAction();
+  if (!source.current()) return;
   try {
     if ((await branches.checkout(entry)) === false) return;
+    if (!source.current()) return;
     toast({ title: t("branches.checkedOut", { name: entry.name }) });
     branches.closePopup();
   } catch (e) {
+    if (!source.current()) return;
     toast({ title: t("branches.checkoutFailed"), description: formatErrorMessage(e) });
   }
 }
 
 async function onNewBranch() {
-  await onNewBranchFromPoint(branches.refs?.current ?? "HEAD");
+  await onNewBranchFromPoint(currentRevision(branches.refs));
 }
 
 async function onNewBranchFrom(entry: RefEntry) {
-  const start =
-    entry.kind === "tag" ? entry.fullName : entry.kind === "remoteBranch" ? entry.name : entry.name;
+  const start = entry.fullName;
   await onNewBranchFromPoint(start);
 }
 
 async function onNewBranchFromPoint(start: string) {
+  const source = captureAction();
+  if (!source.current()) return;
   const result = await openDialog<{
     name: string;
     checkout: boolean;
     force: boolean;
   } | null>(NewBranchDialog, { startPoint: start });
-  if (!result?.name) return;
+  if (!result?.name || !source.current()) return;
   try {
     await branches.createBranch(result.name, start, result.checkout, result.force);
-    toast({ title: `Created ${result.name}` });
-    await afterBranchChange();
+    if (!source.current()) return;
+    toast({ title: t("branches.created", { name: result.name }) });
+    await afterBranchChange(source);
   } catch (e) {
-    toast({ title: "Create branch failed", description: formatErrorMessage(e) });
+    if (!source.current()) return;
+    toast({ title: t("branches.createFailed"), description: formatErrorMessage(e) });
   }
 }
 
 async function onRename(entry: RefEntry) {
+  const source = captureAction();
+  if (!source.current()) return;
   const result = await openDialog<{
     newName: string;
     unsetUpstream: boolean;
@@ -156,94 +176,105 @@ async function onRename(entry: RefEntry) {
     oldName: entry.name,
     hasUpstream: !!entry.upstream,
   });
-  if (!result?.newName) return;
+  if (!result?.newName || !source.current()) return;
   try {
     await branches.renameBranch(entry.name, result.newName, result.unsetUpstream);
-    toast({ title: `Renamed to ${result.newName}` });
-    await afterBranchChange();
+    if (!source.current()) return;
+    toast({ title: t("branches.renamed", { name: result.newName }) });
+    await afterBranchChange(source);
   } catch (e) {
-    toast({ title: "Rename failed", description: formatErrorMessage(e) });
+    if (!source.current()) return;
+    toast({ title: t("branches.renameFailed"), description: formatErrorMessage(e) });
   }
 }
 
 async function onDelete(entry: RefEntry) {
+  const source = captureAction();
+  if (!source.current()) return;
   const ok = await openDialog<boolean>(ConfirmDialog, {
-    title: `Delete branch '${entry.name}'?`,
-    message: "Not fully merged branches can be restored from the notification.",
-    confirmLabel: "Delete",
+    title: t("branches.deleteConfirm", { name: entry.name }),
+    message: t("branches.deleteHint"),
+    confirmLabel: t("branches.delete"),
     destructive: true,
   });
-  if (!ok) return;
+  if (!ok || !source.current()) return;
   try {
     const sha = await branches.deleteBranch(entry.name, true);
-    toast({
-      title: `Deleted ${entry.name}`,
-      description: sha ? `Restore available (${sha.slice(0, 7)})` : undefined,
-      persistent: true,
-    });
-    await afterBranchChange();
+    if (!source.current()) return;
+    notifyBranchDeleted(entry.name, sha);
+    await afterBranchChange(source);
   } catch (e) {
-    toast({ title: "Delete failed", description: formatErrorMessage(e) });
+    if (!source.current()) return;
+    toast({ title: t("branches.deleteFailed"), description: formatErrorMessage(e) });
   }
 }
 
 async function onCompare(entry: RefEntry) {
-  const current = branches.refs?.current ?? "HEAD";
   await openDialog(CompareBranchesDialog, {
-    left: current,
-    right: entry.name,
+    left: currentRevision(branches.refs),
+    right: entry.fullName,
   });
 }
 
 async function onCopy(entry: RefEntry) {
-  await navigator.clipboard.writeText(entry.name);
-  toast({ title: `Copied '${entry.name}'` });
+  await writeClipboardText(entry.name);
+  toast({ title: t("branches.copied", { name: entry.name }) });
 }
 
 async function onFetch() {
   try {
     const summary = await branches.fetch();
-    if (summary) toast({ title: summary.message || "Fetched" });
+    if (summary) toast({ title: summary.message || t("branches.fetched") });
   } catch {
     // Toast already shown by branchesStore.
   }
 }
 
 async function onNewTag() {
+  const source = captureAction();
+  if (!source.current()) return;
   await openDialog(CreateTagDialog, {
-    target: branches.refs?.current ?? "HEAD",
+    target: currentRevision(branches.refs),
   });
-  await branches.refresh();
+  if (source.current()) await branches.refresh();
 }
 
 async function onMergeIntoCurrent(entry: RefEntry) {
-  await rewrite.merge({ branches: [entry.name] });
-  await afterBranchChange();
-  branches.closePopup();
+  const source = captureAction();
+  if (!source.current()) return;
+  await rewrite.merge({ branches: [entry.fullName] });
+  await afterBranchChange(source);
+  if (source.current()) branches.closePopup();
 }
 
 async function onRebaseCurrentOnto(entry: RefEntry) {
-  await rewrite.rebase({ upstream: entry.name });
-  await afterBranchChange();
-  branches.closePopup();
+  const source = captureAction();
+  if (!source.current()) return;
+  await rewrite.rebase({ upstream: entry.fullName });
+  await afterBranchChange(source);
+  if (source.current()) branches.closePopup();
 }
 
 async function onCheckoutAndRebase(entry: RefEntry) {
+  const source = captureAction();
+  if (!source.current()) return;
   const current = branches.refs?.current;
   if (!current) return;
   // git rebase <current> <entry> checks out entry and rebases onto current
-  await rewrite.rebase({ upstream: current, branch: entry.name });
-  await afterBranchChange();
-  branches.closePopup();
+  await rewrite.rebase({ upstream: currentRevision(branches.refs), branch: entry.name });
+  await afterBranchChange(source);
+  if (source.current()) branches.closePopup();
 }
 
 async function onPullUsing(entry: RefEntry, rebase: boolean) {
+  const source = captureAction();
+  if (!source.current()) return;
   const parts = entry.name.split("/");
   const remote = parts[0] ?? "origin";
   const branch = parts.slice(1).join("/") || entry.name;
   await sync.pull({ remote, branch, rebase });
-  await afterBranchChange();
-  branches.closePopup();
+  await afterBranchChange(source);
+  if (source.current()) branches.closePopup();
 }
 </script>
 
@@ -257,34 +288,39 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
     <div
       class="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-popover shadow-lg ring-1 ring-foreground/10"
       role="dialog"
-      aria-label="Branches"
+      :aria-label="t('branches.title')"
     >
       <div class="flex items-center gap-2 border-b px-3 py-2">
-        <Search class="h-3.5 w-3.5 text-muted-foreground" />
-        <input
-          v-model="branches.search"
-          class="h-7 flex-1 bg-transparent text-sm outline-none"
-          placeholder="Search branches…"
-          autofocus
-        />
-        <Button variant="ghost" size="icon" title="Fetch" @click="onFetch">
+        <label
+          class="branch-search flex min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background/40 px-2.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/30"
+        >
+          <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <input
+            v-model="branches.search"
+            class="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            :placeholder="t('branches.search')"
+            :aria-label="t('branches.search')"
+            autofocus
+          />
+        </label>
+        <Button variant="ghost" size="icon" :title="t('branches.fetch')" :aria-label="t('branches.fetch')" @click="onFetch">
           <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': branches.loading }" />
         </Button>
-        <Button variant="ghost" size="icon" title="Branch display options" disabled>
+        <Button variant="ghost" size="icon" :title="t('branches.displayOptions')" :aria-label="t('branches.displayOptions')" disabled>
           <Settings2 class="h-3.5 w-3.5" />
         </Button>
       </div>
 
       <div class="flex flex-wrap gap-1 border-b px-2 py-1.5">
         <Button size="xs" variant="ghost" @click="runPopupAction('Vcs.UpdateProject')"
-          >Update Project…</Button
+          >{{ t("branches.updateProject") }}</Button
         >
-        <Button size="xs" variant="ghost" @click="runPopupAction('CheckinProject')">Commit…</Button>
-        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Push')">Push…</Button>
-        <Button size="xs" variant="ghost" @click="onNewBranch">New Branch…</Button>
-        <Button size="xs" variant="ghost" @click="onNewTag">New Tag…</Button>
+        <Button size="xs" variant="ghost" @click="runPopupAction('CheckinProject')">{{ t("branches.commit") }}</Button>
+        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Push')">{{ t("branches.push") }}</Button>
+        <Button size="xs" variant="ghost" @click="onNewBranch">{{ t("branches.newBranch") }}</Button>
+        <Button size="xs" variant="ghost" @click="onNewTag">{{ t("branches.newTag") }}</Button>
         <Button size="xs" variant="ghost" @click="runPopupAction('Git.Configure.Remotes')"
-          >Remotes…</Button
+          >{{ t("branches.remotes") }}</Button
         >
       </div>
 
@@ -520,7 +556,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
       </ContextMenuSurface>
 
       <div class="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-        {{ workspace.repoPath ?? "No repository" }}
+        {{ workspace.repoPath ?? t("branches.noRepository") }}
       </div>
     </div>
   </div>

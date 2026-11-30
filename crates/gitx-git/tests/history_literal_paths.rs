@@ -374,3 +374,58 @@ async fn merged_file_history_keeps_every_git_selected_record() {
         assert!(page.commits.iter().any(|c| c.subject == "main edit"));
     }
 }
+
+#[tokio::test]
+async fn pages_starting_before_a_rename_keep_the_entire_earlier_history() {
+    let repo = FixtureBuilder::new().build("empty").unwrap();
+    let cwd = repo.path();
+    git(cwd, &["config", "core.autocrlf", "false"]);
+    let old = "旧[名].txt";
+    let new = "新 文件.txt";
+    for index in 0..4 {
+        commit_file(
+            cwd,
+            old,
+            &format!("stable\n{index}\n"),
+            &format!("before {index}"),
+        );
+    }
+    git(cwd, &["mv", "--", old, new]);
+    git(cwd, &["commit", "-m", "rename"]);
+    for index in 0..2 {
+        commit_file(
+            cwd,
+            new,
+            &format!("stable\n{index}\n"),
+            &format!("after {index}"),
+        );
+    }
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    for all in [false, true] {
+        let full = runner
+            .file_history(cwd, new, 0, 20, all, &cancel)
+            .await
+            .unwrap();
+        assert_eq!(full.commits.len(), 7);
+        for offset in [3, 4, 5, 6, 7, 8] {
+            let page = runner
+                .file_history(cwd, new, offset, 2, all, &cancel)
+                .await
+                .unwrap();
+            let expected = full
+                .commits
+                .iter()
+                .skip(offset as usize)
+                .take(2)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                serde_json::to_value(&page.commits).unwrap(),
+                serde_json::to_value(&expected).unwrap(),
+                "all={all}, offset={offset}"
+            );
+            assert_eq!(page.next_offset, offset + expected.len() as u32);
+            assert_eq!(page.truncated, offset + 2 < 7);
+        }
+    }
+}

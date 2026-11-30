@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { diffTheme } from "@/features/editor/editorThemes";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { EditorState, RangeSetBuilder } from "@codemirror/state";
+import { Compartment, EditorState, RangeSetBuilder } from "@codemirror/state";
 import {
   EditorView,
-  keymap,
   lineNumbers,
   Decoration,
   gutter,
@@ -13,12 +13,18 @@ import {
 import type { DiffHunk } from "@/lib/backend";
 import { editorChrome } from "@/features/editor/editorChrome";
 import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
-import { editorSearchHighlight } from "@/features/editor/editorSearch";
-import EditorFindBar from "@/features/editor/EditorFindBar.vue";
+import { useI18n } from "vue-i18n";
+const { t } = useI18n();
 import { computeSideInlineRanges, computeUnifiedInlineRanges, type CharRange } from "./inlineDiff";
 import { countHunkLines } from "./collapsedDiff";
 import { contentFingerprint } from "./diffPaint";
-import type { DiffPaneSnapshot, DiffPaneViewState } from "./diffViewState";
+import type { DiffPaneScroll, DiffPaneSnapshot, DiffPaneViewState } from "./diffViewState";
+import {
+  hunkActionGutter,
+  type HunkAction,
+  type HunkAnchor,
+  type HunkControl,
+} from "./hunkActions";
 
 const props = defineProps<{
   text: string;
@@ -36,18 +42,21 @@ const props = defineProps<{
   /** Optional file path used for lightweight syntax highlighting. */
   filePath?: string;
   initialViewState?: DiffPaneViewState;
+  hunkAnchors?: HunkAnchor[];
+  hunkControls?: HunkControl[];
+  hunkBusy?: boolean;
 }>();
 
 const emit = defineEmits<{
-  scroll: [pos: { left: number; top: number }];
+  scroll: [pos: DiffPaneScroll];
   saveViewState: [snapshot: DiffPaneSnapshot];
+  hunkAction: [index: number, action: HunkAction];
 }>();
 
 const hostRef = ref<HTMLDivElement | null>(null);
-const findBar = ref<InstanceType<typeof EditorFindBar> | null>(null);
 
 let view: EditorView | null = null;
-let syncing = false;
+let scrollPosition = { left: 0, top: 0 };
 let onScroll: (() => void) | null = null;
 let mountToken = 0;
 let lastFingerprint = "";
@@ -55,6 +64,16 @@ let resizeObserver: ResizeObserver | null = null;
 let mountedKey = "";
 let selectionVisible = false;
 let detachSelection: (() => void) | null = null;
+const hunkConfig = new Compartment();
+function hunkExtensions(state: EditorState) {
+  return hunkActionGutter(
+    state,
+    props.hunkAnchors ?? [],
+    props.hunkControls ?? [],
+    !!props.hunkBusy,
+    (index, action) => emit("hunkAction", index, action),
+  );
+}
 
 const insertLine = Decoration.line({ class: "cm-diff-insert" });
 const deleteLine = Decoration.line({ class: "cm-diff-delete" });
@@ -223,53 +242,6 @@ function unifiedText(hunks: DiffHunk[]): string {
   return hunks.map((h) => `${h.header}\n${h.lines.join("\n")}`).join("\n");
 }
 
-function theme() {
-  return EditorView.theme({
-    "&": {
-      height: "100%",
-      fontSize: "12px",
-      backgroundColor: "var(--color-background)",
-      color: "var(--color-foreground)",
-    },
-    ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.45" },
-    ".cm-gutters": {
-      backgroundColor: "var(--color-background)",
-      color: "var(--color-muted-foreground)",
-      borderRight: "1px solid var(--color-border)",
-    },
-    ".cm-diff-insert": {
-      backgroundColor: "rgb(var(--diff-insert-bg) / 0.9)",
-    },
-    ".cm-diff-delete": {
-      backgroundColor: "rgb(var(--diff-delete-bg) / 0.9)",
-    },
-    ".cm-diff-word-insert": {
-      backgroundColor: "rgb(var(--diff-word-insert) / 1)",
-      borderRadius: "2px",
-    },
-    ".cm-diff-word-delete": {
-      backgroundColor: "rgb(var(--diff-word-delete) / 1)",
-      borderRadius: "2px",
-    },
-    ".cm-diff-change-gutter": {
-      width: "4px",
-      minWidth: "4px",
-    },
-    ".cm-diff-gutter-insert": {
-      width: "3px",
-      height: "100%",
-      marginLeft: "1px",
-      backgroundColor: "rgb(var(--gutter-added) / 1)",
-    },
-    ".cm-diff-gutter-delete": {
-      width: "3px",
-      height: "100%",
-      marginLeft: "1px",
-      backgroundColor: "rgb(var(--gutter-deleted) / 1)",
-    },
-  });
-}
-
 function fingerprint(): string {
   const content = contentForProps();
   return contentFingerprint({
@@ -344,8 +316,10 @@ function mountNow() {
     return;
   }
   lastFingerprint = fp;
-  const saved = !view && props.initialViewState?.docLength === content.length
-    ? props.initialViewState : undefined;
+  const saved =
+    !view && props.initialViewState?.docLength === content.length
+      ? props.initialViewState
+      : undefined;
   mountedKey = props.paintKey ?? "";
   selectionVisible = saved?.selectionVisible ?? false;
 
@@ -379,33 +353,7 @@ function mountNow() {
         // A diff is a snapshot. Only refreshed props may replace its content;
         // commands/input transactions must still allow selection and scrolling.
         EditorState.changeFilter.of(() => false),
-        keymap.of([
-          {
-            key: "Mod-f",
-            run: () => {
-              void findBar.value?.open("find");
-              return true;
-            },
-            preventDefault: true,
-          },
-          {
-            key: "F3",
-            run: () => {
-              findBar.value?.findNext();
-              return true;
-            },
-            preventDefault: true,
-          },
-          {
-            key: "Shift-F3",
-            run: () => {
-              findBar.value?.findPrev();
-              return true;
-            },
-            preventDefault: true,
-          },
-        ]),
-        ...editorChrome({ caret: false }),
+        ...editorChrome({ caret: false, translate: t }),
         ...lightweightEditorHighlights({
           filePath: props.filePath,
           activeLine: false,
@@ -413,12 +361,13 @@ function mountNow() {
           wordMatch: true,
           brackets: true,
         }),
-        ...editorSearchHighlight(),
-        theme(),
+        diffTheme,
         EditorView.decorations.of(deco),
+        hunkConfig.of([]),
       ],
     }),
   });
+  view.dispatch({ effects: hunkConfig.reconfigure(hunkExtensions(view.state)) });
   attachScroll();
   attachSelection(view);
   attachResize(hostEl);
@@ -433,9 +382,8 @@ function restoreVisibleSelection(editor: EditorView) {
   editor.requestMeasure({
     read: () => {
       const { anchor, head } = editor.state.selection.main;
-      const visible = (pos: number) => editor.visibleRanges.some(
-        ({ from, to }) => pos >= from && pos <= to,
-      );
+      const visible = (pos: number) =>
+        editor.visibleRanges.some(({ from, to }) => pos >= from && pos <= to);
       return visible(anchor) && visible(head)
         ? { anchor: editor.domAtPos(anchor), head: editor.domAtPos(head) }
         : null;
@@ -443,9 +391,9 @@ function restoreVisibleSelection(editor: EditorView) {
     write: (positions) => {
       if (view !== editor || !positions) return;
       const { anchor, head } = positions;
-      editor.dom.ownerDocument.getSelection()?.setBaseAndExtent(
-        anchor.node, anchor.offset, head.node, head.offset,
-      );
+      editor.dom.ownerDocument
+        .getSelection()
+        ?.setBaseAndExtent(anchor.node, anchor.offset, head.node, head.offset);
     },
   });
 }
@@ -474,7 +422,8 @@ function attachSelection(editor: EditorView) {
     if (editor.contentDOM.contains(anchor) && editor.contentDOM.contains(head)) {
       selectionVisible = !selection.isCollapsed;
     } else {
-      const element = anchor.nodeType === Node.ELEMENT_NODE ? anchor as Element : anchor.parentElement;
+      const element =
+        anchor.nodeType === Node.ELEMENT_NODE ? (anchor as Element) : anchor.parentElement;
       // Remember the last selected pane even if navigation selects a file name
       // before unmount. Selecting the other diff pane transfers ownership.
       if (element?.closest("[data-diff-pane]")) selectionVisible = false;
@@ -497,9 +446,15 @@ function scheduleMount() {
 function attachScroll() {
   const scroller = view?.scrollDOM;
   if (!scroller) return;
+  scrollPosition = { left: scroller.scrollLeft, top: scroller.scrollTop };
   onScroll = () => {
-    if (syncing || !view) return;
-    emit("scroll", { left: scroller.scrollLeft, top: scroller.scrollTop });
+    if (!view) return;
+    const position = { left: scroller.scrollLeft, top: scroller.scrollTop };
+    const changed: DiffPaneScroll = {};
+    if (position.left !== scrollPosition.left) changed.left = position.left;
+    if (position.top !== scrollPosition.top) changed.top = position.top;
+    scrollPosition = position;
+    if (changed.left !== undefined || changed.top !== undefined) emit("scroll", changed);
   };
   scroller.addEventListener("scroll", onScroll, { passive: true });
 }
@@ -515,15 +470,14 @@ function getScroller() {
   return view?.scrollDOM ?? null;
 }
 
-function applyScroll(left: number, top: number) {
+function applyScroll(left?: number, top?: number) {
   const scroller = view?.scrollDOM;
   if (!scroller) return;
-  syncing = true;
-  if (scroller.scrollLeft !== left) scroller.scrollLeft = left;
-  if (scroller.scrollTop !== top) scroller.scrollTop = top;
-  requestAnimationFrame(() => {
-    syncing = false;
-  });
+  if (left !== undefined && scroller.scrollLeft !== left) scroller.scrollLeft = left;
+  if (top !== undefined && scroller.scrollTop !== top) scroller.scrollTop = top;
+  // Remember actual clamping so the later programmatic scroll event cannot
+  // pull the source pane back. A new user movement remains immediately valid.
+  scrollPosition = { left: scroller.scrollLeft, top: scroller.scrollTop };
 }
 
 defineExpose({ getScroller, applyScroll });
@@ -540,6 +494,13 @@ onBeforeUnmount(() => {
   view = null;
 });
 watch(
+  () => [props.hunkAnchors, props.hunkControls, props.hunkBusy],
+  () => {
+    if (view) view.dispatch({ effects: hunkConfig.reconfigure(hunkExtensions(view.state)) });
+  },
+  { flush: "post" },
+);
+watch(
   () =>
     [
       props.paintKey,
@@ -554,20 +515,8 @@ watch(
   () => scheduleMount(),
   { flush: "post" },
 );
-function handleKeydown(event: KeyboardEvent) {
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
-    if (event.key.toLowerCase() === "f") {
-      event.preventDefault();
-      event.stopPropagation();
-      void findBar.value?.open("find");
-    }
-  }
-}
 </script>
 
 <template>
-  <div data-diff-pane class="flex h-full min-h-0 flex-col overflow-hidden" @keydown="handleKeydown">
-    <EditorFindBar ref="findBar" :get-view="() => view" :editable="false" />
-    <div ref="hostRef" class="min-h-0 flex-1 overflow-hidden" />
-  </div>
+  <div ref="hostRef" data-diff-pane class="h-full min-h-0 overflow-hidden" />
 </template>

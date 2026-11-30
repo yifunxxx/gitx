@@ -12,6 +12,9 @@ import { useChangesStore } from "./changesStore";
 import { confirmDialog } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 import { i18n } from "@/i18n";
+import { beginWorktreeRestore } from "./worktreeRestoreEditors";
+import { useJobsStore } from "./jobsStore";
+import { revisionLabel } from "@/lib/revisionLabel";
 
 export type RepoAtRevTab = {
   id: string;
@@ -57,7 +60,6 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
 
   async function open(rev: string) {
     if (!capture().current()) return;
-    const short = rev.length > 12 ? rev.slice(0, 7) : rev;
     const id = `repo-at:${rev}`;
     let tab = tabs.value.find((t) => t.id === id);
     const existing = !!tab;
@@ -65,7 +67,11 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
       tab = {
         id,
         rev,
-        title: `Repository at ${short}`,
+        get title() {
+          return String(
+            i18n.global.t("history.repositoryTabTitle", { rev: revisionLabel(this.rev) }),
+          );
+        },
         dir: "",
         entries: [],
         selectedPath: null,
@@ -102,11 +108,16 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     tab.blobError = null;
     tab.restoreError = null;
     try {
-      const entries = await getBackend().treeList({
-        path: source.path,
-        rev: tab.rev,
-        dir,
-      });
+      const entries = await useJobsStore().run(
+        String(i18n.global.t("history.readingDirectory", { dir: dir || "/", rev: tab.rev })),
+        source.path,
+        () =>
+          getBackend().treeList({
+            path: source.path,
+            rev: tab.rev,
+            dir,
+          }),
+      );
       if (current()) tab.entries = entries;
     } catch (e) {
       if (current()) tab.error = formatErrorMessage(e);
@@ -135,11 +146,16 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     tab.blobError = null;
     tab.restoreError = null;
     try {
-      const blob = await getBackend().blobRead({
-        path: source.path,
-        rev: tab.rev,
-        filePath: entry.path,
-      });
+      const blob = await useJobsStore().run(
+        String(i18n.global.t("history.readingFile", { file: entry.path, rev: tab.rev })),
+        source.path,
+        () =>
+          getBackend().blobRead({
+            path: source.path,
+            rev: tab.rev,
+            filePath: entry.path,
+          }),
+      );
       if (current()) tab.blob = blob;
     } catch (e) {
       if (current()) tab.blobError = formatErrorMessage(e);
@@ -188,12 +204,18 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
         useLayoutStore().activeEditorKind !== "repoAtRev"
       )
         return false;
-      await getBackend().checkoutPathFromRev({
-        repoId: source.repoId,
-        path: source.path,
-        rev,
-        filePath,
-      });
+      const editors = beginWorktreeRestore(source.path, [filePath]);
+      try {
+        await getBackend().checkoutPathFromRev({
+          repoId: source.repoId,
+          path: source.path,
+          rev,
+          filePath,
+        });
+        editors.restored(filePath);
+      } finally {
+        editors.release();
+      }
     } catch (e) {
       if (current()) tab.restoreError = formatErrorMessage(e);
       return false;

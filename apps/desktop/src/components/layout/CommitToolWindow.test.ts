@@ -17,6 +17,9 @@ vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
 vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => mocks.changes }));
+vi.mock("@/stores/logStore", () => ({ useLogStore: () => ({}) }));
+vi.mock("@/stores/jobsStore", () => ({ useJobsStore: () => ({}) }));
+vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({}) }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => ({ commitControlsHidden: true }) }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({ refreshOpState: vi.fn() }) }));
@@ -52,6 +55,8 @@ beforeEach(() => {
     loading: false,
     error: null,
     selectedPaths: ["first.txt"],
+    checkedPaths: [],
+    unversioned: [],
     changelists: { lists: [] },
     refresh: vi.fn(),
     createChangelist: vi.fn().mockResolvedValue(created),
@@ -81,9 +86,13 @@ const clickNew = () =>
     .find((b) => b.text() === "changelist.new")!
     .trigger("click");
 async function clickMove() {
-  wrapper
-    .findComponent(ChangesTree)
-    .vm.$emit("context", { path: "first.txt", section: "changelist:default", x: 10, y: 10, header: false });
+  wrapper.findComponent(ChangesTree).vm.$emit("context", {
+    path: "first.txt",
+    section: "changelist:default",
+    x: 10,
+    y: 10,
+    header: false,
+  });
   await flushPromises();
   await wrapper
     .findAll("button")

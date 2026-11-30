@@ -6,12 +6,29 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceOpenReq {
     pub path: String,
+}
+
+/// Open a directory in the system file manager without allowing file execution.
+#[tauri::command]
+#[specta::specta]
+pub fn workspace_open_directory(app: AppHandle, path: String) -> Result<(), AppError> {
+    let directory = PathBuf::from(&path);
+    if !directory.is_absolute() || !directory.is_dir() {
+        return Err(AppError::new(
+            ErrorCode::FsError,
+            format!("not an absolute directory: {path}"),
+        ));
+    }
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|error| AppError::new(ErrorCode::FsError, error.to_string()))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -75,29 +92,12 @@ pub async fn workspace_open(
 
     let res = match git.run(inv, &cancel).await {
         Ok(out) => {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let mut lines = text.lines();
-            let inside = lines.next().unwrap_or("false").trim() == "true";
-            let toplevel = lines.next().map(|s| {
-                gitx_git::resolve_git_path(&path, s.trim())
-                    .to_string_lossy()
-                    .into_owned()
-            });
-            let git_dir_raw = lines.next().map(|s| s.trim().to_string());
-            let common_raw = lines.next().map(|s| s.trim().to_string());
-            let (git_dir, common_dir, is_worktree) = match (&toplevel, &git_dir_raw, &common_raw) {
-                (Some(_), Some(gd), Some(cd)) => {
-                    let abs = |raw: &str| {
-                        let absolute = gitx_git::resolve_git_path(&path, raw);
-                        absolute.canonicalize().unwrap_or(absolute)
-                    };
-                    let g = abs(gd).to_string_lossy().into_owned();
-                    let c = abs(cd).to_string_lossy().into_owned();
-                    let is_wt = g != c;
-                    (Some(g), Some(c), Some(is_wt))
-                }
-                _ => (git_dir_raw, common_raw, None),
-            };
+            let probe = gitx_git::parse_repository_probe(&path, &out.stdout)?;
+            let inside = probe.inside_worktree;
+            let is_worktree = Some(probe.git_dir != probe.common_dir);
+            let toplevel = Some(probe.toplevel.to_string_lossy().into_owned());
+            let git_dir = Some(probe.git_dir.to_string_lossy().into_owned());
+            let common_dir = Some(probe.common_dir.to_string_lossy().into_owned());
             let roots = if inside {
                 git.discover_repo_roots(
                     PathBuf::from(toplevel.as_deref().unwrap_or(&req.path)).as_path(),
@@ -169,17 +169,11 @@ pub async fn status_probe(
     let git = Arc::clone(&state.git);
     let scheduler = Arc::clone(&state.scheduler);
     let job_id = job.info.id.clone();
-    let job_title = job.info.title.clone();
+    let job_info = job.info.clone();
     let cancel = job.cancel.clone();
 
     tauri::async_runtime::spawn(async move {
-        let _ = app.emit(
-            "job://started",
-            serde_json::json!({
-                "id": job_id.0,
-                "title": job_title,
-            }),
-        );
+        let _ = app.emit("job://started", &job_info);
 
         let runner = git.read().await;
         let cmd_display = format!(

@@ -1,11 +1,11 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref, watch } from "vue";
-import { getBackend } from "@/lib/backend";
+import { getBackend, type ChangelistCommitFile, type CommitResult } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useChangesStore } from "./changesStore";
 import { toast } from "@/composables/useToast";
 import { useRewriteStore } from "./rewriteStore";
-import { formatErrorMessage } from "@/lib/errors";
+import { formatCommitError, formatErrorMessage } from "@/lib/errors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useBranchesStore } from "./branchesStore";
 import { useLogStore } from "./logStore";
@@ -79,7 +79,7 @@ export const useCommitStore = defineStore("commit", () => {
     { flush: "sync" },
   );
   watch(
-    () => [changes.stagingMode, ...changes.checkedPaths],
+    () => [changes.stagingMode, ...changes.checkedPaths, changes.checkedSelections],
     () => {
       ++selectionRevision;
     },
@@ -97,6 +97,63 @@ export const useCommitStore = defineStore("commit", () => {
   }
   const captureOperation = useRepositoryAction(resetSession);
   resetSession();
+
+  function notifyCommitted(result: CommitResult) {
+    toast({
+      title: result.amended ? "Amended" : "Committed",
+      description: result.warning || `${result.sha.slice(0, 7)} ${result.subject}`,
+      persistent: !!result.warning,
+    });
+  }
+
+  async function refreshAfterCommit(source: ReturnType<typeof captureOperation>) {
+    // A refresh/storage failure must never turn a successful commit into a retry prompt.
+    await Promise.allSettled(
+      [
+        () => changes.refresh(),
+        () => useRewriteStore().refreshOpState(),
+        () => useBranchesStore().refresh(),
+        () => useLogStore().load(true, true),
+      ].map((refresh) =>
+        Promise.resolve().then(async () => {
+          if (source.current()) await refresh();
+        }),
+      ),
+    );
+  }
+
+  // Dialog submissions own their message and file selection. They share the
+  // repository lock and refresh flow without replacing the panel's draft.
+  async function commitFiles(
+    paths: string[],
+    text: string,
+    hooks = true,
+    selections?: ChangelistCommitFile[],
+  ) {
+    if (committing.value || useRewriteStore().busy || !paths.length || !text.trim()) return;
+    const source = captureOperation();
+    if (!source.current() || !source.path || !source.repoId) return;
+    pendingPaths.add(source.path);
+    try {
+      const result = await getBackend().commitCreate({
+        repoId: source.repoId,
+        path: source.path,
+        message: text,
+        amend: false,
+        noVerify: !hooks,
+        ...(selections
+          ? { changelistFiles: selections.map((file) => ({ ...file, listIds: [...file.listIds] })) }
+          : { paths: [...new Set(paths)] }),
+      });
+      if (source.current()) {
+        notifyCommitted(result);
+        await refreshAfterCommit(source);
+      }
+      return result;
+    } finally {
+      pendingPaths.delete(source.path);
+    }
+  }
 
   async function setAmend(value: boolean) {
     if (committing.value || useRewriteStore().busy) return;
@@ -146,6 +203,15 @@ export const useCommitStore = defineStore("commit", () => {
     const ordinaryDraft = draftBeforeAmend;
     const paths =
       !changes.stagingMode && changes.checkedPaths.length ? [...changes.checkedPaths] : null;
+    const selections = paths ? changes.checkedCommitSelection() : null;
+    if (
+      !changes.stagingMode &&
+      !paths &&
+      changes.changelists?.assignments.some((item) => item.hunkRanges?.length)
+    ) {
+      toast({ title: i18n.global.t("changelist.selectBeforeCommit") });
+      return;
+    }
     pendingPaths.add(source.path);
     try {
       const result = await getBackend().commitCreate({
@@ -154,14 +220,10 @@ export const useCommitStore = defineStore("commit", () => {
         message: message.value,
         amend: wasAmend,
         noVerify: !runHooks.value,
-        paths,
+        ...(selections ? { changelistFiles: selections } : { paths }),
       });
       if (!source.current()) return result;
-      toast({
-        title: result.amended ? "Amended" : "Committed",
-        description: result.warning || `${result.sha.slice(0, 7)} ${result.subject}`,
-        persistent: !!result.warning,
-      });
+      notifyCommitted(result);
       if (revision === messageRevision) {
         const nextDraft = wasAmend ? ordinaryDraft : "";
         showMessage(nextDraft);
@@ -170,19 +232,7 @@ export const useCommitStore = defineStore("commit", () => {
       amend.value = false;
       ++amendRequest;
       if (selection === selectionRevision) changes.setChecked([]);
-      // A refresh/storage failure must never turn a successful commit into a retry prompt.
-      await Promise.allSettled(
-        [
-          () => changes.refresh(),
-          () => useRewriteStore().refreshOpState(),
-          () => useBranchesStore().refresh(),
-          () => useLogStore().load(true, true),
-        ].map((refresh) =>
-          Promise.resolve().then(async () => {
-            if (source.current()) await refresh();
-          }),
-        ),
-      );
+      await refreshAfterCommit(source);
       return result;
     } catch (e) {
       if (!source.current()) throw e;
@@ -197,7 +247,7 @@ export const useCommitStore = defineStore("commit", () => {
       } else {
         toast({
           title: "Commit failed",
-          description: formatErrorMessage(e),
+          description: formatCommitError(e, i18n.global.t("commit.indexLocked")),
         });
       }
       throw e;
@@ -215,5 +265,6 @@ export const useCommitStore = defineStore("commit", () => {
     amendError,
     setAmend,
     commit,
+    commitFiles,
   };
 });

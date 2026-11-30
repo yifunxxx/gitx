@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+import { fileTheme } from "@/features/editor/editorThemes";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
   copyLineDown,
   copyLineUp,
   defaultKeymap,
   deleteLine,
-  history,
   historyKeymap,
   indentWithTab,
   moveLineDown,
@@ -18,19 +18,21 @@ import {
   undo,
   undoDepth,
 } from "@codemirror/commands";
-import { Search } from "@lucide/vue";
 import { fileChangeHighlights } from "./fileChangeHighlights";
 import { editorChrome } from "@/features/editor/editorChrome";
 import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
 import {
-  editorSearchHighlight,
   selectWordOrNextOccurrence,
   toggleLineComment,
 } from "@/features/editor/editorSearch";
-import EditorFindBar from "@/features/editor/EditorFindBar.vue";
-import { useFileViewerStore } from "@/stores/fileViewerStore";
+import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
+import { sourceText } from "@/components/common/preservedText";
+import { createFileEditorState, fileViewConfig } from "./fileEditorState";
 import { useI18n } from "vue-i18n";
+import { formatErrorMessage } from "@/lib/errors";
+import { cancellableWait } from "@/lib/cancellableWait";
+import { readClipboardText, writeClipboardText } from "@/lib/clipboard";
 
 const props = defineProps<{ tabId: string }>();
 const store = useFileViewerStore();
@@ -38,20 +40,29 @@ const { t } = useI18n();
 
 const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
 const host = ref<HTMLDivElement | null>(null);
-const findBar = ref<InstanceType<typeof EditorFindBar> | null>(null);
 let view: EditorView | null = null;
+let viewTab: FileViewerTab | null = null;
+let viewGeneration = 0;
+let viewEditable = false;
+let viewText = "";
 const highlights = new Compartment();
+const editability = new Compartment();
 
-type MenuAction =
-  | "undo"
-  | "redo"
-  | "cut"
-  | "copy"
-  | "paste"
-  | "find"
-  | "replace"
-  | "selectAll"
-  | "save";
+type MenuAction = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "save";
+type ClipboardAction = "copy" | "cut" | "paste";
+type ClipboardRequest = {
+  action: ClipboardAction;
+  view: EditorView;
+  tab: FileViewerTab;
+  state: EditorState;
+  cancel?: () => void;
+};
+const clipboardPending = shallowRef<ClipboardRequest | null>(null);
+const clipboardFailure = shallowRef<{ request: ClipboardRequest; message: string } | null>(null);
+const canRetryClipboard = computed(() => {
+  const request = clipboardFailure.value?.request;
+  return !!request && clipboardContextCurrent(request);
+});
 type MenuState = {
   x: number;
   y: number;
@@ -66,8 +77,21 @@ const menu = ref<MenuState | null>(null);
 
 function release() {
   closeMenu();
+  clipboardPending.value?.cancel?.();
+  clipboardPending.value = null;
+  clipboardFailure.value = null;
+  if (view && viewTab) {
+    store.cacheEditorSnapshot(viewTab, {
+      state: view.state.update({ effects: fileViewConfig.reconfigure([]) }).state,
+      scroll: view.scrollSnapshot(),
+      text: viewText,
+      generation: viewGeneration,
+      editable: viewEditable,
+    });
+  }
   view?.destroy();
   view = null;
+  viewTab = null;
 }
 
 function closeMenu() {
@@ -89,7 +113,7 @@ function snapshotMenu(event: MouseEvent | KeyboardEvent): MenuState | null {
     hasSelection: !view.state.selection.main.empty,
     canUndo: undoDepth(view.state) > 0,
     canRedo: redoDepth(view.state) > 0,
-    editable: !!tab.value.editable,
+    editable: !!tab.value.editable && !tab.value.restorePending,
     dirty: !!tab.value.dirty,
     saving: !!tab.value.saving,
   };
@@ -104,6 +128,7 @@ function openMenu(event: MouseEvent | KeyboardEvent) {
 function menuDisabled(action: MenuAction) {
   const state = menu.value;
   if (!state || !view) return true;
+  if (clipboardPending.value && ["copy", "cut", "paste"].includes(action)) return true;
   switch (action) {
     case "undo":
       return !state.editable || !state.canUndo;
@@ -114,10 +139,6 @@ function menuDisabled(action: MenuAction) {
     case "copy":
       return !state.hasSelection;
     case "paste":
-      return !state.editable;
-    case "find":
-      return false;
-    case "replace":
       return !state.editable;
     case "selectAll":
       return false;
@@ -131,14 +152,7 @@ async function runMenu(action: MenuAction) {
   const current = tab.value;
   closeMenu();
   if (!live || !current) return;
-  if (action === "find") {
-    await findBar.value?.open("find");
-    return;
-  }
-  if (action === "replace") {
-    await findBar.value?.open("replace");
-    return;
-  }
+  if (current.restorePending && action !== "copy" && action !== "selectAll") return;
   live.focus();
   switch (action) {
     case "undo":
@@ -151,13 +165,9 @@ async function runMenu(action: MenuAction) {
       selectAll(live);
       break;
     case "copy":
-      await copySelection(live);
-      break;
     case "cut":
-      await cutSelection(live);
-      break;
     case "paste":
-      await pasteClipboard(live);
+      await runClipboard(action);
       break;
     case "save":
       await store.save(current.id);
@@ -165,116 +175,81 @@ async function runMenu(action: MenuAction) {
   }
 }
 
-async function copySelection(target: EditorView) {
-  const { from, to } = target.state.selection.main;
-  if (from === to) return;
-  const text = target.state.sliceDoc(from, to);
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    // Clipboard may be denied in some test / locked-down hosts.
-  }
-}
-
-async function cutSelection(target: EditorView) {
+async function runClipboard(action: ClipboardAction) {
+  const target = view;
   const current = tab.value;
+  if (!target || !current || clipboardPending.value) return;
   const state = target.state;
   const { from, to } = state.selection.main;
-  if (from === to || !current?.editable || !state.facet(EditorView.editable)) return;
-  const text = state.sliceDoc(from, to);
+  const request: ClipboardRequest = { action, view: target, tab: current, state };
+  if (!clipboardContextCurrent(request) || (action !== "paste" && from === to)) return;
+  clipboardFailure.value = null;
+  clipboardPending.value = request;
   try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    return;
+    const wait = cancellableWait<string | void>(
+      action === "paste" ? readClipboardText() : writeClipboardText(state.sliceDoc(from, to)),
+    );
+    request.cancel = wait.cancel;
+    const result = await wait.result;
+    if (result.cancelled) return;
+    if (clipboardPending.value !== request || !clipboardContextCurrent(request)) return;
+    if (action === "copy") return;
+    const insert = state.toText(result.value ?? "");
+    target.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      userEvent: action === "paste" ? "input.paste" : "delete.cut",
+    });
+  } catch (reason) {
+    if (clipboardPending.value === request && clipboardContextCurrent(request))
+      clipboardFailure.value = { request, message: formatErrorMessage(reason) };
+  } finally {
+    request.cancel = undefined;
+    if (clipboardPending.value === request) clipboardPending.value = null;
   }
-  if (!canApplyClipboard(target, current, state)) return;
-  target.dispatch({ changes: { from, to, insert: "" }, userEvent: "delete.cut" });
 }
 
-async function pasteClipboard(target: EditorView) {
-  const current = tab.value;
-  const state = target.state;
-  if (!current?.editable || !state.facet(EditorView.editable)) return;
-  let text = "";
-  try {
-    text = await navigator.clipboard.readText();
-  } catch {
-    return;
-  }
-  if (!canApplyClipboard(target, current, state)) return;
-  const { from, to } = state.selection.main;
-  target.dispatch({
-    changes: { from, to, insert: text },
-    selection: { anchor: from + text.length },
-    userEvent: "input.paste",
-  });
+function retryClipboard() {
+  const request = clipboardFailure.value?.request;
+  if (request && clipboardContextCurrent(request)) void runMenu(request.action);
 }
 
-function canApplyClipboard(
-  target: EditorView,
-  current: NonNullable<typeof tab.value>,
-  state: EditorState,
-) {
+function dismissClipboardFailure() {
+  clipboardFailure.value = null;
+  view?.focus();
+}
+
+function clipboardContextCurrent({ view: target, tab: current, state, action }: ClipboardRequest) {
   return (
-    view === target && tab.value === current && store.tabs.includes(current) &&
-    current.editable && !current.loading && target.state.doc === state.doc &&
+    view === target &&
+    tab.value === current &&
+    store.tabs.includes(current) &&
+    (action === "copy" ||
+      (current.editable && !current.restorePending && target.state.facet(EditorView.editable))) &&
+    !current.loading &&
+    target.state.doc === state.doc &&
     target.state.selection.eq(state.selection)
   );
-}
-
-function applyRevealIfPending() {
-  const req = store.revealRequest;
-  if (!req || !view || !tab.value || req.tabId !== tab.value.id) return;
-  const doc = view.state.doc;
-  const lineNum = Math.min(Math.max(1, req.line), doc.lines);
-  const line = doc.line(lineNum);
-  const col = Math.min(req.col ?? 0, line.length);
-  const from = line.from + col;
-  const to = Math.min(line.to, from + (req.length ?? 0));
-  view.dispatch({
-    selection: EditorSelection.range(from, to),
-    scrollIntoView: true,
-  });
-  view.focus();
-  store.revealRequest = null;
-}
-
-function handleContainerKeydown(event: KeyboardEvent) {
-  if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-    openMenu(event);
-    return;
-  }
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
-    const k = event.key.toLowerCase();
-    if (k === "f") {
-      event.preventDefault();
-      event.stopPropagation();
-      void findBar.value?.open("find");
-      return;
-    }
-    if (k === "h" && tab.value?.editable) {
-      event.preventDefault();
-      event.stopPropagation();
-      void findBar.value?.open("replace");
-      return;
-    }
-  }
 }
 
 function mount() {
   release();
   if (!host.value || !tab.value || tab.value.loading) return;
   const current = tab.value;
-  const text = current.text;
+  const snapshot = store.takeEditorSnapshot(current);
+  const state = snapshot?.state ?? createFileEditorState(current.text);
+  viewTab = current;
+  viewGeneration = current.loadGeneration;
+  viewEditable = current.editable;
+  viewText = current.text;
   const hunks = current.hunks;
   view = new EditorView({
     parent: host.value,
-    state: EditorState.create({
-      doc: text,
-      extensions: [
+    scrollTo: snapshot?.scroll,
+    state: state.update({
+      effects: fileViewConfig.reconfigure([
         EditorState.allowMultipleSelections.of(true),
         lineNumbers(),
-        history(),
         keymap.of([
           {
             key: "Mod-s",
@@ -284,44 +259,7 @@ function mount() {
             },
             preventDefault: true,
           },
-          {
-            key: "Mod-f",
-            run: () => {
-              void findBar.value?.open("find");
-              return true;
-            },
-            preventDefault: true,
-          },
-          {
-            key: "Mod-h",
-            run: () => {
-              if (!current.editable) return false;
-              void findBar.value?.open("replace");
-              return true;
-            },
-            preventDefault: true,
-          },
-          {
-            key: "F3",
-            run: () => {
-              findBar.value?.findNext();
-              return true;
-            },
-            preventDefault: true,
-          },
-          {
-            key: "Shift-F3",
-            run: () => {
-              findBar.value?.findPrev();
-              return true;
-            },
-            preventDefault: true,
-          },
-          {
-            key: "Mod-d",
-            run: selectWordOrNextOccurrence,
-            preventDefault: true,
-          },
+          { key: "Mod-d", run: selectWordOrNextOccurrence, preventDefault: true },
           {
             key: "Mod-/",
             run: (v) => toggleLineComment(v, current.path),
@@ -337,36 +275,20 @@ function mount() {
           ...defaultKeymap,
           ...historyKeymap,
         ]),
-        EditorView.editable.of(!!current.editable),
-        ...editorChrome({ caret: !!current.editable }),
+        editability.of([
+          EditorView.editable.of(!!current.editable && !current.restorePending),
+          EditorState.readOnly.of(!current.editable || !!current.restorePending),
+        ]),
+        ...editorChrome({ caret: !!current.editable, translate: t }),
         ...lightweightEditorHighlights({ filePath: current.path }),
-        ...editorSearchHighlight(),
-        EditorView.theme({
-          "&": {
-            height: "100%",
-            fontSize: "12.5px",
-            backgroundColor: "var(--color-background)",
-            color: "var(--color-foreground)",
-          },
-          ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono, monospace)" },
-          ".cm-gutters": {
-            backgroundColor: "var(--color-background)",
-            color: "var(--color-muted-foreground)",
-            borderRight: "1px solid var(--color-border)",
-          },
-          ".cm-diff-insert": {
-            backgroundColor: "color-mix(in oklab, var(--color-success, #16a34a) 22%, transparent)",
-          },
-          ".cm-file-modified": {
-            backgroundColor: "color-mix(in oklab, var(--color-warning, #ca8a04) 22%, transparent)",
-          },
-        }),
+        fileTheme,
         highlights.of(fileChangeHighlights(hunks)),
         EditorView.updateListener.of((update) => {
+          if (update.docChanged || update.selectionSet) clipboardFailure.value = null;
           if (!update.docChanged) return;
           if (tab.value !== current || !store.tabs.includes(current)) return;
-          store.setDocument(current.id, update.state.doc.toString());
-          if (findBar.value?.isOpen) findBar.value.recompute();
+          viewText = sourceText(update.state);
+          store.setDocument(current.id, viewText);
         }),
         EditorView.domEventHandlers({
           contextmenu: (event, editorView) => {
@@ -377,19 +299,65 @@ function mount() {
               hasSelection: !editorView.state.selection.main.empty,
               canUndo: undoDepth(editorView.state) > 0,
               canRedo: redoDepth(editorView.state) > 0,
-              editable: !!store.tabs.find((t) => t.id === props.tabId)?.editable,
+              editable: !!current.editable && !current.restorePending,
               dirty: !!store.tabs.find((t) => t.id === props.tabId)?.dirty,
               saving: !!store.tabs.find((t) => t.id === props.tabId)?.saving,
             };
             return true;
           },
         }),
-      ],
-    }),
+      ]),
+    }).state,
   });
-  if (findBar.value?.isOpen) findBar.value.recompute();
-  applyRevealIfPending();
 }
+
+function revealPosition() {
+  const target = tab.value?.reveal;
+  if (!view || viewTab !== tab.value || !target || tab.value?.loading) return;
+  // A search jump is a request, not the tab's permanent cursor position.
+  tab.value.reveal = undefined;
+  const line = view.state.doc.line(
+    Math.max(1, Math.min(view.state.doc.lines, Math.floor(target.line))),
+  );
+  const position = line.from + Math.max(0, Math.min(line.length, Math.floor(target.column) - 1));
+  view.dispatch({
+    selection: { anchor: position },
+    effects: EditorView.scrollIntoView(position, { y: "center" }),
+  });
+  view.focus();
+}
+watch(() => tab.value?.reveal, revealPosition, { flush: "post" });
+
+watch(
+  () => tab.value?.restorePending,
+  () => {
+    if (!view || !tab.value || viewTab !== tab.value) return;
+    closeMenu();
+    const editable = !!tab.value.editable && !tab.value.restorePending;
+    // Temporary disk-write protection must not remount the editor: failed
+    // restores retain selection, scroll position and the complete undo history.
+    view.dispatch({
+      effects: editability.reconfigure([
+        EditorView.editable.of(editable),
+        EditorState.readOnly.of(!editable),
+      ]),
+    });
+  },
+  { flush: "sync" },
+);
+
+// A loading tab replaces the host during render. Capture geometry before Vue
+// detaches the old editor; the post-render watcher mounts its replacement.
+watch(
+  [
+    () => tab.value,
+    () => tab.value?.loading,
+    () => tab.value?.editable,
+    () => tab.value?.loadGeneration,
+  ],
+  release,
+  { flush: "pre" },
+);
 
 onBeforeUnmount(() => {
   closeMenu();
@@ -398,35 +366,33 @@ onBeforeUnmount(() => {
 watch(
   [
     host,
-    () => tab.value?.id,
+    () => tab.value,
     () => tab.value?.loading,
     () => tab.value?.editable,
     () => tab.value?.loadGeneration,
   ],
-  mount,
+  () => {
+    mount();
+    revealPosition();
+  },
   // Loading replaces the host with v-if; wait until Vue has mounted its replacement.
   { flush: "post" },
 );
 watch(
   () => tab.value?.hunks,
   (hunks) => {
-    if (!view || !tab.value || !hunks || tab.value.dirty) return;
+    if (!view || viewTab !== tab.value || !tab.value || !hunks || tab.value.dirty) return;
     // Updating saved line marks must preserve the draft, selection and undo history.
     view.dispatch({ effects: highlights.reconfigure(fileChangeHighlights(hunks)) });
   },
-  { flush: "post" },
-);
-watch(
-  () => store.revealRequest?.seq,
-  () => applyRevealIfPending(),
   { flush: "post" },
 );
 
 const menuActions = computed(() => {
   const selected = menu.value?.hasSelection;
   const actions: MenuAction[] = selected
-    ? ["cut", "copy", "paste", "find", "replace", "undo", "redo", "selectAll", "save"]
-    : ["find", "replace", "undo", "redo", "paste", "selectAll", "save"];
+    ? ["cut", "copy", "paste", "undo", "redo", "selectAll", "save"]
+    : ["undo", "redo", "paste", "selectAll", "save"];
   return actions;
 });
 </script>
@@ -435,25 +401,55 @@ const menuActions = computed(() => {
   <div
     v-if="tab"
     class="flex h-full min-h-0 flex-col"
-    @keydown="handleContainerKeydown"
+    :aria-busy="tab.restorePending || !!clipboardPending || undefined"
+    @keydown="
+      ($event.key === 'ContextMenu' || ($event.shiftKey && $event.key === 'F10')) &&
+      openMenu($event)
+    "
   >
     <div class="flex h-8 items-center gap-2 border-b bg-dbx-chrome px-2 text-xs">
-      <span class="truncate font-medium">{{ tab.path }}</span>
-      <span class="shrink-0 text-muted-foreground">vs HEAD</span>
-      <span v-if="tab.dirty" class="shrink-0 text-muted-foreground">· {{ t("editor.unsaved") }}</span>
-      <span v-if="tab.saving" class="shrink-0 text-muted-foreground">· {{ t("editor.saving") }}</span>
+      <span class="font-medium">{{ tab.path }}</span>
+      <span v-if="!tab.folderPath" class="text-muted-foreground">vs HEAD</span>
+      <span v-if="tab.dirty" class="text-muted-foreground">· {{ t("editor.unsaved") }}</span>
+      <span v-if="tab.saving" class="text-muted-foreground">· {{ t("editor.saving") }}</span>
+      <span v-if="tab.restorePending" role="status" class="text-muted-foreground"
+        >· {{ t("history.restoring") }}</span
+      >
+      <span v-if="tab.deletedOnDisk" class="text-warning">{{ t("fileOps.deletedDraft") }}</span>
+    </div>
+    <div
+      v-if="clipboardPending"
+      role="status"
+      class="shrink-0 border-b px-2 py-1 text-xs text-muted-foreground"
+    >
+      {{ t(`editor.clipboardPending.${clipboardPending.action}`) }}
+    </div>
+    <div
+      v-if="clipboardFailure"
+      role="alert"
+      class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs"
+    >
+      <span class="max-h-24 min-w-0 flex-1 overflow-auto break-words text-destructive">
+        {{ t(`editor.clipboardFailed.${clipboardFailure.request.action}`) }}
+        {{ clipboardFailure.message }}
+      </span>
       <button
         type="button"
-        data-file-viewer-find
-        class="ml-auto inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-        :title="`${t('editor.find')} (Ctrl+F)`"
-        :aria-label="t('editor.find')"
-        @click="findBar?.open('find')"
+        data-clipboard-retry
+        class="shrink-0 rounded px-1 hover:bg-accent focus-visible:outline-2 disabled:opacity-40"
+        :disabled="!canRetryClipboard"
+        @click="retryClipboard"
       >
-        <Search class="h-3.5 w-3.5" />
+        {{ t("editor.retryClipboard") }}
+      </button>
+      <button
+        type="button"
+        class="shrink-0 rounded px-1 hover:bg-accent focus-visible:outline-2"
+        @click="dismissClipboardFailure"
+      >
+        {{ t("editor.dismissClipboard") }}
       </button>
     </div>
-    <EditorFindBar ref="findBar" :get-view="() => view" :editable="tab.editable" />
     <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">Loading…</div>
     <div
       v-else

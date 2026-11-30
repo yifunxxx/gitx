@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   backend: {
     workspaceOpen: vi.fn(),
     workspaceRecent: vi.fn(),
+    appOpenNewWindow: vi.fn(),
     refsList: vi.fn(),
     remoteList: vi.fn(),
     worktreeList: vi.fn(),
@@ -42,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   dialog: vi.fn(),
   toast: vi.fn(),
+  choose: vi.fn(),
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
 vi.mock("./changesStore", () => ({ useChangesStore: () => mocks.changes }));
@@ -53,6 +55,9 @@ vi.mock("@/composables/useDialog", () => ({
   useDialogStack: () => ({ value: [] }),
 }));
 vi.mock("@/composables/useConfirm", () => ({ confirmDialog: vi.fn() }));
+vi.mock("@/composables/useOpenProjectChoice", () => ({
+  chooseOpenProjectTarget: mocks.choose,
+}));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -77,6 +82,8 @@ beforeEach(() => {
   localStorage.clear();
   mocks.backend.workspaceOpen.mockImplementation(async ({ path }) => openResult(path));
   mocks.backend.workspaceRecent.mockResolvedValue({ paths: [] });
+  mocks.backend.appOpenNewWindow.mockResolvedValue(null);
+  mocks.choose.mockResolvedValue("here");
   mocks.backend.remoteList.mockResolvedValue([]);
   mocks.backend.refsList.mockResolvedValue({
     local: [],
@@ -209,6 +216,25 @@ describe("repository identity and late responses", () => {
     expect(mocks.backend.workspaceRecent).not.toHaveBeenCalled();
   });
 
+  it("reports recent-list failure without turning a completed worktree removal into a failure", async () => {
+    const ws = useWorkspaceStore();
+    await ws.openFolder("A");
+    ws.recent = ["removed", "A"];
+    mocks.backend.workspaceRecent.mockRejectedValueOnce(new Error("Recent list unavailable"));
+    mocks.backend.worktreeList.mockResolvedValueOnce([]);
+    await useWorktreesStore().remove("removed", false);
+    expect(mocks.backend.worktreeRemove).toHaveBeenCalledExactlyOnceWith({
+      path: "A", worktreePath: "removed", force: false,
+    });
+    expect(mocks.backend.worktreeList).toHaveBeenCalledOnce();
+    expect(ws.recent).toEqual(["removed", "A"]);
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: "welcome.recentRefreshFailed", description: "Recent list unavailable",
+    });
+    expect(mocks.toast).toHaveBeenCalledWith({ title: "worktrees.removed" });
+    expect(useWorktreesStore().error).toBeNull();
+  });
+
   it("does not restore a removed recent repository from a late list response", async () => {
     const ws = useWorkspaceStore();
     const old = deferred<{ paths: string[] }>();
@@ -219,6 +245,30 @@ describe("repository identity and late responses", () => {
     old.resolve({ paths: ["removed", "current"] });
     await pending;
     expect(ws.recent).toEqual(["current"]);
+  });
+
+  it("finishes worktree removal and refreshes its list without waiting for recent projects", async () => {
+    const ws = useWorkspaceStore();
+    await ws.openFolder("A");
+    ws.recent = ["removed", "A"];
+    const recent = deferred<{ paths: string[] }>();
+    mocks.backend.workspaceRecent.mockReturnValueOnce(recent.promise);
+    mocks.backend.worktreeList.mockResolvedValueOnce([]);
+    const worktrees = useWorktreesStore();
+    let finished = false;
+    const removing = worktrees.remove("removed", false).then(() => { finished = true; });
+    try {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      expect(mocks.backend.worktreeRemove).toHaveBeenCalledOnce();
+      expect(mocks.backend.worktreeList).toHaveBeenCalledOnce();
+      expect(mocks.toast).toHaveBeenCalledWith({ title: "worktrees.removed" });
+      expect(finished).toBe(true);
+      expect(ws.recent).toEqual(["removed", "A"]);
+    } finally {
+      recent.resolve({ paths: ["A"] });
+      await removing;
+    }
+    expect(ws.recent).toEqual(["A"]);
   });
 
   it("keeps undo disabled during refresh and after repository navigation", async () => {

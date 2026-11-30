@@ -7,6 +7,118 @@ use std::collections::HashSet;
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
+async fn branch_delete_restore_uses_branch_commit_when_a_tag_has_the_same_name() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let cwd = repo.path();
+    runner
+        .run(gitx_git::GitInvocation::new(cwd, ["tag", "topic"]), &cancel)
+        .await
+        .unwrap();
+    runner
+        .run(
+            gitx_git::GitInvocation::new(cwd, ["commit", "--allow-empty", "-m", "branch tip"]),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    let tip = runner
+        .run(
+            gitx_git::GitInvocation::new(cwd, ["rev-parse", "HEAD"]),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    let tip = String::from_utf8(tip.stdout).unwrap().trim().to_string();
+    runner
+        .branch_create(cwd, "topic", Some("HEAD"), false, false, &cancel)
+        .await
+        .unwrap();
+    let deleted = runner
+        .branch_delete(cwd, "topic", true, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(
+        deleted, tip,
+        "restore must retain the deleted branch, not the same-name tag"
+    );
+    runner
+        .branch_restore(cwd, "topic", &deleted, &cancel)
+        .await
+        .unwrap();
+    let refs = runner
+        .refs_list(cwd, &HashSet::new(), &cancel)
+        .await
+        .unwrap();
+    assert_eq!(
+        refs.local.iter().find(|r| r.name == "topic").unwrap().sha,
+        tip
+    );
+    assert_ne!(
+        refs.tags.iter().find(|r| r.name == "topic").unwrap().sha,
+        tip
+    );
+    let backups = runner
+        .run(
+            gitx_git::GitInvocation::new(
+                cwd,
+                ["for-each-ref", "--format=%(objectname)", "refs/gitx/backup"],
+            ),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    assert_eq!(String::from_utf8(backups.stdout).unwrap().trim(), tip);
+}
+
+#[tokio::test]
+async fn branch_restore_refuses_to_overwrite_a_recreated_branch() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let cwd = repo.path();
+    runner
+        .branch_create(cwd, "topic", Some("HEAD"), false, false, &cancel)
+        .await
+        .unwrap();
+    let deleted = runner
+        .branch_delete(cwd, "topic", true, &cancel)
+        .await
+        .unwrap();
+    runner
+        .run(
+            gitx_git::GitInvocation::new(cwd, ["commit", "--allow-empty", "-m", "new branch tip"]),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    runner
+        .branch_create(cwd, "topic", Some("HEAD"), false, false, &cancel)
+        .await
+        .unwrap();
+    let before = runner
+        .run(
+            gitx_git::GitInvocation::new(cwd, ["rev-parse", "HEAD", "refs/heads/topic"]),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    assert!(runner
+        .branch_restore(cwd, "topic", &deleted, &cancel)
+        .await
+        .is_err());
+    let after = runner
+        .run(
+            gitx_git::GitInvocation::new(cwd, ["rev-parse", "HEAD", "refs/heads/topic"]),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    assert_eq!(before.stdout, after.stdout);
+}
+
+#[tokio::test]
 async fn pull_without_commit_reports_staged_updates_and_preserves_head() {
     for squash in [false, true] {
         let repo = FixtureBuilder::new().build("with-remote").unwrap();
@@ -72,7 +184,10 @@ async fn pull_without_commit_reports_staged_updates_and_preserves_head() {
         assert_eq!(result.message, "Changes applied; commit required");
         assert_eq!(result.updated_files.len(), 1);
         assert_eq!(result.updated_files[0].path, "incoming.txt");
-        assert!(result.commits.is_empty(), "No commits were created");
+        // Incoming describes the fetched source, even though the result still
+        // needs a local commit. HEAD preservation is checked separately above.
+        assert_eq!(result.commits.len(), 1);
+        assert!(result.commits[0].ends_with(" incoming"));
         assert_eq!(
             std::fs::read_to_string(cwd.join("README.md")).unwrap(),
             "local unfinished\n"

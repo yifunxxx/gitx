@@ -16,11 +16,54 @@ import IndeterminateCheckbox from "@/components/common/IndeterminateCheckbox.vue
 import { markContextHandled } from "@/lib/contextMenu";
 import { useI18n } from "vue-i18n";
 import { statusClass } from "./statusColor";
+import { currentFileDrag, endFileDrag } from "@/features/file-tree/fileDrag";
+import { relativeToRoot } from "@/lib/projectFilePath";
+import { toast } from "@/composables/useToast";
 
 const { t } = useI18n();
 const changes = useChangesStore();
 const workspace = useWorkspaceStore();
 const settings = useSettingsStore();
+const dropSection = ref<string | null>(null);
+function draggedChanges() {
+  const source = currentFileDrag(
+    workspace.folderPath,
+    workspace.navigationToken(),
+    workspace.appliedOpenToken(),
+  );
+  if (!source || !workspace.repoPath || changes.snapshot?.repoId !== workspace.repoId) return [];
+  const selected = source.paths
+    .map((path) => relativeToRoot(source.folder, path, workspace.repoPath!))
+    .filter((path): path is string => path !== null);
+  return changes.snapshot.files
+    .filter(
+      (file) =>
+        file.kind !== "ignored" &&
+        selected.some((path) => file.path === path || file.path.startsWith(`${path}/`)),
+    )
+    .map((file) => file.path);
+}
+function dragOverList(event: DragEvent, row: Row) {
+  dropSection.value = null;
+  if (row.kind !== "header" || !row.section.startsWith("changelist:") || !draggedChanges().length)
+    return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  dropSection.value = row.section;
+}
+async function dropOnList(event: DragEvent, row: Row) {
+  dragOverList(event, row);
+  const paths = draggedChanges();
+  const accepted =
+    dropSection.value === row.section &&
+    row.kind === "header" &&
+    row.section.startsWith("changelist:");
+  dropSection.value = null;
+  endFileDrag();
+  if (accepted && paths.length)
+    await changes.moveToChangelist(paths, row.section.slice("changelist:".length));
+  else toast({ title: t("fileOps.noChangesToMove") });
+}
 const emit = defineEmits<{
   openDiff: [path: string, section: ChangesSection];
   openFile: [path: string];
@@ -31,11 +74,14 @@ const emit = defineEmits<{
       x: number;
       y: number;
       header: boolean;
+      directory?: boolean;
     },
   ];
 }>();
 type FileMeta = PathTreeFileMeta & { change: FileChange };
 type Section = { section: ChangesSection; label: string; files: FileChange[]; active?: boolean };
+type SectionModel = { readonly metas: FileMeta[]; readonly nodes: PathTreeNode<FileMeta>[] };
+type ModeledSection = Section & { model: SectionModel };
 type Position = {
   key: string;
   section: ChangesSection;
@@ -62,13 +108,32 @@ const collapsed = ref(new Set<string>());
 const currentKey = ref<string | null>(null);
 const anchorKey = ref<string | null>(null);
 
-const listMode = computed<ChangesListMode>(
-  () => settings.settings?.git?.changesListMode ?? "tree",
-);
+const listMode = computed<ChangesListMode>(() => settings.settings?.git?.changesListMode ?? "tree");
 
 // Building/sorting the path trees depends only on repository data, never on
 // scrolling, selection or expanding a folder.
-const sections = computed(() => {
+function sectionModel(files: FileChange[]): SectionModel {
+  // Keep the model independent of the header. Renames can reuse it without
+  // retaining a chain of previous sections or making collapsed sections eager.
+  let metas: FileMeta[] | undefined;
+  let nodes: PathTreeNode<FileMeta>[] | undefined;
+  const getMetas = () =>
+    (metas ??= files.map((file) => ({
+      path: file.path,
+      origPath: file.origPath,
+      change: file,
+      directoryLeaf: file.path.endsWith("/") || file.path.endsWith("\\"),
+    })));
+  return {
+    get metas() {
+      return getMetas();
+    },
+    get nodes() {
+      return (nodes ??= buildPathTree(getMetas()));
+    },
+  };
+}
+const sections = computed<ModeledSection[]>((previous) => {
   const groups: Section[] = changes.stagingMode
     ? [
         { section: "staged", label: "Staged", files: changes.staged },
@@ -89,19 +154,16 @@ const sections = computed(() => {
   });
   if (changes.showIgnoredFiles)
     groups.push({ section: "ignored", label: t("changelist.ignored"), files: changes.ignored });
-  return groups.map((group) => {
-    const metas: FileMeta[] = group.files.map((file) => ({
-      path: file.path,
-      origPath: file.origPath,
-      change: file,
-      directoryLeaf: file.path.endsWith("/") || file.path.endsWith("\\"),
-    }));
-    return {
-      ...group,
-      metas,
-      nodes: listMode.value === "tree" ? buildPathTree(metas) : [],
-    };
+  const before = new Map(previous?.map((group) => [group.section, group]));
+  const next = groups.map((group) => {
+    const old = before.get(group.section);
+    const sameFiles = old?.files === group.files;
+    if (sameFiles && old.label === group.label && old.active === group.active) return old;
+    return { ...group, model: sameFiles ? old.model : sectionModel(group.files) };
   });
+  return previous?.length === next.length && next.every((group, index) => group === previous[index])
+    ? previous
+    : next;
 });
 const isEmpty = computed(() => sections.value.every((section) => !section.files.length));
 const rows = computed<Row[]>(() => {
@@ -126,12 +188,12 @@ const rows = computed<Row[]>(() => {
     if (!header.expanded) continue;
 
     if (flat) {
-      const files = [...group.metas].sort((a, b) => a.path.localeCompare(b.path));
+      const files = [...group.model.metas].sort((a, b) => a.path.localeCompare(b.path));
       files.forEach((meta, position) => {
         const name = meta.path.replace(/\\/g, "/");
         out.push({
           kind: "file",
-          key: JSON.stringify([group.section, meta.path]),
+          key: JSON.stringify([group.section, meta.directoryLeaf ? "folder" : "file", meta.path]),
           section: group.section,
           node: {
             id: meta.path,
@@ -152,7 +214,7 @@ const rows = computed<Row[]>(() => {
 
     // Iterative DFS — preserve parent keys for ArrowLeft / collapse ancestry.
     const stack: { nodes: PathTreeNode<FileMeta>[]; parent: string; index: number }[] = [
-      { nodes: group.nodes, parent: key, index: 0 },
+      { nodes: group.model.nodes, parent: key, index: 0 },
     ];
     while (stack.length) {
       const frame = stack[stack.length - 1]!;
@@ -163,7 +225,7 @@ const rows = computed<Row[]>(() => {
       const node = frame.nodes[frame.index]!;
       const position = frame.index + 1;
       frame.index += 1;
-      const rowKey = JSON.stringify([group.section, node.id]);
+      const rowKey = JSON.stringify([group.section, node.kind, node.id]);
       const isFolder = !!node.children?.length;
       const expanded = isFolder && !collapsed.value.has(rowKey);
       out.push({
@@ -194,6 +256,38 @@ const activeDescendant = computed(() =>
 );
 const selected = computed(() => new Set(changes.selectedPaths));
 const checked = computed(() => new Set(changes.checkedPaths));
+const folderChecks = computed(() => {
+  const states = new Map<PathTreeNode<FileMeta>, boolean | "mixed">();
+  if (changes.stagingMode || listMode.value !== "tree" || !checked.value.size) return states;
+  for (const group of sections.value) {
+    // Keep hidden sections lazy. Summarize an expanded section once when its
+    // data or checks change, never by scanning descendants during row rendering.
+    if (group.section === "ignored" || collapsed.value.has(JSON.stringify([group.section])))
+      continue;
+    const stack = group.model.nodes.map((node) => ({ node, visited: false }));
+    while (stack.length) {
+      const { node, visited } = stack.pop()!;
+      if (node.children?.length && !visited) {
+        stack.push({ node, visited: true });
+        for (const child of node.children) stack.push({ node: child, visited: false });
+        continue;
+      }
+      let any = false;
+      let all = true;
+      if (node.file) {
+        any = changes.isChecked(node.file.change.path, group.section);
+        all = any;
+      }
+      for (const child of node.children ?? []) {
+        const state = states.get(child) ?? false;
+        any ||= state !== false;
+        all &&= state === true;
+      }
+      states.set(node, all ? true : any ? "mixed" : false);
+    }
+  }
+  return states;
+});
 
 watch(
   [() => workspace.repoPath, () => changes.stagingMode],
@@ -238,6 +332,9 @@ function toggle(row: Row) {
 function filePath(row: Row) {
   return row.kind === "file" && !row.node.children?.length ? row.node.file?.change.path : undefined;
 }
+function directoryPath(row: Row) {
+  return row.kind === "file" && row.node.kind === "folder" ? row.node.id : undefined;
+}
 function selectRow(
   row: Row,
   event: Pick<MouseEvent, "shiftKey" | "ctrlKey" | "metaKey">,
@@ -281,12 +378,15 @@ function showCheckbox(row: Row) {
   return (
     !changes.stagingMode &&
     row.section !== "ignored" &&
-    (row.kind === "header" ? row.count > 0 : !!filePath(row))
+    (row.kind === "header" ? row.count > 0 : !!row.node.file || !!row.node.children?.length)
   );
 }
 function checkState(row: Row): boolean | "mixed" | undefined {
   if (!showCheckbox(row)) return undefined;
-  if (row.kind === "file") return checked.value.has(filePath(row)!);
+  if (row.kind === "file")
+    return row.node.children?.length
+      ? (folderChecks.value.get(row.node) ?? false)
+      : changes.isChecked(filePath(row)!, row.section);
   const state = changes.checkStateForSection(row.section);
   return state === "partial" ? "mixed" : state === "all";
 }
@@ -294,7 +394,19 @@ function toggleCheck(row: Row) {
   focusRow(row);
   if (!showCheckbox(row)) return;
   if (row.kind === "header") changes.toggleCheckSection(row.section);
-  else changes.toggleChecked(filePath(row)!);
+  else if (row.node.children?.length) {
+    const remove = checkState(row) === true;
+    const paths: string[] = [];
+    const stack = [row.node];
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (node.file) {
+        paths.push(node.file.change.path);
+      }
+      for (const child of node.children ?? []) stack.push(child);
+    }
+    changes.setCheckedInSection(paths, row.section, !remove);
+  } else changes.toggleChecked(filePath(row)!, row.section);
 }
 function isSelected(row: Row) {
   const path = filePath(row);
@@ -318,6 +430,18 @@ function openContext(row: Row, x: number, y: number) {
     });
     return;
   }
+  const directory = directoryPath(row);
+  if (directory) {
+    emit("context", {
+      path: directory,
+      section: row.section,
+      x,
+      y,
+      header: false,
+      directory: true,
+    });
+    return;
+  }
   const path = filePath(row);
   if (!path) return;
   if (!isSelected(row)) {
@@ -329,7 +453,7 @@ function openContext(row: Row, x: number, y: number) {
 function onContext(row: Row, event: MouseEvent) {
   if (row.kind === "header") {
     if (!row.section.startsWith("changelist:")) return;
-  } else if (!filePath(row)) {
+  } else if (!directoryPath(row) && !filePath(row)) {
     return;
   }
   markContextHandled(event);
@@ -378,7 +502,9 @@ function onKeydown(event: KeyboardEvent) {
     ((event.key === "F10" && event.shiftKey) || (event.key === "ContextMenu" && !event.shiftKey));
   if (
     contextKey &&
-    (filePath(row) || (row.kind === "header" && row.section.startsWith("changelist:")))
+    (directoryPath(row) ||
+      filePath(row) ||
+      (row.kind === "header" && row.section.startsWith("changelist:")))
   ) {
     event.preventDefault();
     event.stopPropagation();
@@ -477,11 +603,15 @@ function labelFor(node: PathTreeNode<FileMeta>) {
           :style="{
             paddingLeft: `${
               row.kind === 'header' ? 8 : listMode === 'flat' ? 20 : 20 + row.node.depth * 12
-            }px`
+            }px`,
           }"
           @click="onClick(row, $event)"
           @dblclick="onDblClick(row, $event)"
           @contextmenu="onContext(row, $event)"
+          @dragover="dragOverList($event, row)"
+          @dragleave="dropSection = null"
+          @drop.prevent="dropOnList($event, row)"
+          :data-drop-target="dropSection === row.section && row.kind === 'header'"
         >
           <button
             v-if="expandable(row)"
@@ -511,15 +641,14 @@ function labelFor(node: PathTreeNode<FileMeta>) {
             <span class="text-muted-foreground">({{ row.count }})</span>
           </template>
           <template v-else>
-            <input
+            <IndeterminateCheckbox
               v-if="showCheckbox(row)"
-              type="checkbox"
               tabindex="-1"
-              class="mr-0.5 cursor-pointer accent-foreground"
+              class="mr-0.5"
               :checked="checkState(row) === true"
+              :indeterminate="checkState(row) === 'mixed'"
               :aria-label="labelFor(row.node)"
               @mousedown.prevent
-              @click.stop
               @change="toggleCheck(row)"
             />
             <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" />
@@ -529,6 +658,12 @@ function labelFor(node: PathTreeNode<FileMeta>) {
             >
               {{ labelFor(row.node) }}
             </span>
+            <span
+              v-if="filePath(row) && changes.partialForPath(filePath(row)!)"
+              class="ml-auto shrink-0 text-[10px] text-muted-foreground"
+              :title="t('changelist.partialHint')"
+              >{{ t("changelist.partial") }}</span
+            >
           </template>
         </div>
       </template>
@@ -538,6 +673,10 @@ function labelFor(node: PathTreeNode<FileMeta>) {
 
 <style scoped>
 .changes-tree:focus-visible [data-current="true"] {
+  outline: 1px solid var(--color-ring);
+  outline-offset: -1px;
+}
+.changes-tree [data-drop-target="true"] {
   outline: 1px solid var(--color-ring);
   outline-offset: -1px;
 }

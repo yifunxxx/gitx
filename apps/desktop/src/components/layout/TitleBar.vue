@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import {
   Check,
+  ChevronDown,
   CloudDownload,
   FolderOpen,
+  LoaderCircle,
   GitBranch,
   History,
   Menu,
@@ -21,26 +23,39 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { runAction } from "@/actions";
 import type { ActionContext } from "@/actions";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { isTauri } from "@/lib/utils";
-import { toast } from "@/composables/useToast";
-import { promptDialog } from "@/composables/useConfirm";
-import { useChangesStore } from "@/stores/changesStore";
-import { useLogStore } from "@/stores/logStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useSyncStore } from "@/stores/syncStore";
+import { useWorkspaceOpen } from "@/composables/useWorkspaceOpen";
 import { useUpdateStore } from "@/stores/updateStore";
+import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
+import RecentProjectsMenuItems from "./RecentProjectsMenuItems.vue";
 
 const { t } = useI18n();
 const layout = useLayoutStore();
 const workspace = useWorkspaceStore();
 const branches = useBranchesStore();
-const changes = useChangesStore();
-const log = useLogStore();
 const settings = useSettingsStore();
 const sync = useSyncStore();
 const updates = useUpdateStore();
+const { pending: opening, pendingPath } = useWorkspaceOpen();
+const projectMenuOpen = ref(false);
+const projectAnchor = ref({ x: 48, y: 40 });
+watch(
+  () => workspace.navigationToken(),
+  () => {
+    projectMenuOpen.value = false;
+  },
+);
+function openProjectMenu(event: MouseEvent) {
+  if (opening.value) return;
+  if (event.currentTarget instanceof HTMLElement) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    projectAnchor.value = { x: rect.left, y: rect.bottom + 4 };
+  }
+  projectMenuOpen.value = !projectMenuOpen.value;
+}
 
 const ctx = computed<ActionContext>(() => ({
   repoIds: workspace.toplevel ? [workspace.toplevel] : [],
@@ -51,6 +66,7 @@ const ctx = computed<ActionContext>(() => ({
 }));
 
 const branchLabel = computed(() => {
+  if (branches.checkingOut) return `${t("operations.checkout")} · ${branches.checkoutTargetName ?? "…"}`;
   if (!workspace.isRepo) return "—";
   const b = workspace.branch;
   if (!b) return "…";
@@ -76,38 +92,7 @@ const branchTitle = computed(() => {
   return `${up}\n${fetched}`;
 });
 
-const isDark = computed(() => {
-  const theme = settings.settings?.appearance.theme ?? "system";
-  if (theme === "dark") return true;
-  if (theme === "light") return false;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
-});
-
-async function openFolder() {
-  let path: string | null = null;
-  if (isTauri()) {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const selected = await open({ directory: true, multiple: false });
-    path = typeof selected === "string" ? selected : null;
-  } else {
-    path = await promptDialog({
-      title: t("welcome.openFolder"),
-      defaultValue: workspace.folderPath ?? "",
-      placeholder: t("welcome.folderPrompt"),
-      allowEmpty: false,
-    });
-  }
-  if (!path) return;
-  await workspace.openFolder(path);
-  toast({ title: t("welcome.opened"), description: path });
-  if (workspace.isRepo) {
-    await changes.refresh();
-    await log.load(true);
-    await branches.refresh();
-    layout.activeBottomTab = "log";
-  }
-  await runAction("Git.RefreshStatus", { ...ctx.value, folderPath: path, source: "toolbar" });
-}
+const isDark = computed(() => settings.appearanceDark);
 
 async function run(id: string, source: ActionContext["source"] = "toolbar") {
   await runAction(id, { ...ctx.value, source, place: source });
@@ -116,7 +101,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
 <template>
   <header
-    class="flex h-10 shrink-0 items-center gap-1 border-b bg-dbx-chrome px-2"
+    class="glass-chrome flex h-10 shrink-0 items-center gap-1 border-b bg-dbx-chrome px-2"
     data-tauri-drag-region
   >
     <Tip :text="t('toolbar.menu')">
@@ -131,34 +116,49 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
       </Button>
     </Tip>
 
-    <Tip :text="t('toolbar.openFolder')">
-      <Button variant="ghost" size="sm" class="gap-1.5" @click="openFolder">
-        <FolderOpen class="h-3.5 w-3.5" />
+    <Tip :text="t('toolbar.recentProjects')">
+      <Button
+        variant="ghost"
+        size="sm"
+        class="glass-control gap-1.5"
+        :disabled="opening"
+        :aria-busy="opening"
+        :aria-label="t('toolbar.recentProjects')"
+        aria-haspopup="menu"
+        :aria-expanded="projectMenuOpen"
+        @click="openProjectMenu"
+      >
+        <LoaderCircle v-if="opening" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+        <FolderOpen v-else class="h-3.5 w-3.5" />
         <span class="max-w-[160px] truncate">
           {{
-            workspace.folderPath
-              ? workspace.folderPath.split(/[\\/]/).pop()
-              : t("welcome.openFolder")
+            opening
+              ? `${t("common.loading")}${pendingPath ? ` ${pendingPath.split(/[\\/]/).pop()}` : ""}`
+              : workspace.folderPath
+                ? workspace.folderPath.split(/[\\/]/).pop()
+                : t("welcome.openFolder")
           }}
         </span>
+        <ChevronDown class="h-3 w-3 shrink-0 text-muted-foreground" />
       </Button>
     </Tip>
 
     <Tip :text="branchTitle" side="bottom">
       <button
         type="button"
-        class="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-hover-surface hover:text-foreground hover:shadow-sm disabled:opacity-50"
+        class="glass-control flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-hover-surface hover:text-foreground hover:shadow-sm disabled:opacity-50"
         :disabled="!workspace.isRepo"
         @click="branches.openPopup()"
       >
-        <GitBranch class="h-3.5 w-3.5" />
+        <LoaderCircle v-if="branches.checkingOut" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+        <GitBranch v-else class="h-3.5 w-3.5" />
         <span>{{ branchLabel }}</span>
       </button>
     </Tip>
 
     <div class="flex-1" data-tauri-drag-region />
 
-    <div class="flex items-center gap-0.5">
+    <div class="glass-toolbar flex items-center gap-0.5">
       <Tip v-if="updates.updateAvailable" :text="updates.toolbarTooltip" side="bottom">
         <button
           type="button"
@@ -251,4 +251,15 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
     <WindowControls />
   </header>
+  <ContextMenuSurface
+    :label="t('toolbar.recentProjects')"
+    :open="projectMenuOpen"
+    :anchor-x="projectAnchor.x"
+    :anchor-y="projectAnchor.y"
+    :width="360"
+    :estimated-height="Math.min(20, workspace.recent.length) * 48 + 80"
+    @close="projectMenuOpen = false"
+  >
+    <RecentProjectsMenuItems @close="projectMenuOpen = false" />
+  </ContextMenuSurface>
 </template>

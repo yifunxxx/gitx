@@ -120,6 +120,13 @@ impl GitRunner {
             .rev_parse(cwd, "HEAD", cancel)
             .await
             .unwrap_or_default();
+        // An unborn branch has no old commit. Compare its first checkout to
+        // an empty tree while retaining the absent old HEAD in the result.
+        let old_tree = if old.is_empty() {
+            self.empty_tree(cwd, cancel).await?
+        } else {
+            old.clone()
+        };
         // Squash and --no-commit can update the index without advancing HEAD.
         // Compare index trees so pre-existing staged files are not reported as
         // files downloaded by this pull.
@@ -159,6 +166,13 @@ impl GitRunner {
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await.map_err(map_network_err)?;
 
+        // Pull may target a branch other than @{u}, even without a tracking
+        // ref. Snapshot this pull's fetched tip before reading result metadata.
+        // Keep pull as one command so Git retains its rebase/fetch semantics.
+        let fetched = self
+            .rev_parse(cwd, "FETCH_HEAD", cancel)
+            .await
+            .unwrap_or_default();
         let new = self
             .rev_parse(cwd, "HEAD", cancel)
             .await
@@ -174,7 +188,7 @@ impl GitRunner {
         let index_changed = new_index.is_some() && new_index != old_index;
         let updated = head_changed || index_changed || pending_merge;
         let updated_files = if head_changed {
-            self.name_status(cwd, &old, &new, cancel)
+            self.name_status(cwd, &old_tree, &new, cancel)
                 .await
                 .unwrap_or_default()
         } else if let (Some(before), Some(after)) = (&old_index, &new_index) {
@@ -182,8 +196,15 @@ impl GitRunner {
         } else {
             Vec::new()
         };
-        let commits = if head_changed {
-            self.rev_list_oneline(cwd, &format!("{old}..{new}"), cancel)
+        // Incoming also describes squash / --no-commit results whose HEAD has
+        // not moved. Local replays and the new merge commit are not incoming.
+        let commits = if updated && !fetched.is_empty() {
+            let range = if old.is_empty() {
+                fetched.clone()
+            } else {
+                format!("{old}..{fetched}")
+            };
+            self.rev_list_oneline(cwd, &range, cancel)
                 .await
                 .unwrap_or_default()
         } else {
@@ -258,6 +279,15 @@ impl GitRunner {
             .fetch_run(cwd, Some(&remote), true, FetchTagsPolicy::Auto, cancel)
             .await?;
 
+        // Incoming commits belong to the fetched upstream, not the resulting
+        // HEAD: rebase rewrites local commits and merge creates a local commit.
+        // Capture this before changing HEAD or running update hooks. Keep the
+        // upstream ref in the update commands to retain Git's branch semantics.
+        let incoming_tip = self.rev_parse(cwd, "@{u}", cancel).await?;
+        let commits = self
+            .rev_list_oneline(cwd, &format!("{old}..{incoming_tip}"), cancel)
+            .await?;
+
         match strategy {
             UpdateMethod::Merge => {
                 self.update_preserving_changes(cwd, &["merge", "--no-edit", "@{u}"], cancel)
@@ -281,14 +311,6 @@ impl GitRunner {
         } else {
             Vec::new()
         };
-        let commits = if old != new {
-            self.rev_list_oneline(cwd, &format!("{old}..{new}"), cancel)
-                .await
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-
         let strategy_s = match strategy {
             UpdateMethod::Merge => "merge",
             UpdateMethod::Rebase => "rebase",

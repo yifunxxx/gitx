@@ -1,0 +1,68 @@
+# Files & editing
+
+File shows the workspace's files, including unchanged ones. It also works with ordinary folders that are not Git repositories.
+
+## Browse and edit
+
+1. Click **File** on the left stripe or press `Alt+1`.
+2. Expand directories using their arrows. Loading is on demand; unopened subdirectories are not all scanned in advance.
+3. Single-click to select. Double-click or press Enter to open a text editor. Edit and press `Ctrl+S`; the unsaved marker clears when saving completes.
+4. The editor context menu provides Undo, Redo, Cut, Copy, Paste, Select All, and Save.
+5. Besides New/Refresh, use **Locate current file** (crosshair) in the toolbar to scroll to and select the active editor or Diff path.
+
+Locate shows a spinner while reading directories. If a filter hides the target, it is cleared after the file is found. Switching projects or editor tabs, or changing the tree selection/filter, cancels the pending locate so it cannot jump back to an old target. If reading a directory fails, click Locate again to retry.
+
+![The File tree and text editor](/screenshots/files-en.jpg)
+
+Git markers show changes. Parent-directory markers summarize changed descendants. With compact directories enabled, a loaded single-child directory chain can appear as `src/components/ui`.
+
+## Create, rename, copy, move, and delete
+
+| Operation | Steps |
+| --- | --- |
+| New file or directory | Select the destination directory, use a toolbar button or **New File / New Directory**, enter a name, and confirm |
+| Rename | Select one item and press F2 or choose Rename; enter its new name. Open editors follow the new path |
+| Copy To | Select items, choose **Copy To**, enter the destination directory, and confirm; originals remain |
+| Move To | Choose **Move To**, enter the destination directory, review the list, and confirm |
+| Delete | Select items, then press Delete, use the toolbar trash icon, or choose **Delete…** in the context menu; confirm to move them to the system recycle bin. Unsaved editor drafts prompt a second confirmation to discard them |
+
+Existing destinations are not silently overwritten. A batch can partly succeed; inspect each result. Failed recycling preserves the source instead of falling back to permanent deletion. Restore files through Windows Recycle Bin, then refresh gitx.
+
+Files that fail to recycle keep their editor drafts and unsaved markers, so you can save or retry deleting them. A tab closes only after its file is recycled successfully and its draft still matches the confirmed content. Edits made during confirmation or recycling remain open with a notice that the file was deleted on disk.
+
+Once confirmed work starts, File and the bottom-left task queue show its name and workspace path, then follow the refresh and opening stages until the work finishes. Waiting for confirmation does not start a running task. Saving a file in an ordinary non-Git folder also appears in the queue.
+
+Disk results are reported immediately with the source folder, operation and completed/failed counts, without waiting for the directory refresh. Counts refer to selected file or folder entries, not every file inside a folder. Failure notices remain until dismissed. Switching projects does not cancel an operation already dispatched; its result still identifies the source folder and does not update the new project's tree or editors. If a later view update fails, refresh the view instead of repeating the file operation.
+
+A directory cannot move into itself or a descendant. Repository roots, conflicted files, destinations outside the workspace, and some link or cross-volume operations have restrictions. Read the failing path and reason before retrying a partly completed operation.
+
+## Select and drag items
+
+Ctrl-click toggles individual items; Shift extends a range. Dragging to a directory normally moves the selection. Hold Ctrl or Alt to copy. Dropping in the root background targets the workspace root. Review the confirmation after dropping.
+
+Delete acts only on selected items. After deselecting everything, it does not act on the focused row alone. If a refresh finds that a selected item disappeared or changed between a file and a directory, that selection is cleared while other valid selections remain. Select the replacement explicitly before acting on it.
+
+Hover over the Commit stripe entry while dragging to switch panels, then drop on a changelist to assign eligible changes. Dragging an unchanged file does not create a Git commit.
+
+Hover over a collapsed directory while dragging to expand it. Moving between that row's icon and name keeps the original hover delay. Leaving the target, ending the drag or switching projects cancels the pending action; a new drag needs a fresh hover before expanding a directory or switching panels.
+
+## Useful context-menu commands
+
+- **Copy Path / Copy Relative Path** copies absolute or workspace-relative paths; multiple items can be copied together.
+- **Reveal** shows the target in the system file manager.
+- **Open in Terminal** starts terminal work in the target directory.
+- **Show Diff / History** applies to eligible files in the active Git repository. Files in another repository or an ordinary folder generally open as text.
+
+**F4 in File opens Diff**. Use Enter or double-click to edit. See the [shortcut reference](./shortcuts).
+
+## Hidden and ignored files
+
+Open **Settings → Project Files** to show hidden files, show ignored files, or compact directories. These settings are independent of Commit's ignored-file setting. `.git` metadata is not treated as an ordinary editable project tree.
+
+**Filter loaded files** filters only nodes already loaded. Use `Ctrl+P` or `Ctrl+Shift+R` for a workspace-wide search. The toolbar locate icon scrolls to and selects the active editor/diff file in the tree. See [search](./search).
+
+## Text editing limits
+
+Text edits, in-file replacements, and saves preserve existing LF, CRLF, or CR separators at untouched positions, including mixed endings and a UTF-8 BOM. New lines use the first separator found in the file, or LF if the file has none. Undo restores deleted original separators, and the same rules apply when editing after a save.
+
+The File tree, search results, and Commit's **Open File** read the complete UTF-8 text from disk using the same rules, without the former 5 MiB cutoff. Binary, invalid UTF-8, and unreadable files show a read-only message and cannot be saved as text. Editing needs memory for the entire document; large files omit the optional HEAD gutter comparison. A failed HEAD comparison does not prevent opening valid disk text. Resolve conflicts before saving normally. Find in File searches drafts; global search reads disk. See [search and replace](./search).

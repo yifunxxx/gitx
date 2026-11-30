@@ -17,6 +17,7 @@ import { useChangesStore } from "@/stores/changesStore";
 import { useCommitStore } from "@/stores/commitStore";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
 import { openChangeDiff } from "@/features/commit/openChangeDiff";
+import { addToVcsPaths } from "@/features/commit/addToVcsPaths";
 import { focusCommitUi } from "@/features/commit/focusCommitUi";
 import { useLogStore } from "@/stores/logStore";
 import { useHistoryStore } from "@/stores/historyStore";
@@ -26,7 +27,24 @@ import { useLayoutStore } from "@/stores/layoutStore";
 import { getBackend } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
 import { promptDialog } from "@/composables/useConfirm";
-import { isTauri } from "@/lib/utils";
+import { createWorkspaceOpen, isWorkspaceOpening } from "@/composables/useWorkspaceOpen";
+import { i18n } from "@/i18n";
+
+function captureRevisionAction() {
+  const workspace = useWorkspaceStore();
+  const path = workspace.repoPath;
+  const repoId = workspace.repoId;
+  const navigation = workspace.navigationToken();
+  return {
+    path,
+    current: () =>
+      !!path &&
+      workspace.isRepo &&
+      workspace.repoPath === path &&
+      workspace.repoId === repoId &&
+      workspace.navigationToken() === navigation,
+  };
+}
 
 export function registerVcsActions() {
   registerAction({
@@ -91,28 +109,9 @@ export function registerVcsActions() {
       linux: ["mod+o"],
     },
     scope: "global",
+    enabled: () => !isWorkspaceOpening(),
     async run() {
-      let path: string | null = null;
-      if (isTauri()) {
-        const { open } = await import("@tauri-apps/plugin-dialog");
-        const selected = await open({ directory: true, multiple: false });
-        path = typeof selected === "string" ? selected : null;
-      } else {
-        path = await promptDialog({
-          title: "Open…",
-          placeholder: "Folder path",
-          allowEmpty: false,
-        });
-      }
-      if (!path) return;
-      const workspace = useWorkspaceStore();
-      await workspace.openFolder(path);
-      toast({ title: "Opened", description: path });
-      if (workspace.isRepo) {
-        await useChangesStore().refresh();
-        await useLogStore().load(true);
-        useLayoutStore().activeBottomTab = "log";
-      }
+      await createWorkspaceOpen(i18n.global.t).openFolder();
     },
   });
 
@@ -122,25 +121,9 @@ export function registerVcsActions() {
     description: "git init in a chosen directory",
     icon: GitBranchPlus,
     scope: "global",
+    enabled: () => !isWorkspaceOpening(),
     async run() {
-      let path: string | null = null;
-      if (isTauri()) {
-        const { open } = await import("@tauri-apps/plugin-dialog");
-        const selected = await open({ directory: true, multiple: false });
-        path = typeof selected === "string" ? selected : null;
-      } else {
-        path = await promptDialog({
-          title: "Create Git Repository…",
-          placeholder: "Directory for new repository",
-          allowEmpty: false,
-        });
-      }
-      if (!path) return;
-      const workspace = useWorkspaceStore();
-      await workspace.initRepo(path, "main");
-      toast({ title: "Repository created", description: path });
-      await useChangesStore().refresh();
-      await useLogStore().load(true);
+      await createWorkspaceOpen(i18n.global.t).createRepo();
     },
   });
 
@@ -150,12 +133,9 @@ export function registerVcsActions() {
     description: "Initialize Git in the current folder",
     icon: GitBranchPlus,
     scope: "global",
-    enabled: (ctx) => !!ctx.folderPath,
+    enabled: (ctx) => !!ctx.folderPath && !isWorkspaceOpening(),
     async run() {
-      const workspace = useWorkspaceStore();
-      await workspace.enableVcs("main");
-      toast({ title: "Git enabled" });
-      await useChangesStore().refresh();
+      await createWorkspaceOpen(i18n.global.t).enableVcs();
     },
   });
 
@@ -170,13 +150,23 @@ export function registerVcsActions() {
       linux: ["ctrl+alt+a"],
     },
     scope: "changes",
-    enabled: () => useChangesStore().selectedPaths.length > 0,
+    enabled: () => addToVcsPaths(useChangesStore()).length > 0,
     async run() {
       const changes = useChangesStore();
-      const paths = changes.selectedPaths;
+      const paths = addToVcsPaths(changes);
       if (!paths.length) return;
+      const workspace = useWorkspaceStore();
+      const repoPath = workspace.repoPath;
+      const repoId = workspace.repoId;
+      const navigation = workspace.navigationToken();
       await changes.add(paths);
-      toast({ title: "Added to VCS" });
+      if (
+        workspace.isRepo &&
+        workspace.repoPath === repoPath &&
+        workspace.repoId === repoId &&
+        workspace.navigationToken() === navigation
+      )
+        toast({ title: i18n.global.t("actions.addToVcs"), description: `${paths.length}` });
     },
   });
 
@@ -305,18 +295,25 @@ export function registerVcsActions() {
     scope: "global",
     enabled: (ctx) => !!ctx.folderPath,
     async run() {
-      const workspace = useWorkspaceStore();
-      if (!workspace.repoPath) return;
-      const refs = await getBackend().listRefs({ path: workspace.repoPath });
+      const source = captureRevisionAction();
+      if (!source.path || !source.current()) return;
+      let refs: string[];
+      try {
+        refs = await getBackend().listRefs({ path: source.path });
+      } catch (error) {
+        if (source.current()) throw error;
+        return;
+      }
+      if (!source.current()) return;
       const other = (
         await promptDialog({
-          title: "Compare with Branch or Tag…",
+          title: i18n.global.t("actions.compareWithBranch"),
           defaultValue: refs[0] ?? "main",
-          placeholder: "branch / tag",
+          placeholder: i18n.global.t("history.branchOrTagPlaceholder"),
           allowEmpty: false,
         })
       )?.trim();
-      if (!other) return;
+      if (!other || !source.current()) return;
       await useCompareStore().compareRefs("HEAD", other);
     },
   });
@@ -334,15 +331,17 @@ export function registerVcsActions() {
       linux: ["ctrl+shift+o"],
     },
     async run() {
+      const source = captureRevisionAction();
+      if (!source.current()) return;
       const rev = (
         await promptDialog({
-          title: "Browse Repository at Revision…",
+          title: i18n.global.t("history.repoAtRevision"),
           defaultValue: "HEAD",
-          placeholder: "hash / branch / tag",
+          placeholder: i18n.global.t("history.revisionPlaceholder"),
           allowEmpty: false,
         })
       )?.trim();
-      if (!rev) return;
+      if (!rev || !source.current()) return;
       await useRepoAtRevStore().open(rev);
     },
   });

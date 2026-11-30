@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
-import { nextTick } from "vue";
+import { defineComponent, h, nextTick } from "vue";
 import VirtualList from "./VirtualList.vue";
 
 beforeEach(() => {
@@ -92,7 +92,7 @@ it("keeps drag tracking when capture is lost while still rendering current rows"
   window.dispatchEvent(Object.assign(new Event("lostpointercapture"), { buttons: 1 }));
   await nextTick();
   expect((wrapper.vm as unknown as { pointerDown: boolean }).pointerDown).toBe(true);
-  expect(wrapper.findAll(".cell")[0]!.text()).toBe("row-38");
+  expect(wrapper.findAll(".cell").map((row) => row.text())).toContain("row-40");
   window.dispatchEvent(new Event("pointerup"));
   await nextTick();
   expect(wrapper.findAll(".cell")[0]!.text()).not.toBe("row-0");
@@ -131,7 +131,7 @@ it("suppresses hover/title while scrolling without disabling pointer events", as
   expect(windowEl().attributes("data-scrolling")).toBeDefined();
   expect(windowEl().classes()).not.toContain("pointer-events-none");
   expect((wrapper.vm as unknown as { scrolling: boolean }).scrolling).toBe(true);
-  expect(wrapper.get(".row").attributes("title")).toBeUndefined();
+  expect(wrapper.get(".row").attributes("title")).toBe("");
   expect(wrapper.get(".row").attributes("data-vl-title")).toBe("tip");
   await vi.advanceTimersByTimeAsync(149);
   expect(windowEl().attributes("data-scrolling")).toBeDefined();
@@ -155,6 +155,116 @@ it("suppresses hover/title while scrolling without disabling pointer events", as
   wrapper.unmount();
   vi.useRealTimers();
 });
+
+it.each([undefined, null, "", "new tip"])(
+  "restores the current title after a recycled row changes to %s during scrolling",
+  async (title) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const wrapper = mount(VirtualList, {
+      props: {
+        items: [{ id: "first", title: "old tip" }],
+        itemHeight: 22,
+        getKey: (item) => (item as { id: string }).id,
+        recycleKeys: true,
+      },
+      slots: {
+        default: `<button class="row" :title="params.item.title">{{ params.item.id }}</button>`,
+      },
+    });
+    try {
+      const row = wrapper.get(".row").element;
+      await wrapper.get(".overflow-auto").trigger("scroll");
+      await wrapper.setProps({ items: [{ id: "second", title }] });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(wrapper.get(".row").element).toBe(row);
+      expect(wrapper.get(".row").text()).toBe("second");
+      await vi.advanceTimersByTimeAsync(160);
+      expect(row.getAttribute("title")).toBe(title ?? null);
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("consumes a pending title removal when the list unmounts during scrolling", async () => {
+  vi.useFakeTimers();
+  const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const wrapper = mount(VirtualList, {
+    props: { items: ["row"], itemHeight: 22, getKey: String },
+    slots: { default: `<button class="row" title="old tip">{{ params.item }}</button>` },
+  });
+  try {
+    await wrapper.get(".overflow-auto").trigger("scroll");
+    const row = wrapper.get(".row").element;
+    row.removeAttribute("title");
+    wrapper.unmount();
+    expect(row.getAttribute("title")).toBeNull();
+    expect(disconnect).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(row.getAttribute("title")).toBeNull();
+  } finally {
+    wrapper.unmount();
+    disconnect.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the last title across multiple updates and a second scroll gesture", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const wrapper = mount(VirtualList, {
+    props: { items: [{ title: "first" }], itemHeight: 22, getKey: () => "row" },
+    slots: { default: `<button class="row" :title="params.item.title">row</button>` },
+  });
+  try {
+    await wrapper.get(".overflow-auto").trigger("scroll");
+    await wrapper.setProps({ items: [{ title: undefined }] });
+    await wrapper.setProps({ items: [{ title: "last" }] });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(wrapper.get(".row").attributes("title")).toBe("");
+    await vi.advanceTimersByTimeAsync(160);
+    expect(wrapper.get(".row").attributes("title")).toBe("last");
+    await wrapper.get(".overflow-auto").trigger("scroll");
+    await vi.advanceTimersByTimeAsync(160);
+    expect(wrapper.get(".row").attributes("title")).toBe("last");
+    expect(wrapper.get(".row").attributes("data-vl-title")).toBeUndefined();
+  } finally {
+    wrapper.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it.each(["latest", undefined])(
+  "flushes pending title %s before the idle timer restores it",
+  async (title) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const wrapper = mount(VirtualList, {
+      props: { items: ["row"], itemHeight: 22, getKey: String },
+      slots: { default: `<button class="row" title="old tip">row</button>` },
+    });
+    try {
+      await wrapper.get(".overflow-auto").trigger("scroll");
+      const row = wrapper.get(".row").element;
+      if (title === undefined) row.removeAttribute("title");
+      else row.setAttribute("title", title);
+      // End scrolling before queued mutation callbacks are delivered.
+      vi.advanceTimersByTime(151);
+      expect(row.getAttribute("title")).toBe(title ?? null);
+      expect(row.hasAttribute("data-vl-title")).toBe(false);
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  },
+);
 
 it("renders each wheel destination on its animation frame", async () => {
   vi.useFakeTimers();
@@ -180,7 +290,7 @@ it("renders each wheel destination on its animation frame", async () => {
   port.dispatchEvent(new Event("scroll"));
   frames.splice(0).forEach((callback) => callback(0));
   await nextTick();
-  expect(wrapper.findAll(".cell")[0]!.text()).toBe("row-38");
+  expect(wrapper.findAll(".cell").map((row) => row.text())).toContain("row-40");
   wrapper.unmount();
   vi.useRealTimers();
 });
@@ -208,7 +318,7 @@ it("updates rows during a held drag but defers parent pagination until release",
   port.dispatchEvent(new Event("scroll"));
   frames.splice(0).forEach((callback) => callback(0));
   await nextTick();
-  expect(wrapper.findAll(".cell")[0]!.text()).toBe("row-38");
+  expect(wrapper.findAll(".cell").map((row) => row.text())).toContain("row-40");
   expect(wrapper.emitted("scroll")?.length ?? 0).toBe(initialEvents);
   window.dispatchEvent(new Event("pointerup"));
   frames.splice(0).forEach((callback) => callback(0));
@@ -270,16 +380,16 @@ it("reuses window slots when recycleKeys is enabled", async () => {
   await nextTick();
   const firstKeys = wrapper.findAll(".cell").map((node) => node.text());
   expect(firstKeys[0]).toBe("row-0");
-  expect(firstKeys.length).toBeLessThan(30);
+  expect(firstKeys.length).toBeLessThan(60);
   port.scrollTop = 440;
   port.dispatchEvent(new Event("scroll"));
   frames.splice(0).forEach((callback) => callback(0));
   await nextTick();
   const secondKeys = wrapper.findAll(".cell").map((node) => node.text());
   expect(secondKeys[0]).not.toBe("row-0");
-  expect(secondKeys.length).toBeLessThan(30);
+  expect(secondKeys.length).toBeLessThan(60);
   // Slot keys are window indices, so the mounted cell count stays a small pool.
-  expect(Math.abs(secondKeys.length - firstKeys.length)).toBeLessThanOrEqual(4);
+  expect(Math.abs(secondKeys.length - firstKeys.length)).toBeLessThanOrEqual(20);
   wrapper.unmount();
 });
 
@@ -325,4 +435,52 @@ it("avoids redundant scrollTop writes when replacing items keeps the anchor at t
   expect(writes).toEqual([]);
   expect(port.scrollTop).toBe(440);
   wrapper.unmount();
+});
+
+it("keeps overlapping rows bound during small scrolls and reuses the window on large jumps", async () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  let renders = 0;
+  const Cell = defineComponent({
+    props: { row: { type: Number, required: true } },
+    setup: (props) => () => {
+      renders++;
+      return h("button", { "data-row": props.row }, String(props.row));
+    },
+  });
+  const wrapper = mount(VirtualList, {
+    props: {
+      items: Array.from({ length: 20000 }, (_, i) => i),
+      itemHeight: 20,
+      overscan: 16,
+      getKey: Number,
+      recycleKeys: true,
+    },
+    slots: { default: ({ item }) => h(Cell, { row: Number(item) }) },
+  });
+  try {
+    const port = wrapper.get(".overflow-auto").element;
+    const scroll = async (index: number) => {
+      port.scrollTop = 20 * index;
+      port.dispatchEvent(new Event("scroll"));
+      frames.splice(0).forEach((callback) => callback(0));
+      await nextTick();
+    };
+    await scroll(100);
+    const middle = wrapper.get('[data-row="110"]').element;
+    const capacity = wrapper.findAll("button").length;
+    renders = 0;
+    for (let i = 1; i <= 12; i++) await scroll(100 + i);
+    expect(renders, `child renders moving 12 rows with ${capacity} rows mounted`).toBe(12);
+    expect(wrapper.get('[data-row="110"]').element).toBe(middle);
+    const elements = new Set(wrapper.findAll("button").map((button) => button.element));
+    await scroll(8000);
+    const buttons = wrapper.findAll("button");
+    expect(buttons).toHaveLength(capacity);
+    expect(buttons.every((button) => elements.has(button.element))).toBe(true);
+    expect(buttons[0]!.text()).toBe("7980");
+    expect(buttons.at(-1)!.text()).toBe("8040");
+  } finally {
+    wrapper.unmount();
+  }
 });
