@@ -758,6 +758,8 @@
       "action": "Action",
       "shortcut": "Shortcut",
       "recording": "Press keys…",
+      "recordingHint": "If nothing is recorded, try another combination. Some shortcuts may be intercepted by the system or another app.",
+      "incompleteKeys": "The full key combination was not received and could not be recorded. The system or another app may have intercepted it. Try another combination, or use the menu to run the action.",
       "rebind": "Rebind",
       "reset": "Reset",
       "edit": "Edit binding",

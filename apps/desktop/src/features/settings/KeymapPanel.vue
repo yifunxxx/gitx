@@ -24,6 +24,16 @@ const error = ref<string | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const platform = detectPlatform();
 let focusVersion = 0;
+const recordedKeydowns = new Set<string>();
+let keyTrackingFull = false;
+
+function resetKeyTracking() {
+  recordedKeydowns.clear();
+  keyTrackingFull = false;
+}
+function recordingKey(event: KeyboardEvent) {
+  return event.code || event.key.toLowerCase();
+}
 
 function bindingError(id: string, chords: string[], overrides = props.draft.keymapOverrides ?? {}) {
   for (const chord of chords) {
@@ -82,6 +92,7 @@ async function stopRecording(restoreFocus = false) {
   const id = recordingId.value;
   const version = ++focusVersion;
   recordingId.value = null;
+  resetKeyTracking();
   if (!restoreFocus || !id) return;
   await nextTick();
   if (version !== focusVersion) return;
@@ -92,6 +103,7 @@ async function stopRecording(restoreFocus = false) {
 async function startRecording(id: string) {
   if (props.disabled) return;
   error.value = null;
+  resetKeyTracking();
   recordingId.value = id;
   const version = ++focusVersion;
   await nextTick();
@@ -100,8 +112,12 @@ async function startRecording(id: string) {
 }
 function onRecordKey(event: KeyboardEvent) {
   event.stopPropagation();
+  if (props.disabled || !recordingId.value) return;
+  // Include rejected/IME/repeat events so their release is not reported as missing.
+  if (recordedKeydowns.size < 64) recordedKeydowns.add(recordingKey(event));
+  else keyTrackingFull = true;
   if (event.repeat) event.preventDefault();
-  if (props.disabled || !recordingId.value || !isShortcutEvent(event)) return;
+  if (!isShortcutEvent(event)) return;
   if (event.key === "Tab") {
     void stopRecording();
     return;
@@ -123,6 +139,19 @@ function onRecordKey(event: KeyboardEvent) {
   emit("patch", { ...props.draft.keymapOverrides, [recordingId.value]: [chord] });
   error.value = null;
   void stopRecording(true);
+}
+function onRecordKeyUp(event: KeyboardEvent) {
+  event.stopPropagation();
+  if (props.disabled || !recordingId.value) return;
+  const receivedKeydown = recordedKeydowns.delete(recordingKey(event));
+  if (
+    receivedKeydown ||
+    keyTrackingFull ||
+    !(event.ctrlKey || event.altKey || event.metaKey) ||
+    !chordFromEvent(event, platform)
+  ) return;
+  // Feedback only: a release must never bind or execute a shortcut.
+  error.value = t("settings.keymap.incompleteKeys");
 }
 function resetOne(id: string) {
   if (props.disabled) return;
@@ -172,6 +201,9 @@ watch(filter, () => {
       }}</Button>
     </div>
     <p class="text-[11px] text-muted-foreground">{{ t("settings.keymap.hint") }}</p>
+    <p v-if="recordingId" class="text-[11px] text-muted-foreground">
+      {{ t("settings.keymap.recordingHint") }}
+    </p>
     <p v-if="error" role="alert" class="text-xs text-destructive">{{ error }}</p>
     <div class="min-h-0 flex-1 overflow-auto rounded-md border">
       <table class="w-full table-fixed text-left text-xs">
@@ -209,6 +241,7 @@ watch(filter, () => {
                 :aria-label="t('settings.keymap.recordFor', { action: row.title })"
                 :placeholder="t('settings.keymap.recording')"
                 @keydown="onRecordKey"
+                @keyup="onRecordKeyUp"
                 @blur="stopRecording()"
               />
               <kbd
