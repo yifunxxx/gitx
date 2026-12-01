@@ -266,7 +266,6 @@ function mount() {
     scrollTo: snapshot?.scroll,
     state: state.update({
       effects: fileViewConfig.reconfigure([
-        EditorState.allowMultipleSelections.of(true),
         lineNumbers(),
         keymap.of([
           {

@@ -18,6 +18,13 @@ export function createFileEditorState(text: string) {
   const source = parseSource(text);
   return EditorState.create({
     doc: source.doc,
-    extensions: [sourceExtensions(source), history(), editorSearchState, fileViewConfig.of([])],
+    extensions: [
+      sourceExtensions(source),
+      history(),
+      editorSearchState,
+      // Selection is document state and must survive removing view callbacks.
+      EditorState.allowMultipleSelections.of(true),
+      fileViewConfig.of([]),
+    ],
   });
 }

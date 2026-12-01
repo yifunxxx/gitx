@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, disposePinia, setActivePinia, type Pinia } from "pinia";
 import { reactive } from "vue";
 import { EditorView } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { redo, undo } from "@codemirror/commands";
 import { getSearchQuery, openSearchPanel, SearchQuery, setSearchQuery } from "@codemirror/search";
 import EditorTabs from "./EditorTabs.vue";
@@ -166,6 +166,77 @@ it("keeps independent undo and search state when returning between files", async
   expect(getSearchQuery(editor().state).search).toBe("");
   expect(undo(editor())).toBe(true);
   expect(b.text).toBe("other\n");
+});
+
+const multipleRanges = (mainIndex = 0) => EditorSelection.create([
+  EditorSelection.range(3, 0),
+  EditorSelection.cursor(5),
+  EditorSelection.range(8, 13),
+], mainIndex);
+
+it.each(["file", "workspace", "repoAtRev", "diff"].flatMap((kind) =>
+  [0, 1, 2].map((mainIndex) => [kind, mainIndex] as const),
+))("retains every selection and its main range through %s navigation (%i)", async (kind, mainIndex) => {
+  const { files, a, b, wrapper, editor, activate } = await setup();
+  const first = editor();
+  const selection = multipleRanges(mainIndex);
+  first.dispatch({ selection });
+  first.dispatch(first.state.replaceSelection("X"));
+  await files.save(a.id);
+  const afterEdit = first.state.selection;
+  expect(afterEdit.ranges).toHaveLength(3);
+  // Compare redo with the same history before any tab navigation. CodeMirror
+  // may select inserted text on redo instead of restoring empty cursors.
+  let control = first.state;
+  undo({ state: control, dispatch: (tr) => { control = tr.state; } });
+  redo({ state: control, dispatch: (tr) => { control = tr.state; } });
+  const afterRedo = control.selection;
+  const destroy = vi.spyOn(first, "destroy");
+  await activate(kind, kind === "file" ? b.id : kind === "repoAtRev" ? "revision" : "diff");
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(first.dom.isConnected).toBe(false);
+  expect(wrapper.findAll(".cm-editor")).toHaveLength(kind === "file" ? 1 : 0);
+  const snapshot = files.takeEditorSnapshot(a)!;
+  expect(fileViewConfig.get(snapshot.state)).toEqual([]);
+  expect(snapshot.state.facet(EditorView.updateListener)).toEqual([]);
+  files.cacheEditorSnapshot(a, snapshot);
+  await activate("file", a.id);
+  expect(editor().state.selection.eq(afterEdit)).toBe(true);
+  expect(editor().state.selection.mainIndex).toBe(mainIndex);
+  expect(undo(editor())).toBe(true);
+  expect(editor().state.selection.eq(selection)).toBe(true);
+  expect(a.text).toBe("one\r\ntwo\nthree\r");
+  expect(redo(editor())).toBe(true);
+  expect(editor().state.selection.eq(afterRedo)).toBe(true);
+  expect(a.dirty).toBe(false);
+});
+
+it.each(["before", "after"])("retains multiple ranges when returning %s another file finishes loading", async (when) => {
+  const { files, a, editor, activate } = await setup();
+  const selection = multipleRanges(1);
+  editor().dispatch({ selection });
+  let finish!: (text: string) => void;
+  m.fsReadFile.mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+  const opening = files.open("loading.txt");
+  await flushPromises();
+  if (when === "after") { finish("loaded\n"); await opening; }
+  await activate("file", a.id);
+  expect(editor().state.selection.eq(selection)).toBe(true);
+  if (when === "before") { finish("loaded\n"); await opening; }
+  await flushPromises();
+  expect(files.activeId).toBe(a.id);
+  expect(editor().state.selection.eq(selection)).toBe(true);
+});
+
+it("replaces restored multiple ranges only when a new search reveal explicitly requests it", async () => {
+  const { files, a, editor, activate } = await setup();
+  editor().dispatch({ selection: multipleRanges(2) });
+  await activate("workspace");
+  await files.open("a.txt", { folderPath: "C:/fixture", line: 2, column: 2 });
+  await flushPromises();
+  expect(editor().state.selection.ranges).toHaveLength(1);
+  expect(editor().state.selection.main.head).toBe(5);
+  expect(a.reveal).toBeUndefined();
 });
 
 it("consumes a search reveal once and honors a new target after restoring a tab", async () => {
