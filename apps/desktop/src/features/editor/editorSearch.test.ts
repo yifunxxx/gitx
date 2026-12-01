@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { history, undo } from "@codemirror/commands";
 import { SearchQuery, setSearchQuery, getSearchQuery, searchPanelOpen } from "@codemirror/search";
@@ -199,4 +199,90 @@ it("supports Mod-d multi-occurrence selection and language-aware line comments",
   expect(toggleLineComment(multi, "script.py")).toBe(true);
   expect(multi.state.doc.toString()).toBe("  # alpha + alpha");
   multi.destroy();
+});
+
+function commentFixture(text: string, ranges: [number, number][], mainIndex = 0, editable = true) {
+  view.destroy();
+  view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({
+      doc: text,
+      selection: EditorSelection.create(ranges.map(([anchor, head]) => EditorSelection.range(anchor, head)), mainIndex),
+      extensions: [history(), EditorState.allowMultipleSelections.of(true), EditorView.editable.of(editable)],
+    }),
+  });
+  return view;
+}
+
+it.each([0, 1, 2])("comments every selected line and empty cursor once, independently of main range %i", (mainIndex) => {
+  const original = "  alpha()\nkeep()\n\tbeta()\nkeepTwo()\ngamma()\n";
+  const beta = original.indexOf("beta"), gamma = original.indexOf("gamma");
+  commentFixture(original, [[2, 7], [beta, beta], [gamma + 5, gamma]], mainIndex);
+  const selection = view.state.selection;
+  expect(toggleLineComment(view, "sample.ts")).toBe(true);
+  expect(view.state.doc.toString()).toBe("  // alpha()\nkeep()\n\t// beta()\nkeepTwo()\n// gamma()\n");
+  expect(view.state.selection.ranges).toHaveLength(3);
+  expect(view.state.selection.mainIndex).toBe(mainIndex);
+  expect(undo(view)).toBe(true);
+  expect(view.state.doc.toString()).toBe(original);
+  expect(view.state.selection.eq(selection)).toBe(true);
+});
+
+it("uncomments all selected lines while leaving gaps unchanged", () => {
+  const original = "  # alpha\n# keep\n\t# beta\n";
+  const beta = original.indexOf("beta");
+  commentFixture(original, [[4, 9], [beta, beta + 4]], 1);
+  expect(toggleLineComment(view, "sample.py")).toBe(true);
+  expect(view.state.doc.toString()).toBe("  alpha\n# keep\n\tbeta\n");
+  expect(undo(view)).toBe(true);
+  expect(view.state.doc.toString()).toBe(original);
+});
+
+it("uses one toggle decision for mixed commented and uncommented selections", () => {
+  const original = "// alpha\nbeta\n";
+  commentFixture(original, [[3, 8], [9, 13]]);
+  expect(toggleLineComment(view, "sample.ts")).toBe(true);
+  expect(view.state.doc.toString()).toBe("// // alpha\n// beta\n");
+  expect(toggleLineComment(view, "sample.ts")).toBe(true);
+  expect(view.state.doc.toString()).toBe(original);
+});
+
+it("does not comment a shared line twice when distinct ranges touch it", () => {
+  const original = "alpha beta\ngamma delta\n";
+  commentFixture(original, [[0, 5], [6, 10], [11, 16], [17, 22]], 2);
+  expect(toggleLineComment(view, "sample.ts")).toBe(true);
+  expect(view.state.doc.toString()).toBe("// alpha beta\n// gamma delta\n");
+  expect(view.state.selection.ranges).toHaveLength(4);
+});
+
+it("excludes the next line at each nonempty range end and includes an explicit empty cursor there", () => {
+  const original = "alpha\nbeta\ngamma\ndelta\n";
+  commentFixture(original, [[6, 0], [11, 17]]);
+  expect(toggleLineComment(view, "sample.ts")).toBe(true);
+  expect(view.state.doc.toString()).toBe("// alpha\nbeta\n// gamma\ndelta\n");
+  // CodeMirror merges a cursor exactly at a nonempty range's endpoint.
+  commentFixture(original, [[6, 0], [11, 17], [18, 18]]);
+  expect(view.state.selection.ranges).toHaveLength(3);
+  expect(toggleLineComment(view, "sample.ts")).toBe(true);
+  expect(view.state.doc.toString()).toBe("// alpha\nbeta\n// gamma\n// delta\n");
+});
+
+it("skips blank selected lines while still commenting a secondary nonempty range", () => {
+  commentFixture("  \nalpha\n\t\n", [[0, 0], [3, 8], [9, 9]]);
+  expect(toggleLineComment(view, "sample.ts")).toBe(true);
+  expect(view.state.doc.toString()).toBe("  \n// alpha\n\t\n");
+});
+
+it("leaves an all-blank multi-selection unchanged", () => {
+  commentFixture("  \n\t\n", [[0, 0], [3, 3]]);
+  const state = view.state;
+  expect(toggleLineComment(view, "sample.ts")).toBe(false);
+  expect(view.state).toBe(state);
+});
+
+it("leaves a noneditable multi-selection unchanged", () => {
+  commentFixture("alpha\nbeta", [[0, 5], [6, 10]], 0, false);
+  const state = view.state;
+  expect(toggleLineComment(view, "sample.ts")).toBe(false);
+  expect(view.state).toBe(state);
 });

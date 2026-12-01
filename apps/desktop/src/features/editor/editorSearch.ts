@@ -170,7 +170,7 @@ function escapeRegExp(text: string): string {
 }
 
 /**
- * Standard editor `Mod-/` command: toggle line comments for the selected line range.
+ * Standard editor `Mod-/` command: toggle line comments for all selected lines.
  */
 export function toggleLineComment(view: EditorView, filePath?: string | null): boolean {
   if (!view.state.facet(EditorView.editable)) return false;
@@ -180,16 +180,17 @@ export function toggleLineComment(view: EditorView, filePath?: string | null): b
   const commentRe = new RegExp(`^(\\s*)${escaped}\\s?`);
 
   const doc = view.state.doc;
-  const { from, to } = view.state.selection.main;
-  const startLine = doc.lineAt(from).number;
-  const endLine =
-    to > from && doc.lineAt(to).from === to
-      ? Math.max(startLine, doc.lineAt(to).number - 1)
-      : doc.lineAt(to).number;
-
   const lines = [];
-  for (let ln = startLine; ln <= endLine; ln++) {
-    lines.push(doc.line(ln));
+  let lastLine = 0;
+  // Selection ranges are sorted; shared lines need only one change.
+  for (const { from, to } of view.state.selection.ranges) {
+    const startLine = doc.lineAt(from).number;
+    const end = doc.lineAt(to);
+    const endLine = to > from && end.from === to ? Math.max(startLine, end.number - 1) : end.number;
+    for (let ln = Math.max(startLine, lastLine + 1); ln <= endLine; ln++) {
+      lines.push(doc.line(ln));
+    }
+    lastLine = Math.max(lastLine, endLine);
   }
   const nonEmpty = lines.filter((l) => l.text.trim().length > 0);
   if (!nonEmpty.length) return false;
