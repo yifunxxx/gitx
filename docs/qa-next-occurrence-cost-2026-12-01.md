@@ -38,3 +38,5 @@ QA193新增的Ctrl+D在已有选区时，总是先`doc.toString()`完整拼接�
 证据目录：`E:/IDEAproject/gitx/test-results/qa200-next-occurrence-20261201`。包含旧源码、before-final/targeted-final日志、可重算benchmark、最终before/after与large数据、早期计量数据、browser-results及原始失败记录。完整前端244文件3084项通过、4项既有skip，类型/Vite、相关Oxlint和双语Pages构建通过；提交前再次fetch并ff-only整合两分支无新提交。功能独立提交推送及精确CI记录在delivery文件。
 
 QA199功能fb5f803已推送且精确CI46569396027全部成功。本轮新增并完成QA200一项，原9项加QA193其余验收共10项继续；其他编辑操作、快捷键配置及七项目标其余原生组合仍待验，不能据本项关闭全部性能验收。
+
+功能`1bf7f6ec79af3dc396fbbd3c88b3df865869d30c`已推送且远端完整SHA一致。精确CI `46571747289`前端全部通过，Rust备份保留测试失败；[QA201](qa-ref-backup-snapshot-2026-12-01.md)受控确认是测试尾空白/排序误报并独立修复，不将该次CI记为整体成功。后续组合CI另行跟踪。

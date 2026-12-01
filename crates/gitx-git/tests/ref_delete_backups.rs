@@ -136,14 +136,7 @@ async fn existing_backups_survive(kind: &str, symbolic: bool) {
             .unwrap();
         assert!(child.wait().unwrap().success());
     }
-    let before = git(
-        path,
-        &[
-            "for-each-ref",
-            "--format=%(refname) %(objectname) %(symref)",
-            "refs/gitx/backup",
-        ],
-    );
+    let before = backup_refs(path);
     let result = remove(&GitRunner::new("git"), path, kind, "feature/a")
         .await
         .unwrap();
@@ -153,22 +146,60 @@ async fn existing_backups_survive(kind: &str, symbolic: bool) {
         head,
         "backup must not follow a symbolic ref into main"
     );
-    let after = git(
+    let after = backup_refs(path);
+    for entry in &before {
+        assert!(after.contains(entry), "overwritten backup: {entry:?}");
+    }
+    assert_eq!(after.len(), before.len() + 1);
+    assert!(after.iter().any(|line| line.contains(&old)));
+}
+
+fn backup_refs(path: &Path) -> Vec<String> {
+    // Terminate the empty symref field explicitly so git()'s trim_end cannot
+    // change a ref's snapshot when newly added refs change its sort position.
+    git(
         path,
         &[
             "for-each-ref",
-            "--format=%(refname) %(objectname) %(symref)",
+            "--format=%(refname)%00%(objectname)%00%(symref)%00",
             "refs/gitx/backup",
         ],
-    );
-    for entry in before.lines() {
-        assert!(
-            after.lines().any(|line| line == entry),
-            "overwritten backup: {entry}"
-        );
+    )
+    .lines()
+    .map(str::to_owned)
+    .collect()
+}
+
+#[test]
+fn backup_snapshot_preserves_entries_when_new_ref_sorts_before_or_after() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let path = repo.path();
+    git(path, &["update-ref", "refs/gitx/backup/middle", "HEAD"]);
+    let original = backup_refs(path);
+    assert_eq!(original.len(), 1);
+    for name in ["refs/gitx/backup/first", "refs/gitx/backup/z-last"] {
+        git(path, &["update-ref", name, "HEAD"]);
+        assert!(backup_refs(path).contains(&original[0]));
     }
-    assert_eq!(after.lines().count(), before.lines().count() + 1);
-    assert!(after.lines().any(|line| line.contains(&old)));
+}
+
+#[test]
+fn backup_snapshot_distinguishes_changed_objects_and_symbolic_targets() {
+    let repo = FixtureBuilder::new().build("linear-history").unwrap();
+    let path = repo.path();
+    let name = "refs/gitx/backup/topic";
+    git(path, &["update-ref", name, "HEAD"]);
+    let original = backup_refs(path);
+    git(path, &["update-ref", name, "HEAD~1"]);
+    assert_ne!(backup_refs(path), original);
+    git(path, &["update-ref", name, "HEAD"]);
+    assert_eq!(backup_refs(path), original);
+    git(path, &["symbolic-ref", name, "refs/heads/main"]);
+    let symbolic = backup_refs(path);
+    assert_ne!(symbolic, original);
+    git(path, &["branch", "same-target"]);
+    git(path, &["symbolic-ref", name, "refs/heads/same-target"]);
+    assert_ne!(backup_refs(path), symbolic);
 }
 
 #[tokio::test]
