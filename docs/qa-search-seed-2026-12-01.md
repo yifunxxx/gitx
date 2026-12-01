@@ -49,3 +49,5 @@
 - 所有原生输入经computer-use，CDP只读采集；没有原生连续帧率或输入到呈现计量。窗口正常关闭后首次即时检查尚有两个WebView子进程，后续复核七个PID/创建时间身份全部自然退出，9486端口无监听；未强杀。fixture的HEAD/refs/索引/status/config/三文件及个人settings哈希均保持，专用settings已归档移除。
 
 最终提交前再次fetch成功，无新提交，已包含最新master。本轮解决QA214、另登记QA215待核查，已知未关闭事项为原10项加QA215共11项；整体七项目标继续。用户安装版未更新。独立提交推送与精确CI结果随后补记。
+
+最终功能提交 `14f45364a756db4d17710d1db2b0f06f1aee3874` 已推送至 `codex/checkout-target-safety`，远端完整SHA一致。精确CI **46617106186** 前端与Rust全部成功，包含类型/3342项前端/生产构建/bindings、Rust工作区及应用lib测试、fmt/Clippy/构建；E2E只是echo占位，不计验收。CI日志与JSON已归档。补记前再次fetch并ff-only整合master与交付分支成功，无新增提交，master仍26028de；工作区干净，852处QA文档链接有效。
