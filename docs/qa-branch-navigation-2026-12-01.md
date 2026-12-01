@@ -40,4 +40,8 @@ BranchesPane和BranchesPopup此前只提供鼠标与原生按钮Tab，无法用�
 
 原生证据在上述目录的`native/focus-results.json`、`popup-end.png`、`popup-menu.png`、`checkout-complete.png`、`restore-complete.png`、`process-exit.json`和`restored.json`。只验收这些有限顺序流程；并发失效/重复键/全部语言主题组合由组件和浏览器回归覆盖，不声称已完成连续滚动延迟或所有原生组合验收。
 
-提交前再次fetch并ff-only整合master和交付分支成功，无新提交。功能验收完成，提交/推送待完成；新增并完成QA221功能改进，原10项长期验收及七项目标继续，安装版未更新。
+## 交付
+
+提交前及补记前再次fetch并ff-only整合master和交付分支成功，无新提交。功能提交`20a7774d645ea223edab8436e0cd0e21a9b8ca2b`已独立推送至`codex/checkout-target-safety`，ls-remote完整SHA一致。精确CI `46659786352`前端、Rust工作区/应用lib测试、Clippy及构建全部成功；E2E echo占位不计作端到端测试。结果归档于`ci-final.json`，台账552处本地链接核对有效。
+
+新增并完成QA221功能改进，原10项长期验收及七项目标继续，安装版未更新。
