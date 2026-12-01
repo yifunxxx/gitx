@@ -701,7 +701,69 @@ function findWordMatchesInVisibleRanges(view: EditorView): { from: number; to: n
   return hits;
 }
 
-function buildSyntaxDecorations(view: EditorView, lang: EditorLanguage): DecorationSet {
+// A two-bit transition records the result for both possible incoming states.
+// Compose summaries of immutable text subtrees, so edits reuse untouched parts
+// without retaining old documents, line strings, views or callback closures.
+const IDENTITY_BLOCK_STATE = 2;
+const syntaxBlockSummaries = new Map<EditorLanguage, WeakMap<Text, number>>();
+function composeBlockStates(first: number, next: number) {
+  return ((next >> (first & 1)) & 1) | (((next >> (first >> 1)) & 1) << 1);
+}
+
+export class SyntaxBlockContext {
+  private readonly summaries: WeakMap<Text, number>;
+  constructor(private readonly lang: EditorLanguage) {
+    let summaries = syntaxBlockSummaries.get(lang);
+    if (!summaries) syntaxBlockSummaries.set(lang, (summaries = new WeakMap()));
+    // Hidden file tabs keep the same immutable Text, so returning can reuse
+    // lexical summaries even though the previous EditorView was destroyed.
+    this.summaries = summaries;
+  }
+
+  before(doc: Text, lineNumber: number): boolean {
+    if (["plain", "python", "yaml", "shell"].includes(this.lang)) return false;
+    return !!(this.prefix(doc, lineNumber - 1) & 1);
+  }
+
+  private lineTransition(line: string): number {
+    // Keep the lightweight tokenizer's existing oversized-line behavior.
+    if (!line || line.length > MAX_LINE_LEN) return IDENTITY_BLOCK_STATE;
+    if (this.lang === "markdown") {
+      const trimmed = line.trimStart();
+      return trimmed.startsWith("```") || trimmed.startsWith("~~~") ? 1 : IDENTITY_BLOCK_STATE;
+    }
+    if (!line.includes("/*") && !line.includes("*/") &&
+      !(this.lang === "html" && (line.includes("<!--") || line.includes("-->"))))
+      return IDENTITY_BLOCK_STATE;
+    return Number(tokenizeLine(line, this.lang, false).inBlockComment) |
+      (Number(tokenizeLine(line, this.lang, true).inBlockComment) << 1);
+  }
+
+  private prefix(doc: Text, count: number): number {
+    if (count <= 0) return IDENTITY_BLOCK_STATE;
+    const cached = count === doc.lines ? this.summaries.get(doc) : undefined;
+    if (cached !== undefined) return cached;
+    let state = IDENTITY_BLOCK_STATE;
+    if (doc.children) {
+      let remaining = count;
+      for (const child of doc.children) {
+        state = composeBlockStates(state, this.prefix(child, Math.min(remaining, child.lines)));
+        remaining -= child.lines;
+        if (remaining <= 0) break;
+      }
+    } else {
+      let remaining = count;
+      for (const line of doc.iterLines()) {
+        state = composeBlockStates(state, this.lineTransition(line));
+        if (--remaining <= 0) break;
+      }
+    }
+    if (count === doc.lines) this.summaries.set(doc, state);
+    return state;
+  }
+}
+
+function buildSyntaxDecorations(view: EditorView, lang: EditorLanguage, context: SyntaxBlockContext): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   if (lang === "plain") return builder.finish();
   const doc = view.state.doc;
@@ -711,12 +773,7 @@ function buildSyntaxDecorations(view: EditorView, lang: EditorLanguage): Decorat
     const startLine = doc.lineAt(from).number;
     const endLine = doc.lineAt(to).number;
 
-    // Lightweight lookback (up to 40 lines) to detect an open block comment / markdown fence.
-    let inBlock = false;
-    const lookbackStart = Math.max(1, startLine - 40);
-    for (let ln = lookbackStart; ln < startLine; ln++) {
-      inBlock = tokenizeLine(doc.line(ln).text, lang, inBlock).inBlockComment;
-    }
+    let inBlock = context.before(doc, startLine);
 
     for (let ln = startLine; ln <= endLine; ln++) {
       if (seenLines.has(ln)) continue;
@@ -825,12 +882,13 @@ export function lightweightEditorHighlights(opts?: {
   const syntaxPlugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private context = new SyntaxBlockContext(lang);
       constructor(view: EditorView) {
-        this.decorations = buildSyntaxDecorations(view, lang);
+        this.decorations = buildSyntaxDecorations(view, lang, this.context);
       }
       update(update: ViewUpdate) {
         if (update.docChanged || update.viewportChanged) {
-          this.decorations = buildSyntaxDecorations(update.view, lang);
+          this.decorations = buildSyntaxDecorations(update.view, lang, this.context);
         }
       }
     },
