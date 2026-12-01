@@ -41,4 +41,4 @@ Windows debug/no-bundle构建完成后才复制启动，源与隔离程序SHA256
 
 关闭测试窗口后7个记录的PID/创建时间身份全部自然退出，9492监听消失；HEAD/refs/index/status/remotes/worktrees/config/文件及个人settings与基线一致，专用settings已归档移除。提交前再次fetch并ff-only整合两分支成功，无新提交。
 
-新增并解决QA220，准备独立提交推送；原10项长期验收和总体七项目标仍在进行，安装版未更新。
+新增并解决QA220，功能`1f36d3d6294578890c3cbd5b0cd74a0e6bba6b17`已独立提交推送，远端完整SHA一致。精确CI46653233546前端及Rust全部成功：3511前端/4既有skip、类型/生产构建/bindings，Rust工作区及应用lib84项、fmt/clippy/构建均通过；E2E echo占位不计测试。中英文教程站点生产构建与台账549处本地链接核对通过。补记前再次同步两分支成功、无新提交。原10项长期验收和总体七项目标仍在进行，安装版未更新。
