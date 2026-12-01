@@ -29,3 +29,5 @@ QA193加入的选词/下个匹配、行注释、向上/下移动行、向上/下
 证据目录：`E:/IDEAproject/gitx/test-results/qa202-editor-keymap-20261201`，含旧源码、before/targeted-final/frontend/build/docs/typecheck/lint日志、浏览器脚本、结果和截图。提交前再次fetch、ff-only整合两分支，无新增远端提交；按功能独立提交推送，完整SHA与精确CI结果记入delivery。
 
 QA201提交`5cc9d8939a4ca3771ea93a1e9687a3740de00abd`的CI `46572852056`已全部成功，包含前端、Rust工作区/应用lib测试、fmt/Clippy及构建；echo占位步骤不计E2E。本项关闭配置缺口，QA193其他编辑操作与原生组合、原9项长期/平台验收仍继续，共10项，整体七项目标未完成。
+
+功能`32c93c259ecbc07e0e8da19e416e84b3bc4fceaf`首次推送成功，ls-remote完整SHA一致。精确CI `46574802183`全部成功，前端最终3111项通过/4既有skip，类型/Vite/bindings、Rust工作区/应用lib测试、fmt/Clippy及构建全部通过；备份集成23项在Linux也通过。交付日志为ci-passed.json/log与delivery.json。补记前再次fetch并整合两分支，无新提交；代码工作区干净、安装版未更新。
