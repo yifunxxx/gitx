@@ -41,9 +41,19 @@ let active: EditorView | null = null;
 const MAX_SEARCH_SEED_LEN = 200;
 
 function sanitizeSeed(raw: string): string {
+  if (raw.length > MAX_SEARCH_SEED_LEN) return "";
   if (!raw || raw.includes("\n") || raw.includes("\r")) return "";
-  if (!raw.trim() || raw.length > MAX_SEARCH_SEED_LEN) return "";
+  if (!raw.trim()) return "";
   return raw;
+}
+
+function selectedEditorSeed(state: EditorState): string {
+  const { from, to } = state.selection.main;
+  // Automatic seeding already rejects more than 200 UTF-16 units. Check
+  // positions before serializing a selection that may cover the entire file.
+  return to > from && to - from <= MAX_SEARCH_SEED_LEN
+    ? sanitizeSeed(state.sliceDoc(from, to))
+    : "";
 }
 
 /**
@@ -54,10 +64,8 @@ function sanitizeSeed(raw: string): string {
  */
 export function extractSearchSeed(state: EditorState, fallbackQuery = ""): string {
   const sel = state.selection.main;
-  if (!sel.empty) {
-    const selected = sanitizeSeed(state.sliceDoc(sel.from, sel.to));
-    if (selected) return selected;
-  }
+  const selected = selectedEditorSeed(state);
+  if (selected) return selected;
   if (fallbackQuery) return fallbackQuery;
   return extractWordAt(state.doc, sel.head)?.word ?? "";
 }
@@ -68,37 +76,37 @@ export function extractSearchSeed(state: EditorState, fallbackQuery = ""): strin
  */
 export function extractActiveSelectionText(doc: Document = document): string {
   const activeEl = doc.activeElement as HTMLElement | null;
-  const cmEl = activeEl?.closest?.(".cm-editor") as HTMLElement | null;
-  if (cmEl) {
-    const view = EditorView.findFromDOM(cmEl);
-    if (view) {
-      const sel = view.state.selection.main;
-      if (!sel.empty) {
-        const selected = sanitizeSeed(view.state.sliceDoc(sel.from, sel.to));
-        if (selected) return selected;
-      }
-    }
-  }
   if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA")) {
     const input = activeEl as HTMLInputElement | HTMLTextAreaElement;
     const start = input.selectionStart ?? 0;
     const end = input.selectionEnd ?? 0;
     if (end > start) {
-      const selected = sanitizeSeed(input.value.slice(start, end));
-      if (selected) return selected;
+      return end - start <= MAX_SEARCH_SEED_LEN
+        ? sanitizeSeed(input.value.slice(start, end))
+        : "";
     }
+  }
+  const cmEl = activeEl?.closest?.(".cm-editor") as HTMLElement | null;
+  if (cmEl) {
+    const view = EditorView.findFromDOM(cmEl);
+    if (view) return selectedEditorSeed(view.state);
   }
   const domSel = doc.getSelection();
   if (domSel && !domSel.isCollapsed) {
-    const selected = sanitizeSeed(domSel.toString());
-    if (selected) return selected;
+    // CodeMirror renders only a viewport of the file. After a toolbar takes
+    // focus, its native selection may contain a short fragment of a huge
+    // editor selection. The document state remains the authoritative source.
+    const anchor = domSel.anchorNode;
+    const content = (anchor?.nodeType === 1 ? anchor as Element : anchor?.parentElement)
+      ?.closest<HTMLElement>(".cm-content");
+    const view = content ? EditorView.findFromDOM(content) : null;
+    if (view) return selectedEditorSeed(view.state);
+    // Native selection text follows rendered line breaks, whitespace and visibility.
+    // Keep that behavior for ordinary DOM content outside virtualized editors.
+    return sanitizeSeed(domSel.toString());
   }
   if (active?.dom.isConnected) {
-    const sel = active.state.selection.main;
-    if (!sel.empty) {
-      const selected = sanitizeSeed(active.state.sliceDoc(sel.from, sel.to));
-      if (selected) return selected;
-    }
+    return selectedEditorSeed(active.state);
   }
   return "";
 }
