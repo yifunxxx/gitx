@@ -20,4 +20,6 @@ QA193原生组合检查发现带UTF-8 BOM的TypeScript文件首行const显示普
 
 证据目录：`E:/IDEAproject/gitx/test-results/qa207-highlight-bom-20261201`，含旧源码、before/targeted/frontend/build/lint/docs/native-build日志、native-fixed、target/source-hash、process-exit/restored及脚本。
 
-交付完成：功能50b79a1723568d0d670cd8c8a5e9930a635cd287已推送且远端完整SHA一致，精确CI46585776768前端和Rust全部成功；前端类型/3178测试/Vite/bindings、Rust工作区和应用lib测试、fmt/Clippy/构建通过，E2E占位不计测试。delivery/ci-result/ci日志已归档，补记前再次同步无新提交。此项关闭后回到10项已知未关闭事项，整体目标继续。
+交付完成：功能50b79a1723568d0d670cd8c8a5e9930a635cd287已推送且远端完整SHA一致，精确CI46585776768前端和Rust全部成功；前端类型/3178测试/Vite/bindings、Rust工作区和应用lib测试、fmt/Clippy/构建通过，E2E占位不计测试。delivery/ci-result/ci日志已归档。最后补记的同步实际取得master b2208e7（0.1.65，仅版本元数据），首次ff-only因记录提交分叉而中止；后续显式合并与验证见台账，纠正先前“无新提交”的错误记录。此项关闭后回到10项已知未关闭事项，整体目标继续。
+
+0.1.65整合补验：五个版本文件无冲突合并，前端类型/Vite、cargo check --locked及版本一致性通过；产品源码/依赖与50b79a1一致，主分支b2208e7精确CI46586243981全部成功。合并SHA只比该master多验收文档，使用skip ci，未重跑0.1.65原生程序，原验证范围保持清楚。
