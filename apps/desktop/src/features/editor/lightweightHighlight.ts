@@ -1,4 +1,4 @@
-import { RangeSetBuilder, type Extension, type Text } from "@codemirror/state";
+import { RangeSetBuilder, type ChangeDesc, type Extension, type Text } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -41,6 +41,7 @@ export type TokenSpan = { from: number; to: number; kind: TokenKind };
 
 const MAX_LINE_LEN = 4000;
 const MAX_PARAGRAPH_RADIUS = 40;
+const MAX_PARAGRAPH_CACHE = 128;
 const MAX_BRACKET_SCAN = 4000;
 const MAX_WORD_MATCHES = 200;
 const MAX_WORD_LENGTH = 120;
@@ -525,6 +526,38 @@ const PARAGRAPH_LINE = Decoration.line({ class: "cm-active-paragraph" });
 const WORD_MATCH = Decoration.mark({ class: "cm-word-match" });
 const BRACKET_MATCH = Decoration.mark({ class: "cm-bracket-match" });
 
+// View-owned and bounded: retain only positions and booleans, never old line
+// strings. Reuse exact whitespace classification across cursor/viewport updates
+// and unrelated edits; joining/splitting or touching a line invalidates it.
+class ParagraphBlankLines {
+  private doc: Text | null = null;
+  private lines = new Map<number, { to: number; blank: boolean }>();
+
+  update(doc: Text, changes?: ChangeDesc) {
+    if (this.doc === doc) return;
+    if (!this.doc || !changes) this.lines.clear();
+    else {
+      const next = new Map<number, { to: number; blank: boolean }>();
+      for (const [from, line] of this.lines) {
+        if (changes.touchesRange(from, line.to)) continue;
+        next.set(changes.mapPos(from), { to: changes.mapPos(line.to), blank: line.blank });
+      }
+      this.lines = next;
+    }
+    this.doc = doc;
+  }
+
+  isBlank(lineNumber: number): boolean {
+    const line = this.doc!.line(lineNumber);
+    const cached = this.lines.get(line.from);
+    if (cached?.to === line.to) return cached.blank;
+    const blank = !line.text.trim();
+    if (this.lines.size >= MAX_PARAGRAPH_CACHE) this.lines.delete(this.lines.keys().next().value!);
+    this.lines.set(line.from, { to: line.to, blank });
+    return blank;
+  }
+}
+
 /**
  * Find the contiguous non-empty paragraph (separated by blank lines) containing `lineNumber`.
  * Returns null for blank lines or single-line blocks (already highlighted by activeLine).
@@ -532,19 +565,20 @@ const BRACKET_MATCH = Decoration.mark({ class: "cm-bracket-match" });
 export function findActiveParagraphLines(
   doc: Text,
   lineNumber: number,
+  isBlank: (lineNumber: number) => boolean = (number) => !doc.line(number).text.trim(),
 ): { fromLine: number; toLine: number } | null {
   if (lineNumber < 1 || lineNumber > doc.lines) return null;
-  if (!doc.line(lineNumber).text.trim()) return null;
+  if (isBlank(lineNumber)) return null;
 
   let fromLine = lineNumber;
   const minLine = Math.max(1, lineNumber - MAX_PARAGRAPH_RADIUS);
-  while (fromLine > minLine && doc.line(fromLine - 1).text.trim().length > 0) {
+  while (fromLine > minLine && !isBlank(fromLine - 1)) {
     fromLine -= 1;
   }
 
   let toLine = lineNumber;
   const maxLine = Math.min(doc.lines, lineNumber + MAX_PARAGRAPH_RADIUS);
-  while (toLine < maxLine && doc.line(toLine + 1).text.trim().length > 0) {
+  while (toLine < maxLine && !isBlank(toLine + 1)) {
     toLine += 1;
   }
 
@@ -702,13 +736,14 @@ function buildSyntaxDecorations(view: EditorView, lang: EditorLanguage): Decorat
 function buildContextDecorations(
   view: EditorView,
   opts: { paragraph: boolean; wordMatch: boolean; brackets: boolean },
+  paragraphLines: ParagraphBlankLines,
 ): DecorationSet {
   const doc = view.state.doc;
   const items: { from: number; to: number; deco: Decoration }[] = [];
 
   if (opts.paragraph) {
     const headLine = doc.lineAt(view.state.selection.main.head).number;
-    const para = findActiveParagraphLines(doc, headLine);
+    const para = findActiveParagraphLines(doc, headLine, (line) => paragraphLines.isBlank(line));
     if (para) {
       for (let ln = para.fromLine; ln <= para.toLine; ln++) {
         const line = doc.line(ln);
@@ -804,12 +839,15 @@ export function lightweightEditorHighlights(opts?: {
   const contextPlugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private paragraphLines = new ParagraphBlankLines();
       constructor(view: EditorView) {
-        this.decorations = buildContextDecorations(view, { paragraph, wordMatch, brackets });
+        this.paragraphLines.update(view.state.doc);
+        this.decorations = buildContextDecorations(view, { paragraph, wordMatch, brackets }, this.paragraphLines);
       }
       update(update: ViewUpdate) {
         if (update.docChanged || update.selectionSet || update.viewportChanged) {
-          this.decorations = buildContextDecorations(update.view, { paragraph, wordMatch, brackets });
+          this.paragraphLines.update(update.state.doc, update.changes);
+          this.decorations = buildContextDecorations(update.view, { paragraph, wordMatch, brackets }, this.paragraphLines);
         }
       }
     },

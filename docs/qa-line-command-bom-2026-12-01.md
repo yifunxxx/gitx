@@ -19,3 +19,5 @@
 双语文件教程补充BOM行操作规则。证据：`E:/IDEAproject/gitx/test-results/qa204-line-command-bom-20261201`（旧源码、before/targeted日志、原边界诊断、浏览器脚本/36记录/截图、完整回归与构建日志）。最终完整246文件3128项通过/4既有skip，类型/Vite、相关Oxlint和双语Pages全部通过；提交前再次同步无新提交。提交与推送结果在台账及delivery记录。
 
 前项QA203的d032d736f2fb94b72b267f1831c315c43bcbc828已推送且远端完整SHA相同，CI46576529847的前端/Rust全部成功，证据已补齐。QA204关闭后，QA205及原10项继续，整体七项目标未完成。
+
+2026-12-01后续[QA206原生补验](qa-paragraph-scan-2026-12-01.md)：带BOM文件Alt+Down移动首行并Ctrl+S真实落盘，完整UTF-8字节确认仅保留一个开头BOM；一次撤销并保存恢复原文件哈希。测试程序和WebView共7身份自然退出，fixture/Git/个人settings保持。该有限证据补充本报告早期“原生未另启”的历史状态，不代表复制/删除全部组合或QA205多选边界均已原生验证；用户安装版仍未更新。
