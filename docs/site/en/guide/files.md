@@ -79,6 +79,8 @@ Right-click inside selected text to keep every selection and open the Copy/Cut m
 
 These defaults apply to file editor text: `Ctrl+D` selects the next occurrence and `Ctrl+Shift+K` deletes a line. Outside that text, Show Diff in Changes and the global Push action keep their existing defaults. Search fields, terminals, and dialogs do not run file line edits. Read-only and restoring files reject writing commands. Keymap checks for collisions with Save, file search, and other actions that can run in editor text.
 
+When moving multiple selections, adjacent selected lines move as a group. A group already at the first or last line stays in place if it cannot move farther, while other groups can still move. All selections and the primary cursor are retained. A selected block covering the entire file leaves the text unchanged.
+
 Moving, copying, or deleting lines preserves a leading UTF-8 BOM at the start of the file. It is not moved into the text, duplicated, or removed with the first line, even when all lines are deleted. Each operation can be undone in one step.
 
 Renaming an open file to a different extension updates its syntax colors immediately; changing it to plain text removes the previous language colors. Unsaved text, cursors, selections, and undo history stay intact. Saving writes to the renamed path.

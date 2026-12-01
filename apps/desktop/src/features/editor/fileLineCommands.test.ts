@@ -47,7 +47,7 @@ const commands: [string, Command, Command][] = [
 ];
 
 it.each(commands)(
-  "%s preserves only the leading BOM across line selections and matches ordinary command semantics",
+  "%s preserves only the leading BOM across line selections and matches BOM-free behavior",
   (_name, command, ordinary) => {
     const cases: { text: string; ranges: [number, number][]; main?: number }[] = [
       { text: "alpha\nbeta\ngamma", ranges: [[0, 0]] },
@@ -62,8 +62,8 @@ it.each(commands)(
         main: 0,
       },
       { text: "alpha\nbeta\ngamma", ranges: [[0, 16]] },
-      // Native boundary selections are separately covered by QA205; keep a
-      // valid native primary range here to isolate BOM serialization behavior.
+      // Multiple ranges at boundaries use the fixed BOM-free command below;
+      // native commands drop them. QA205 independently asserts every range.
       {
         text: "alpha\r\nbeta\ngamma\rtail",
         ranges: [
@@ -84,7 +84,8 @@ it.each(commands)(
         item.main,
       );
       const initial = sourceText(actual.state);
-      expect(command(actual), JSON.stringify(item)).toBe(ordinary(expected));
+      const reference = _name.startsWith("move") && item.ranges.length > 1 ? command : ordinary;
+      expect(command(actual), JSON.stringify(item)).toBe(reference(expected));
       expect(sourceText(actual.state), JSON.stringify(item)).toBe(
         "\uFEFF" + sourceText(expected.state),
       );

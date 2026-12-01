@@ -7,13 +7,7 @@ import {
   type StateCommand,
 } from "@codemirror/state";
 import type { Command, EditorView } from "@codemirror/view";
-import {
-  copyLineDown,
-  copyLineUp,
-  deleteLine,
-  moveLineDown,
-  moveLineUp,
-} from "@codemirror/commands";
+import { copyLineDown, copyLineUp, deleteLine } from "@codemirror/commands";
 
 const hasBom = (state: EditorState) => state.doc.sliceString(0, 1) === "\uFEFF";
 const shiftRange = (range: SelectionRange, offset: number) =>
@@ -59,16 +53,8 @@ function preserveBom(command: StateCommand): Command {
   };
 }
 
-export const moveFileLineUp = preserveBom(moveLineUp);
-export const moveFileLineDown = preserveBom(moveLineDown);
-export const copyFileLineUp = preserveBom(copyLineUp);
-export const copyFileLineDown = preserveBom(copyLineDown);
-
-export function deleteFileLine(view: EditorView): boolean {
-  const { state } = view;
-  if (!hasBom(state)) return deleteLine(view);
-  if (state.readOnly) return false;
-  const blocks: { from: number; to: number; endLine: number }[] = [];
+function selectedLineBlocks(state: EditorState) {
+  const blocks: { from: number; to: number; endLine: number; ranges: SelectionRange[] }[] = [];
   for (const range of state.selection.ranges) {
     const start = state.doc.lineAt(range.from);
     let end = state.doc.lineAt(range.to);
@@ -77,10 +63,70 @@ export function deleteFileLine(view: EditorView): boolean {
     if (previous && previous.endLine + 1 >= start.number) {
       previous.to = end.to;
       previous.endLine = end.number;
-    } else blocks.push({ from: start.from, to: end.to, endLine: end.number });
+      previous.ranges.push(range);
+    } else blocks.push({ from: start.from, to: end.to, endLine: end.number, ranges: [range] });
   }
+  return blocks;
+}
+
+function moveFileLines(forward: boolean): StateCommand {
+  return ({ state, dispatch }) => {
+    if (state.readOnly) return false;
+    const changes: ChangeSpec[] = [];
+    const ranges: SelectionRange[] = [];
+    for (const block of selectedLineBlocks(state)) {
+      if (forward ? block.to === state.doc.length : block.from === 0) {
+        // Swapping the other blocks preserves their total length. A block at
+        // the boundary stays at the same positions, including its primary range.
+        ranges.push(...block.ranges);
+        continue;
+      }
+      const neighbor = state.doc.lineAt(forward ? block.to + 1 : block.from - 1);
+      const offset = (neighbor.length + 1) * (forward ? 1 : -1);
+      if (forward) {
+        changes.push(
+          { from: block.to, to: neighbor.to },
+          { from: block.from, insert: neighbor.text + state.lineBreak },
+        );
+      } else {
+        changes.push(
+          { from: neighbor.from, to: block.from },
+          { from: block.to, insert: state.lineBreak + neighbor.text },
+        );
+      }
+      for (const range of block.ranges) {
+        ranges.push(
+          EditorSelection.range(
+            Math.min(state.doc.length, range.anchor + offset),
+            Math.min(state.doc.length, range.head + offset),
+          ),
+        );
+      }
+    }
+    if (!changes.length) return false;
+    dispatch(
+      state.update({
+        changes,
+        selection: EditorSelection.create(ranges, state.selection.mainIndex),
+        scrollIntoView: true,
+        userEvent: "move.line",
+      }),
+    );
+    return true;
+  };
+}
+
+export const moveFileLineUp = preserveBom(moveFileLines(false));
+export const moveFileLineDown = preserveBom(moveFileLines(true));
+export const copyFileLineUp = preserveBom(copyLineUp);
+export const copyFileLineDown = preserveBom(copyLineDown);
+
+export function deleteFileLine(view: EditorView): boolean {
+  const { state } = view;
+  if (!hasBom(state)) return deleteLine(view);
+  if (state.readOnly) return false;
   const changes = state.changes(
-    blocks.map(({ from, to }) => ({
+    selectedLineBlocks(state).map(({ from, to }) => ({
       // Keep offset zero even when deleting all text or the only line.
       from: from === 0 ? 1 : from - 1,
       to: from === 0 && to < state.doc.length ? to + 1 : to,

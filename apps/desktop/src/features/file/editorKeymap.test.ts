@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { reactive } from "vue";
 import { EditorView } from "@codemirror/view";
 import { redo, undo } from "@codemirror/commands";
+import { EditorSelection } from "@codemirror/state";
 import FileViewer from "./FileViewer.vue";
 import KeymapPanel from "@/features/settings/KeymapPanel.vue";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
@@ -244,6 +245,31 @@ it("does not release a newer active file when an older editor is destroyed", asy
   wrapper.unmount();
   expect(getAction("Editor.ToggleLineComment")!.enabled!(context)).toBe(false);
 });
+
+it.each([false, true].flatMap((bom) => [false, true].map((down) => ({ bom, down }))))(
+  "keeps boundary cursors through the registered move shortcut %j",
+  async ({ bom, down }) => {
+    const prefix = bom ? "\uFEFF" : "";
+    mocks.fsReadFile.mockResolvedValue(prefix + "alpha\nbeta\ngamma");
+    const { view, store } = await fixture();
+    const offset = prefix.length;
+    view.dispatch({
+      selection: EditorSelection.create(
+        [EditorSelection.cursor(1 + offset), EditorSelection.cursor(12 + offset)],
+        1,
+      ),
+    });
+    key(view, { key: down ? "ArrowDown" : "ArrowUp", altKey: true });
+    const expected = prefix + (down ? "beta\nalpha\ngamma" : "alpha\ngamma\nbeta");
+    expect(view.state.doc.toString()).toBe(expected);
+    expect(view.state.selection.ranges).toHaveLength(2);
+    expect(view.state.selection.mainIndex).toBe(1);
+    await store.save(store.activeId!);
+    expect(mocks.fileWriteWorktree).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: expected }),
+    );
+  },
+);
 
 it.each([
   ["first line down", { key: "ArrowDown", altKey: true }, 2, "\uFEFFbeta\nalpha\ngamma"],
