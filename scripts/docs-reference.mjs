@@ -26,7 +26,7 @@ const lookup = (lang, key) => key?.split('.').reduce((value, k) => value?.[k], t
 export const coverage = {
   'getting-started': ['File.OpenFolder', 'Git.Init', 'Start.Use.Vcs', 'Git.Clone'],
   workspace: ['Git.RefreshStatus', 'ToolWindow.ShowFile', 'ToolWindow.ShowCommit', 'Git.Commit.Tw.Docked', 'Git.Commit.Tw.Window', 'Git.Commit.Tw.Float', 'Git.Commit.ToggleControls', 'Vcs.Operations.Popup'],
-  files: ['File.Save'],
+  files: ['File.Save', 'Editor.SelectNextOccurrence', 'Editor.ToggleLineComment', 'Editor.MoveLineUp', 'Editor.MoveLineDown', 'Editor.CopyLineUp', 'Editor.CopyLineDown', 'Editor.DeleteLine'],
   search: ['File.FindInFiles', 'File.ReplaceInFiles', 'File.GoToFile', 'Editor.Find', 'Editor.Replace', 'Editor.FindNext', 'Editor.FindPrevious', 'Editor.ReplaceNext', 'Editor.ReplaceAll'],
   commit: ['Git.Add', 'Git.Stage.Add', 'Git.Stage.Reset', 'CheckinProject', 'Git.Commit.And.Push', 'ChangesView.NewChangeList', 'Git.Ignore.File', 'Git.OpenExcludeFile'],
   diff: ['Diff.ShowDiff'],
@@ -73,7 +73,7 @@ export function getSettingIds() {
   }
   visit(ast); return ids;
 }
-const keyLabel = (chord, mac=false) => chord.split('+').map(key => ({mod:mac?'Cmd':'Ctrl',ctrl:'Ctrl',meta:'Cmd',alt:mac?'Option':'Alt',shift:'Shift',',':',',s:'S',o:'O',p:'P',f:'F',r:'R',a:'A',d:'D',k:'K',t:'T'}[key] || key)).join('+');
+const keyLabel = (chord, mac=false) => chord.split('+').map(key => ({mod:mac?'Cmd':'Ctrl',ctrl:'Ctrl',meta:'Cmd',alt:mac?'Option':'Alt',shift:'Shift',',':',',s:'S',o:'O',p:'P',f:'F',r:'R',a:'A',d:'D',k:'K',t:'T',arrowup:'↑',arrowdown:'↓'}[key] || key)).join('+');
 const escapeCell = s => s.replaceAll('|','\\|').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const guides = [
   ['getting-started','安装、打开、创建、克隆与第一次提交','Install, open, create, clone, and make a first commit'],

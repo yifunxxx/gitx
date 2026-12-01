@@ -4,14 +4,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
-  copyLineDown,
-  copyLineUp,
-  defaultKeymap,
-  deleteLine,
   historyKeymap,
   indentWithTab,
-  moveLineDown,
-  moveLineUp,
   redo,
   redoDepth,
   selectAll,
@@ -21,10 +15,7 @@ import {
 import { fileChangeHighlights } from "./fileChangeHighlights";
 import { editorChrome } from "@/features/editor/editorChrome";
 import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
-import {
-  selectWordOrNextOccurrence,
-  toggleLineComment,
-} from "@/features/editor/editorSearch";
+import { editorEditing, fileDefaultKeymap } from "@/features/editor/editorEditing";
 import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { sourceText } from "@/components/common/preservedText";
@@ -276,20 +267,9 @@ function mount() {
             },
             preventDefault: true,
           },
-          { key: "Mod-d", run: selectWordOrNextOccurrence, preventDefault: true },
-          {
-            key: "Mod-/",
-            run: (v) => toggleLineComment(v, current.path),
-            preventDefault: true,
-          },
-          { key: "Alt-ArrowUp", run: moveLineUp, preventDefault: true },
-          { key: "Alt-ArrowDown", run: moveLineDown, preventDefault: true },
-          { key: "Shift-Alt-ArrowUp", run: copyLineUp, preventDefault: true },
-          { key: "Shift-Alt-ArrowDown", run: copyLineDown, preventDefault: true },
-          { key: "Mod-Shift-k", run: deleteLine, preventDefault: true },
           { key: "Mod-Shift-z", run: redo, preventDefault: true },
           indentWithTab,
-          ...defaultKeymap,
+          ...fileDefaultKeymap,
           ...historyKeymap,
         ]),
         editability.of([
@@ -297,6 +277,7 @@ function mount() {
           EditorState.readOnly.of(!current.editable || !!current.restorePending),
         ]),
         ...editorChrome({ caret: !!current.editable, translate: t }),
+        editorEditing(() => current.path),
         ...lightweightEditorHighlights({ filePath: current.path }),
         fileTheme,
         highlights.of(fileChangeHighlights(hunks)),

@@ -146,6 +146,19 @@ it("still runs File.Save from a contentEditable editor host", () => {
   host.remove();
 });
 
+it("does not fall through to Push from read-only editor text when Delete Line is disabled", () => {
+  const editor = document.createElement("div");
+  editor.className = "cm-editor";
+  editor.innerHTML = '<div class="cm-content" contenteditable="false"></div>';
+  document.body.append(editor);
+  try {
+    key({ key: "k", ctrlKey: true, shiftKey: true }, editor.firstElementChild!);
+    expect(state.run).not.toHaveBeenCalled();
+    key({ key: "s", ctrlKey: true }, editor.firstElementChild!);
+    expect(state.run.mock.lastCall?.[0]).toBe("File.Save");
+  } finally { editor.remove(); }
+});
+
 it("runs File and Commit tool-window shortcuts from editors while leaving dialogs modal", () => {
   key({ key: "1", altKey: true });
   key({ key: "0", altKey: true });

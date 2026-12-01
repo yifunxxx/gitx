@@ -33,12 +33,19 @@ Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository s
 | Commit | `Ctrl+K` | [Steps](./commit) |
 | Create Patch… | — | [Steps](./patches) |
 | Show Diff | `Ctrl+D` | [Steps](./diff) |
+| Copy Line Down | `Shift+Alt+↓` | [Steps](./files) |
+| Copy Line Up | `Shift+Alt+↑` | [Steps](./files) |
+| Delete Line | `Ctrl+Shift+K` | [Steps](./files) |
 | Find in File | `Ctrl+F` | [Steps](./search) |
 | Find Next | `f3` | [Steps](./search) |
 | Find Previous | `Shift+f3` | [Steps](./search) |
+| Move Line Down | `Alt+↓` | [Steps](./files) |
+| Move Line Up | `Alt+↑` | [Steps](./files) |
 | Replace in File | `Ctrl+h` | [Steps](./search) |
 | Replace All in File | `Ctrl+Alt+enter` | [Steps](./search) |
 | Replace Current Match | — | [Steps](./search) |
+| Select Word / Next Occurrence | `Ctrl+D` | [Steps](./files) |
+| Toggle Line Comment | `Ctrl+/` | [Steps](./files) |
 | Find in Files… | `Ctrl+Shift+R` | [Steps](./search) |
 | Go to File… | `Ctrl+P` | [Steps](./search) |
 | Open… | `Ctrl+O` | [Steps](./getting-started) |

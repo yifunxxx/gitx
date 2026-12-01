@@ -34,6 +34,8 @@ export type ActionDef = {
   icon?: Component;
   defaultShortcuts?: { mac?: string[]; win?: string[]; linux?: string[] };
   scope?: "global" | "changes" | "log" | "branches" | "diff" | "merge" | "editor";
+  /** Restrict a shortcut to a file editor's text, excluding search inputs. */
+  shortcutContext?: "file-editor";
   when?: (ctx: ActionContext) => boolean;
   enabled?: (ctx: ActionContext) => EnabledResult;
   destructive?: boolean;

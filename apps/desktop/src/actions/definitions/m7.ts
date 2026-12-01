@@ -15,6 +15,7 @@ import { useChangesStore } from "@/stores/changesStore";
 import { focusCommitUi } from "@/features/commit/focusCommitUi";
 import { openDialog } from "@/composables/useDialog";
 import { registerEditorSearchActions } from "./editorSearchActions";
+import { registerEditorEditingActions } from "./editorEditingActions";
 
 const FileSearchDialog = defineAsyncComponent(
   () => import("@/features/file-tree/FileSearchDialog.vue"),
@@ -27,6 +28,7 @@ function hasRepo() {
 
 export function registerM7Actions() {
   registerEditorSearchActions();
+  registerEditorEditingActions();
   registerAction({
     id: "File.ReplaceInFiles",
     title: "Replace in Files…",

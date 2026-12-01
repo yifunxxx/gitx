@@ -54,6 +54,7 @@ const allRows = computed(() =>
         id: action.id,
         title: resolveActionTitle(action, t),
         fallback: action.title,
+        fileEditor: action.shortcutContext === "file-editor",
         chords,
         warning: bindingError(action.id, chords),
       };
@@ -192,6 +193,9 @@ watch(filter, () => {
           >
             <td class="break-words px-2 py-1">
               <div class="font-medium leading-5">{{ row.title }}</div>
+              <div v-if="row.fileEditor" class="text-[10px] text-muted-foreground">
+                {{ t("settings.keymap.fileEditorContext") }}
+              </div>
               <div class="break-all font-mono text-[10px] leading-4 text-muted-foreground">
                 {{ row.id }}
               </div>

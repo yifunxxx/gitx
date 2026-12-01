@@ -26,6 +26,13 @@
     "welcome": "Welcome to gitx"
   },
   "editor": {
+    "selectNextOccurrenceAction": "Select Word / Next Occurrence",
+    "toggleLineCommentAction": "Toggle Line Comment",
+    "moveLineUpAction": "Move Line Up",
+    "moveLineDownAction": "Move Line Down",
+    "copyLineUpAction": "Copy Line Up",
+    "copyLineDownAction": "Copy Line Down",
+    "deleteLineAction": "Delete Line",
     "clipboardPending": {
       "copy": "Copying…",
       "cut": "Cutting…",
@@ -734,6 +741,7 @@
       "shelve": "Shelve"
     },
     "keymap": {
+      "fileEditorContext": "File editor text",
       "search": "Search by action name, ID, or shortcut…",
       "resetAll": "Reset all",
       "hint": "Click Rebind and press a shortcut. Esc cancels; Tab leaves. Remove conflicting bindings first. Changes take effect with Apply or OK.",

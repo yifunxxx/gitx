@@ -6,11 +6,18 @@
 | --- | --- | --- |
 | [提交](./commit) | `Ctrl+K` | `Cmd+K` |
 | [显示 Diff](./diff) | `Ctrl+D` | `Cmd+D` |
+| [向下复制行](./files) | `Shift+Alt+↓` | `Shift+Option+↓` |
+| [向上复制行](./files) | `Shift+Alt+↑` | `Shift+Option+↑` |
+| [删除行](./files) | `Ctrl+Shift+K` | `Cmd+Shift+K` |
 | [文件内查找](./search) | `Ctrl+F` | `Cmd+F` |
 | [查找下一个](./search) | `f3` | `f3` |
 | [查找上一个](./search) | `Shift+f3` | `Shift+f3` |
+| [向下移动行](./files) | `Alt+↓` | `Option+↓` |
+| [向上移动行](./files) | `Alt+↑` | `Option+↑` |
 | [文件内替换](./search) | `Ctrl+h` | `Cmd+Option+F` |
 | [替换文件内全部匹配](./search) | `Ctrl+Alt+enter` | `Cmd+Option+enter` |
+| [选择单词 / 下一个匹配](./files) | `Ctrl+D` | `Cmd+D` |
+| [切换行注释](./files) | `Ctrl+/` | `Cmd+/` |
 | [在文件中查找…](./search) | `Ctrl+Shift+R` | `Cmd+Shift+R` |
 | [跳转到文件…](./search) | `Ctrl+P` | `Cmd+P` |
 | [打开…](./getting-started) | `Ctrl+O` | `Cmd+O` |

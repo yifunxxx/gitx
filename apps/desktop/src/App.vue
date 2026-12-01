@@ -25,6 +25,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { useUpdateStore } from "@/stores/updateStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import {
+  allowsShortcutInEditor,
   findActionIdByEvent,
   isShortcutEvent,
   matchShortcut,
@@ -83,6 +84,7 @@ function onKeydown(e: KeyboardEvent) {
     tag === "input" ||
     tag === "textarea" ||
     target?.isContentEditable ||
+    target?.closest(".cm-editor") ||
     target?.closest("[role='dialog']");
 
   if (matchShortcut(e, "ctrl+shift+a") || matchShortcut(e, "meta+shift+a")) {
@@ -93,12 +95,8 @@ function onKeydown(e: KeyboardEvent) {
   const id = findActionIdByEvent(e);
   // Settings and Save must reach CodeMirror / contentEditable hosts (Ctrl/Cmd+S).
   const toolWindowAction =
-    id === "ToolWindow.ShowFile" ||
-    id === "ToolWindow.ShowCommit" ||
-    id === "File.GoToFile" ||
-    id === "File.FindInFiles" ||
-    id === "File.ReplaceInFiles" ||
-    (id?.startsWith("Editor.") && !!target?.closest(".cm-editor"));
+    allowsShortcutInEditor(id) &&
+    (!id?.startsWith("Editor.") || !!target?.closest(".cm-editor"));
   if (
     editing &&
     id !== "Settings" &&

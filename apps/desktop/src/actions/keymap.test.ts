@@ -23,7 +23,10 @@ beforeEach(() => {
   vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
   // happy-dom reports any Alt as AltGraph; model independent modifiers here.
   const modifierState = KeyboardEvent.prototype.getModifierState;
-  vi.spyOn(KeyboardEvent.prototype, "getModifierState").mockImplementation(function (this: KeyboardEvent, key) {
+  vi.spyOn(KeyboardEvent.prototype, "getModifierState").mockImplementation(function (
+    this: KeyboardEvent,
+    key,
+  ) {
     return key === "AltGraph" ? false : modifierState.call(this, key);
   });
   state.actions = [action("first", "ctrl+k"), action("second", "ctrl+p")];
@@ -139,3 +142,58 @@ it("releases the settings provider without clearing a newer registration", () =>
   releaseNew();
   expect(shortcutFor(state.actions[0]!)).toEqual(["ctrl+k"]);
 });
+
+it.each(["win", "mac", "linux"] as const)(
+  "separates file-editor defaults from application keys on %s",
+  (platform) => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue(
+      platform === "mac" ? "MacIntel" : platform === "win" ? "Win32" : "Linux",
+    );
+    state.actions = [
+      {
+        ...action("Editor.SelectNextOccurrence", "mod+d"),
+        scope: "editor",
+        shortcutContext: "file-editor",
+      },
+      { ...action("Diff.ShowDiff", "mod+d"), scope: "changes" },
+      action("File.FindInFiles", "mod+shift+f"),
+      { ...action("Editor.Find", "mod+f"), scope: "editor" },
+    ];
+    expect(findShortcutConflicts("Editor.SelectNextOccurrence", "mod+d", {}, platform)).toEqual([]);
+    expect(findShortcutConflicts("Diff.ShowDiff", "mod+d", {}, platform)).toEqual([]);
+    expect(findShortcutConflicts("Editor.SelectNextOccurrence", "mod+f", {}, platform)).toEqual([
+      "Editor.Find",
+    ]);
+    expect(findShortcutConflicts("File.FindInFiles", "mod+d", {}, platform)).toContain(
+      "Editor.SelectNextOccurrence",
+    );
+    const host = document.createElement("div");
+    host.setAttribute("data-file-viewer-host", "");
+    host.innerHTML =
+      '<div class="cm-content" contenteditable="true"><span>word</span></div><input>';
+    document.body.append(host);
+    let matched: string | undefined;
+    host.addEventListener("keydown", (event) => {
+      matched = findActionIdByEvent(event);
+    });
+    const send = (element: Element) =>
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "d",
+          bubbles: true,
+          [platform === "mac" ? "metaKey" : "ctrlKey"]: true,
+        }),
+      );
+    try {
+      send(host.querySelector("span")!);
+      expect(matched).toBe("Editor.SelectNextOccurrence");
+      send(host.querySelector("input")!);
+      expect(matched).toBe("Diff.ShowDiff");
+      setKeymapOverridesProvider(() => ({ "Editor.Find": ["mod+d"] }));
+      send(host.querySelector("span")!);
+      expect(matched).toBeUndefined();
+    } finally {
+      host.remove();
+    }
+  },
+);

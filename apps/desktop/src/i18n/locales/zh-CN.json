@@ -26,6 +26,13 @@
     "welcome": "欢迎使用 gitx"
   },
   "editor": {
+    "selectNextOccurrenceAction": "选择单词 / 下一个匹配",
+    "toggleLineCommentAction": "切换行注释",
+    "moveLineUpAction": "向上移动行",
+    "moveLineDownAction": "向下移动行",
+    "copyLineUpAction": "向上复制行",
+    "copyLineDownAction": "向下复制行",
+    "deleteLineAction": "删除行",
     "clipboardPending": {
       "copy": "正在复制…",
       "cut": "正在剪切…",
@@ -734,6 +741,7 @@
       "shelve": "Shelve"
     },
     "keymap": {
+      "fileEditorContext": "文件编辑器正文",
       "search": "按操作名称、ID 或快捷键搜索…",
       "resetAll": "全部重置",
       "hint": "点击「重新绑定」并按下快捷键；Esc 取消，Tab 离开。重复绑定需先移除。修改在应用或确定后生效。",

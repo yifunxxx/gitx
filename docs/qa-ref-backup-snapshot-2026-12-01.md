@@ -21,3 +21,5 @@ QA200精确CI `46571747289`前端通过，Rust的`branch_deletion_preserves_exis
 证据目录：`E:/IDEAproject/gitx/test-results/qa201-ref-backup-assertion-20261201`。包含原测试、旧失败日志、修后完整集成日志、格式/Clippy、真实Git诊断及交付记录。提交前再次fetch整合两分支，独立提交推送并核对完整SHA，精确CI结果后续补记。
 
 本项解决一个测试误报，不关闭历史QA023/032偶发问题，也不扩大为所有数据保护场景完成。原9项及QA193其余验收共10项、整体七项目标继续。
+
+独立提交`5cc9d8939a4ca3771ea93a1e9687a3740de00abd`已推送，ls-remote完整SHA一致。精确CI `46572852056`全部成功：前端及Rust工作区/应用lib测试、fmt、Clippy和构建通过，补齐QA200后续组合结果；占位echo不计作E2E。证据为ci-passed.json与delivery.json。

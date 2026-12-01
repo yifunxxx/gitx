@@ -137,11 +137,47 @@ export function matchShortcut(
 
 export function findActionIdByEvent(event: KeyboardEvent): string | undefined {
   if (!isShortcutEvent(event)) return undefined;
-  const matches = listActions().filter((action) =>
-    shortcutFor(action).some((chord) => matchShortcut(event, chord)),
+  const target = event.target instanceof Element ? event.target : null;
+  const fileContent = !!target?.closest(".cm-content")?.closest("[data-file-viewer-host]");
+  const candidates = listActions().filter(
+    (action) =>
+      (!action.shortcutContext || fileContent) &&
+      shortcutFor(action).some((chord) => matchShortcut(event, chord)),
   );
+  // Contextual editor defaults may share keys with actions that the app does
+  // not dispatch while editing, such as Show Diff and Push. Real collisions
+  // with search, save and other editor-capable actions remain ambiguous.
+  const matches =
+    fileContent && candidates.some((action) => action.shortcutContext === "file-editor")
+      ? candidates.filter(
+          (action) => action.shortcutContext === "file-editor" || allowsShortcutInEditor(action.id),
+        )
+      : candidates;
   // Imported/legacy duplicate bindings must not silently execute an unrelated action.
   return matches.length === 1 ? matches[0]!.id : undefined;
+}
+
+/** Keep app dispatch and contextual conflict detection on the same policy. */
+export function allowsShortcutInEditor(id: string | undefined): boolean {
+  return (
+    !!id &&
+    (id.startsWith("Editor.") ||
+      [
+        "Settings",
+        "File.Save",
+        "ToolWindow.ShowFile",
+        "ToolWindow.ShowCommit",
+        "File.GoToFile",
+        "File.FindInFiles",
+        "File.ReplaceInFiles",
+      ].includes(id))
+  );
+}
+
+function contextsOverlap(left: ActionDef | undefined, right: ActionDef): boolean {
+  if (!left || left.shortcutContext === right.shortcutContext) return true;
+  const other = left.shortcutContext === "file-editor" ? right : left;
+  return allowsShortcutInEditor(other.id);
 }
 
 export function findShortcutConflicts(
@@ -152,10 +188,13 @@ export function findShortcutConflicts(
 ): string[] {
   const target = normalizeShortcut(chord, platform);
   if (!target) return [];
-  return listActions()
+  const actions = listActions();
+  const current = actions.find((action) => action.id === actionId);
+  return actions
     .filter(
       (action) =>
         action.id !== actionId &&
+        contextsOverlap(current, action) &&
         shortcutFor(action, platform, overrides).some(
           (value) => normalizeShortcut(value, platform) === target,
         ),

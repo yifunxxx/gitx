@@ -6,11 +6,18 @@ The table is generated from the registered default bindings. Windows/Linux use C
 | --- | --- | --- |
 | [Commit](./commit) | `Ctrl+K` | `Cmd+K` |
 | [Show Diff](./diff) | `Ctrl+D` | `Cmd+D` |
+| [Copy Line Down](./files) | `Shift+Alt+↓` | `Shift+Option+↓` |
+| [Copy Line Up](./files) | `Shift+Alt+↑` | `Shift+Option+↑` |
+| [Delete Line](./files) | `Ctrl+Shift+K` | `Cmd+Shift+K` |
 | [Find in File](./search) | `Ctrl+F` | `Cmd+F` |
 | [Find Next](./search) | `f3` | `f3` |
 | [Find Previous](./search) | `Shift+f3` | `Shift+f3` |
+| [Move Line Down](./files) | `Alt+↓` | `Option+↓` |
+| [Move Line Up](./files) | `Alt+↑` | `Option+↑` |
 | [Replace in File](./search) | `Ctrl+h` | `Cmd+Option+F` |
 | [Replace All in File](./search) | `Ctrl+Alt+enter` | `Cmd+Option+enter` |
+| [Select Word / Next Occurrence](./files) | `Ctrl+D` | `Cmd+D` |
+| [Toggle Line Comment](./files) | `Ctrl+/` | `Cmd+/` |
 | [Find in Files…](./search) | `Ctrl+Shift+R` | `Cmd+Shift+R` |
 | [Go to File…](./search) | `Ctrl+P` | `Cmd+P` |
 | [Open…](./getting-started) | `Ctrl+O` | `Cmd+O` |
