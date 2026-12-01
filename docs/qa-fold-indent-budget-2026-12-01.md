@@ -41,6 +41,6 @@ Windows最终构建通过，隔离identifier为`app.gitx.qa217native20261201`，
 
 证据`final/assertions.json`核对全文哈希、输入长度、折叠数量和搜索偏移；各阶段只读JSON与`process-exit-pending.json`、最终`process-exit.json`和`restored.json`保留。原生仅确认功能行为，本项未重复做旧原生计时或连续滚动呈现计量。
 
-提交前再次同步两分支，独立提交推送及精确CI结果随后补记。
+提交前再次fetch并ff-only整合两分支成功，无新提交。功能`dba18395c869d0acb2e565c8596bd2063c0b4e3d`已独立提交推送，远端完整SHA一致；精确CI `46632674900` 的frontend与rust全部成功，e2e-web-placeholder只是echo占位，不计E2E测试。用户安装版未更新。
 
 证据目录：`E:/IDEAproject/gitx/test-results/qa217-fold-indent-budget-20261201`。`probe-before/after.json`为开关对照，`viewer-before/after.json`为真实文件组件计量与正文/搜索检查，测试和构建日志保留。原QA193及长期验收继续，不能用测试数量代表整体目标完成。
