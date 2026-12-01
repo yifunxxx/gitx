@@ -37,7 +37,13 @@ QA007/046 中“真实界面尚未与真实后端联合验证”的范围由本�
 
 ## 证据和交付
 
-证据目录：`E:/IDEAproject/gitx/test-results/qa-terminal-ui-bridge-20261201`。`run.mjs`/`harness.html` 为联合脚本，`en-close-04`/`zh-unmount` 保存成功结果和截图，其他目录与日志保留失败尝试；`source-evidence.json`/`verification.json` 保存源码、程序和证据哈希及复核结果。
+### 关闭对象的回收补验
+
+首份记录推送后再次 fetch 并整合 master/交付分支，无新提交，另以 `en-close-gc` 和 `zh-unmount-gc` 重做上述操作。两场分别在 4/2 个粘贴分片已开始、1 次写入未返回时关闭/卸载，后端释放和全部 7 身份退出检查保持通过。
+
+在确认两会话资源释放后，通过 Chrome 诊断接口显式执行两次 GC，每次读取只保存 WeakRef 的 xterm 列表；两场两个真实 xterm 实例均在第一次 GC 后不可达，第二次仍不可达。没有强引用用于观察，未模拟 xterm 或连接。这补充本路径的对象可回收证据，不将显式 GC 当作自然回收时延，也不据两个有限场景宣称全部资源无泄漏。
+
+证据目录：`E:/IDEAproject/gitx/test-results/qa-terminal-ui-bridge-20261201`。`run.mjs`/`harness.html` 为联合脚本，`en-close-04`/`zh-unmount` 保存首次成功结果和截图，两个 `-gc` 目录保存回收补验，其他目录与日志保留失败尝试；`source-evidence.json`/`verification.json` 保存源码、程序和证据哈希及复核结果。
 
 - 后端生产部分 SHA256：`485236a76d20b38037db7964a36b961cad1056ad9a4e87b6b4e0a158f3c17ce3`。
 - 桥程序 SHA256：`6883d9ac3c07f793d9700a70f85d603c20c6bd26163fff3e2635a1e4e678285a`。
@@ -45,3 +51,5 @@ QA007/046 中“真实界面尚未与真实后端联合验证”的范围由本�
 - TerminalConnection SHA256：`2d92838ae1f9552cf52343ccc7133e311af4e7827a52459049de32772b0fc253`。
 
 提交前再次 fetch 并 ff-only 整合 master/交付分支成功，无新提交。本项按验收记录独立提交推送；完整提交 SHA、远端核对及精确 CI 状态在统一台账补记，不以历史 CI 代替本次结果。
+
+验收记录 `01ba2909a8d20b12eea69997b9e27a53682acfc6` 首次推送成功，远端完整 SHA 一致，无凭据提示。精确 CI `46638465216` 全部成功：前端 258 文件/3378 项通过、4 既有 skip，类型/Vite/bindings 检查通过；Rust 工作区测试、应用 lib 84 项、fmt/Clippy 和编译通过。echo 占位不计 E2E。CI JSON、完整日志及推送核对结果已归档；补记前再次 fetch 并整合两分支，无新提交。回收补验、交付状态按文档记录另行提交，产品源码保持相同；原 10 项和整体目标继续。
