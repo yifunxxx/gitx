@@ -38,3 +38,5 @@ Windows Tauri debug/no-bundle构建成功；隔离程序SHA256为c2b69714be457df
 该原生补验确认交互和保存结果，没有测量旧新原生帧时间；用户安装版未更新。续办时再次fetch并整合master/交付分支，无新提交，保留已验证源码哈希。提交与推送结果另记delivery及台账。
 
 证据目录：`E:/IDEAproject/gitx/test-results/qa206-paragraph-scan-20261201`，含旧源码、before/targeted/frontend/build/lint/docs/native-build日志、benchmark脚本与旧新原始计时、native观察、BOM保存字节、target/source-hashes、process-exit及restored记录。浏览器和1495服务退出。本具体性能问题不等同于全部原生卡顿或七项目标已完成。
+
+交付完成：功能46e51149d379bc3be571ffddf59551f5a1f64b10已推送且远端完整SHA一致；精确CI46582948947前端/Rust全部成功（E2E占位不计测试），delivery.json、ci-result.json和完整日志已归档。后续编辑器组合原生证据另见[QA193补验报告](qa-editor-combined-native-2026-12-01.md)。
