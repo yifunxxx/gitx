@@ -26,6 +26,8 @@
 
 ## 交付与剩余范围
 
+2026-12-01交付核对：功能`cef48c68fe6806ee78af903c2c7554d2dea4015f`的精确CI`46274486885`全部成功，前端测试/类型/Vite/bindings及Rust工作区/应用lib/Clippy/构建均通过；echo占位不计E2E。提交已包含于master c2ea1e6（0.1.64）。本项原生未另验、安装版未更新的边界仍保留。
+
 证据位于`E:/IDEAproject/gitx/test-results/qa192-revision-action-ownership-20261129`：旧动作源码、旧失败/修后相关/完整测试、构建/lint/Pages日志、浏览器宿主和16条结果、截图与校验清单。提交前再次同步两分支，功能及教程/记录独立提交推送；完整SHA与精确CI由delivery记录核对。
 
 前一QA191功能`524111cc55e141c519f16baa2031a2c4228e2d7e`已推送，远端完整SHA一致，精确CI`46273550872`全部成功，echo占位不计E2E。

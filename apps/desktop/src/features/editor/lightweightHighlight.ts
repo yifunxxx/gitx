@@ -43,6 +43,7 @@ const MAX_LINE_LEN = 4000;
 const MAX_PARAGRAPH_RADIUS = 40;
 const MAX_BRACKET_SCAN = 4000;
 const MAX_WORD_MATCHES = 200;
+const MAX_WORD_LENGTH = 120;
 
 const EXT_MAP: Record<string, EditorLanguage> = {
   ts: "ts",
@@ -602,11 +603,16 @@ export function extractWordAt(doc: Text, pos: number): { from: number; to: numbe
   const text = line.text;
   let start = offset;
   let end = offset;
-  while (start > 0 && WORD_CHAR_RE.test(text[start - 1]!)) start -= 1;
-  while (end < text.length && WORD_CHAR_RE.test(text[end]!)) end += 1;
+  while (start > 0 && WORD_CHAR_RE.test(text[start - 1]!)) {
+    start -= 1;
+    if (end - start > MAX_WORD_LENGTH) return null;
+  }
+  while (end < text.length && WORD_CHAR_RE.test(text[end]!)) {
+    end += 1;
+    if (end - start > MAX_WORD_LENGTH) return null;
+  }
   if (end <= start) return null;
   const word = text.slice(start, end);
-  if (word.length > 120) return null;
   return { from: line.from + start, to: line.from + end, word };
 }
 
@@ -619,7 +625,7 @@ function findWordMatchesInVisibleRanges(view: EditorView): { from: number; to: n
   let excludeTo = -1;
 
   if (!sel.empty) {
-    if (sel.to - sel.from > 120) return [];
+    if (sel.to - sel.from > MAX_WORD_LENGTH) return [];
     const selected = state.sliceDoc(sel.from, sel.to);
     if (!selected.trim() || selected.includes("\n") || selected.includes("\r")) return [];
     needle = selected;
