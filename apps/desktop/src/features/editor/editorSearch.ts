@@ -5,6 +5,7 @@ import {
   StateField,
   type Extension,
   type SelectionRange,
+  type Text,
 } from "@codemirror/state";
 import {
   EditorView,
@@ -142,27 +143,39 @@ export function selectWordOrNextOccurrence(view: EditorView): boolean {
 
   const needle = state.sliceDoc(main.from, main.to);
   if (!needle) return false;
-  const text = state.doc.toString();
   const existing = state.selection.ranges;
   const last = existing[existing.length - 1]!;
-  let idx = text.indexOf(needle, last.to);
-  if (idx < 0) idx = text.indexOf(needle, 0);
-  while (idx >= 0) {
-    const to = idx + needle.length;
-    const overlap = existing.some((r) => !(to <= r.from || idx >= r.to));
-    if (!overlap) {
-      const nextRanges: SelectionRange[] = [...existing, EditorSelection.range(idx, to)];
-      view.dispatch({
-        selection: EditorSelection.create(nextRanges, nextRanges.length - 1),
-        scrollIntoView: true,
-        userEvent: "select",
-      });
-      return true;
+  let found = findLiteralInRange(state.doc, needle, last.to, state.doc.length);
+  if (found === null) {
+    let from = 0;
+    // Searching the gaps also excludes matches spanning a selected range or cursor.
+    for (const range of existing) {
+      found = findLiteralInRange(state.doc, needle, from, range.from);
+      if (found !== null) break;
+      from = range.to;
     }
-    idx = text.indexOf(needle, idx + 1);
-    if (idx >= last.from) break;
   }
-  return false;
+  if (found === null) return false;
+  const nextRanges: SelectionRange[] = [...existing, EditorSelection.range(found, found + needle.length)];
+  view.dispatch({
+    selection: EditorSelection.create(nextRanges, nextRanges.length - 1),
+    scrollIntoView: true,
+    userEvent: "select",
+  });
+  return true;
+}
+
+function findLiteralInRange(doc: Text, needle: string, from: number, to: number): number | null {
+  const chunkSize = Math.max(8192, needle.length * 2);
+  while (from + needle.length <= to) {
+    const end = Math.min(to, from + chunkSize);
+    const index = doc.sliceString(from, end).indexOf(needle);
+    if (index >= 0) return from + index;
+    if (end === to) break;
+    // Keep enough overlap to find a literal crossing the chunk boundary.
+    from = end - needle.length + 1;
+  }
+  return null;
 }
 
 function escapeRegExp(text: string): string {
