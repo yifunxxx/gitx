@@ -39,6 +39,6 @@ Windows最终新构建通过。原生录制Ctrl+Alt+K后只读状态确认焦点
 - 程序SHA256：`c2b56b01e6c2ac71586c8213f185217900bdad240710d1859439ed3f07430d43`；隔离identifier/profile、无remote fixture，CDP只读，输入使用Computer Use。
 - `final/process-exit.json`、`restored.json`：7个PID/创建时间身份自然退出，9487监听消失；文件/HEAD/refs/index/config和个人settings与基线一致，专用settings归档移除。
 
-提交前再次fetch并ff-only整合两分支成功，无新提交。QA216完成，准备独立提交推送；完整SHA与精确CI见台账后续交付记录。用户安装版未替换。
+提交前和交付补记前均再次fetch并ff-only整合两分支成功，无新提交。QA216功能`01bab7504fbe2b5d2fd502936dcdf5099fac200d`独立推送且远端完整SHA一致，精确CI46626502771前端/Rust全部成功；E2E echo占位不计测试。用户安装版未替换。
 
 原七项目标及其他已知待办继续，不用测试数量代表总体完成度。

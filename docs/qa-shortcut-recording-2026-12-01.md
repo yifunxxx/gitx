@@ -42,4 +42,6 @@
 - 新程序SHA256：`4e6999ce1b1d12f80ab3c80c339c786dd7ed1ed6d20a0be393687e885629cc3e`。隔离identifier/profile、无remote测试仓库；CDP只读观察，输入使用Computer Use。
 - `full-tests.log`、`build.log`、`docs-build.log`、`native-build.log`、`browser-results.json`、`focus-before.json`保留完整验证与失败边界。
 
-QA215应用分发核对及反馈改进完成；外部输入来源未归因。QA216、QA193与原9项长期验收继续，台账当前11项，不代表全部潜在问题。功能独立提交/推送状态见统一台账后续交付记录。
+QA215应用分发核对及反馈改进完成；外部输入来源未归因。功能`b2d3c231b4cb8bdb058a2a571f74e704bc3189ba`独立推送且远端完整SHA一致，精确CI46624129046前端/Rust全部成功，E2E echo占位不计测试。
+
+后续[QA216](qa-keymap-focus-2026-12-01.md)已修复本报告发现的录制焦点问题，并补原生Enter重录/Esc/Tab连续操作。QA193与原9项长期验收共10项继续，不代表全部潜在问题。
