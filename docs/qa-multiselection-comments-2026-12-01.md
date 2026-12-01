@@ -25,3 +25,5 @@ Chromium使用真实FileViewer、EditorTabs、文件store和生产CSS，旧新×
 证据目录：`E:/IDEAproject/gitx/test-results/qa199-multiselection-comments-20261201`，包括旧源码、before-final/targeted-final/frontend/build/lint/docs日志、browser-results及截图；原始失败保留。提交前再次fetch、ff-only整合两分支无新提交。功能独立提交推送，完整SHA与精确CI写入delivery记录。
 
 前一项QA198提交25b88a4已推送且精确CI46568334119全部成功，原生证据见[正文右键报告](qa-native-context-focus-2026-12-01.md)。本阶段新增并解决QA199，原9项及QA193其余验收继续，回到10项已知未关闭事项；不将数量当作所有潜在缺陷总量，整体目标仍在进行。
+
+2026-12-01后续[原生组合补验](qa-editor-combined-native-2026-12-01.md)：带BOM的首行与第三行通过Ctrl+D建立两处选择，Ctrl+/注释两个目标行、中间行保持，一次撤销恢复原文、两处选择和主选区；BOM保持开头。补充本报告历史“原生未另启”的有限范围，其他组合边界保留，安装版未更新。

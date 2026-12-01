@@ -19,3 +19,5 @@ QA193原生组合检查发现带UTF-8 BOM的TypeScript文件首行const显示普
 正常关闭后7个PID与创建时间身份全部退出，9478无监听；首次即时检查保留退出中记录，未强制终止。fixture HEAD/refs/index/status/remotes/config、文件及个人settings哈希保持，专用settings已归档移除。安装版未更新。提交前再次同步两分支并记录交付结果。
 
 证据目录：`E:/IDEAproject/gitx/test-results/qa207-highlight-bom-20261201`，含旧源码、before/targeted/frontend/build/lint/docs/native-build日志、native-fixed、target/source-hash、process-exit/restored及脚本。
+
+交付完成：功能50b79a1723568d0d670cd8c8a5e9930a635cd287已推送且远端完整SHA一致，精确CI46585776768前端和Rust全部成功；前端类型/3178测试/Vite/bindings、Rust工作区和应用lib测试、fmt/Clippy/构建通过，E2E占位不计测试。delivery/ci-result/ci日志已归档，补记前再次同步无新提交。此项关闭后回到10项已知未关闭事项，整体目标继续。
