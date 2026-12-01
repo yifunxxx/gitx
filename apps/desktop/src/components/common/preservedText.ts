@@ -86,18 +86,26 @@ const uniformEnding = StateField.define<string | null>({
 
 export function parseSource(text: string) {
   const marks = new RangeSetBuilder<LineEnding>();
+  const lines: string[] = [];
+  const separator = /\r\n|\r|\n/g;
+  let offset = 0;
   let removed = 0;
   let preferred = "";
   let uniform = true;
-  for (const match of text.matchAll(/\r\n|\r|\n/g)) {
-    const from = match.index! - removed;
+  // Build the text tree during the same scan as the original separators.
+  // A normalized string would have to be allocated, then split again by CM.
+  for (let match; (match = separator.exec(text));) {
+    lines.push(text.slice(offset, match.index));
+    const from = match.index - removed;
     marks.add(from, from + 1, endings.get(match[0])!);
+    offset = separator.lastIndex;
     removed += match[0].length - 1;
     preferred ||= match[0];
     if (match[0] !== preferred) uniform = false;
   }
+  lines.push(text.slice(offset));
   return {
-    doc: text.replace(/\r\n|\r/g, "\n"),
+    doc: Text.of(lines),
     endings: marks.finish(),
     preferred: preferred || "\n",
     uniform,

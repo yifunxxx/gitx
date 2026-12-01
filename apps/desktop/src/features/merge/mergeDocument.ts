@@ -217,13 +217,14 @@ export function syncMergeText(state: EditorState, text: string) {
   if (previous === text) return state;
   const old = state.doc.toString();
   const parsed = parseSource(text);
+  const normalized = parsed.doc.toString();
   let from = 0,
     tail = 0;
-  while (from < old.length && from < parsed.doc.length && old[from] === parsed.doc[from]) from++;
+  while (from < old.length && from < normalized.length && old[from] === normalized[from]) from++;
   while (
     tail < old.length - from &&
-    tail < parsed.doc.length - from &&
-    old[old.length - tail - 1] === parsed.doc[parsed.doc.length - tail - 1]
+    tail < normalized.length - from &&
+    old[old.length - tail - 1] === normalized[normalized.length - tail - 1]
   )
     tail++;
   return state.update({
