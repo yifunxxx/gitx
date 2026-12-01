@@ -192,7 +192,8 @@ function isIdentStart(ch: string): boolean {
     (c >= 97 && c <= 122) ||
     c === 95 ||
     c === 36 ||
-    c >= 0x4e00
+    // FEFF is a BOM/whitespace separator, not part of an identifier.
+    (c >= 0x4e00 && c !== 0xfeff)
   );
 }
 
