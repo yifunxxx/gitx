@@ -35,3 +35,5 @@ FileEditorSnapshot改为保留SourceSnapshot，正常存入/取出缓存直接�
 证据目录：`E:/IDEAproject/gitx/test-results/qa209-file-tab-cache-20261201`，包含4个旧源码、旧失败/相关/完整测试、构建/静态检查、浏览器脚本/36场数据及截图。功能完成后单独提交推送，最终SHA与精确CI补在交付记录。
 
 本轮新增并解决QA209一项，原10项及整体七项目标继续，用户安装版未更新。
+
+最终功能提交`132ee89b38dfb922625fdb1e6227315c7112b296`已推送、远端完整SHA一致。精确CI **46593239148** 前端和Rust全部成功，含类型/3201项前端测试/生产构建/bindings、Rust工作区及应用lib测试、fmt/Clippy/编译；E2E只有echo占位，不计入验收。补记前再次fetch、ff-only整合两分支成功，无新提交；日志和源码哈希归档在同一证据目录。
