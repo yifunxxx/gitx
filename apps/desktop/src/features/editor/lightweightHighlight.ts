@@ -299,7 +299,7 @@ function tokenizeYamlLine(line: string): TokenSpan[] {
       const start = i++;
       while (i < line.length) {
         if (line[i] === "\\" && ch === '"') {
-          i += 2;
+          i = Math.min(i + 2, line.length);
           continue;
         }
         if (line[i] === ch) {
@@ -441,7 +441,7 @@ export function tokenizeLine(
       const start = i++;
       while (i < line.length) {
         if (line[i] === "\\") {
-          i += 2;
+          i = Math.min(i + 2, line.length);
           continue;
         }
         if (line[i] === quote) {
