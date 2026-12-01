@@ -50,6 +50,7 @@
 | File | F4 | 打开适用 Git Diff |
 | File | F2 / Delete / 顶栏垃圾桶 | 重命名 / 删除（移入回收站） |
 | 树/列表 | 方向键、Home/End、PageUp/PageDown | 导航；左右展开/折叠 |
+| 分支列表 | 上下、Home/End、PageUp/PageDown；Shift+F10 | 移动引用焦点；打开当前引用菜单 |
 | Changes | 空格 | 切换提交复选框 |
 | 支持的列表 | Shift+F10 | 右键菜单 |
 | 合并编辑器 | F7 / Shift+F7 | 下一处 / 上一处冲突 |

@@ -28,6 +28,7 @@ import { markContextHandled } from "@/lib/contextMenu";
 import { runAction } from "@/actions";
 import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { useBranchListKeyboard, type BranchListHandle } from "./useBranchListKeyboard";
 
 const { t } = useI18n();
 const branches = useBranchesStore();
@@ -58,7 +59,14 @@ const rows = computed(() =>
   ),
 );
 const rowKey = (row: BranchListRow) => row.key;
-const list = ref<{ scrollToIndex: (index: number) => void } | null>(null);
+const list = ref<BranchListHandle | null>(null);
+const searchInput = ref<HTMLInputElement | null>(null);
+const { onFocusIn, onListKeydown, onSearchKeydown } = useBranchListKeyboard(
+  rows, list, searchInput, captureAction, (entry, point) => {
+    menuPos.value = point;
+    menuFor.value = entry;
+  },
+);
 watch(
   () => branches.search,
   () => list.value?.scrollToIndex(0),
@@ -264,9 +272,12 @@ function rowClass(entry: RefEntry | undefined) {
     <div class="flex items-center gap-1.5 border-b px-2 py-1.5">
       <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <input
+        ref="searchInput"
         v-model="branches.search"
         class="h-6 min-w-0 flex-1 bg-transparent text-[12px] outline-none"
         :placeholder="t('branches.search')"
+        :aria-label="t('branches.search')"
+        @keydown="onSearchKeydown"
       />
     </div>
 
@@ -278,6 +289,8 @@ function rowClass(entry: RefEntry | undefined) {
       :preserve-scroll-anchor="true"
       recycle-keys
       class="branch-list min-w-0"
+      @keydown="onListKeydown"
+      @focusin="onFocusIn"
     >
       <template #default="{ item: row }">
         <div
@@ -296,6 +309,7 @@ function rowClass(entry: RefEntry | undefined) {
         </div>
         <div
           v-else-if="row.kind === 'ref'"
+          :data-branch-key="row.key"
           class="mx-1 flex h-full min-w-0 items-center gap-1.5 rounded pr-2 text-left hover:bg-accent"
           :style="{ paddingLeft: `${8 + Math.min(row.depth, 6) * 12}px` }"
           :class="rowClass(row.entry)"
@@ -316,6 +330,7 @@ function rowClass(entry: RefEntry | undefined) {
             class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :aria-label="row.entry.name"
             :title="row.entry.name"
+            data-branch-target
             @click="$event.detail < 2 && onSelect(row.entry)"
             @dblclick="onCheckout(row.entry)"
           >

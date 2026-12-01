@@ -8,6 +8,8 @@ In the branch popup opened from the toolbar or status bar, **a single click on a
 
 Opening the branch popup focuses its search field. `Tab` / `Shift+Tab` move between its available controls. `Escape` closes the popup and returns focus to its opener; when an IME candidate is active, cancel the candidate first. With a branch context menu open, `Escape` closes only that menu. Cancelling a New Branch or Rename dialog also returns focus to the original opener.
 
+In either list, press `Down` / `Up` from the search field to focus the first/last result. In the list, `Up` / `Down` skip folders and section headings, `Home` / `End` reach the first/last reference, and `PageUp` / `PageDown` move by the visible height, scrolling to references that are not yet rendered. Navigation only moves focus; `Enter` performs that entry point's single-click action (filter Log in the side panel, check out in the popup). `Shift+F10` or the menu key opens the focused reference's context menu, and `Escape` returns to its row. Home/End in the search field still move the text cursor.
+
 ## Create, rename, and delete
 
 Branches and tags can share a name. List actions retain the selected reference type when showing history, comparing, creating from a starting point, merging, or rebasing. For example, `refs/heads/topic` selects the branch and `refs/tags/topic` selects the tag. Log highlights rows matching its full reference filters and updates when filters change or clear. Manually entered short names still follow Git revision resolution; they do not imply a particular highlighted row.

@@ -31,6 +31,7 @@ import { markContextHandled } from "@/lib/contextMenu";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { handleDialogEscape } from "@/lib/dialogKeyboard";
+import { useBranchListKeyboard, type BranchListHandle } from "./useBranchListKeyboard";
 
 const { t } = useI18n();
 const branches = useBranchesStore();
@@ -188,7 +189,13 @@ const rows = computed(() =>
   ),
 );
 const rowKey = (row: BranchListRow) => row.key;
-const list = ref<{ scrollToIndex: (index: number) => void } | null>(null);
+const list = ref<BranchListHandle | null>(null);
+const { onFocusIn, onListKeydown, onSearchKeydown } = useBranchListKeyboard(
+  rows, list, searchInput, captureAction, (entry, point) => {
+    menuPos.value = point;
+    menuFor.value = entry;
+  },
+);
 watch(
   () => branches.search,
   () => list.value?.scrollToIndex(0),
@@ -396,6 +403,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
             class="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             :placeholder="t('branches.search')"
             :aria-label="t('branches.search')"
+            @keydown="onSearchKeydown"
           />
         </label>
         <Button
@@ -445,6 +453,8 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
         :preserve-scroll-anchor="true"
         recycle-keys
         class="branch-list min-w-0 text-sm"
+        @keydown="onListKeydown"
+        @focusin="onFocusIn"
         :style="{ height: `${Math.min(rows.length * 28, 480)}px`, maxHeight: 'calc(70vh - 112px)' }"
       >
         <template #default="{ item: row }">
@@ -464,6 +474,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
           </div>
           <div
             v-else-if="row.kind === 'ref'"
+            :data-branch-key="row.key"
             class="mx-1 flex h-full min-w-0 items-center gap-1.5 rounded pr-2 text-left hover:bg-accent"
             :style="{ paddingLeft: `${8 + Math.min(row.depth, 6) * 12}px` }"
             :class="{ 'font-medium': row.entry.isHead }"
@@ -484,6 +495,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
               class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               :aria-label="row.entry.name"
               :title="row.entry.name"
+              data-branch-target
               @click="$event.detail < 2 && onCheckout(row.entry)"
             >
               <RefGlyph :kind="row.entry.kind === 'tag' ? 'tag' : 'branch'" />
