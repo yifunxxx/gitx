@@ -118,6 +118,7 @@ it("bounds file styles across editable/read-only tab switches and reloads", asyn
   mocks.store = reactive({
     cacheEditorSnapshot: vi.fn(),
     takeEditorSnapshot: vi.fn(),
+    setEditorDocument: vi.fn(),
     tabs: [
       {
         id: "edit",

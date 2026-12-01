@@ -12,6 +12,8 @@ import { i18n } from "@/i18n";
 import { relativeToRoot } from "@/lib/projectFilePath";
 import { workspacePathKey } from "@/lib/workspacePath";
 import type { FileEditorSnapshot } from "@/features/file/fileEditorState";
+import type { SourceSnapshot } from "@/components/common/preservedText";
+import { FileDocument } from "@/features/file/fileDocument";
 
 export type FileViewerTab = {
   id: string;
@@ -54,6 +56,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
   const fileMutationPending = ref(false);
   const workspace = useWorkspaceStore();
   const gutterQueues = new WeakMap<FileViewerTab, SavedGutterQueue>();
+  const documents = new WeakMap<FileViewerTab, FileDocument>();
   let editorSnapshots = new WeakMap<FileViewerTab, FileEditorSnapshot>();
   let disposed = false;
   function cacheEditorSnapshot(tab: FileViewerTab, snapshot: FileEditorSnapshot) {
@@ -181,13 +184,16 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     const id = tabs.value.some((tab) => tab.id === pathId)
       ? `${pathId}:${crypto.randomUUID()}`
       : pathId;
+    const document = new FileDocument();
     const tab = reactive<FileViewerTab>({
       id,
       path: filePath,
       folderPath,
       title: filePath.split("/").pop() ?? filePath,
-      text: "",
-      baseline: "",
+      get text() { return document.text; },
+      set text(value: string) { document.text = value; },
+      get baseline() { return document.baseline; },
+      set baseline(value: string) { document.baseline = value; },
       hunks: [],
       loading: true,
       saving: false,
@@ -196,6 +202,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       loadGeneration: 0,
       reveal: source?.line ? { line: source.line, column: source.column ?? 1 } : undefined,
     });
+    documents.set(tab, document);
     tabs.value.push(tab);
     activeId.value = id;
     layout.activeEditorKind = "file";
@@ -257,6 +264,16 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     tab.dirty = text !== tab.baseline;
   }
 
+  function setEditorDocument(id: string, source: SourceSnapshot, attach = false) {
+    const tab = tabs.value.find((t) => t.id === id);
+    if (!tab || tab.loading || (!attach && (!tab.editable || tab.restorePending))) return;
+    const document = documents.get(tab);
+    if (!document) return;
+    if (attach) document.attach(source);
+    else document.update(source);
+    tab.dirty = document.dirty;
+  }
+
   async function save(id?: string | null) {
     const workspace = useWorkspaceStore();
     const targetId = id ?? activeId.value;
@@ -276,6 +293,8 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     const repoPath = workspace.repoPath;
     const repoId = workspace.repoId;
     const path = tab.path;
+    const document = documents.get(tab);
+    const savedDocument = document?.capture();
     const content = tab.text;
     const navigation = workspace.navigationToken();
     invalidateGutters(tab);
@@ -298,8 +317,13 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       ) {
         return false;
       }
-      tab.baseline = content;
-      tab.dirty = tab.text !== tab.baseline;
+      if (document && savedDocument !== undefined) {
+        document.savedAs(savedDocument);
+        tab.dirty = document.dirty;
+      } else {
+        tab.baseline = content;
+        tab.dirty = tab.text !== tab.baseline;
+      }
       if (!tab.dirty) tab.hunks = [];
       if (
         workspace.isRepo &&
@@ -407,6 +431,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     fileMutationPending,
     open,
     setDocument,
+    setEditorDocument,
     save,
     saveActive,
     closeTab,

@@ -1,4 +1,5 @@
 import {
+  ChangeSet,
   EditorState,
   Facet,
   RangeSet,
@@ -6,6 +7,7 @@ import {
   RangeValue,
   StateEffect,
   StateField,
+  Text,
   type Range,
 } from "@codemirror/state";
 import { invertedEffects } from "@codemirror/commands";
@@ -121,19 +123,57 @@ export function sourceExtensions(source: ReturnType<typeof parseSource>) {
   ];
 }
 
+// Retain only immutable text/line endings, never view callbacks or undo history.
+export class SourceSnapshot {
+  private serialized: string | undefined;
+
+  constructor(
+    readonly doc: Text,
+    private readonly breaks: RangeSet<LineEnding>,
+    private readonly separator: string | null,
+  ) {}
+
+  get text(): string {
+    return this.serialized ??= serializeSource(this.doc, this.breaks, this.separator);
+  }
+
+  eq(other: SourceSnapshot): boolean {
+    if (this === other) return true;
+    if (!this.doc.eq(other.doc)) return false;
+    if (this.doc.lines === 1 || this.breaks === other.breaks) return true;
+    if (this.separator !== null && other.separator !== null)
+      return this.separator === other.separator;
+    let equal = true;
+    // RangeSet.eq only visits point ranges in the bundled CodeMirror version.
+    // These line endings are ordinary spans, so compare all changed spans.
+    RangeSet.compare([this.breaks], [other.breaks], ChangeSet.empty(this.doc.length), {
+      compareRange: () => { equal = false; },
+      comparePoint: () => { equal = false; },
+    });
+    return equal;
+  }
+}
+
+export function sourceSnapshot(state: EditorState) {
+  return new SourceSnapshot(state.doc, state.field(lineEndings), state.field(uniformEnding));
+}
+
 export function sourceText(state: EditorState) {
-  const separator = state.field(uniformEnding);
-  if (separator !== null) return state.doc.sliceString(0, state.doc.length, separator);
+  return serializeSource(state.doc, state.field(lineEndings), state.field(uniformEnding));
+}
+
+function serializeSource(doc: Text, breaks: RangeSet<LineEnding>, separator: string | null): string {
+  if (separator !== null) return doc.sliceString(0, doc.length, separator);
   const pieces: string[] = [];
   let offset = 0;
   let ending: string | undefined;
-  for (const cursor = state.field(lineEndings).iter(); cursor.value; cursor.next()) {
+  for (const cursor = breaks.iter(); cursor.value; cursor.next()) {
     if (ending !== undefined && cursor.value.text !== ending) {
-      pieces.push(state.doc.sliceString(offset, cursor.from, ending));
+      pieces.push(doc.sliceString(offset, cursor.from, ending));
       offset = cursor.from;
     }
     ending = cursor.value.text;
   }
-  pieces.push(state.doc.sliceString(offset, state.doc.length, ending));
+  pieces.push(doc.sliceString(offset, doc.length, ending));
   return pieces.join("");
 }

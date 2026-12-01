@@ -22,7 +22,7 @@ import {
 import { editorEditing, fileDefaultKeymap } from "@/features/editor/editorEditing";
 import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
-import { sourceText } from "@/components/common/preservedText";
+import { sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
 import { createFileEditorState, fileViewConfig } from "./fileEditorState";
 import { useI18n } from "vue-i18n";
 import { formatErrorMessage } from "@/lib/errors";
@@ -39,7 +39,7 @@ let view: EditorView | null = null;
 let viewTab: FileViewerTab | null = null;
 let viewGeneration = 0;
 let viewEditable = false;
-let viewText = "";
+let viewSource: SourceSnapshot | null = null;
 const highlights = new Compartment();
 const languageHighlights = new Compartment();
 let viewLanguage: EditorLanguage | null = null;
@@ -81,7 +81,7 @@ function release() {
     store.cacheEditorSnapshot(viewTab, {
       state: view.state.update({ effects: fileViewConfig.reconfigure([]) }).state,
       scroll: view.scrollSnapshot(),
-      text: viewText,
+      text: viewSource!.text,
       generation: viewGeneration,
       editable: viewEditable,
     });
@@ -89,6 +89,7 @@ function release() {
   view?.destroy();
   view = null;
   viewTab = null;
+  viewSource = null;
   viewLanguage = null;
 }
 
@@ -257,7 +258,8 @@ function mount() {
   viewTab = current;
   viewGeneration = current.loadGeneration;
   viewEditable = current.editable;
-  viewText = current.text;
+  viewSource = sourceSnapshot(state);
+  store.setEditorDocument(current.id, viewSource, true);
   viewLanguage = detectLanguage(current.path);
   const hunks = current.hunks;
   view = new EditorView({
@@ -293,8 +295,8 @@ function mount() {
           if (update.docChanged || update.selectionSet) clipboardFailure.value = null;
           if (!update.docChanged) return;
           if (tab.value !== current || !store.tabs.includes(current)) return;
-          viewText = sourceText(update.state);
-          store.setDocument(current.id, viewText);
+          viewSource = sourceSnapshot(update.state);
+          store.setEditorDocument(current.id, viewSource);
         }),
         EditorView.domEventHandlers({
           mousedown: (event, editorView) => {
