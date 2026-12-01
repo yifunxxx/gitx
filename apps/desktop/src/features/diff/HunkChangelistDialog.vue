@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { closeDialog, useDialogState } from "@/composables/useDialog";
@@ -20,7 +21,7 @@ function choose(value: string | null) {
 <template>
   <div
     class="fixed inset-0 flex items-center justify-center bg-black/40 p-4"
-    @keydown.esc.stop.prevent="choose(null)"
+    @keydown.esc="handleDialogEscape($event, () => choose(null))"
   >
     <section
       role="dialog"

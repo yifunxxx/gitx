@@ -25,7 +25,7 @@ const props = defineProps<{
 }>();
 const rewrite = useRewriteStore();
 const { t } = useI18n();
-const { busy, error, current, dismiss, showError, submit } = useRewriteDialog();
+const { busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
 const rootMode = props.root;
 const seed = rootMode ? "" : (props.upstream ?? props.fromSha);
 const upstream = !rootMode && !!props.upstream;
@@ -105,7 +105,7 @@ async function start() {
     aria-modal="true"
     :aria-label="t('merge.interactiveRebase')"
     :aria-busy="loading || busy"
-    @keydown.esc.stop.prevent="dismiss"
+    @keydown.esc="onEscape"
   >
     <div
       class="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-lg border bg-popover p-4 shadow-lg"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -150,7 +151,7 @@ async function continueAfter() {
 <template>
   <div
     class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
-    @keydown.esc.stop.prevent="dismiss"
+    @keydown.esc="handleDialogEscape($event, dismiss)"
   >
     <div
       role="dialog"

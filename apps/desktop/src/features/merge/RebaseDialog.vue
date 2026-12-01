@@ -15,7 +15,7 @@ const workspace = useWorkspaceStore();
 const { t } = useI18n();
 const dialog = useDialogState();
 const dialogId = dialog.value?.id;
-const { busy, error, current, dismiss, showError, submit } = useRewriteDialog();
+const { busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
 
 const upstream = ref("");
 const onto = ref("");
@@ -103,7 +103,7 @@ async function ok() {
     aria-modal="true"
     :aria-label="t('merge.rebaseTitle')"
     :data-dialog-busy="busy"
-    @keydown.esc.stop.prevent="dismiss"
+    @keydown.esc="onEscape"
   >
     <div
       class="max-h-full w-full max-w-lg overflow-auto rounded-lg border bg-popover p-4 shadow-lg"

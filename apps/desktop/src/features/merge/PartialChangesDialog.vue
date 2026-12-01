@@ -14,7 +14,7 @@ const mode = props.mode;
 const initialPaths = new Set(props.initialPaths ?? []);
 const { t } = useI18n();
 const rewrite = useRewriteStore();
-const { path, busy, error, current, dismiss, showError, submit } = useRewriteDialog();
+const { path, busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
 const files = ref<ChangedFile[]>([]);
 const selected = ref(new Set<string>());
 const subject = ref("");
@@ -103,7 +103,7 @@ async function ok() {
     aria-modal="true"
     :aria-label="title"
     :aria-busy="loading || busy"
-    @keydown.esc.stop.prevent="dismiss"
+    @keydown.esc="onEscape"
   >
     <div
       class="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
