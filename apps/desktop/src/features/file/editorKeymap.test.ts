@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { reactive } from "vue";
 import { EditorView } from "@codemirror/view";
-import { undo } from "@codemirror/commands";
+import { redo, undo } from "@codemirror/commands";
 import FileViewer from "./FileViewer.vue";
 import KeymapPanel from "@/features/settings/KeymapPanel.vue";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
@@ -244,3 +244,44 @@ it("does not release a newer active file when an older editor is destroyed", asy
   wrapper.unmount();
   expect(getAction("Editor.ToggleLineComment")!.enabled!(context)).toBe(false);
 });
+
+it.each([
+  ["first line down", { key: "ArrowDown", altKey: true }, 2, "\uFEFFbeta\nalpha\ngamma"],
+  ["second line up", { key: "ArrowUp", altKey: true }, 8, "\uFEFFbeta\nalpha\ngamma"],
+  [
+    "copy first line up",
+    { key: "ArrowUp", altKey: true, shiftKey: true },
+    2,
+    "\uFEFFalpha\nalpha\nbeta\ngamma",
+  ],
+  [
+    "copy first line down",
+    { key: "ArrowDown", altKey: true, shiftKey: true },
+    2,
+    "\uFEFFalpha\nalpha\nbeta\ngamma",
+  ],
+  ["delete first line", { key: "k", ctrlKey: true, shiftKey: true }, 2, "\uFEFFbeta\ngamma"],
+  ["delete middle line", { key: "k", ctrlKey: true, shiftKey: true }, 8, "\uFEFFalpha\ngamma"],
+] as const)(
+  "retains the file BOM on %s through save, undo and redo",
+  async (_label, init, anchor, expected) => {
+    const original = "\uFEFFalpha\nbeta\ngamma";
+    mocks.fsReadFile.mockResolvedValue(original);
+    const { view, store } = await fixture();
+    view.dispatch({ selection: { anchor } });
+    key(view, init);
+    expect(view.state.doc.toString()).toBe(expected);
+    await store.save(store.activeId!);
+    expect(mocks.fileWriteWorktree).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: expected }),
+    );
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(original);
+    await store.save(store.activeId!);
+    expect(mocks.fileWriteWorktree).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: original }),
+    );
+    expect(redo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe(expected);
+  },
+);

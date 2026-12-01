@@ -11,15 +11,22 @@ import {
 } from "@codemirror/commands";
 import { findActionIdByEvent } from "@/actions/keymap";
 import { selectWordOrNextOccurrence, toggleLineComment } from "./editorSearch";
+import {
+  copyFileLineDown,
+  copyFileLineUp,
+  deleteFileLine,
+  moveFileLineDown,
+  moveFileLineUp,
+} from "./fileLineCommands";
 
 const commands = {
   "Editor.SelectNextOccurrence": selectWordOrNextOccurrence,
   "Editor.ToggleLineComment": toggleLineComment,
-  "Editor.MoveLineUp": moveLineUp,
-  "Editor.MoveLineDown": moveLineDown,
-  "Editor.CopyLineUp": copyLineUp,
-  "Editor.CopyLineDown": copyLineDown,
-  "Editor.DeleteLine": deleteLine,
+  "Editor.MoveLineUp": moveFileLineUp,
+  "Editor.MoveLineDown": moveFileLineDown,
+  "Editor.CopyLineUp": copyFileLineUp,
+  "Editor.CopyLineDown": copyFileLineDown,
+  "Editor.DeleteLine": deleteFileLine,
 };
 export type EditorEditingAction = keyof typeof commands;
 type Target = { view: EditorView; path: () => string };
