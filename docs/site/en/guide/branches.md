@@ -4,7 +4,9 @@
 
 Click the current branch in the toolbar, or use Branches beside Log. Search by name; slash-separated names can be grouped into directories. Stars mark favorites, and recent branches make it easier to return. Settings controls grouping, recent branches, and tag visibility.
 
-A single click selects or inspects a branch. **Double-click or choose Checkout to switch.** Afterward, check the toolbar and Log's HEAD marker. If local edits would be overwritten, save, commit, or stash/shelve them before switching.
+In the branch popup opened from the toolbar or status bar, **a single click on a branch name checks it out**; the star button only changes its favorite state. In the Branches panel beside Log, a single click selects or inspects a branch; **double-click or choose Checkout to switch**. Afterward, check the toolbar and Log's HEAD marker. If local edits would be overwritten, save, commit, or stash/shelve them before switching.
+
+Opening the branch popup focuses its search field. `Tab` / `Shift+Tab` move between its available controls. `Escape` closes the popup and returns focus to its opener; when an IME candidate is active, cancel the candidate first. With a branch context menu open, `Escape` closes only that menu. Cancelling a New Branch or Rename dialog also returns focus to the original opener.
 
 ## Create, rename, and delete
 
