@@ -308,6 +308,19 @@ function mount() {
           store.setDocument(current.id, viewText);
         }),
         EditorView.domEventHandlers({
+          mousedown: (event, editorView) => {
+            if (event.button !== 2) return false;
+            if (!(event.target instanceof Node) || !editorView.contentDOM.contains(event.target)) return false;
+            const position = editorView.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (position == null || !editorView.state.selection.ranges.some(
+              (range) => !range.empty && position >= range.from && position <= range.to,
+            )) return false;
+            // WebView can collapse an unfocused selection before contextmenu.
+            // A right click inside selected text should keep every range.
+            event.preventDefault();
+            editorView.focus();
+            return true;
+          },
           contextmenu: (event, editorView) => {
             event.preventDefault();
             menu.value = {

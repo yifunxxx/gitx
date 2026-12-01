@@ -927,6 +927,54 @@ it("multi-selection cut leaves every fragment intact on write failure and retrie
   expect(store.tabs[0]!.text).toBe(" middle  tail");
 });
 
+it.each([0, 1, 2])("right-clicking selected text preserves every range before native focus (%i)", async (mainIndex) => {
+  const { cm, selection } = await multiSelectionFixture(mainIndex);
+  vi.spyOn(cm, "posAtCoords").mockReturnValue(12);
+  const down = new MouseEvent("mousedown", { button: 2, clientX: 100, clientY: 10, bubbles: true, cancelable: true });
+  cm.contentDOM.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(true);
+  expect(cm.focus).toHaveBeenCalledOnce();
+  expect(cm.state.selection.eq(selection)).toBe(true);
+  cm.contentDOM.dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }));
+  await nextTick();
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain("editor.copy");
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain("editor.cut");
+});
+
+it.each([
+  [1, 12], [2, 7], [2, 5], [2, null],
+])("does not intercept button %i at an unselected or unmapped position %s", async (button, position) => {
+  const { cm, selection } = await multiSelectionFixture(1);
+  vi.spyOn(cm, "posAtCoords").mockReturnValue(position);
+  const down = new MouseEvent("mousedown", { button, bubbles: true, cancelable: true });
+  cm.contentDOM.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(false);
+  expect(cm.focus).not.toHaveBeenCalled();
+  expect(cm.state.selection.eq(selection)).toBe(true);
+});
+
+it("preserves a single reversed selection on right click", async () => {
+  const { cm } = await multiSelectionFixture();
+  cm.dispatch({ selection: EditorSelection.single(3, 0) });
+  const selection = cm.state.selection;
+  vi.spyOn(cm, "posAtCoords").mockReturnValue(1);
+  const down = new MouseEvent("mousedown", { button: 2, bubbles: true, cancelable: true });
+  cm.contentDOM.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(true);
+  expect(cm.state.selection.eq(selection)).toBe(true);
+});
+
+it("leaves gutter right click to the existing menu without relocating selections", async () => {
+  const { cm, selection } = await multiSelectionFixture(1);
+  const position = vi.spyOn(cm, "posAtCoords").mockReturnValue(1);
+  const down = new MouseEvent("mousedown", { button: 2, bubbles: true, cancelable: true });
+  cm.dom.querySelector(".cm-gutters")!.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(false);
+  expect(position).not.toHaveBeenCalled();
+  expect(cm.focus).not.toHaveBeenCalled();
+  expect(cm.state.selection.eq(selection)).toBe(true);
+});
+
 async function clipboardFixture(action: string) {
   const request = deferred();
   const method = vi.mocked(
