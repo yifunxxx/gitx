@@ -64,9 +64,9 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       disposed ||
       !tabs.value.includes(tab) ||
       tab.loading ||
-      tab.text !== snapshot.text ||
       tab.loadGeneration !== snapshot.generation ||
-      tab.editable !== snapshot.editable
+      tab.editable !== snapshot.editable ||
+      !documents.get(tab)?.matches(snapshot.source)
     )
       return;
     editorSnapshots.set(tab, snapshot);
@@ -76,9 +76,9 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     editorSnapshots.delete(tab);
     return !disposed &&
       snapshot &&
-      snapshot.text === tab.text &&
       snapshot.generation === tab.loadGeneration &&
-      snapshot.editable === tab.editable
+      snapshot.editable === tab.editable &&
+      documents.get(tab)?.matches(snapshot.source)
       ? snapshot
       : undefined;
   }

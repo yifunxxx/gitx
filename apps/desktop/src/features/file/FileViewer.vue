@@ -81,7 +81,7 @@ function release() {
     store.cacheEditorSnapshot(viewTab, {
       state: view.state.update({ effects: fileViewConfig.reconfigure([]) }).state,
       scroll: view.scrollSnapshot(),
-      text: viewSource!.text,
+      source: viewSource!,
       generation: viewGeneration,
       editable: viewEditable,
     });
@@ -258,7 +258,7 @@ function mount() {
   viewTab = current;
   viewGeneration = current.loadGeneration;
   viewEditable = current.editable;
-  viewSource = sourceSnapshot(state);
+  viewSource = snapshot?.source ?? sourceSnapshot(state);
   store.setEditorDocument(current.id, viewSource, true);
   viewLanguage = detectLanguage(current.path);
   const hunks = current.hunks;

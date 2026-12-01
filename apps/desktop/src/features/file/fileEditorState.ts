@@ -1,6 +1,6 @@
 import { Compartment, EditorState, type StateEffect } from "@codemirror/state";
 import { history } from "@codemirror/commands";
-import { parseSource, sourceExtensions } from "@/components/common/preservedText";
+import { parseSource, sourceExtensions, type SourceSnapshot } from "@/components/common/preservedText";
 import { editorSearchState } from "@/features/editor/editorSearch";
 
 // Component callbacks and view-specific extensions are removed before caching.
@@ -9,7 +9,7 @@ export const fileViewConfig = new Compartment();
 export type FileEditorSnapshot = {
   state: EditorState;
   scroll: StateEffect<unknown>;
-  text: string;
+  source: SourceSnapshot;
   generation: number;
   editable: boolean;
 };

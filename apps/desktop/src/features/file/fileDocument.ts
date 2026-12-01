@@ -32,6 +32,13 @@ export class FileDocument {
   capture() {
     return this.current.value;
   }
+
+  matches(source: SourceSnapshot): boolean {
+    const current = this.current.value;
+    // Normal view/cache transitions share the snapshot. External string
+    // replacements still need an exact comparison, including line endings.
+    return typeof current === "string" ? current === source.text : current.eq(source);
+  }
   savedAs(value: DocumentValue) {
     this.saved.value = value;
   }

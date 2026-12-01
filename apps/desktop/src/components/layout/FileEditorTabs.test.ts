@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, disposePinia, setActivePinia, type Pinia } from "pinia";
 import { reactive } from "vue";
 import { EditorView } from "@codemirror/view";
-import { EditorSelection, EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState, type Text } from "@codemirror/state";
 import { redo, undo } from "@codemirror/commands";
 import { getSearchQuery, openSearchPanel, SearchQuery, setSearchQuery } from "@codemirror/search";
 import EditorTabs from "./EditorTabs.vue";
@@ -403,4 +403,48 @@ it("drops component callbacks from hidden state and releases it when its tab clo
   expect(files.takeEditorSnapshot(a)).toBeUndefined();
   files.cacheEditorSnapshot(a, snapshot);
   expect(files.takeEditorSnapshot(a)).toBeUndefined();
+});
+
+it.each(["lf", "crlf", "mixed"].flatMap((kind) => [false, true].map(dirty => [kind, dirty] as const)))(
+  "does not serialize a %s file when repeatedly switching tabs (dirty: %s)",
+  async (kind, dirty) => {
+    const text = "\uFEFF" + Array.from({ length: 4000 }, (_, i) => "word ".repeat(20) +
+      (kind === "mixed" ? ["\n", "\r\n", "\r"][i % 3] : kind === "crlf" ? "\r\n" : "\n")).join("");
+    m.fsReadFile.mockResolvedValue(text);
+    const { a, editor, activate } = await setup();
+    if (dirty) editor().dispatch({ changes: { from: 1, insert: "draft " }, selection: { anchor: 4 } });
+    const doc = editor().state.doc, selection = editor().state.selection;
+    const prototype = Object.getPrototypeOf(doc), original = prototype.sliceString;
+    let readCharacters = 0, depth = 0;
+    const spy = vi.spyOn(prototype, "sliceString").mockImplementation(function(this: Text, ...args: any[]) {
+      if (!depth && this.length > 100_000) readCharacters += (args[1] ?? this.length) - (args[0] ?? 0);
+      depth++;
+      try { return original.apply(this, args); } finally { depth--; }
+    });
+    for (let i = 0; i < 5; i++) {
+      await activate("workspace");
+      await activate("file", a.id);
+      expect(editor().state.doc).toBe(doc);
+      expect(editor().state.selection.eq(selection)).toBe(true);
+      expect(a.dirty).toBe(dirty);
+    }
+    spy.mockRestore();
+    expect(readCharacters).toBeLessThan(doc.length);
+    if (dirty) expect(undo(editor())).toBe(true);
+    expect(a.text).toBe(text);
+    expect(a.dirty).toBe(false);
+  },
+);
+
+it.each([false, true])("validates external cached text byte-for-byte (only separators differ: %s)", async different => {
+  const { files, a, editor, activate } = await setup();
+  editor().dispatch({ changes: { from: 0, insert: "draft " } });
+  const draft = a.text;
+  await activate("workspace");
+  const supplied = different ? draft.replace(/\r\n|\r/g, "\n") : draft;
+  files.setDocument(a.id, supplied);
+  await activate("file", a.id);
+  expect(a.text).toBe(supplied);
+  expect(undo(editor())).toBe(!different);
+  if (!different) expect(a.text).toBe("one\r\ntwo\nthree\r");
 });
