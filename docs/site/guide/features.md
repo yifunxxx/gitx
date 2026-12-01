@@ -39,6 +39,8 @@
 | 文件内查找 | `Ctrl+F` | [使用方式](./search) |
 | 查找下一个 | `f3` | [使用方式](./search) |
 | 查找上一个 | `Shift+f3` | [使用方式](./search) |
+| 折叠代码块 | `Ctrl+-` | [使用方式](./files) |
+| 全部折叠 | `Ctrl+Shift+-` | [使用方式](./files) |
 | 向下移动行 | `Alt+↓` | [使用方式](./files) |
 | 向上移动行 | `Alt+↑` | [使用方式](./files) |
 | 文件内替换 | `Ctrl+h` | [使用方式](./search) |
@@ -46,6 +48,8 @@
 | 替换当前匹配 | — | [使用方式](./search) |
 | 选择单词 / 下一个匹配 | `Ctrl+D` | [使用方式](./files) |
 | 切换行注释 | `Ctrl+/` | [使用方式](./files) |
+| 展开代码块 | `Ctrl+=` / `Ctrl+plus` | [使用方式](./files) |
+| 全部展开 | `Ctrl+Shift+plus` | [使用方式](./files) |
 | 在文件中查找… | `Ctrl+Shift+R` | [使用方式](./search) |
 | 跳转到文件… | `Ctrl+P` | [使用方式](./search) |
 | 打开… | `Ctrl+O` | [使用方式](./getting-started) |

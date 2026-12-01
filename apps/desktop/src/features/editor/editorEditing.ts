@@ -11,6 +11,7 @@ import {
 } from "@codemirror/commands";
 import { findActionIdByEvent } from "@/actions/keymap";
 import { selectWordOrNextOccurrence, toggleLineComment } from "./editorSearch";
+import { foldFileCode, unfoldFileCode, foldAllFileCode, unfoldAllFileCode } from "./editorFolding";
 import {
   copyFileLineDown,
   copyFileLineUp,
@@ -27,6 +28,10 @@ const commands = {
   "Editor.CopyLineUp": copyFileLineUp,
   "Editor.CopyLineDown": copyFileLineDown,
   "Editor.DeleteLine": deleteFileLine,
+  "Editor.Fold": foldFileCode,
+  "Editor.Unfold": unfoldFileCode,
+  "Editor.FoldAll": foldAllFileCode,
+  "Editor.UnfoldAll": unfoldAllFileCode,
 };
 export type EditorEditingAction = keyof typeof commands;
 type Target = { view: EditorView; path: () => string };
@@ -50,6 +55,10 @@ function available(id: EditorEditingAction, target: Target | null): target is Ta
   return (
     !!target?.view.dom.isConnected &&
     (id === "Editor.SelectNextOccurrence" ||
+      id === "Editor.Fold" ||
+      id === "Editor.Unfold" ||
+      id === "Editor.FoldAll" ||
+      id === "Editor.UnfoldAll" ||
       (!target.view.state.readOnly && target.view.state.facet(EditorView.editable)))
   );
 }

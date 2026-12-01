@@ -76,7 +76,11 @@ export function normalizeShortcut(chord: string, platform = detectPlatform()): s
     if (!["ctrl", "meta", "alt", "shift"].includes(name)) return null;
     modifiers.add(name);
   }
-  return [...["ctrl", "meta", "alt", "shift"].filter((part) => modifiers.has(part)), key].join("+");
+  const canonicalKey = modifiers.has("shift") && key === "_" ? "-" : key;
+  return [
+    ...["ctrl", "meta", "alt", "shift"].filter((part) => modifiers.has(part)),
+    canonicalKey,
+  ].join("+");
 }
 
 export function isShortcutEvent(event: KeyboardEvent): boolean {
@@ -99,7 +103,9 @@ function eventChord(event: KeyboardEvent): string | null {
     ? event.code.slice(3).toLowerCase()
     : event.code === "Backquote"
       ? "`"
-      : keyName(event.key);
+      : event.shiftKey && (event.code === "Minus" || event.key === "_")
+        ? "-"
+        : keyName(event.key);
   return [
     ...(event.ctrlKey ? ["ctrl"] : []),
     ...(event.metaKey ? ["meta"] : []),

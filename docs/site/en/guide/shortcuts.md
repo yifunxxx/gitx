@@ -12,12 +12,16 @@ The table is generated from the registered default bindings. Windows/Linux use C
 | [Find in File](./search) | `Ctrl+F` | `Cmd+F` |
 | [Find Next](./search) | `f3` | `f3` |
 | [Find Previous](./search) | `Shift+f3` | `Shift+f3` |
+| [Fold Code Block](./files) | `Ctrl+-` | `Cmd+-` |
+| [Fold All](./files) | `Ctrl+Shift+-` | `Cmd+Shift+-` |
 | [Move Line Down](./files) | `Alt+↓` | `Option+↓` |
 | [Move Line Up](./files) | `Alt+↑` | `Option+↑` |
 | [Replace in File](./search) | `Ctrl+h` | `Cmd+Option+F` |
 | [Replace All in File](./search) | `Ctrl+Alt+enter` | `Cmd+Option+enter` |
 | [Select Word / Next Occurrence](./files) | `Ctrl+D` | `Cmd+D` |
 | [Toggle Line Comment](./files) | `Ctrl+/` | `Cmd+/` |
+| [Unfold Code Block](./files) | `Ctrl+=` / `Ctrl+plus` | `Cmd+=` / `Cmd+plus` |
+| [Unfold All](./files) | `Ctrl+Shift+plus` | `Cmd+Shift+plus` |
 | [Find in Files…](./search) | `Ctrl+Shift+R` | `Cmd+Shift+R` |
 | [Go to File…](./search) | `Ctrl+P` | `Cmd+P` |
 | [Open…](./getting-started) | `Ctrl+O` | `Cmd+O` |

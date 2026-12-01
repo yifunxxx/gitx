@@ -12,12 +12,16 @@
 | [文件内查找](./search) | `Ctrl+F` | `Cmd+F` |
 | [查找下一个](./search) | `f3` | `f3` |
 | [查找上一个](./search) | `Shift+f3` | `Shift+f3` |
+| [折叠代码块](./files) | `Ctrl+-` | `Cmd+-` |
+| [全部折叠](./files) | `Ctrl+Shift+-` | `Cmd+Shift+-` |
 | [向下移动行](./files) | `Alt+↓` | `Option+↓` |
 | [向上移动行](./files) | `Alt+↑` | `Option+↑` |
 | [文件内替换](./search) | `Ctrl+h` | `Cmd+Option+F` |
 | [替换文件内全部匹配](./search) | `Ctrl+Alt+enter` | `Cmd+Option+enter` |
 | [选择单词 / 下一个匹配](./files) | `Ctrl+D` | `Cmd+D` |
 | [切换行注释](./files) | `Ctrl+/` | `Cmd+/` |
+| [展开代码块](./files) | `Ctrl+=` / `Ctrl+plus` | `Cmd+=` / `Cmd+plus` |
+| [全部展开](./files) | `Ctrl+Shift+plus` | `Cmd+Shift+plus` |
 | [在文件中查找…](./search) | `Ctrl+Shift+R` | `Cmd+Shift+R` |
 | [跳转到文件…](./search) | `Ctrl+P` | `Cmd+P` |
 | [打开…](./getting-started) | `Ctrl+O` | `Cmd+O` |

@@ -26,6 +26,11 @@
     "welcome": "欢迎使用 gitx"
   },
   "editor": {
+    "fold": "折叠代码块",
+    "foldedCode": "已折叠的代码",
+    "unfold": "展开代码块",
+    "foldAll": "全部折叠",
+    "unfoldAll": "全部展开",
     "selectNextOccurrenceAction": "选择单词 / 下一个匹配",
     "toggleLineCommentAction": "切换行注释",
     "moveLineUpAction": "向上移动行",

@@ -20,6 +20,9 @@ import {
   type EditorLanguage,
 } from "@/features/editor/lightweightHighlight";
 import { editorEditing, fileDefaultKeymap } from "@/features/editor/editorEditing";
+import { editorFolding, foldAllFileCode, unfoldAllFileCode } from "@/features/editor/editorFolding";
+import { formatShortcut, shortcutFor } from "@/actions/keymap";
+import { getAction } from "@/actions/registry";
 import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
@@ -45,7 +48,16 @@ const languageHighlights = new Compartment();
 let viewLanguage: EditorLanguage | null = null;
 const editability = new Compartment();
 
-type MenuAction = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "save";
+type MenuAction =
+  | "undo"
+  | "redo"
+  | "cut"
+  | "copy"
+  | "paste"
+  | "selectAll"
+  | "save"
+  | "foldAll"
+  | "unfoldAll";
 type ClipboardAction = "copy" | "cut" | "paste";
 type ClipboardRequest = {
   action: ClipboardAction;
@@ -140,6 +152,8 @@ function menuDisabled(action: MenuAction) {
     case "paste":
       return !state.editable;
     case "selectAll":
+    case "foldAll":
+    case "unfoldAll":
       return false;
     case "save":
       return !state.editable || !state.dirty || state.saving;
@@ -151,9 +165,16 @@ async function runMenu(action: MenuAction) {
   const current = tab.value;
   closeMenu();
   if (!live || !current) return;
-  if (current.restorePending && action !== "copy" && action !== "selectAll") return;
+  if (current.restorePending && !["copy", "selectAll", "foldAll", "unfoldAll"].includes(action))
+    return;
   live.focus();
   switch (action) {
+    case "foldAll":
+      foldAllFileCode(live);
+      break;
+    case "unfoldAll":
+      unfoldAllFileCode(live);
+      break;
     case "undo":
       undo(live);
       break;
@@ -188,7 +209,9 @@ async function runClipboard(action: ClipboardAction) {
     const wait = cancellableWait<string | void>(
       action === "paste"
         ? readClipboardText()
-        : writeClipboardText(selected.map(({ from, to }) => state.sliceDoc(from, to)).join(state.lineBreak)),
+        : writeClipboardText(
+            selected.map(({ from, to }) => state.sliceDoc(from, to)).join(state.lineBreak),
+          ),
     );
     request.cancel = wait.cancel;
     const result = await wait.result;
@@ -207,15 +230,16 @@ async function runClipboard(action: ClipboardAction) {
     let lineNumber = 1;
     // Match CodeMirror's keyboard paste: distribute equally many lines,
     // otherwise insert the entire text at every selection/cursor.
-    const changes = insert.lines === state.selection.ranges.length
-      ? state.changeByRange((range) => {
-          const line = insert.line(lineNumber++);
-          return {
-            changes: { from: range.from, to: range.to, insert: line.text },
-            range: EditorSelection.cursor(range.from + line.length, -1),
-          };
-        })
-      : state.replaceSelection(insert);
+    const changes =
+      insert.lines === state.selection.ranges.length
+        ? state.changeByRange((range) => {
+            const line = insert.line(lineNumber++);
+            return {
+              changes: { from: range.from, to: range.to, insert: line.text },
+              range: EditorSelection.cursor(range.from + line.length, -1),
+            };
+          })
+        : state.replaceSelection(insert);
     target.dispatch(changes, { userEvent: "input.paste", scrollIntoView: true });
   } catch (reason) {
     if (clipboardPending.value === request && clipboardContextCurrent(request))
@@ -288,6 +312,7 @@ function mount() {
         ]),
         ...editorChrome({ caret: !!current.editable, translate: t }),
         editorEditing(() => current.path),
+        editorFolding({ path: () => current.path, translate: t }),
         languageHighlights.of(lightweightEditorHighlights({ filePath: current.path })),
         fileTheme,
         highlights.of(fileChangeHighlights(hunks)),
@@ -301,11 +326,16 @@ function mount() {
         EditorView.domEventHandlers({
           mousedown: (event, editorView) => {
             if (event.button !== 2) return false;
-            if (!(event.target instanceof Node) || !editorView.contentDOM.contains(event.target)) return false;
+            if (!(event.target instanceof Node) || !editorView.contentDOM.contains(event.target))
+              return false;
             const position = editorView.posAtCoords({ x: event.clientX, y: event.clientY });
-            if (position == null || !editorView.state.selection.ranges.some(
-              (range) => !range.empty && position >= range.from && position <= range.to,
-            )) return false;
+            if (
+              position == null ||
+              !editorView.state.selection.ranges.some(
+                (range) => !range.empty && position >= range.from && position <= range.to,
+              )
+            )
+              return false;
             // WebView can collapse an unfocused selection before contextmenu.
             // A right click inside selected text should keep every range.
             event.preventDefault();
@@ -409,15 +439,21 @@ watch(
   { flush: "post" },
 );
 watch(
-  () => detectLanguage(tab.value?.path),
-  (language) => {
-    if (!view || !tab.value || viewTab !== tab.value || tab.value.loading || viewLanguage === language)
+  () => tab.value?.path,
+  () => {
+    if (!view || !tab.value || viewTab !== tab.value || tab.value.loading) return;
+    const language = detectLanguage(tab.value.path);
+    if (viewLanguage === language) {
+      view.dispatch({});
       return;
+    }
     viewLanguage = language;
     // A renamed file keeps its draft, selection, history and editor instance.
     // Only its language-dependent presentation needs to be replaced.
     view.dispatch({
-      effects: languageHighlights.reconfigure(lightweightEditorHighlights({ filePath: tab.value.path })),
+      effects: languageHighlights.reconfigure(
+        lightweightEditorHighlights({ filePath: tab.value.path }),
+      ),
     });
   },
   { flush: "post" },
@@ -428,8 +464,16 @@ const menuActions = computed(() => {
   const actions: MenuAction[] = selected
     ? ["cut", "copy", "paste", "undo", "redo", "selectAll", "save"]
     : ["undo", "redo", "paste", "selectAll", "save"];
-  return actions;
+  return [...actions, "foldAll", "unfoldAll"] as MenuAction[];
 });
+
+function menuShortcut(action: MenuAction) {
+  const id =
+    action === "foldAll" ? "Editor.FoldAll" : action === "unfoldAll" ? "Editor.UnfoldAll" : null;
+  const definition = id ? getAction(id) : undefined;
+  const chord = definition && shortcutFor(definition)[0];
+  return chord ? formatShortcut(chord) : "";
+}
 </script>
 
 <template>
@@ -498,7 +542,7 @@ const menuActions = computed(() => {
       :open="!!menu"
       :anchor-x="menu?.x ?? 0"
       :anchor-y="menu?.y ?? 0"
-      :width="200"
+      :width="280"
       :estimated-height="menuActions.length * 32"
       @close="closeMenu"
     >
@@ -508,11 +552,15 @@ const menuActions = computed(() => {
           :key="action"
           type="button"
           role="menuitem"
-          class="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none disabled:opacity-40"
+          class="flex w-full items-center justify-between gap-4 rounded px-2 py-1.5 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none disabled:opacity-40"
+          :data-editor-action="action"
           :disabled="menuDisabled(action)"
           @click="runMenu(action)"
         >
-          {{ t(`editor.${action}`) }}
+          <span>{{ t(`editor.${action}`) }}</span>
+          <span v-if="menuShortcut(action)" class="text-muted-foreground">{{
+            menuShortcut(action)
+          }}</span>
         </button>
       </div>
     </ContextMenuSurface>

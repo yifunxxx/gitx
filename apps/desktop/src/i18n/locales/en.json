@@ -26,6 +26,11 @@
     "welcome": "Welcome to gitx"
   },
   "editor": {
+    "fold": "Fold Code Block",
+    "foldedCode": "Folded code",
+    "unfold": "Unfold Code Block",
+    "foldAll": "Fold All",
+    "unfoldAll": "Unfold All",
     "selectNextOccurrenceAction": "Select Word / Next Occurrence",
     "toggleLineCommentAction": "Toggle Line Comment",
     "moveLineUpAction": "Move Line Up",

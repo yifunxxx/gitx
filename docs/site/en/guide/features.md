@@ -39,6 +39,8 @@ Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository s
 | Find in File | `Ctrl+F` | [Steps](./search) |
 | Find Next | `f3` | [Steps](./search) |
 | Find Previous | `Shift+f3` | [Steps](./search) |
+| Fold Code Block | `Ctrl+-` | [Steps](./files) |
+| Fold All | `Ctrl+Shift+-` | [Steps](./files) |
 | Move Line Down | `Alt+↓` | [Steps](./files) |
 | Move Line Up | `Alt+↑` | [Steps](./files) |
 | Replace in File | `Ctrl+h` | [Steps](./search) |
@@ -46,6 +48,8 @@ Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository s
 | Replace Current Match | — | [Steps](./search) |
 | Select Word / Next Occurrence | `Ctrl+D` | [Steps](./files) |
 | Toggle Line Comment | `Ctrl+/` | [Steps](./files) |
+| Unfold Code Block | `Ctrl+=` / `Ctrl+plus` | [Steps](./files) |
+| Unfold All | `Ctrl+Shift+plus` | [Steps](./files) |
 | Find in Files… | `Ctrl+Shift+R` | [Steps](./search) |
 | Go to File… | `Ctrl+P` | [Steps](./search) |
 | Open… | `Ctrl+O` | [Steps](./getting-started) |

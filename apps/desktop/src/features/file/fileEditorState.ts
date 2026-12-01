@@ -1,7 +1,12 @@
 import { Compartment, EditorState, type StateEffect } from "@codemirror/state";
 import { history } from "@codemirror/commands";
-import { parseSource, sourceExtensions, type SourceSnapshot } from "@/components/common/preservedText";
+import {
+  parseSource,
+  sourceExtensions,
+  type SourceSnapshot,
+} from "@/components/common/preservedText";
 import { editorSearchState } from "@/features/editor/editorSearch";
+import { editorFoldingState } from "@/features/editor/editorFolding";
 
 // Component callbacks and view-specific extensions are removed before caching.
 // Only document state survives; hidden tabs do not retain EditorViews or DOM.
@@ -22,6 +27,7 @@ export function createFileEditorState(text: string) {
       sourceExtensions(source),
       history(),
       editorSearchState,
+      editorFoldingState,
       // Selection is document state and must survive removing view callbacks.
       EditorState.allowMultipleSelections.of(true),
       fileViewConfig.of([]),

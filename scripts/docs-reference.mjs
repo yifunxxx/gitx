@@ -26,7 +26,7 @@ const lookup = (lang, key) => key?.split('.').reduce((value, k) => value?.[k], t
 export const coverage = {
   'getting-started': ['File.OpenFolder', 'Git.Init', 'Start.Use.Vcs', 'Git.Clone'],
   workspace: ['Git.RefreshStatus', 'ToolWindow.ShowFile', 'ToolWindow.ShowCommit', 'Git.Commit.Tw.Docked', 'Git.Commit.Tw.Window', 'Git.Commit.Tw.Float', 'Git.Commit.ToggleControls', 'Vcs.Operations.Popup'],
-  files: ['File.Save', 'Editor.SelectNextOccurrence', 'Editor.ToggleLineComment', 'Editor.MoveLineUp', 'Editor.MoveLineDown', 'Editor.CopyLineUp', 'Editor.CopyLineDown', 'Editor.DeleteLine'],
+  files: ['Editor.Fold', 'Editor.Unfold', 'Editor.FoldAll', 'Editor.UnfoldAll', 'File.Save', 'Editor.SelectNextOccurrence', 'Editor.ToggleLineComment', 'Editor.MoveLineUp', 'Editor.MoveLineDown', 'Editor.CopyLineUp', 'Editor.CopyLineDown', 'Editor.DeleteLine'],
   search: ['File.FindInFiles', 'File.ReplaceInFiles', 'File.GoToFile', 'Editor.Find', 'Editor.Replace', 'Editor.FindNext', 'Editor.FindPrevious', 'Editor.ReplaceNext', 'Editor.ReplaceAll'],
   commit: ['Git.Add', 'Git.Stage.Add', 'Git.Stage.Reset', 'CheckinProject', 'Git.Commit.And.Push', 'ChangesView.NewChangeList', 'Git.Ignore.File', 'Git.OpenExcludeFile'],
   diff: ['Diff.ShowDiff'],

@@ -3,6 +3,62 @@ import { canEditFile, runFileEditorAction } from "@/features/editor/editorEditin
 
 export function registerEditorEditingActions() {
   registerAction({
+    id: "Editor.Fold",
+    title: "Fold Code Block",
+    titleKey: "editor.fold",
+    scope: "editor",
+    shortcutContext: "file-editor",
+    defaultShortcuts: { mac: ["mod+-"], win: ["mod+-"], linux: ["mod+-"] },
+    enabled: () => canEditFile("Editor.Fold"),
+    async run() {
+      runFileEditorAction("Editor.Fold");
+    },
+  });
+  registerAction({
+    id: "Editor.Unfold",
+    title: "Unfold Code Block",
+    titleKey: "editor.unfold",
+    scope: "editor",
+    shortcutContext: "file-editor",
+    defaultShortcuts: {
+      mac: ["mod+=", "mod+plus"],
+      win: ["mod+=", "mod+plus"],
+      linux: ["mod+=", "mod+plus"],
+    },
+    enabled: () => canEditFile("Editor.Unfold"),
+    async run() {
+      runFileEditorAction("Editor.Unfold");
+    },
+  });
+  registerAction({
+    id: "Editor.FoldAll",
+    title: "Fold All Code Blocks",
+    titleKey: "editor.foldAll",
+    scope: "editor",
+    shortcutContext: "file-editor",
+    defaultShortcuts: { mac: ["mod+shift+-"], win: ["mod+shift+-"], linux: ["mod+shift+-"] },
+    enabled: () => canEditFile("Editor.FoldAll"),
+    async run() {
+      runFileEditorAction("Editor.FoldAll");
+    },
+  });
+  registerAction({
+    id: "Editor.UnfoldAll",
+    title: "Unfold All Code Blocks",
+    titleKey: "editor.unfoldAll",
+    scope: "editor",
+    shortcutContext: "file-editor",
+    defaultShortcuts: {
+      mac: ["mod+shift+plus"],
+      win: ["mod+shift+plus"],
+      linux: ["mod+shift+plus"],
+    },
+    enabled: () => canEditFile("Editor.UnfoldAll"),
+    async run() {
+      runFileEditorAction("Editor.UnfoldAll");
+    },
+  });
+  registerAction({
     id: "Editor.SelectNextOccurrence",
     title: "Select Word / Next Occurrence",
     titleKey: "editor.selectNextOccurrenceAction",

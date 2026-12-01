@@ -44,6 +44,11 @@ it("treats an explicit empty binding as disabled", () => {
 it("compares equivalent mod and ctrl bindings for conflicts", () => {
   expect(findShortcutConflicts("second", "mod+k")).toEqual(["first"]);
 });
+it("reports shifted minus and underscore as the same shortcut", () => {
+  state.actions = [action("fold", "mod+shift+-"), action("other", "mod+9")];
+  expect(normalizeShortcut("ctrl+shift+_")).toBe("ctrl+shift+-");
+  expect(findShortcutConflicts("other", "ctrl+shift+_")).toEqual(["fold"]);
+});
 it("does not arbitrarily execute an ambiguous binding", () => {
   setKeymapOverridesProvider(() => ({ second: ["mod+k"] }));
   expect(
@@ -83,6 +88,10 @@ it.each([
   ["mac", { key: "k", metaKey: true }, "mod+k"],
   ["mac", { key: "k", ctrlKey: true }, "ctrl+k"],
   ["win", { key: "+", code: "Equal", ctrlKey: true, shiftKey: true }, "mod+shift+plus"],
+  ["win", { key: "_", code: "Minus", ctrlKey: true, shiftKey: true }, "mod+shift+-"],
+  ["win", { key: "_", ctrlKey: true, shiftKey: true }, "mod+shift+-"],
+  ["win", { key: "-", code: "NumpadSubtract", ctrlKey: true, shiftKey: true }, "mod+shift+-"],
+  ["win", { key: "+", code: "NumpadAdd", ctrlKey: true, shiftKey: true }, "mod+shift+plus"],
   ["win", { key: " ", ctrlKey: true }, "mod+space"],
   ["win", { key: "ф", code: "KeyA", ctrlKey: true }, "mod+a"],
   ["win", { key: "F8", ctrlKey: true, altKey: true }, "mod+alt+f8"],
