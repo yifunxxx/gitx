@@ -129,11 +129,79 @@ function releaseRowFocus(row: HTMLElement) {
   if (active && row.contains(active)) root.value.focus({ preventScroll: true });
 }
 const vRowIdentity: ObjectDirective<HTMLElement, string | number> = {
-  beforeUpdate(row, { value, oldValue }) {
-    if (value !== oldValue) releaseRowFocus(row);
+  beforeMount(row, { value }) {
+    rowIdentities.set(row, { identity: value });
   },
-  beforeUnmount: releaseRowFocus,
+  beforeUpdate(row, { value, oldValue }) {
+    if (value !== oldValue) {
+      releaseRowFocus(row);
+      rowIdentities.set(row, { identity: value });
+    }
+  },
+  beforeUnmount(row) {
+    releaseRowFocus(row);
+    rowIdentities.delete(row);
+  },
 };
+
+type RowToken = { identity: string | number };
+type PointerRow = { token: RowToken; identity: string | number };
+const rowIdentities = new WeakMap<HTMLElement, RowToken>();
+let pointerOrigin: PointerRow | null = null;
+let lastClick: PointerRow | null = null;
+let doubleClick: PointerRow | null = null;
+function pointerRow(target: EventTarget | null): PointerRow | null {
+  let el = target instanceof Element ? target : null;
+  while (el && el !== root.value) {
+    const token = rowIdentities.get(el as HTMLElement);
+    if (token) return { token, identity: token.identity };
+    el = el.parentElement;
+  }
+  return null;
+}
+function samePointerRow(a: PointerRow | null, b: PointerRow | null) {
+  return a !== null && b !== null && a.token === b.token && a.identity === b.identity;
+}
+function cancelPointerAction(event: MouseEvent) {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+function onPointerAction(event: MouseEvent) {
+  if (!props.recycleKeys) return;
+  const target = pointerRow(event.target);
+  // Keyboard and assistive activation do not belong to an earlier mouse press.
+  if (event.type === "click" && event.detail === 0) {
+    lastClick = doubleClick = null;
+    return;
+  }
+  if (pointerOrigin && !samePointerRow(pointerOrigin, target)) {
+    lastClick = doubleClick = null;
+    cancelPointerAction(event);
+    return;
+  }
+  if (event.type === "click") {
+    const same = samePointerRow(lastClick, target);
+    doubleClick = event.detail > 1 && same ? target : null;
+    if (event.detail > 1 && !same) {
+      lastClick = null;
+      cancelPointerAction(event);
+      return;
+    }
+    lastClick = target;
+  } else if (event.type === "dblclick" && event.detail > 0) {
+    if (!samePointerRow(doubleClick, target)) cancelPointerAction(event);
+    doubleClick = null;
+  }
+}
+function clearPointerActions() {
+  pointerOrigin = lastClick = doubleClick = null;
+}
+function onWindowPointerDown(event: PointerEvent) {
+  pointerOrigin = null;
+  if (!(event.target instanceof Node) || !root.value?.contains(event.target)) {
+    lastClick = doubleClick = null;
+  }
+}
 
 const offsetY = computed(() => rowTop(start.value));
 
@@ -269,6 +337,7 @@ function onScroll(e: Event) {
 }
 
 function onPointerDown(e: PointerEvent) {
+  pointerOrigin = props.recycleKeys ? pointerRow(e.target) : null;
   // Track primary-button hold to defer pagination and anchor changes only.
   // Do NOT suppress hover/title here — that ran on every row click in v0.1.29
   // and, combined with pointer-events:none, swallowed selection entirely.
@@ -276,6 +345,7 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function endPointerGesture(ev?: Event) {
+  if (ev?.type === "pointercancel") clearPointerActions();
   // Losing capture while the button remains held must not resume pagination
   // or anchor changes that would move the native thumb under the pointer.
   if (
@@ -304,6 +374,8 @@ onMounted(() => {
     if (root.value) viewportH.value = root.value.clientHeight || 400;
   });
   ro.observe(el);
+  // Forget old gestures even when the next press starts outside this list.
+  window.addEventListener("pointerdown", onWindowPointerDown, true);
   // Track mouse-up globally so scrollbar thumb drag end is detected even
   // when the pointer leaves the list (Windows native scrollbar).
   window.addEventListener("pointerup", endPointerGesture);
@@ -314,10 +386,13 @@ onMounted(() => {
 });
 
 function endPointerGestureOnBlur() {
+  clearPointerActions();
   endPointerGesture();
 }
 
 onUnmounted(() => {
+  clearPointerActions();
+  window.removeEventListener("pointerdown", onWindowPointerDown, true);
   ro?.disconnect();
   ro = null;
   if (raf) cancelAnimationFrame(raf);
@@ -407,7 +482,12 @@ defineExpose({
       :tabindex="scrollTabindex ?? (recycleKeys ? -1 : undefined)"
       class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]"
       @scroll.passive="onScroll"
-      @pointerdown="onPointerDown"
+      @pointerdown.capture="onPointerDown"
+      @keydown.capture="clearPointerActions"
+      @click.capture="onPointerAction"
+      @dblclick.capture="onPointerAction"
+      @auxclick.capture="onPointerAction"
+      @contextmenu.capture="onPointerAction"
     >
       <!--
         Phantom spacer owns scrollHeight. The window is position:absolute so
