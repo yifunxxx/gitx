@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { fileTheme } from "@/features/editor/editorThemes";
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
   copyLineDown,
@@ -110,7 +110,7 @@ function snapshotMenu(event: MouseEvent | KeyboardEvent): MenuState | null {
   return {
     x: point.x,
     y: point.y,
-    hasSelection: !view.state.selection.main.empty,
+    hasSelection: view.state.selection.ranges.some((range) => !range.empty),
     canUndo: undoDepth(view.state) > 0,
     canRedo: redoDepth(view.state) > 0,
     editable: !!tab.value.editable && !tab.value.restorePending,
@@ -180,26 +180,44 @@ async function runClipboard(action: ClipboardAction) {
   const current = tab.value;
   if (!target || !current || clipboardPending.value) return;
   const state = target.state;
-  const { from, to } = state.selection.main;
+  const selected = state.selection.ranges.filter((range) => !range.empty);
   const request: ClipboardRequest = { action, view: target, tab: current, state };
-  if (!clipboardContextCurrent(request) || (action !== "paste" && from === to)) return;
+  if (!clipboardContextCurrent(request) || (action !== "paste" && !selected.length)) return;
   clipboardFailure.value = null;
   clipboardPending.value = request;
   try {
     const wait = cancellableWait<string | void>(
-      action === "paste" ? readClipboardText() : writeClipboardText(state.sliceDoc(from, to)),
+      action === "paste"
+        ? readClipboardText()
+        : writeClipboardText(selected.map(({ from, to }) => state.sliceDoc(from, to)).join(state.lineBreak)),
     );
     request.cancel = wait.cancel;
     const result = await wait.result;
     if (result.cancelled) return;
     if (clipboardPending.value !== request || !clipboardContextCurrent(request)) return;
     if (action === "copy") return;
+    if (action === "cut") {
+      target.dispatch({
+        changes: selected.map(({ from, to }) => ({ from, to })),
+        userEvent: "delete.cut",
+        scrollIntoView: true,
+      });
+      return;
+    }
     const insert = state.toText(result.value ?? "");
-    target.dispatch({
-      changes: { from, to, insert },
-      selection: { anchor: from + insert.length },
-      userEvent: action === "paste" ? "input.paste" : "delete.cut",
-    });
+    let lineNumber = 1;
+    // Match CodeMirror's keyboard paste: distribute equally many lines,
+    // otherwise insert the entire text at every selection/cursor.
+    const changes = insert.lines === state.selection.ranges.length
+      ? state.changeByRange((range) => {
+          const line = insert.line(lineNumber++);
+          return {
+            changes: { from: range.from, to: range.to, insert: line.text },
+            range: EditorSelection.cursor(range.from + line.length, -1),
+          };
+        })
+      : state.replaceSelection(insert);
+    target.dispatch(changes, { userEvent: "input.paste", scrollIntoView: true });
   } catch (reason) {
     if (clipboardPending.value === request && clipboardContextCurrent(request))
       clipboardFailure.value = { request, message: formatErrorMessage(reason) };
@@ -296,7 +314,7 @@ function mount() {
             menu.value = {
               x: event.clientX,
               y: event.clientY,
-              hasSelection: !editorView.state.selection.main.empty,
+              hasSelection: editorView.state.selection.ranges.some((range) => !range.empty),
               canUndo: undoDepth(editorView.state) > 0,
               canRedo: redoDepth(editorView.state) > 0,
               editable: !!current.editable && !current.restorePending,

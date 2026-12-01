@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick, reactive } from "vue";
 import { EditorView } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { redo, undo } from "@codemirror/commands";
 import { SearchQuery, replaceAll, setSearchQuery } from "@codemirror/search";
 import FileViewer from "./FileViewer.vue";
@@ -798,6 +798,133 @@ it("edits and saves a non-Git file through the same editor component", async () 
   });
   expect(mocks.diffFile).not.toHaveBeenCalled();
   expect(store.tabs[0]!.dirty).toBe(false);
+});
+
+async function multiSelectionFixture(mainIndex = 0, text = "one middle two tail") {
+  mocks.fsReadFile.mockResolvedValueOnce(text);
+  const store = useFileViewerStore();
+  await store.open("multi.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! }, attachTo: document.body });
+  await flushPromises();
+  const cm = editor(wrapper);
+  const selection = EditorSelection.create([
+    EditorSelection.range(3, 0),
+    EditorSelection.cursor(5),
+    EditorSelection.range(11, 14),
+  ], mainIndex);
+  cm.dispatch({ selection });
+  // happy-dom fires selectionchange synchronously inside focus(), collapsing
+  // secondary ranges. Real focus/menu/undo behavior is covered in Chromium.
+  vi.spyOn(cm, "focus").mockImplementation(() => {});
+  return { store, wrapper, cm, selection };
+}
+
+it.each([0, 1, 2])("multi-selection copy includes all selected fragments with main range %i", async (mainIndex) => {
+  const { wrapper, cm, selection } = await multiSelectionFixture(mainIndex);
+  await clickEditorMenu(wrapper, "copy");
+  expect(navigator.clipboard.writeText).toHaveBeenCalledExactlyOnceWith("one\ntwo");
+  expect(cm.state.selection.eq(selection)).toBe(true);
+  expect(cm.state.doc.toString()).toBe("one middle two tail");
+});
+
+it.each([0, 1, 2])("multi-selection cut removes every selected range and preserves other cursors (%i)", async (mainIndex) => {
+  const { store, wrapper, cm, selection } = await multiSelectionFixture(mainIndex);
+  const request = deferred();
+  vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(request.promise);
+  await clickEditorMenu(wrapper, "cut");
+  expect(navigator.clipboard.writeText).toHaveBeenCalledExactlyOnceWith("one\ntwo");
+  expect(store.tabs[0]!.text).toBe("one middle two tail");
+  cm.contentDOM.blur();
+  request.resolve(undefined);
+  await flushPromises();
+  expect(store.tabs[0]!.text).toBe(" middle  tail");
+  expect(cm.state.selection.ranges.map((r) => [r.from, r.to])).toEqual([[0, 0], [2, 2], [8, 8]]);
+  expect(cm.state.selection.mainIndex).toBe(mainIndex);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe("one middle two tail");
+  expect(cm.state.selection.eq(selection)).toBe(true);
+  expect(redo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(" middle  tail");
+  expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["X", "X mXiddle X tail"],
+  ["A\nB\nC", "A mBiddle C tail"],
+  ["A\r\nB\r\nC", "A mBiddle C tail"],
+  ["A\rB\rC", "A mBiddle C tail"],
+  ["A\nB", "A\nB mA\nBiddle A\nB tail"],
+  ["", " middle  tail"],
+])("multi-selection paste distributes or repeats %j at all ranges", async (input, expected) => {
+  const { store, wrapper, cm, selection } = await multiSelectionFixture(1);
+  const request = deferred();
+  vi.mocked(navigator.clipboard.readText).mockReturnValueOnce(request.promise);
+  await clickEditorMenu(wrapper, "paste");
+  cm.contentDOM.blur();
+  request.resolve(input);
+  await flushPromises();
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(cm.state.selection.ranges).toHaveLength(3);
+  expect(cm.state.selection.mainIndex).toBe(1);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe("one middle two tail");
+  expect(cm.state.selection.eq(selection)).toBe(true);
+  expect(redo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();
+});
+
+it("multi-selection paste preserves BOM and mixed endings through save and undo", async () => {
+  const original = "\uFEFFone\r\nmiddle\r\ntwo\rtail\n";
+  const { store, wrapper, cm } = await multiSelectionFixture(0, original);
+  cm.dispatch({ selection: EditorSelection.create([
+    EditorSelection.range(1, 4), EditorSelection.range(12, 15),
+  ], 1) });
+  const request = deferred();
+  vi.mocked(navigator.clipboard.readText).mockReturnValueOnce(request.promise);
+  await clickEditorMenu(wrapper, "paste");
+  request.resolve("X\nY\nZ");
+  await flushPromises();
+  const expected = "\uFEFFX\r\nY\r\nZ\r\nmiddle\r\nX\r\nY\r\nZ\rtail\n";
+  expect(store.tabs[0]!.text).toBe(expected);
+  expect(await store.saveActive()).toBe(true);
+  expect(mocks.fileWriteWorktree).toHaveBeenLastCalledWith(expect.objectContaining({ content: expected }));
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe(original);
+});
+
+it.each(["cut", "paste"])("multi-selection %s ignores a result after only a secondary range changes", async (action) => {
+  const { store, wrapper, cm } = await multiSelectionFixture(0);
+  const request = deferred();
+  const method = vi.mocked(action === "cut" ? navigator.clipboard.writeText : navigator.clipboard.readText);
+  method.mockReturnValueOnce(request.promise);
+  await clickEditorMenu(wrapper, action);
+  cm.contentDOM.blur();
+  cm.dispatch({ selection: EditorSelection.create([
+    cm.state.selection.main,
+    EditorSelection.cursor(7),
+    EditorSelection.range(11, 14),
+  ], 0) });
+  request.resolve(action === "cut" ? undefined : "new");
+  await flushPromises();
+  expect(store.tabs[0]!.text).toBe("one middle two tail");
+  expect(cm.state.selection.ranges[1]!.head).toBe(7);
+});
+
+it("multi-selection cut leaves every fragment intact on write failure and retries the full selection", async () => {
+  const { store, wrapper, cm } = await multiSelectionFixture(2);
+  vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error("clipboard busy"));
+  await clickEditorMenu(wrapper, "cut");
+  expect(store.tabs[0]!.text).toBe("one middle two tail");
+  expect(wrapper.get('[role="alert"]').text()).toContain("clipboard busy");
+  const retry = deferred();
+  vi.mocked(navigator.clipboard.writeText).mockReturnValueOnce(retry.promise);
+  await wrapper.get("[data-clipboard-retry]").trigger("click");
+  cm.contentDOM.blur();
+  retry.resolve(undefined);
+  await flushPromises();
+  expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith("one\ntwo");
+  expect(store.tabs[0]!.text).toBe(" middle  tail");
 });
 
 async function clipboardFixture(action: string) {
