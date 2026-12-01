@@ -79,6 +79,8 @@ Right-click inside selected text to keep every selection and open the Copy/Cut m
 
 These defaults apply to file editor text: `Ctrl+D` selects the next occurrence and `Ctrl+Shift+K` deletes a line. Outside that text, Show Diff in Changes and the global Push action keep their existing defaults. Search fields, terminals, and dialogs do not run file line edits. Read-only and restoring files reject writing commands. Keymap checks for collisions with Save, file search, and other actions that can run in editor text.
 
+Renaming an open file to a different extension updates its syntax colors immediately; changing it to plain text removes the previous language colors. Unsaved text, cursors, selections, and undo history stay intact. Saving writes to the renamed path.
+
 Text edits, in-file replacements, and saves preserve existing LF, CRLF, or CR separators at untouched positions, including mixed endings and a UTF-8 BOM. New lines use the first separator found in the file, or LF if the file has none. Undo restores deleted original separators, and the same rules apply when editing after a save.
 
 The File tree, search results, and Commit's **Open File** read the complete UTF-8 text from disk using the same rules, without the former 5 MiB cutoff. Binary, invalid UTF-8, and unreadable files show a read-only message and cannot be saved as text. Editing needs memory for the entire document; large files omit the optional HEAD gutter comparison. A failed HEAD comparison does not prevent opening valid disk text. Resolve conflicts before saving normally. Find in File searches drafts; global search reads disk. See [search and replace](./search).

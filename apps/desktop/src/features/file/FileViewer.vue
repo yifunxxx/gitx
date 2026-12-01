@@ -14,7 +14,11 @@ import {
 } from "@codemirror/commands";
 import { fileChangeHighlights } from "./fileChangeHighlights";
 import { editorChrome } from "@/features/editor/editorChrome";
-import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
+import {
+  detectLanguage,
+  lightweightEditorHighlights,
+  type EditorLanguage,
+} from "@/features/editor/lightweightHighlight";
 import { editorEditing, fileDefaultKeymap } from "@/features/editor/editorEditing";
 import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
@@ -37,6 +41,8 @@ let viewGeneration = 0;
 let viewEditable = false;
 let viewText = "";
 const highlights = new Compartment();
+const languageHighlights = new Compartment();
+let viewLanguage: EditorLanguage | null = null;
 const editability = new Compartment();
 
 type MenuAction = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "save";
@@ -83,6 +89,7 @@ function release() {
   view?.destroy();
   view = null;
   viewTab = null;
+  viewLanguage = null;
 }
 
 function closeMenu() {
@@ -251,6 +258,7 @@ function mount() {
   viewGeneration = current.loadGeneration;
   viewEditable = current.editable;
   viewText = current.text;
+  viewLanguage = detectLanguage(current.path);
   const hunks = current.hunks;
   view = new EditorView({
     parent: host.value,
@@ -278,7 +286,7 @@ function mount() {
         ]),
         ...editorChrome({ caret: !!current.editable, translate: t }),
         editorEditing(() => current.path),
-        ...lightweightEditorHighlights({ filePath: current.path }),
+        languageHighlights.of(lightweightEditorHighlights({ filePath: current.path })),
         fileTheme,
         highlights.of(fileChangeHighlights(hunks)),
         EditorView.updateListener.of((update) => {
@@ -395,6 +403,20 @@ watch(
     if (!view || viewTab !== tab.value || !tab.value || !hunks || tab.value.dirty) return;
     // Updating saved line marks must preserve the draft, selection and undo history.
     view.dispatch({ effects: highlights.reconfigure(fileChangeHighlights(hunks)) });
+  },
+  { flush: "post" },
+);
+watch(
+  () => detectLanguage(tab.value?.path),
+  (language) => {
+    if (!view || !tab.value || viewTab !== tab.value || tab.value.loading || viewLanguage === language)
+      return;
+    viewLanguage = language;
+    // A renamed file keeps its draft, selection, history and editor instance.
+    // Only its language-dependent presentation needs to be replaced.
+    view.dispatch({
+      effects: languageHighlights.reconfigure(lightweightEditorHighlights({ filePath: tab.value.path })),
+    });
   },
   { flush: "post" },
 );

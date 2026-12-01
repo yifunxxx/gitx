@@ -154,6 +154,64 @@ it("preserves the editor instance and undo on rename and can reopen the old path
   expect(new Set(store.tabs.map((tab) => tab.id)).size).toBe(2);
 });
 
+it.each([
+  ["script.ts", "script.py", "const value = 1;\n# note\n", "const", "# note"],
+  ["notes.txt", "src/main.rs", "pub fn main() {}", "", "pub"],
+  ["script.py", "notes.txt", "# note\nvalue = 1", "# note", ""],
+] as const)("refreshes syntax when %s becomes %s without replacing the document", async (path, destination, text, before, after) => {
+  mocks.fsReadFile.mockResolvedValue(text);
+  const store = useFileViewerStore();
+  await store.open(path, { folderPath: "C:/plain" });
+  const tab = store.tabs[0]!;
+  const wrapper = mount(FileViewer, { props: { tabId: tab.id } });
+  await flushPromises();
+  const view = editor(wrapper);
+  const tokens = () => wrapper.findAll('.cm-tok-keyword, .cm-tok-comment').map((item) => item.text());
+  if (before) expect(tokens()).toContain(before);
+  else expect(tokens()).toEqual([]);
+  view.dispatch({ changes: { from: view.state.doc.length, insert: " draft" }, selection: { anchor: 1 } });
+  const document = view.state.doc, selection = view.state.selection;
+  store.applyFileMutation("C:/plain", "rename", [{ path, destination }]);
+  await flushPromises();
+  expect(editor(wrapper)).toBe(view);
+  expect(view.state.doc).toBe(document);
+  expect(view.state.selection.eq(selection)).toBe(true);
+  expect(tab.dirty).toBe(true);
+  if (after) expect(tokens()).toContain(after);
+  else expect(tokens()).toEqual([]);
+  if (before && before !== after) expect(tokens()).not.toContain(before);
+  expect(undo(view)).toBe(true);
+  expect(view.state.doc.toString()).toBe(text);
+  expect(redo(view)).toBe(true);
+  expect(view.state.doc.toString()).toBe(text + " draft");
+  await store.save(tab.id);
+  expect(mocks.fsWriteFile).toHaveBeenLastCalledWith(expect.objectContaining({filePath: destination, content: text + " draft"}));
+});
+
+it("keeps same-language directory moves stable and uses renamed syntax after remount", async () => {
+  mocks.fsReadFile.mockResolvedValue("# note\nconst value = 1");
+  const store = useFileViewerStore();
+  await store.open("src/script.ts", { folderPath: "C:/plain" });
+  const tab = store.tabs[0]!;
+  let wrapper = mount(FileViewer, { props: { tabId: tab.id } });
+  await flushPromises();
+  const view = editor(wrapper);
+  const state = view.state;
+  store.applyFileMutation("C:/plain", "move", [{ path: "src", destination: "lib" }]);
+  await flushPromises();
+  expect(tab.path).toBe("lib/script.ts");
+  expect(editor(wrapper)).toBe(view);
+  expect(view.state.doc).toBe(state.doc);
+  expect(view.state.selection.eq(state.selection)).toBe(true);
+  store.applyFileMutation("C:/plain", "rename", [{ path: "lib/script.ts", destination: "lib/script.py" }]);
+  await flushPromises();
+  wrapper.unmount();
+  wrapper = mount(FileViewer, { props: { tabId: tab.id } });
+  await flushPromises();
+  expect(wrapper.find('.cm-tok-comment').text()).toBe("# note");
+  expect(wrapper.findAll('.cm-tok-keyword').map((item) => item.text())).not.toContain("const");
+});
+
 it("displays an asynchronous load failure instead of a blank document", async () => {
   const response = deferred();
   mocks.fsReadFile.mockReturnValue(response.promise);
