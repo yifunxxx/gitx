@@ -242,7 +242,7 @@ watch(filter, () => {
                 :placeholder="t('settings.keymap.recording')"
                 @keydown="onRecordKey"
                 @keyup="onRecordKeyUp"
-                @blur="stopRecording()"
+                @blur="recordingId === row.id && stopRecording()"
               />
               <kbd
                 v-else-if="row.chords.length"

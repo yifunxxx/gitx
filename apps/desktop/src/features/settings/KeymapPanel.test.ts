@@ -291,3 +291,50 @@ it("localizes the incomplete-input feedback and offers help while waiting", asyn
   expect(wrapper.get('[role="alert"]').text()).toContain("The full key combination was not received");
   expect(wrapper.emitted("patch")).toBeUndefined();
 });
+
+// Chromium emits blur synchronously when Vue removes the focused recorder;
+// happy-dom does not. Reproduce that browser event at the removal boundary.
+function blurWhenRemoved(input: Element) {
+  const removeChild = Node.prototype.removeChild;
+  vi.spyOn(Node.prototype, "removeChild").mockImplementation(function <T extends Node>(this: Node, child: T): T {
+    if ((child as Node) === input && document.activeElement === input) {
+      input.dispatchEvent(new FocusEvent("blur"));
+    }
+    return removeChild.call(this, child) as T;
+  });
+}
+
+it.each(["record", "escape"])("restores button focus after %s even when removing the input emits blur", async (action) => {
+  await button("Settings", "重新绑定").trigger("click");
+  const input = wrapper.get("[data-keymap-recorder]");
+  blurWhenRemoved(input.element);
+  await input.trigger("keydown", action === "record" ? { key: "k", ctrlKey: true, altKey: true } : { key: "Escape" });
+  await nextTick();
+  expect(document.activeElement).toBe(button("Settings", "重新绑定").element);
+  expect(wrapper.find("[data-keymap-recorder]").exists()).toBe(false);
+  expect(wrapper.emitted("patch")?.length ?? 0).toBe(action === "record" ? 1 : 0);
+});
+
+it("ignores an old recorder's removal blur when another action starts recording", async () => {
+  await button("Settings", "重新绑定").trigger("click");
+  blurWhenRemoved(wrapper.get("[data-keymap-recorder]").element);
+  await button("Git.Push", "重新绑定").trigger("click");
+  await nextTick();
+  expect(row("Git.Push").find("[data-keymap-recorder]").exists()).toBe(true);
+  expect(document.activeElement).toBe(row("Git.Push").get("input").element);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it.each(["blur", "filter", "disabled", "unmount"])("does not steal focus after %s cancels recording", async (action) => {
+  await button("Settings", "重新绑定").trigger("click");
+  const input = wrapper.get("[data-keymap-recorder]");
+  blurWhenRemoved(input.element);
+  const search = wrapper.get('input[type="search"]');
+  if (action === "blur") (search.element as HTMLInputElement).focus();
+  if (action === "filter") await search.setValue("Settings");
+  if (action === "disabled") await wrapper.setProps({ disabled: true });
+  if (action === "unmount") wrapper.unmount();
+  await nextTick();
+  expect(document.activeElement?.hasAttribute("data-keymap-rebind")).toBe(false);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
