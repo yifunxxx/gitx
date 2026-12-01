@@ -3,6 +3,18 @@ import { canEditFile, runFileEditorAction } from "@/features/editor/editorEditin
 
 export function registerEditorEditingActions() {
   registerAction({
+    id: "Editor.FormatDocument",
+    title: "Format Document",
+    titleKey: "editor.formatDocument",
+    scope: "editor",
+    shortcutContext: "file-editor",
+    defaultShortcuts: { mac: ["mod+alt+l"], win: ["mod+alt+l"], linux: ["mod+alt+l"] },
+    enabled: () => canEditFile("Editor.FormatDocument"),
+    async run() {
+      runFileEditorAction("Editor.FormatDocument");
+    },
+  });
+  registerAction({
     id: "Editor.Fold",
     title: "Fold Code Block",
     titleKey: "editor.fold",

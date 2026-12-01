@@ -63,6 +63,10 @@ Open **Settings → Project Files** to show hidden files, show ignored files, or
 
 ## Text editing limits
 
+Choose **Format Document** in the context menu or press `Ctrl+Alt+L` (`Cmd+Option+L` on macOS). JSON/JSONC, JavaScript/TypeScript, CSS/SCSS/LESS, HTML/Vue, Markdown/MDX and YAML use dedicated formatters. Other supported code languages reindent the document; unknown formats show a message. Valid JSON objects and arrays in plain text files are detected automatically.
+
+Formatting uses two-space indentation. Strict JSON only changes whitespace, preserving large numbers, duplicate keys and string escapes. Invalid JSON or code syntax errors display a reason and keep the original text. Formatting is a single undoable edit; save with `Ctrl+S`. It preserves the BOM, first line-ending style and whether the file ends with a newline. Whole-document formatting normalizes mixed line endings; undo restores their original sequence. Cancel from the progress message, or edit, change selection, rename, switch files or enter restore protection to discard pending results.
+
 Use the arrows beside line numbers to fold or unfold code blocks. `Ctrl+Shift+-` folds all blocks; `Ctrl+Shift++` unfolds all (on the main keyboard, `+` is `Shift+=`). `Ctrl+-` folds the current block and `Ctrl+=` unfolds it; numeric keypad `Ctrl++` also unfolds it. Use Cmd instead of Ctrl on macOS. The context menu offers Fold All / Unfold All. All four commands are available in Find Action and can be rebound in Settings → Keymap.
 
 Fold All includes nested blocks, so opening an outer block leaves its children folded. Folding does not edit the document or mark it unsaved. Folds survive tab switches, and navigating to a search result reveals its containing blocks. Common code uses syntax-based folding; unknown formats use indentation with a 5,000-line / 200,000-character scan limit per block, leaving larger blocks open. Large Fold All operations run in batches; editing, switching files or Unfold All cancels pending work.

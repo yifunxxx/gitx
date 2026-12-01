@@ -41,6 +41,7 @@ Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository s
 | Find Previous | `Shift+f3` | [Steps](./search) |
 | Fold Code Block | `Ctrl+-` | [Steps](./files) |
 | Fold All | `Ctrl+Shift+-` | [Steps](./files) |
+| Format Document | `Ctrl+Alt+l` | [Steps](./files) |
 | Move Line Down | `Alt+↓` | [Steps](./files) |
 | Move Line Up | `Alt+↑` | [Steps](./files) |
 | Replace in File | `Ctrl+h` | [Steps](./search) |

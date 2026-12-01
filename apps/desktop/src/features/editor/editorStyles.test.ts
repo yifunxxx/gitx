@@ -122,6 +122,7 @@ it("bounds file styles across editable/read-only tab switches and reloads", asyn
     tabs: [
       {
         id: "edit",
+        path: "editable.txt",
         text: "editable",
         baseline: "editable",
         hunks: [],
@@ -130,6 +131,7 @@ it("bounds file styles across editable/read-only tab switches and reloads", asyn
       },
       {
         id: "read",
+        path: "read-only.txt",
         text: "read-only",
         baseline: "read-only",
         hunks: [],

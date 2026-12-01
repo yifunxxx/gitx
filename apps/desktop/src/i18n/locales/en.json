@@ -26,6 +26,11 @@
     "welcome": "Welcome to gitx"
   },
   "editor": {
+    "formatDocument": "Format Document",
+    "formatting": "Formatting document…",
+    "formatFailed": "Formatting failed; the document is unchanged. ",
+    "formatUnsupported": "No formatting or indentation rules are available for this file type.",
+    "cancelFormat": "Cancel",
     "fold": "Fold Code Block",
     "foldedCode": "Folded code",
     "unfold": "Unfold Code Block",

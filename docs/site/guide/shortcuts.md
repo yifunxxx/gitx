@@ -14,6 +14,7 @@
 | [查找上一个](./search) | `Shift+f3` | `Shift+f3` |
 | [折叠代码块](./files) | `Ctrl+-` | `Cmd+-` |
 | [全部折叠](./files) | `Ctrl+Shift+-` | `Cmd+Shift+-` |
+| [格式化文档](./files) | `Ctrl+Alt+l` | `Cmd+Option+l` |
 | [向下移动行](./files) | `Alt+↓` | `Option+↓` |
 | [向上移动行](./files) | `Alt+↑` | `Option+↑` |
 | [文件内替换](./search) | `Ctrl+h` | `Cmd+Option+F` |

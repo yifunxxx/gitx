@@ -26,6 +26,11 @@
     "welcome": "欢迎使用 gitx"
   },
   "editor": {
+    "formatDocument": "格式化文档",
+    "formatting": "正在格式化文档…",
+    "formatFailed": "格式化失败，正文未修改。",
+    "formatUnsupported": "此文件类型暂无格式化或自动缩进规则。",
+    "cancelFormat": "取消",
     "fold": "折叠代码块",
     "foldedCode": "已折叠的代码",
     "unfold": "展开代码块",

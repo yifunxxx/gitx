@@ -14,6 +14,7 @@ The table is generated from the registered default bindings. Windows/Linux use C
 | [Find Previous](./search) | `Shift+f3` | `Shift+f3` |
 | [Fold Code Block](./files) | `Ctrl+-` | `Cmd+-` |
 | [Fold All](./files) | `Ctrl+Shift+-` | `Cmd+Shift+-` |
+| [Format Document](./files) | `Ctrl+Alt+l` | `Cmd+Option+l` |
 | [Move Line Down](./files) | `Alt+↓` | `Option+↓` |
 | [Move Line Up](./files) | `Alt+↑` | `Option+↑` |
 | [Replace in File](./search) | `Ctrl+h` | `Cmd+Option+F` |

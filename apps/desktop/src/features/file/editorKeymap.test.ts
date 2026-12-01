@@ -105,6 +105,87 @@ function key(view: EditorView, init: KeyboardEventInit, target: HTMLElement = vi
 }
 const context = { repoIds: [], selection: {}, source: "palette" as const, place: "test" };
 
+it("formats from a localized menu, reports errors, and lets the user cancel or retry", async () => {
+  const workers: any[] = [];
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage: ((event: any) => void) | null = null;
+      onerror = null;
+      onmessageerror = null;
+      postMessage = vi.fn();
+      terminate = vi.fn();
+      constructor() {
+        workers.push(this);
+      }
+    },
+  );
+  try {
+    const { wrapper, view, store } = await fixture();
+    await wrapper.get(".cm-content").trigger("contextmenu");
+    const menu = () =>
+      document.querySelector<HTMLButtonElement>('[data-editor-action="formatDocument"]')!;
+    expect(menu().textContent).toContain("格式化文档");
+    menu().click();
+    await flushPromises();
+    expect(wrapper.get("[data-format-status]").text()).toContain("正在格式化");
+    await wrapper.get(".cm-content").trigger("contextmenu");
+    expect(menu().disabled).toBe(true);
+    workers[0].onmessage({ data: { error: "Invalid syntax" } });
+    await flushPromises();
+    expect(wrapper.get('[data-format-status][role="alert"]').text()).toContain("Invalid syntax");
+    expect(store.tabs[0]!.dirty).toBe(false);
+    menu().click();
+    await flushPromises();
+    await wrapper.get("[data-format-dismiss]").trigger("click");
+    expect(workers[1].terminate).toHaveBeenCalledOnce();
+    expect(wrapper.find("[data-format-status]").exists()).toBe(false);
+    expect(view.state.doc.toString()).toBe("alpha\nbeta\ngamma");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("rebinds or disables formatting immediately and blocks it during restore", async () => {
+  const workers: any[] = [];
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage: ((event: any) => void) | null = null;
+      onerror = null;
+      onmessageerror = null;
+      postMessage = vi.fn();
+      terminate = vi.fn();
+      constructor() {
+        workers.push(this);
+      }
+    },
+  );
+  try {
+    const { view, store } = await fixture();
+    overrides = { "Editor.FormatDocument": [] };
+    key(view, { key: "l", ctrlKey: true, altKey: true });
+    expect(workers).toHaveLength(0);
+    overrides = { "Editor.FormatDocument": ["mod+9"] };
+    expect(key(view, { key: "9", ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(workers).toHaveLength(1);
+    workers[0].onmessage({ data: { text: "alpha\n  beta\n  gamma" } });
+    expect(store.tabs[0]!.dirty).toBe(true);
+    expect(undo(view)).toBe(true);
+    expect(store.tabs[0]!.dirty).toBe(false);
+    const lock = beginWorktreeRestore("repo-A", ["sample.ts"]);
+    try {
+      await flushPromises();
+      key(view, { key: "9", ctrlKey: true });
+      expect(workers).toHaveLength(1);
+    } finally {
+      lock.release();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each(commands)(
   "rebinds %s live and removes the old built-in fallback",
   async (id, original, expected) => {

@@ -11,6 +11,7 @@ import {
 } from "@codemirror/commands";
 import { findActionIdByEvent } from "@/actions/keymap";
 import { selectWordOrNextOccurrence, toggleLineComment } from "./editorSearch";
+import { formatFileDocument } from "./editorFormatting";
 import { foldFileCode, unfoldFileCode, foldAllFileCode, unfoldAllFileCode } from "./editorFolding";
 import {
   copyFileLineDown,
@@ -28,6 +29,7 @@ const commands = {
   "Editor.CopyLineUp": copyFileLineUp,
   "Editor.CopyLineDown": copyFileLineDown,
   "Editor.DeleteLine": deleteFileLine,
+  "Editor.FormatDocument": formatFileDocument,
   "Editor.Fold": foldFileCode,
   "Editor.Unfold": unfoldFileCode,
   "Editor.FoldAll": foldAllFileCode,

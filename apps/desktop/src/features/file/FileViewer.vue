@@ -20,6 +20,12 @@ import {
   type EditorLanguage,
 } from "@/features/editor/lightweightHighlight";
 import { editorEditing, fileDefaultKeymap } from "@/features/editor/editorEditing";
+import {
+  editorFormatting,
+  formatFileDocument,
+  cancelFileFormatting,
+  type FormattingStatus,
+} from "@/features/editor/editorFormatting";
 import { editorFolding, foldAllFileCode, unfoldAllFileCode } from "@/features/editor/editorFolding";
 import { formatShortcut, shortcutFor } from "@/actions/keymap";
 import { getAction } from "@/actions/registry";
@@ -57,6 +63,7 @@ type MenuAction =
   | "selectAll"
   | "save"
   | "foldAll"
+  | "formatDocument"
   | "unfoldAll";
 type ClipboardAction = "copy" | "cut" | "paste";
 type ClipboardRequest = {
@@ -83,9 +90,17 @@ type MenuState = {
   saving: boolean;
 };
 const menu = ref<MenuState | null>(null);
+const formatting = shallowRef<FormattingStatus>({ busy: false });
+
+function dismissFormatting() {
+  if (view) cancelFileFormatting(view);
+  formatting.value = { busy: false };
+  view?.focus();
+}
 
 function release() {
   closeMenu();
+  formatting.value = { busy: false };
   clipboardPending.value?.cancel?.();
   clipboardPending.value = null;
   clipboardFailure.value = null;
@@ -151,6 +166,8 @@ function menuDisabled(action: MenuAction) {
       return !state.hasSelection;
     case "paste":
       return !state.editable;
+    case "formatDocument":
+      return !state.editable || formatting.value.busy;
     case "selectAll":
     case "foldAll":
     case "unfoldAll":
@@ -169,6 +186,9 @@ async function runMenu(action: MenuAction) {
     return;
   live.focus();
   switch (action) {
+    case "formatDocument":
+      formatFileDocument(live);
+      break;
     case "foldAll":
       foldAllFileCode(live);
       break;
@@ -313,6 +333,12 @@ function mount() {
         ...editorChrome({ caret: !!current.editable, translate: t }),
         editorEditing(() => current.path),
         editorFolding({ path: () => current.path, translate: t }),
+        editorFormatting({
+          path: () => current.path,
+          onStatus: (status) => {
+            if (tab.value === current && viewTab === current) formatting.value = status;
+          },
+        }),
         languageHighlights.of(lightweightEditorHighlights({ filePath: current.path })),
         fileTheme,
         highlights.of(fileChangeHighlights(hunks)),
@@ -464,12 +490,18 @@ const menuActions = computed(() => {
   const actions: MenuAction[] = selected
     ? ["cut", "copy", "paste", "undo", "redo", "selectAll", "save"]
     : ["undo", "redo", "paste", "selectAll", "save"];
-  return [...actions, "foldAll", "unfoldAll"] as MenuAction[];
+  return [...actions, "formatDocument", "foldAll", "unfoldAll"] as MenuAction[];
 });
 
 function menuShortcut(action: MenuAction) {
   const id =
-    action === "foldAll" ? "Editor.FoldAll" : action === "unfoldAll" ? "Editor.UnfoldAll" : null;
+    action === "formatDocument"
+      ? "Editor.FormatDocument"
+      : action === "foldAll"
+        ? "Editor.FoldAll"
+        : action === "unfoldAll"
+          ? "Editor.UnfoldAll"
+          : null;
   const definition = id ? getAction(id) : undefined;
   const chord = definition && shortcutFor(definition)[0];
   return chord ? formatShortcut(chord) : "";
@@ -480,7 +512,7 @@ function menuShortcut(action: MenuAction) {
   <div
     v-if="tab"
     class="flex h-full min-h-0 flex-col"
-    :aria-busy="tab.restorePending || !!clipboardPending || undefined"
+    :aria-busy="tab.restorePending || !!clipboardPending || formatting.busy || undefined"
     @keydown="
       ($event.key === 'ContextMenu' || ($event.shiftKey && $event.key === 'F10')) &&
       openMenu($event)
@@ -527,6 +559,34 @@ function menuShortcut(action: MenuAction) {
         @click="dismissClipboardFailure"
       >
         {{ t("editor.dismissClipboard") }}
+      </button>
+    </div>
+    <div
+      v-if="formatting.busy || formatting.error || formatting.unsupported"
+      data-format-status
+      :role="formatting.error ? 'alert' : 'status'"
+      class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs"
+    >
+      <span
+        class="max-h-24 min-w-0 flex-1 overflow-auto break-words"
+        :class="formatting.error ? 'text-destructive' : 'text-muted-foreground'"
+      >
+        {{
+          formatting.busy
+            ? t("editor.formatting")
+            : formatting.unsupported
+              ? t("editor.formatUnsupported")
+              : t("editor.formatFailed")
+        }}
+        <template v-if="formatting.error">{{ formatting.error }}</template>
+      </span>
+      <button
+        type="button"
+        data-format-dismiss
+        class="shrink-0 rounded px-1 hover:bg-accent focus-visible:outline-2"
+        @click="dismissFormatting"
+      >
+        {{ formatting.busy ? t("editor.cancelFormat") : t("editor.dismissClipboard") }}
       </button>
     </div>
     <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">Loading…</div>
