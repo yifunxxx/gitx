@@ -370,9 +370,25 @@ const indexLabel = computed(() => {
   return t("log.indexed", { count: st.commitCount });
 });
 
-function visibleRefs(refs: string[]) {
-  const list = log.showTagNames ? refs : refs.filter((r) => !r.startsWith("tag:"));
-  return log.compactRefs ? list.slice(0, 2) : list;
+function visibleRefs(refs: string[], limit = log.compactRefs ? 2 : Infinity) {
+  if (log.showTagNames) return refs.length <= limit ? refs : refs.slice(0, limit);
+  const names: string[] = [];
+  for (const name of refs) {
+    if (name.startsWith("tag:")) continue;
+    names.push(name);
+    if (names.length === limit) break;
+  }
+  return names;
+}
+
+function commitOptionAttrs(commit: LogCommit) {
+  const [firstRef, secondRef, thirdRef] = visibleRefs(commit.refs, 3);
+  const context = [commit.author, formatTime(commit.authorTime), firstRef, secondRef].filter(Boolean);
+  if (thirdRef) context.push(t("log.moreRefs"));
+  return {
+    "aria-label": commit.subject.trim() ? `${commit.subject} (${commit.shortSha})` : commit.shortSha,
+    "aria-description": context.join(", "),
+  };
 }
 
 watch(
@@ -859,6 +875,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       type="button"
                       class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                       role="option"
+                      v-bind="commitOptionAttrs(c)"
                       :aria-selected="selectedSet.has(c.sha)"
                       :tabindex="
                         log.selectedSha === c.sha || (!log.selectedSha && idx === 0) ? 0 : -1
@@ -956,6 +973,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       type="button"
                       class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                       role="option"
+                      v-bind="commitOptionAttrs(row.commit)"
                       :aria-selected="selectedSet.has(row.commit.sha)"
                       :tabindex="log.selectedSha === row.commit.sha ? 0 : -1"
                       @keydown="onCommitKeydown(row.commit.sha, $event)"

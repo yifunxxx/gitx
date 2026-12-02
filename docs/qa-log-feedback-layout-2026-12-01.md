@@ -32,3 +32,5 @@ LogView 将筛选标签、定位未命中和加载状态放在左右两栏共同
 0.1.67 独立 Windows debug 构建的 SHA256 为 `5f393abc244df9ed5243f4faeb4986ef4c923ccff72abcbcce8afc3a56c0a964`。在 6001 个引用的无远程仓库中，第一次侧栏双击检出 local/0001。只读原生事件显示两次点击的目标一致，行顶同为 700.40625px，第二次按下时 `aria-busy` 为 true。界面显示检出进度，磁盘 `git symbolic-ref HEAD` 确认目标引用。搜索 main 再次双击，界面与磁盘都恢复到 main。原生记录位于 `native/click-events.json`、`checked-out-head.txt`、`checked-out.png` 和 `restored.png`。
 
 7 个测试进程退出后，引用、索引树、配置、工作树、文件和个人设置均与基线一致。专用设置已归档。12 月 1 日的独立测试程序也已退出，旧现场单独核对恢复。用户使用的安装版未变动。
+
+功能提交 `68494d768e951da8a86cf0a7fb534447f2a777ab` 已推送至 `codex/checkout-target-safety`，远端完整 SHA 一致。对应 CI 46800502659 前端与 Rust 检查通过。E2E 作业为占位。

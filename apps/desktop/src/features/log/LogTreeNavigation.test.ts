@@ -106,6 +106,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it.each(["flat", "tree"])("identifies commits independently of graph and badge text in %s mode", async (mode) => {
+  const log = useLogStore();
+  const tags = Array.from({ length: 300 }, (_, index) => `tag: v${index}`);
+  const refs = ["HEAD -> main", ...tags, "origin/main"];
+  const first = { ...commit("1111111", ["2222222"], refs), subject: "Fix navigation" };
+  const next = { ...commit("2222222"), subject: first.subject };
+  log.commits = [first, next];
+  mocks.settings.settings.git.logListMode = mode;
+  await renderFrame();
+  const options = () => wrapper.findAll('[role="option"]');
+  expect(options().map((option) => option.attributes("aria-label"))).toEqual([
+    "Fix navigation (1111111)", "Fix navigation (2222222)",
+  ]);
+  const description = () => options()[0]!.attributes("aria-description");
+  expect(description()).toContain("QA");
+  expect(description()).toContain("HEAD -> main, tag: v0, log.moreRefs");
+  log.compactRefs = false;
+  await renderFrame();
+  expect(options()[0]!.text()).toContain("tag: v299");
+  expect(description()).not.toContain("tag: v299");
+  log.showTagNames = false;
+  await renderFrame();
+  expect(description()).toContain("HEAD -> main, origin/main");
+  expect(description()).not.toMatch(/tag:|log.moreRefs/);
+
+  log.commits = [{ ...next, subject: " ", author: "Another author" }];
+  await renderFrame();
+  expect(options()[0]!.attributes("aria-label")).toBe("2222222");
+  expect(description()).toContain("Another author");
+  expect(description()).not.toContain("main");
+});
+
 function row(sha: string) {
   return wrapper
     .findAll('[role="option"]')
