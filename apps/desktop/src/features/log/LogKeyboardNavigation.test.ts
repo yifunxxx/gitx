@@ -10,8 +10,10 @@ const m = vi.hoisted(() => ({
   workspace: {} as any,
   settings: {} as any,
   backend: { logCommitDetails: vi.fn(), logChangedFiles: vi.fn() },
+  copy: vi.fn(),
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => m.backend }));
+vi.mock("@/lib/clipboard", () => ({ writeClipboardText: m.copy }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => m.settings }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [] }) }));
@@ -231,6 +233,118 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     expect(log().selectedSha).toBe("c80");
     expect(document.activeElement).toBe(row(80));
     expect(log().detailsLoading).toBe(true);
+  });
+  it("returns to the original commit after a background prepend recycles its button", async () => {
+    await create(mode);
+    const originalButton = row(0);
+    key(originalButton, "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    await render();
+    expect(row(-1)).toBe(originalButton);
+    expect(log().selectedSha).toBe("c0");
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(0));
+    key(document.activeElement!, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+  });
+  it("returns by SHA after a background reorder and metadata replacement", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    const [first, second, ...rest] = log().commits;
+    log().commits = [second!, { ...first!, author: "Updated author" }, ...rest];
+    await render();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(0));
+    expect(row(0).getAttribute("aria-description")).toContain("Updated author");
+  });
+  it("returns by SHA when a background refresh closes the menu in the same update", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    // Background loads publish the surviving selection even when its SHA is unchanged.
+    log().selectedShas = [...log().selectedShas];
+    await render();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    // Flat graph layout can settle after menu unmount and send focus to the port.
+    expect([port, row(0)]).toContain(document.activeElement);
+    key(document.activeElement!, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it("activates the captured commit and returns focus after its DOM is recycled", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    await render();
+    key(document.activeElement!, "Enter");
+    await render();
+    expect(m.copy).toHaveBeenCalledExactlyOnceWith("c0");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(row(0));
+  });
+  it("returns to the list when the original commit is outside the mounted window", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    port.scrollTop = 2200;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(wrapper.find('[data-commit-sha="c0"]').exists()).toBe(false);
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(port);
+    expect(log().selectedSha).toBe("c0");
+    key(port, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it("recovers from a removed commit with Home without selecting its recycled row", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = log().commits.slice(1);
+    await render();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(port);
+    expect(log().selectedSha).toBe("c0");
+    key(port, "Home");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it("does not return to a row from a previous repository", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    m.workspace.generation++;
+    await render();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+  it("keeps focus deliberately moved to the filter when a menu closes", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    await render();
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    key(document.querySelector('[role="menuitem"]')!, "Escape");
+    await render();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(input);
   });
   it("does not focus rows after navigation or disposal invalidates the request", async () => {
     await create(mode);

@@ -12,6 +12,8 @@ const props = withDefaults(
     minWidthClass?: string;
     label?: string;
     role?: "menu" | "dialog";
+    /** Resolve the opener by logical identity when its DOM can be recycled. */
+    resolveReturnFocus?: () => HTMLElement | null;
   }>(),
   {
     width: 240,
@@ -25,6 +27,7 @@ const emit = defineEmits<{ close: [] }>();
 
 const panel = ref<HTMLElement | null>(null);
 let previousFocus: HTMLElement | null = null;
+let resolveReturnFocus: (() => HTMLElement | null) | undefined;
 let ownedPanel: HTMLElement | null = null;
 let lastFocused: HTMLElement | null = null;
 let observer: MutationObserver | undefined;
@@ -72,12 +75,11 @@ function syncItems() {
 }
 function restoreFocus() {
   const active = document.activeElement;
-  if (
-    previousFocus?.isConnected &&
-    visible(previousFocus) &&
-    (active === document.body || (active && ownedPanel?.contains(active)))
-  )
-    previousFocus.focus({ preventScroll: true });
+  if (active !== document.body && !(active && ownedPanel?.contains(active))) return;
+  // A supplied resolver returning null invalidates the opener; never fall back
+  // to its old DOM node, which may now represent an unrelated list item.
+  const target = resolveReturnFocus ? resolveReturnFocus() : previousFocus;
+  if (target?.isConnected && visible(target)) target.focus({ preventScroll: true });
 }
 function endSession() {
   ++generation;
@@ -86,6 +88,7 @@ function endSession() {
   observer = undefined;
   restoreFocus();
   previousFocus = ownedPanel = lastFocused = null;
+  resolveReturnFocus = undefined;
 }
 watch(
   () => props.open,
@@ -97,6 +100,7 @@ watch(
     const request = ++generation;
     window.addEventListener("resize", onViewportResize);
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    resolveReturnFocus = props.resolveReturnFocus;
     await nextTick();
     if (disposed || !props.open || request !== generation || !panel.value) return;
     ownedPanel = panel.value;

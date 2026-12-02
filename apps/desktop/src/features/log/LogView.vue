@@ -21,7 +21,7 @@ import { formatErrorMessage } from "@/lib/errors";
 import { cloneJson } from "@/lib/clone";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
-import { useLogContextMenus } from "./useLogContextMenus";
+import { useLogContextMenus, type LogMenuTarget } from "./useLogContextMenus";
 import {
   Select,
   SelectContent,
@@ -608,6 +608,30 @@ const commitListRef = ref<{
   scrollToIndex: (index: number, align?: "nearest" | "center") => void;
 } | null>(null);
 
+function commitMenuFocusTarget(menu: LogMenuTarget) {
+  if (!menu.current()) return null;
+  const port = commitListRef.value?.el;
+  if (!port) return null;
+  return (
+    Array.from(port.querySelectorAll<HTMLElement>("[data-commit-sha]")).find(
+      (row) => row.dataset.commitSha === menu.sha,
+    ) ?? port
+  );
+}
+
+function onCommitListKeydown(event: KeyboardEvent) {
+  if (event.target !== commitListRef.value?.el) return;
+  // Virtualization can return focus to the scrollport after the original menu
+  // row leaves the visible window. Navigation still follows the selected SHA.
+  const sha = log.selectedSha;
+  if (sha && commitNavigation.value.positions.has(sha)) {
+    void onCommitKeydown(sha, event);
+  } else if (event.key === "Home" || event.key === "End") {
+    const first = commitNavigation.value.shas[0];
+    if (first) void onCommitKeydown(first, event);
+  }
+}
+
 function onListScroll(e: Event) {
   const el = e.target as HTMLElement;
   if (!el) return;
@@ -907,12 +931,14 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
                   @scroll="onListScroll"
+                  @keydown="onCommitListKeydown"
                 >
                   <template #default="{ item: c, index: idx }">
                     <button
                       type="button"
                       class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                       role="option"
+                      :data-commit-sha="c.sha"
                       v-bind="commitOptionAttrs(c)"
                       :aria-selected="selectedSet.has(c.sha)"
                       :tabindex="
@@ -998,6 +1024,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
                   @scroll="onListScroll"
+                  @keydown="onCommitListKeydown"
                 >
                   <template #default="{ item: row }">
                     <div
@@ -1011,6 +1038,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       type="button"
                       class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                       role="option"
+                      :data-commit-sha="row.commit.sha"
                       v-bind="commitOptionAttrs(row.commit)"
                       :aria-selected="selectedSet.has(row.commit.sha)"
                       :tabindex="log.selectedSha === row.commit.sha ? 0 : -1"
@@ -1185,6 +1213,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
       :anchor-y="ctx.y"
       :width="260"
       :estimated-height="420"
+      :resolve-return-focus="() => commitMenuFocusTarget(menu)"
       @close="closeCtx"
     >
       <button
