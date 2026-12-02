@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { codeFolding, foldEffect, unfoldEffect } from "@codemirror/language";
 import { history, undo } from "@codemirror/commands";
 import {
   lightweightEditorHighlights,
@@ -194,4 +195,25 @@ it("keeps summaries separate when the same document changes language", () => {
   expect(new SyntaxBlockContext("markdown").before(doc, 80)).toBe(false);
   expect(new SyntaxBlockContext("ts").before(doc, 80)).toBe(true);
   expect(new SyntaxBlockContext("plain").before(doc, 80)).toBe(false);
+});
+
+it("preserves a block comment below a line with an inline fold", () => {
+  const text = 'const padding = "' + "a".repeat(64) + '"; /* open';
+  const view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({
+      doc: Text.of([text, "const inside = 1;", "*/ const outside = 2;"]),
+      extensions: [codeFolding(), lightweightEditorHighlights({
+        filePath: "sample.ts", activeLine: false, paragraph: false, wordMatch: false, brackets: false,
+      })],
+    }),
+  });
+  views.push(view);
+  const fold = { from: 20, to: 60 };
+  expect(kinds(view, 2)).toEqual(["cm-tok-comment"]);
+  view.dispatch({ effects: foldEffect.of(fold) });
+  expect(view.visibleRanges).toHaveLength(2);
+  expect(kinds(view, 2)).toEqual(["cm-tok-comment"]);
+  view.dispatch({ effects: unfoldEffect.of(fold) });
+  expect(kinds(view, 2)).toEqual(["cm-tok-comment"]);
 });

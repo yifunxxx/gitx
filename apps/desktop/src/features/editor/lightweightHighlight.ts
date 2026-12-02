@@ -767,17 +767,17 @@ function buildSyntaxDecorations(view: EditorView, lang: EditorLanguage, context:
   const builder = new RangeSetBuilder<Decoration>();
   if (lang === "plain") return builder.finish();
   const doc = view.state.doc;
-  const seenLines = new Set<number>();
+  let lastLine = 0;
 
   for (const { from, to } of view.visibleRanges) {
-    const startLine = doc.lineAt(from).number;
+    const startLine = Math.max(lastLine + 1, doc.lineAt(from).number);
     const endLine = doc.lineAt(to).number;
+    if (startLine > endLine) continue;
+    lastLine = endLine;
 
     let inBlock = context.before(doc, startLine);
 
     for (let ln = startLine; ln <= endLine; ln++) {
-      if (seenLines.has(ln)) continue;
-      seenLines.add(ln);
       const line = doc.line(ln);
       const res = tokenizeLine(line.text, lang, inBlock);
       inBlock = res.inBlockComment;
