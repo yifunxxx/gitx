@@ -149,22 +149,29 @@ export function selectWordOrNextOccurrence(view: EditorView): boolean {
     return true;
   }
 
-  const needle = state.sliceDoc(main.from, main.to);
-  if (!needle) return false;
+  const length = main.to - main.from;
+  let needle: string | undefined;
+  function findInGap(from: number, to: number): number | null {
+    if (to - from < length) return null;
+    // Match the document's logical newlines, independent of its save format.
+    needle ??= state.doc.sliceString(main.from, main.to);
+    return findLiteralInRange(state.doc, needle, from, to);
+  }
+
   const existing = state.selection.ranges;
   const last = existing[existing.length - 1]!;
-  let found = findLiteralInRange(state.doc, needle, last.to, state.doc.length);
+  let found = findInGap(last.to, state.doc.length);
   if (found === null) {
     let from = 0;
     // Searching the gaps also excludes matches spanning a selected range or cursor.
     for (const range of existing) {
-      found = findLiteralInRange(state.doc, needle, from, range.from);
+      found = findInGap(from, range.from);
       if (found !== null) break;
       from = range.to;
     }
   }
   if (found === null) return false;
-  const nextRanges: SelectionRange[] = [...existing, EditorSelection.range(found, found + needle.length)];
+  const nextRanges: SelectionRange[] = [...existing, EditorSelection.range(found, found + length)];
   view.dispatch({
     selection: EditorSelection.create(nextRanges, nextRanges.length - 1),
     scrollIntoView: true,

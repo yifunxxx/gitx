@@ -75,7 +75,7 @@ The text editor provides lightweight syntax colors by file type, plus current-li
 
 After selecting multiple occurrences with `Ctrl+D`, context-menu Copy/Cut handles all nonempty selections in document order, separated by line breaks; empty cursors are ignored. Paste applies to every selection and cursor. If the clipboard has exactly as many lines as there are ranges, one line goes to each range; otherwise the complete text is inserted at each location. Cut and Paste undo in one step. Changing any range or switching files while waiting for the clipboard prevents the old operation from modifying the draft.
 
-With text selected, `Ctrl+D` finds the next identical, case-sensitive match after the last selection. It wraps at the end of the file and skips existing selections. It searches the entire open document and also supports a selection spanning multiple lines.
+With text selected, `Ctrl+D` finds the next identical, case-sensitive match after the last selection. It wraps at the end of the file and skips existing selections. It searches the entire open document and also supports a selection spanning multiple lines. If the whole file is selected, or none of the remaining gaps can fit another match, the selections stay in place.
 
 Switching to another file, the workspace, or a diff tab and back preserves every selection, cursor, and undo history, including while another file is still loading. Jumping to a new search result explicitly moves the cursor to that location. Closing and reopening a file starts with a fresh selection.
 

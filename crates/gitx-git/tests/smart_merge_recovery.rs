@@ -560,3 +560,92 @@ async fn discarded_squash_exposes_explicit_restore_after_external_reset() {
     assert_local(cwd);
     assert!(!cwd.join("incoming.txt").exists());
 }
+
+#[tokio::test]
+async fn linked_worktree_smart_merge_uses_its_own_recovery_marker() {
+    let repo = fixture();
+    let main = repo.path();
+    let tmp = tempfile::tempdir().unwrap();
+    let linked = tmp.path().join("linked worktree");
+    git(
+        main,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            "linked",
+            linked.to_str().unwrap(),
+            "main",
+        ],
+    );
+    let main_head = git(main, &["rev-parse", "HEAD"]);
+    let main_status = git(main, &["status", "--porcelain"]);
+    let main_marker = main.join(".git/gitx/smart-stash.json");
+    fs::create_dir_all(main_marker.parent().unwrap()).unwrap();
+    fs::write(&main_marker, b"malformed main marker").unwrap();
+    fs::write(linked.join("draft.txt"), "linked draft\n").unwrap();
+
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    assert_eq!(
+        runner.repo_op_state(main, &cancel).await.unwrap_err().code,
+        gitx_core::ErrorCode::FsError
+    );
+    runner
+        .merge_run(
+            &linked,
+            &["feature".into()],
+            false,
+            false,
+            true,
+            None,
+            false,
+            false,
+            false,
+            true,
+            &cancel,
+        )
+        .await
+        .unwrap();
+    let saved = runner
+        .repo_op_state(&linked, &cancel)
+        .await
+        .unwrap()
+        .smart_recovery
+        .unwrap();
+    let linked_marker = runner
+        .git_dir(&linked, &cancel)
+        .await
+        .unwrap()
+        .join("gitx/smart-stash.json");
+    assert!(linked_marker.is_file());
+    assert!(saved.pending_commit);
+    assert_eq!(git(&linked, &["rev-parse", "refs/stash"]).trim(), saved.sha);
+    assert!(!linked.join("draft.txt").exists());
+
+    let result = runner
+        .commit_create(&linked, "linked squash", false, false, &cancel)
+        .await
+        .unwrap();
+    assert!(result.warning.is_none());
+    assert_eq!(
+        fs::read(linked.join("draft.txt")).unwrap(),
+        b"linked draft\n"
+    );
+    assert!(runner
+        .repo_op_state(&linked, &cancel)
+        .await
+        .unwrap()
+        .smart_recovery
+        .is_none());
+    assert!(runner
+        .stash_list(&linked, &cancel)
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(!linked_marker.exists());
+    assert_eq!(fs::read(main_marker).unwrap(), b"malformed main marker");
+    assert_eq!(git(main, &["rev-parse", "HEAD"]), main_head);
+    assert_eq!(git(main, &["status", "--porcelain"]), main_status);
+    assert_local(main);
+}

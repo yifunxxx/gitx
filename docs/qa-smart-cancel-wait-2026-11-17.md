@@ -46,3 +46,13 @@
 准备调用包括序列状态检查、安全备份引用、stash create、Smart stash push/list 等。区间外时间同时可能包含 Git 首条 trace 之前的进程启动、父进程处理、IO 和调度；它不是 Rust CPU 时间，也不是已确认的空等。测试 hook 计时起点早于第一条 Git start，两者不能直接相减解释为单一阶段。Git 版本为本机 `2.34.1.windows.1`，Trace2 还有额外写盘开销。
 
 本次没有复现原 15 秒超时，也没有取得原失败时的阶段数据。QA-032 保持待核查；没有删减安全备份/检查、延长现有截止或加入重试。下一次异常需要保留同类 trace、模式及 hook 到达信息，再定位超时停在哪一段；本轮的正常结果不足以关闭历史异常。定向测试进程已退出，没有新增原生 GUI 验收，安装版未更新。
+
+## 2026-12-02 QA225 取消测试的钩子目录
+
+在 0.1.67 上，通过测试进程的 `GIT_CONFIG_GLOBAL` 将 `core.hooksPath` 指向路径带空格的空目录。旧版普通模式的变基在 6.292 秒内完成，Trace2 记录了 `git rebase destination`，但没有启动 pre-rebase。测试报告 `hook_after=None`，在验证取消和恢复之前就失败。
+
+测试现在把钩子写在临时仓库的 `.git/smart-rebase-test-hooks`，并用仓库级配置选择该目录。相同外部配置下，Trace2 记录普通、交互两次 pre-rebase 启动。两种模式分别在 4.812 和 3.939 秒到达钩子，均返回 Cancelled。HEAD、暂存和未暂存内容、未跟踪文件、空 Stash 以及恢复标记清理的断言均通过。完整 smart_rewrite 组 11 项通过，rustfmt 通过。
+
+QA225 修复的是测试装置。11 月 17 日 QA-032 的原始日志缺少当时的钩子路径和调用轨迹，根因仍待核查。QA225 没有发布桌面程序。过程日志、两个 Git Trace2 文件及钩子启动摘要在 `E:/IDEAproject/gitx/test-results/qa225-smart-hook-fixture-20261202`。
+
+QA225 已推送 `f56d930f87ef38cc58a4f0cb113ae3af75b07b27`，远端提交一致。该提交的 CI 46804172309 前端和 Rust 作业均成功。

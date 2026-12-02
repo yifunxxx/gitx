@@ -1,4 +1,4 @@
-import { RangeSetBuilder, type ChangeDesc, type Extension, type Text } from "@codemirror/state";
+import { RangeSetBuilder, type ChangeDesc, type Extension, type Range, type Text } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -795,7 +795,9 @@ function buildContextDecorations(
   view: EditorView,
   opts: { paragraph: boolean; wordMatch: boolean; brackets: boolean },
   paragraphLines: ParagraphBlankLines,
-): DecorationSet {
+  syntax: DecorationSet,
+) {
+  const nestedWords: Range<Decoration>[] = [];
   const doc = view.state.doc;
   const items: { from: number; to: number; deco: Decoration }[] = [];
 
@@ -820,7 +822,14 @@ function buildContextDecorations(
 
   if (opts.wordMatch) {
     for (const hit of findWordMatchesInVisibleRanges(view)) {
-      items.push({ from: hit.from, to: hit.to, deco: WORD_MATCH });
+      // Keep the word inside a single colored token. Matches crossing token
+      // boundaries still wrap the entire phrase in one highlight.
+      let insideToken = false;
+      syntax.between(hit.from, hit.to, (from, to) => {
+        if (from <= hit.from && hit.to <= to) insideToken = true;
+      });
+      if (insideToken) nestedWords.push(WORD_MATCH.range(hit.from, hit.to));
+      else items.push({ from: hit.from, to: hit.to, deco: WORD_MATCH });
     }
   }
 
@@ -829,7 +838,7 @@ function buildContextDecorations(
   for (const item of items) {
     builder.add(item.from, item.to, item.deco);
   }
-  return builder.finish();
+  return { outer: builder.finish(), nestedWords: Decoration.set(nestedWords, true) };
 }
 
 const highlightTheme = EditorView.theme({
@@ -897,23 +906,33 @@ export function lightweightEditorHighlights(opts?: {
 
   const contextPlugin = ViewPlugin.fromClass(
     class {
-      decorations: DecorationSet;
       private paragraphLines = new ParagraphBlankLines();
+      marks: ReturnType<typeof buildContextDecorations>;
       constructor(view: EditorView) {
         this.paragraphLines.update(view.state.doc);
-        this.decorations = buildContextDecorations(view, { paragraph, wordMatch, brackets }, this.paragraphLines);
+        this.marks = this.build(view);
+      }
+      private build(view: EditorView) {
+        return buildContextDecorations(
+          view, { paragraph, wordMatch, brackets }, this.paragraphLines,
+          view.plugin(syntaxPlugin)?.decorations ?? Decoration.none,
+        );
       }
       update(update: ViewUpdate) {
         if (update.docChanged || update.selectionSet || update.viewportChanged) {
           this.paragraphLines.update(update.state.doc, update.changes);
-          this.decorations = buildContextDecorations(update.view, { paragraph, wordMatch, brackets }, this.paragraphLines);
+          this.marks = this.build(update.view);
         }
       }
     },
-    { decorations: (v) => v.decorations },
+    { decorations: (plugin) => plugin.marks.outer },
   );
 
-  const extensions: Extension[] = [highlightTheme, syntaxPlugin, contextPlugin];
+  // CodeMirror nests higher-precedence marks inside lower-precedence marks.
+  const nestedWords = EditorView.decorations.of(
+    (view) => view.plugin(contextPlugin)?.marks.nestedWords ?? Decoration.none,
+  );
+  const extensions: Extension[] = [highlightTheme, nestedWords, syntaxPlugin, contextPlugin];
   if (activeLine) {
     extensions.push(highlightActiveLine(), highlightActiveLineGutter());
   }
