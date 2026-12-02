@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { EditorSelection, EditorState, Text } from "@codemirror/state";
+import { EditorSelection, EditorState, StateEffect, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { history, undoDepth } from "@codemirror/commands";
 import { selectWordOrNextOccurrence } from "./editorSearch";
@@ -34,6 +34,32 @@ it.each(["near", "wrap"])("finds a %s match in an 8 MiB document without materia
     expect(cm.state.doc).toBe(doc);
     expect(undoDepth(cm.state)).toBe(0);
   } finally { flatten.mockRestore(); reads.mockRestore(); }
+});
+
+it.each(["entire document", "small disjoint gaps"])('does not read an unmatchable 8 MiB selection: %s', (scenario) => {
+  const doc = Text.of(Array.from({ length: 8192 }, () => "x".repeat(1023)));
+  const middle = doc.length >>> 1;
+  const ranges: [number, number][] = scenario === "entire document"
+    ? [[doc.length, 0]]
+    : [[0, 2], [middle + 24, 3], [middle + 30, doc.length - 2]];
+  const cm = fixture(doc, ranges, scenario === "entire document" ? 0 : 1);
+  const original = cm.state;
+  const reads = vi.spyOn(doc, "sliceString");
+  try {
+    expect(selectWordOrNextOccurrence(cm)).toBe(false);
+    expect(reads).not.toHaveBeenCalled();
+    expect(cm.state).toBe(original);
+  } finally { reads.mockRestore(); }
+});
+
+it("uses document positions to find multiline selections with CRLF serialization", () => {
+  const cm = fixture(Text.of(["A", "B", "A", "B"]), [[3, 0]]);
+  cm.dispatch({ effects: StateEffect.appendConfig.of(EditorState.lineSeparator.of("\r\n")) });
+  expect(cm.state.sliceDoc(0, 3)).toBe("A\r\nB");
+  expect(selectWordOrNextOccurrence(cm)).toBe(true);
+  expect(cm.state.selection.main.from).toBe(4);
+  expect(cm.state.selection.main.to).toBe(7);
+  expect(cm.state.sliceDoc(cm.state.selection.main.from, cm.state.selection.main.to)).toBe("A\r\nB");
 });
 
 it.each([8190, 8191, 8192, 8193, 16383])("finds a match spanning a search chunk near offset %i", (offset) => {
