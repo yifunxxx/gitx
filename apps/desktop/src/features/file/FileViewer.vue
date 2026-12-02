@@ -311,6 +311,8 @@ function mount() {
     scrollTo: snapshot?.scroll,
     state: state.update({
       effects: fileViewConfig.reconfigure([
+        // Update fewer offscreen syntax nodes per batch during continuous WebView scrolling.
+        EditorView.viewportMargin.of(240),
         lineNumbers(),
         keymap.of([
           {
