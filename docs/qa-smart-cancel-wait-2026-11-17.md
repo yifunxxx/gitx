@@ -54,3 +54,5 @@
 测试现在把钩子写在临时仓库的 `.git/smart-rebase-test-hooks`，并用仓库级配置选择该目录。相同外部配置下，Trace2 记录普通、交互两次 pre-rebase 启动。两种模式分别在 4.812 和 3.939 秒到达钩子，均返回 Cancelled。HEAD、暂存和未暂存内容、未跟踪文件、空 Stash 以及恢复标记清理的断言均通过。完整 smart_rewrite 组 11 项通过，rustfmt 通过。
 
 QA225 修复的是测试装置。11 月 17 日 QA-032 的原始日志缺少当时的钩子路径和调用轨迹，根因仍待核查。QA225 没有发布桌面程序。过程日志、两个 Git Trace2 文件及钩子启动摘要在 `E:/IDEAproject/gitx/test-results/qa225-smart-hook-fixture-20261202`。
+
+QA225 已推送 `f56d930f87ef38cc58a4f0cb113ae3af75b07b27`，远端提交一致。该提交的 CI 46804172309 前端和 Rust 作业均成功。

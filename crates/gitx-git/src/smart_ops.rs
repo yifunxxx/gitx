@@ -39,6 +39,16 @@ fn save_marker(path: &Path, stash: &SmartStash) -> Result<(), AppError> {
     Ok(())
 }
 
+fn read_smart_stash(path: &Path) -> Result<Option<SmartStash>, AppError> {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|error| AppError::new(ErrorCode::FsError, error.to_string())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(AppError::new(ErrorCode::FsError, error.to_string())),
+    }
+}
+
 impl GitRunner {
     pub(crate) async fn smart_index_changed(
         &self,
@@ -167,13 +177,7 @@ impl GitRunner {
         cwd: &Path,
         cancel: &CancellationToken,
     ) -> Result<Option<SmartStash>, AppError> {
-        match fs::read(self.smart_stash_path(cwd, cancel).await?) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|error| AppError::new(ErrorCode::FsError, error.to_string())),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(AppError::new(ErrorCode::FsError, error.to_string())),
-        }
+        read_smart_stash(&self.smart_stash_path(cwd, cancel).await?)
     }
 
     pub(crate) async fn smart_stash_note(
@@ -203,7 +207,8 @@ impl GitRunner {
     ) -> Result<(), AppError> {
         // Once restoration starts it must not be interrupted by job cancellation.
         let recovery = CancellationToken::new();
-        let Some(mut stash) = self.pending_smart_stash(cwd, &recovery).await? else {
+        let marker = self.smart_stash_path(cwd, &recovery).await?;
+        let Some(mut stash) = read_smart_stash(&marker)? else {
             return Ok(());
         };
         if stash.operation != operation {
@@ -219,7 +224,6 @@ impl GitRunner {
         {
             return Ok(());
         }
-        let marker = self.smart_stash_path(cwd, &recovery).await?;
         if self
             .stash_list(cwd, &recovery)
             .await?
@@ -298,7 +302,11 @@ impl GitRunner {
             ));
         }
         let marker = self.smart_stash_path(cwd, cancel).await?;
-        if let Some(pending) = self.pending_smart_stash(cwd, cancel).await? {
+        // The path lookup may have completed just as the caller cancelled.
+        if cancel.is_cancelled() {
+            return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
+        }
+        if let Some(pending) = read_smart_stash(&marker)? {
             if self
                 .stash_list(cwd, cancel)
                 .await?
