@@ -51,6 +51,7 @@ The table is generated from the registered default bindings. Windows/Linux use C
 | File | F2 / Delete / toolbar trash | Rename / delete (recycle bin) |
 | Trees/lists | Arrows, Home/End, PageUp/PageDown | Navigate; Left/Right collapse/expand |
 | Branch lists | Up/Down, Home/End, PageUp/PageDown; Shift+F10 | Move focus through references; open the focused reference menu |
+| Log | PageUp/PageDown, Home/End; Shift+F10 / menu key | Select by page or reach a boundary; hold Shift to extend; open commit menu |
 | Changes | Space | Toggle commit checkbox |
 | Supported lists | Shift+F10 | Open context menu |
 | Merge editor | F7 / Shift+F7 | Next / previous conflict |
