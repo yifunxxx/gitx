@@ -412,7 +412,12 @@ async fn cancelling_a_running_smart_rebase_restores_changes_if_no_sequence_start
         git(cwd, &["add", "destination.txt"]);
         git(cwd, &["commit", "-m", "destination"]);
         git(cwd, &["checkout", "main"]);
-        let hook = cwd.join(".git/hooks/pre-rebase");
+        // Synchronize cancellation with our hook even when the developer has a global hooksPath.
+        let hooks_dir = ".git/smart-rebase-test-hooks";
+        git(cwd, &["config", "--local", "core.hooksPath", hooks_dir]);
+        let hooks_dir = cwd.join(hooks_dir);
+        std::fs::create_dir(&hooks_dir).unwrap();
+        let hook = hooks_dir.join("pre-rebase");
         std::fs::write(
             &hook,
             "#!/bin/sh\nprintf started > .git/smart-hook-started\nsleep 30\n",
