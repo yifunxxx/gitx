@@ -763,32 +763,49 @@ export class SyntaxBlockContext {
   }
 }
 
-function buildSyntaxDecorations(view: EditorView, lang: EditorLanguage, context: SyntaxBlockContext): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
-  if (lang === "plain") return builder.finish();
-  const doc = view.state.doc;
-  let lastLine = 0;
+type HighlightedLine = { from: number; syntax: ReturnType<typeof tokenizeLine> };
 
-  for (const { from, to } of view.visibleRanges) {
-    const startLine = Math.max(lastLine + 1, doc.lineAt(from).number);
-    const endLine = doc.lineAt(to).number;
-    if (startLine > endLine) continue;
-    lastLine = endLine;
+export class ViewportSyntax {
+  private readonly context: SyntaxBlockContext;
+  private document?: Text;
+  private lines = new Map<number, HighlightedLine>();
 
-    let inBlock = context.before(doc, startLine);
+  constructor(private readonly lang: EditorLanguage) {
+    this.context = new SyntaxBlockContext(lang);
+  }
 
-    for (let ln = startLine; ln <= endLine; ln++) {
-      const line = doc.line(ln);
-      const res = tokenizeLine(line.text, lang, inBlock);
-      inBlock = res.inBlockComment;
-      for (const tok of res.tokens) {
-        if (tok.to > tok.from) {
-          builder.add(line.from + tok.from, line.from + tok.to, TOKEN_DECO[tok.kind]);
+  decorations(doc: Text, visible: EditorView["visibleRanges"]): DecorationSet {
+    if (this.lang === "plain") return Decoration.none;
+    // Positions and incoming block state stay valid within the same immutable document.
+    const previous = this.document === doc ? this.lines : undefined;
+    const current = new Map<number, HighlightedLine>();
+    const builder = new RangeSetBuilder<Decoration>();
+    let lastLine = 0;
+    for (const { from, to } of visible) {
+      // A replacement can split one source line into two visible ranges.
+      const first = Math.max(lastLine + 1, doc.lineAt(from).number);
+      const last = doc.lineAt(to).number;
+      if (first > last) continue;
+      let inBlock = this.context.before(doc, first);
+      for (let number = first; number <= last; number++) {
+        let row = previous?.get(number);
+        if (!row) {
+          const line = doc.line(number);
+          row = { from: line.from, syntax: tokenizeLine(line.text, this.lang, inBlock) };
+        }
+        current.set(number, row);
+        inBlock = row.syntax.inBlockComment;
+        for (const token of row.syntax.tokens) {
+          if (token.to > token.from)
+            builder.add(row.from + token.from, row.from + token.to, TOKEN_DECO[token.kind]);
         }
       }
+      lastLine = last;
     }
+    this.document = doc;
+    this.lines = current;
+    return builder.finish();
   }
-  return builder.finish();
 }
 
 function buildContextDecorations(
@@ -891,13 +908,13 @@ export function lightweightEditorHighlights(opts?: {
   const syntaxPlugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
-      private context = new SyntaxBlockContext(lang);
+      private readonly syntax = new ViewportSyntax(lang);
       constructor(view: EditorView) {
-        this.decorations = buildSyntaxDecorations(view, lang, this.context);
+        this.decorations = this.syntax.decorations(view.state.doc, view.visibleRanges);
       }
       update(update: ViewUpdate) {
         if (update.docChanged || update.viewportChanged) {
-          this.decorations = buildSyntaxDecorations(update.view, lang, this.context);
+          this.decorations = this.syntax.decorations(update.state.doc, update.view.visibleRanges);
         }
       }
     },
