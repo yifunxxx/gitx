@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { computed, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -29,12 +30,7 @@ const error = ref("");
 const busy = computed(() => phase.value !== null);
 const locked = computed(() => busy.value || !!created.value);
 
-function dismiss(event?: KeyboardEvent) {
-  if (event) {
-    if (event.isComposing || event.keyCode === 229 || event.repeat) return;
-    event.preventDefault();
-    event.stopPropagation();
-  }
+function dismiss() {
   if (current() && !busy.value) closeDialog(!!created.value, dialogId);
 }
 
@@ -80,7 +76,7 @@ async function ok() {
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
     <div class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
-      role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-busy="busy" @keydown.esc="dismiss">
+      role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-busy="busy" @keydown.esc="handleDialogEscape($event, dismiss)">
       <h2 :id="titleId" class="text-sm font-semibold">{{ t("tagDialog.title") }}</h2>
       <p class="mt-1 text-[11px] text-muted-foreground">{{ t("tagDialog.target", { target: props.target }) }}</p>
       <input v-model="name" :disabled="locked" class="mt-3 h-8 w-full rounded-md border bg-background px-2 text-sm" :placeholder="t('tagDialog.name')" :aria-label="t('tagDialog.name')" autofocus />

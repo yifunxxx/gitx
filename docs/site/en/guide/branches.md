@@ -4,7 +4,11 @@
 
 Click the current branch in the toolbar, or use Branches beside Log. Search by name; slash-separated names can be grouped into directories. Stars mark favorites, and recent branches make it easier to return. Settings controls grouping, recent branches, and tag visibility.
 
-A single click selects or inspects a branch. **Double-click or choose Checkout to switch.** Afterward, check the toolbar and Log's HEAD marker. If local edits would be overwritten, save, commit, or stash/shelve them before switching.
+In the branch popup opened from the toolbar or status bar, **a single click on a branch name checks it out**; the star button only changes its favorite state. In the Branches panel beside Log, a single click selects or inspects a branch; **double-click or choose Checkout to switch**. Afterward, check the toolbar and Log's HEAD marker. If local edits would be overwritten, save, commit, or stash/shelve them before switching.
+
+Opening the branch popup focuses its search field. `Tab` / `Shift+Tab` move between its available controls. `Escape` closes the popup and returns focus to its opener; when an IME candidate is active, cancel the candidate first. With a branch context menu open, `Escape` closes only that menu. Cancelling a New Branch or Rename dialog also returns focus to the original opener.
+
+In either list, press `Down` / `Up` from the search field to focus the first/last result. In the list, `Up` / `Down` skip folders and section headings, `Home` / `End` reach the first/last reference, and `PageUp` / `PageDown` move by the visible height, scrolling to references that are not yet rendered. Navigation only moves focus; `Enter` performs that entry point's single-click action (filter Log in the side panel, check out in the popup). `Shift+F10` or the menu key opens the focused reference's context menu, and `Escape` returns to its row. Home/End in the search field still move the text cursor.
 
 ## Create, rename, and delete
 

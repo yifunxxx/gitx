@@ -69,6 +69,8 @@ Search and replacement actions are included: Find/Replace in Files, Find/Replace
 3. **Remove** clears a binding; **Reset** restores that action's default; **Reset All** restores all defaults.
 4. Save with Apply/OK. Cancel discards only unapplied edits.
 
+If the recorder stays on “Press keys…” or reports an incomplete key combination, try another combination: the system or another app may have intercepted it. This message only reports incomplete input and does not change the binding. After a successful recording, save with Apply/OK and test in the action's context. For example, Format Document requires focus in file text and is also available from its context menu. If the entire combination never reaches the app, the recorder cannot detect the cause; check other apps' global shortcut settings.
+
 **Find Action** and terminal toggling have reserved combinations. Do not try to reassign system close/security shortcuts. Execution still depends on repository and selection context. See [default shortcuts](./shortcuts).
 
 ## About & Updates

@@ -3,6 +3,7 @@ import { closeDialog, useDialogStack, useDialogState } from "@/composables/useDi
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { formatErrorMessage } from "@/lib/errors";
+import { handleDialogEscape } from "@/lib/dialogKeyboard";
 
 /** Bind a pending edit to its original repository and dialog. */
 export function useRewriteDialog() {
@@ -18,6 +19,9 @@ export function useRewriteDialog() {
   const current = () => source.current() && dialog.value?.id === dialogId;
   function dismiss() {
     if (current() && !busy.value) closeDialog(false, dialogId);
+  }
+  function onEscape(event: KeyboardEvent) {
+    handleDialogEscape(event, dismiss);
   }
   function showError(reason: unknown) {
     if (current()) error.value = formatErrorMessage(reason);
@@ -38,5 +42,5 @@ export function useRewriteDialog() {
       working.value = false;
     }
   }
-  return { path: source.path, busy, error, current, dismiss, showError, submit };
+  return { path: source.path, busy, error, current, dismiss, onEscape, showError, submit };
 }

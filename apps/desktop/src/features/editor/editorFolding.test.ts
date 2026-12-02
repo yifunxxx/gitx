@@ -137,6 +137,55 @@ it("does not hide a truncated unknown indentation block beyond the bounded scan"
   expect(foldable(view.state, 0, 4)).toBeNull();
 });
 
+function unknownState(doc: string) {
+  return EditorState.create({
+    doc,
+    extensions: [editorFoldingState, editorFolding({ path: () => "notes.unknown" })],
+  });
+}
+
+it.each(["blank", "indent", "word"])("does not scan an over-budget %s first line for indentation", (shape) => {
+  const first = shape === "word" ? "x".repeat(200_001) : " ".repeat(200_001) + (shape === "indent" ? "root" : "");
+  const state = unknownState(first + "\n  child\nend");
+  const trim = vi.spyOn(String.prototype, "trim");
+  expect(foldable(state, 0, first.length)).toBeNull();
+  expect(trim.mock.contexts.some((text) => String(text).length > 200_000)).toBe(false);
+  expect(state.doc.length).toBe(first.length + 12);
+});
+
+it("caches a whitespace-only line's negative result for the same document", () => {
+  const blank = " ".repeat(120_000);
+  const state = unknownState(blank + "\nroot\n  child\nend");
+  const trim = vi.spyOn(String.prototype, "trim");
+  for (let i = 0; i < 6; i++) expect(foldable(state, 0, blank.length)).toBeNull();
+  expect(trim.mock.contexts.filter((text) => String(text) === blank)).toHaveLength(1);
+});
+
+it.each([200_000, 200_001])("honors the existing character budget at %i without hiding a partial block", (size) => {
+  const doc = "root\n  " + "x".repeat(size - 11) + "\nend\n  nested";
+  const state = unknownState(doc);
+  expect(foldable(state, 0, 4)).toEqual(size === 200_000 ? { from: 4, to: size - 4 } : null);
+  const end = state.doc.line(3);
+  expect(foldable(state, end.from, end.to)).toEqual({ from: end.to, to: doc.length });
+  expect(state.doc.toString()).toBe(doc);
+});
+
+it("invalidates a cached blank-line result after it becomes a block header", () => {
+  const state = unknownState("    \n  child\nend");
+  expect(foldable(state, 0, 4)).toBeNull();
+  const edited = state.update({ changes: { from: 0, to: 4, insert: "root" } }).state;
+  expect(foldable(edited, 0, 4)).toEqual({ from: 4, to: 12 });
+});
+
+it("keeps completed nested blocks available when an ancestor exceeds the budget", () => {
+  const state = unknownState("root\n  branch\n    leaf\n  sibling\n  " + "x".repeat(200_001) + "\nend");
+  expect(foldable(state, 0, 4)).toBeNull();
+  const branch = state.doc.line(2);
+  expect(foldable(state, branch.from, branch.to)).toEqual({ from: branch.to, to: state.doc.line(3).to });
+  const last = state.doc.line(5);
+  expect(foldable(state, last.from, last.to)).toBeNull();
+});
+
 it("recomputes unknown indentation folds after tab size changes without document edits", async () => {
   const tabs = new Compartment();
   const { view } = editor("root\n\titem\n    child\nend", "notes.unknown", {

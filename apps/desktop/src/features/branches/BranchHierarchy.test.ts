@@ -124,7 +124,11 @@ describe.each([
     mocks.branches.checkout.mockResolvedValue(false);
     const wrapper = shallowMount(component, { global: { stubs: { VirtualList: false } } });
     const branch = wrapper.get('button[aria-label="feature/ui/button"]');
-    await branch.trigger(kind === "pane" ? "dblclick" : "click", { detail: 1 });
+    if (kind === "pane") {
+      await branch.trigger("click", { detail: 1 });
+      await branch.trigger("click", { detail: 2 });
+    }
+    await branch.trigger(kind === "pane" ? "dblclick" : "click", { detail: kind === "pane" ? 2 : 1 });
     await flushPromises();
     expect(mocks.branches.checkout).toHaveBeenCalledOnce();
     expect(mocks.toast).not.toHaveBeenCalled();
@@ -137,7 +141,11 @@ describe.each([
     mocks.branches.checkout.mockResolvedValue(true);
     const wrapper = shallowMount(component, { global: { stubs: { VirtualList: false } } });
     const branch = wrapper.get('button[aria-label="feature/ui/button"]');
-    await branch.trigger(kind === "pane" ? "dblclick" : "click", { detail: 1 });
+    if (kind === "pane") {
+      await branch.trigger("click", { detail: 1 });
+      await branch.trigger("click", { detail: 2 });
+    }
+    await branch.trigger(kind === "pane" ? "dblclick" : "click", { detail: kind === "pane" ? 2 : 1 });
     await flushPromises();
     expect(mocks.toast).toHaveBeenCalledWith({ title: "branches.checkedOut feature/ui/button" });
     expect(mocks.log.load).not.toHaveBeenCalled();

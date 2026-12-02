@@ -8,7 +8,7 @@ import { useRewriteDialog } from "./useRewriteDialog";
 const props = defineProps<{ shas: string[]; initialMessage?: string }>();
 const rewrite = useRewriteStore();
 const { t } = useI18n();
-const { busy, error, dismiss, submit } = useRewriteDialog();
+const { busy, error, dismiss, onEscape, submit } = useRewriteDialog();
 const shas = [...props.shas];
 const message = ref(props.initialMessage ?? t("rewrite.squashDefault"));
 
@@ -25,7 +25,7 @@ async function ok() {
     aria-modal="true"
     :aria-label="t('rewrite.squashTitle')"
     :aria-busy="busy"
-    @keydown.esc.stop.prevent="dismiss"
+    @keydown.esc="onEscape"
   >
     <div
       class="max-h-[90vh] w-full max-w-lg overflow-auto rounded-lg border bg-popover p-4 shadow-lg"

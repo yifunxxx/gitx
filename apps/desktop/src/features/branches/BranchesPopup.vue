@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RefreshCw, Search, Settings2 } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,8 @@ import { writeClipboardText } from "@/lib/clipboard";
 import { markContextHandled } from "@/lib/contextMenu";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { handleDialogEscape } from "@/lib/dialogKeyboard";
+import { useBranchListKeyboard, type BranchListHandle } from "./useBranchListKeyboard";
 
 const { t } = useI18n();
 const branches = useBranchesStore();
@@ -42,6 +44,10 @@ const sync = useSyncStore();
 
 const menuFor = ref<RefEntry | null>(null);
 const menuPos = ref({ x: 0, y: 0 });
+const panel = ref<HTMLElement | null>(null);
+const searchInput = ref<HTMLInputElement | null>(null);
+const menuFirstItem = ref<HTMLButtonElement | null>(null);
+let previousFocus: HTMLElement | null = null;
 const captureAction = useRepositoryAction(() => {
   closeMenu();
   branches.closePopup();
@@ -55,7 +61,8 @@ watch(
       closeMenu();
     }
   },
-  { immediate: true },
+  // Restore the popup opener before DialogHost captures its return target.
+  { immediate: true, flush: "sync" },
 );
 
 function openRefMenu(entry: RefEntry | null, e: MouseEvent) {
@@ -67,6 +74,92 @@ function openRefMenu(entry: RefEntry | null, e: MouseEvent) {
 
 function closeMenu() {
   menuFor.value = null;
+}
+
+function available(element: HTMLElement) {
+  if (
+    !element.isConnected ||
+    element.matches(":disabled") ||
+    element.getAttribute("aria-disabled") === "true"
+  )
+    return false;
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    if (node.hidden || node.hasAttribute("inert") || node.getAttribute("aria-hidden") === "true")
+      return false;
+    const style = getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
+}
+
+function endFocusSession() {
+  const active = document.activeElement;
+  const menu = menuFirstItem.value?.closest('[role="menu"]');
+  if (
+    previousFocus &&
+    available(previousFocus) &&
+    (active === document.body ||
+      (active && (panel.value?.contains(active) || menu?.contains(active))))
+  )
+    previousFocus.focus({ preventScroll: true });
+  previousFocus = null;
+  closeMenu();
+}
+
+watch(
+  () => branches.popupOpen,
+  (open) => {
+    if (!open) {
+      endFocusSession();
+      return;
+    }
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  },
+  { immediate: true, flush: "sync" },
+);
+watch(
+  searchInput,
+  (input) => {
+    if (
+      input &&
+      branches.popupOpen &&
+      (document.activeElement === previousFocus || document.activeElement === document.body)
+    )
+      input.focus({ preventScroll: true });
+  },
+  { flush: "post" },
+);
+onBeforeUnmount(endFocusSession);
+
+function onTab(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey
+  )
+    return;
+  const root = panel.value;
+  if (
+    !root ||
+    !(event.target instanceof Element) ||
+    event.target.closest('[role="dialog"], [role="menu"]') !== root
+  )
+    return;
+  const items = Array.from(
+    root.querySelectorAll<HTMLElement>('button, input:not([type="hidden"]), [tabindex]'),
+  ).filter((item) => item.tabIndex >= 0 && available(item));
+  const first = items[0];
+  const last = items.at(-1);
+  if (
+    !items.includes(document.activeElement as HTMLElement) ||
+    document.activeElement === (event.shiftKey ? first : last)
+  ) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus({ preventScroll: true });
+  }
 }
 
 const actionCtx = computed<ActionContext>(() => ({
@@ -96,7 +189,13 @@ const rows = computed(() =>
   ),
 );
 const rowKey = (row: BranchListRow) => row.key;
-const list = ref<{ scrollToIndex: (index: number) => void } | null>(null);
+const list = ref<BranchListHandle | null>(null);
+const { onFocusIn, onListKeydown, onSearchKeydown } = useBranchListKeyboard(
+  rows, list, searchInput, captureAction, (entry, point) => {
+    menuPos.value = point;
+    menuFor.value = entry;
+  },
+);
 watch(
   () => branches.search,
   () => list.value?.scrollToIndex(0),
@@ -283,11 +382,14 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
     v-if="branches.popupOpen"
     class="fixed inset-0 z-[60] flex items-start justify-center bg-black/30 p-4 pt-[12vh]"
     @click.self="branches.closePopup()"
-    @keydown.esc="branches.closePopup()"
+    @keydown.esc="handleDialogEscape($event, branches.closePopup)"
+    @keydown.tab="onTab"
   >
     <div
+      ref="panel"
       class="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-popover shadow-lg ring-1 ring-foreground/10"
       role="dialog"
+      aria-modal="true"
       :aria-label="t('branches.title')"
     >
       <div class="flex items-center gap-2 border-b px-3 py-2">
@@ -296,32 +398,51 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
         >
           <Search class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <input
+            ref="searchInput"
             v-model="branches.search"
             class="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             :placeholder="t('branches.search')"
             :aria-label="t('branches.search')"
-            autofocus
+            @keydown="onSearchKeydown"
           />
         </label>
-        <Button variant="ghost" size="icon" :title="t('branches.fetch')" :aria-label="t('branches.fetch')" @click="onFetch">
+        <Button
+          variant="ghost"
+          size="icon"
+          :title="t('branches.fetch')"
+          :aria-label="t('branches.fetch')"
+          @click="onFetch"
+        >
           <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': branches.loading }" />
         </Button>
-        <Button variant="ghost" size="icon" :title="t('branches.displayOptions')" :aria-label="t('branches.displayOptions')" disabled>
+        <Button
+          variant="ghost"
+          size="icon"
+          :title="t('branches.displayOptions')"
+          :aria-label="t('branches.displayOptions')"
+          disabled
+        >
           <Settings2 class="h-3.5 w-3.5" />
         </Button>
       </div>
 
       <div class="flex flex-wrap gap-1 border-b px-2 py-1.5">
-        <Button size="xs" variant="ghost" @click="runPopupAction('Vcs.UpdateProject')"
-          >{{ t("branches.updateProject") }}</Button
-        >
-        <Button size="xs" variant="ghost" @click="runPopupAction('CheckinProject')">{{ t("branches.commit") }}</Button>
-        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Push')">{{ t("branches.push") }}</Button>
-        <Button size="xs" variant="ghost" @click="onNewBranch">{{ t("branches.newBranch") }}</Button>
+        <Button size="xs" variant="ghost" @click="runPopupAction('Vcs.UpdateProject')">{{
+          t("branches.updateProject")
+        }}</Button>
+        <Button size="xs" variant="ghost" @click="runPopupAction('CheckinProject')">{{
+          t("branches.commit")
+        }}</Button>
+        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Push')">{{
+          t("branches.push")
+        }}</Button>
+        <Button size="xs" variant="ghost" @click="onNewBranch">{{
+          t("branches.newBranch")
+        }}</Button>
         <Button size="xs" variant="ghost" @click="onNewTag">{{ t("branches.newTag") }}</Button>
-        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Configure.Remotes')"
-          >{{ t("branches.remotes") }}</Button
-        >
+        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Configure.Remotes')">{{
+          t("branches.remotes")
+        }}</Button>
       </div>
 
       <VirtualList
@@ -332,6 +453,8 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
         :preserve-scroll-anchor="true"
         recycle-keys
         class="branch-list min-w-0 text-sm"
+        @keydown="onListKeydown"
+        @focusin="onFocusIn"
         :style="{ height: `${Math.min(rows.length * 28, 480)}px`, maxHeight: 'calc(70vh - 112px)' }"
       >
         <template #default="{ item: row }">
@@ -351,6 +474,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
           </div>
           <div
             v-else-if="row.kind === 'ref'"
+            :data-branch-key="row.key"
             class="mx-1 flex h-full min-w-0 items-center gap-1.5 rounded pr-2 text-left hover:bg-accent"
             :style="{ paddingLeft: `${8 + Math.min(row.depth, 6) * 12}px` }"
             :class="{ 'font-medium': row.entry.isHead }"
@@ -371,6 +495,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
               class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               :aria-label="row.entry.name"
               :title="row.entry.name"
+              data-branch-target
               @click="$event.detail < 2 && onCheckout(row.entry)"
             >
               <RefGlyph :kind="row.entry.kind === 'tag' ? 'tag' : 'branch'" />
@@ -405,6 +530,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
       >
         <template v-if="menuFor">
           <button
+            ref="menuFirstItem"
             role="menuitem"
             type="button"
             class="block w-full rounded px-2 py-1 text-left text-sm hover:bg-accent"

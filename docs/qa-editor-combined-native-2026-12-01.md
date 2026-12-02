@@ -25,3 +25,15 @@
 证据目录`E:/IDEAproject/gitx/test-results/qa193-editor-combined-20261201`：commands-open/two-selections/multi-comment/comment-undo/boundary-move/move-undo/selection-find/selection-global-search/large-open/large-end、trace/result/analysis/observations、target/baseline/restored/process-exit及脚本。原生界面输入全部使用Computer Use，CDP只读观察，未注入编辑器状态或合成页面输入。
 
 QA206功能提交已推送且远端完整SHA一致；精确CI46582948947前端/Rust全部成功，日志已归档在其独立证据目录。占位E2E不计测试。本组新增QA207待核查1项、完成上述验收范围，已知未关闭11项；未重跑未变化产品的整套回归。
+
+## 0.1.66补验：大文件滚动仍为有限样本
+
+QA217交付后再次fetch并ff-only整合master26028de/交付dba1839成功，无新提交且工作区干净。复用本项最终0.1.66程序，SHA256 `47a8908afdc15201f2c76ffc9ff61a46dd90c17d0aced139506cc947c246fe70`，另建无remote fixture/profile与专用设置。原10.89MB/110001行TypeScript fixture完整读取，包含10,450,000 UTF-16字符，滚动前后全文SHA256一致。源代码无新增修改。
+
+共四次分步Computer Use滚动，每次立即刷新截图，观测代码行和语法高亮随位置更新。传入scrollY为10800、10800、-5400、10800，但本次接口调用并未形成连续输入流，不能由参数值推算输入事件数或实际位移。最终scrollTop864px，可见row000049–row000073；未出现当前稳定视口空白，但未逐帧排除全部中间画面。
+
+只读trace自UTC11:07:06.611采集，11:09:06.649到达120秒安全上限自动停止（stoppedByFile=false）；输入调用前两次在11:07:33.010和11:07:58.988开始，后两次在11:18:20.639和11:18:34.184，位于采集之后。**只统计前两次**：2个真实Builder/Wheel，另外2个是合成结束事件已排除；2个严格呈现样本为11.384、22.127ms，原始输入到renderer处理结束0.827、1.484ms。trace无数据丢失，异步配对异常0。26.47秒的入口间隔来自两次分步操作的间隔，不能记作程序停顿；后两次没有trace呈现结果。
+
+严格匹配仍要求完整result/event ID、唯一Presentation、DAMAGING及Display::FrameDisplayed同时间戳；不以工具返回或renderer处理结束冒充画面已呈现。这一组只补当前0.1.66的有限行为，未完成连续快滚验收，不为扩大样本重复同一分步方案。QA193、QA008/034继续保持部分验证状态。
+
+正常关闭后7个PID/创建时间身份自然退出，9489无监听，fixture文件/HEAD/refs/index/config及个人settings与基线一致；专用settings已归档移除。证据位于`E:/IDEAproject/gitx/test-results/qa217-fold-indent-budget-20261201/scroll`：input-calls、opened/after-scroll、wheel-bursts-trace/result/analysis/pipeline/observations、process-identities/process-exit/restored。trace SHA256为`ecbae7e9129975500e19485b85800a74793719248c993410c3a33746c7088d7a`。未安装新版本，也未把有限样本计作新缺陷。

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ function submit() {
 <template>
   <div
     class="fixed inset-0 flex items-center justify-center bg-black/40 p-4"
-    @keydown.esc.stop.prevent="cancel"
+    @keydown.esc="handleDialogEscape($event, cancel)"
   >
     <form
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"

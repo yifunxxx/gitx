@@ -9,7 +9,7 @@ import { useRewriteDialog } from "./useRewriteDialog";
 const props = defineProps<{ sha: string }>();
 const rewrite = useRewriteStore();
 const { t } = useI18n();
-const { path, busy, error, current, dismiss, showError, submit } = useRewriteDialog();
+const { path, busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
 const message = ref("");
 const loading = ref(true);
 const loaded = ref(false);
@@ -45,7 +45,7 @@ async function ok() {
     aria-modal="true"
     :aria-label="t('rewrite.rewordTitle')"
     :aria-busy="loading || busy"
-    @keydown.esc.stop.prevent="dismiss"
+    @keydown.esc="onEscape"
   >
     <div
       class="max-h-[90vh] w-full max-w-lg overflow-auto rounded-lg border bg-popover p-4 shadow-lg"

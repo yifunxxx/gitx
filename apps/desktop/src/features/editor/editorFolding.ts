@@ -78,7 +78,12 @@ function indentationFold(state: EditorState, from: number, to: number): FoldRang
   const cache = entry.ranges;
   if (cache.has(from)) return cache.get(from)!;
   const first = state.doc.lineAt(from);
-  if (!first.text.trim()) return null;
+  // Apply the same budget to the candidate itself before scanning its text.
+  // The gutter also asks about blank lines repeatedly within one document.
+  if (first.to - from > MAX_INDENT_CHARS || !first.text.trim()) {
+    cache.set(from, null);
+    return null;
+  }
   const stack = [{ from, to, indent: indentation(first.text, state.tabSize) }];
   let lastEnd = to;
   const finish = (end: number, indent: number) => {

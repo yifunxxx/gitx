@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { Button } from "@/components/ui/button";
 import { closeDialog, openDialog, useDialogStack, useDialogState } from "@/composables/useDialog";
@@ -47,10 +48,7 @@ const canSave = computed(
   () => canMutate.value && !!editing.value?.name.trim() && !!editing.value?.fetchUrl.trim(),
 );
 
-function dismiss(event?: KeyboardEvent) {
-  if (event?.isComposing) return;
-  event?.preventDefault();
-  event?.stopPropagation();
+function dismiss() {
   if (current() && phase.value !== "write") closeDialog(false, dialogId);
 }
 onBeforeUnmount(() => {
@@ -197,7 +195,7 @@ onMounted(load);
 <template>
   <div
     class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
-    @keydown.esc="dismiss"
+    @keydown.esc="handleDialogEscape($event, dismiss)"
   >
     <div
       role="dialog"

@@ -177,3 +177,164 @@ it("shows legacy duplicate warnings and an explicit empty search result", async 
   await wrapper.get('input[type="search"]').setValue("no-such-action");
   expect(wrapper.text()).toContain("没有匹配的设置项");
 });
+
+it.each(["", "KeyL"])("explains a missing keydown with code %j without binding on keyup", async (code) => {
+  await button("Settings", "重新绑定").trigger("click");
+  const input = wrapper.get("[data-keymap-recorder]");
+  await input.trigger("keydown", { key: "Control", ctrlKey: true });
+  await input.trigger("keydown", { key: "Alt", ctrlKey: true, altKey: true });
+  await input.trigger("keyup", { key: "l", code, ctrlKey: true, altKey: true });
+  expect(wrapper.get('[role="alert"]').text()).toContain("未收到完整按键组合");
+  expect(wrapper.props("draft").keymapOverrides).toEqual({ Settings: ["mod+9"] });
+  expect(wrapper.emitted("patch")).toBeUndefined();
+  expect(wrapper.find("[data-keymap-recorder]").exists()).toBe(true);
+  await input.trigger("keydown", { key: "k", code: "KeyK", ctrlKey: true, altKey: true });
+  expect(wrapper.emitted("patch")).toHaveLength(1);
+  expect(row("Settings").get("kbd").text()).toBe("Ctrl+Alt+K");
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+});
+
+it.each([
+  { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true },
+  { key: "A", code: "", ctrlKey: true, shiftKey: true },
+])("preserves the rejection for a complete combination $key", async (init) => {
+  await record("Settings", init);
+  const warning = wrapper.get('[role="alert"]').text();
+  await wrapper.get("[data-keymap-recorder]").trigger("keyup", { ...init, key: init.key.toLowerCase() });
+  expect(wrapper.get('[role="alert"]').text()).toBe(warning);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it.each([
+  { key: "Control", ctrlKey: true },
+  { key: "Alt", ctrlKey: true, altKey: true },
+  { key: "Shift", shiftKey: true },
+  { key: "l" },
+  { key: "L", shiftKey: true },
+  { key: "Process", isComposing: true, ctrlKey: true, altKey: true },
+  { key: "Dead", ctrlKey: true, altKey: true },
+  { key: "l", ctrlKey: true, repeat: true },
+])("ignores ineligible key release $key ($ctrlKey/$repeat)", async (init) => {
+  await button("Settings", "重新绑定").trigger("click");
+  await wrapper.get("[data-keymap-recorder]").trigger("keyup", init);
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it("does not mistake an ignored repeat or IME keydown for a missing keydown", async () => {
+  await button("Settings", "重新绑定").trigger("click");
+  const input = wrapper.get("[data-keymap-recorder]");
+  for (const ignored of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }]) {
+    await input.trigger("keydown", { key: "l", code: "KeyL", ctrlKey: true, altKey: true, ...ignored });
+    await input.trigger("keyup", { key: "l", code: "KeyL", ctrlKey: true, altKey: true });
+  }
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it("ignores AltGraph releases and keeps release events inside the recorder", async () => {
+  await button("Settings", "重新绑定").trigger("click");
+  const listener = vi.fn();
+  wrapper.element.addEventListener("keyup", listener);
+  const event = new KeyboardEvent("keyup", { key: "l", ctrlKey: true, altKey: true, bubbles: true });
+  vi.spyOn(event, "getModifierState").mockImplementation((key) => key === "AltGraph");
+  wrapper.get("[data-keymap-recorder]").element.dispatchEvent(event);
+  await nextTick();
+  expect(listener).not.toHaveBeenCalled();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it.each(["blur", "filter", "disabled", "restart"])("starts fresh after %s ends the recording", async (end) => {
+  await record("Settings", { key: "l", code: "KeyL", ctrlKey: true, repeat: true });
+  if (end === "blur") await wrapper.get("[data-keymap-recorder]").trigger("blur");
+  if (end === "filter") await wrapper.get('input[type="search"]').setValue("Settings");
+  if (end === "disabled") {
+    await wrapper.setProps({ disabled: true });
+    await wrapper.setProps({ disabled: false });
+  }
+  await button("Settings", "重新绑定").trigger("click");
+  await wrapper.get("[data-keymap-recorder]").trigger("keyup", { key: "l", code: "KeyL", ctrlKey: true });
+  expect(wrapper.get('[role="alert"]').text()).toContain("未收到完整按键组合");
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it("consumes a keydown only for its matching release and handles changed logical keys", async () => {
+  await record("Settings", { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true });
+  const input = wrapper.get("[data-keymap-recorder]");
+  const warning = wrapper.get('[role="alert"]').text();
+  await input.trigger("keyup", { key: "k", code: "KeyK", ctrlKey: true });
+  expect(wrapper.get('[role="alert"]').text()).toBe(warning);
+  await input.trigger("keyup", { key: "k", code: "KeyK", ctrlKey: true });
+  expect(wrapper.get('[role="alert"]').text()).toContain("未收到完整按键组合");
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it("bounds tracking without turning an incomplete tracking history into an error", async () => {
+  await button("Settings", "重新绑定").trigger("click");
+  const input = wrapper.get("[data-keymap-recorder]");
+  for (let i = 0; i < 70; i++) {
+    await input.trigger("keydown", { key: `unknown${i}`, repeat: true });
+  }
+  await input.trigger("keyup", { key: "l", ctrlKey: true, altKey: true });
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  await input.trigger("keydown", { key: "k", ctrlKey: true, altKey: true });
+  expect(wrapper.emitted("patch")).toHaveLength(1);
+});
+
+it("localizes the incomplete-input feedback and offers help while waiting", async () => {
+  i18n.global.locale.value = "en";
+  await nextTick();
+  await button("Settings", "Rebind").trigger("click");
+  expect(wrapper.text()).toContain("If nothing is recorded, try another combination.");
+  await wrapper.get("[data-keymap-recorder]").trigger("keyup", { key: "l", ctrlKey: true, altKey: true });
+  expect(wrapper.get('[role="alert"]').text()).toContain("The full key combination was not received");
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+// Chromium emits blur synchronously when Vue removes the focused recorder;
+// happy-dom does not. Reproduce that browser event at the removal boundary.
+function blurWhenRemoved(input: Element) {
+  const removeChild = Node.prototype.removeChild;
+  vi.spyOn(Node.prototype, "removeChild").mockImplementation(function <T extends Node>(this: Node, child: T): T {
+    if ((child as Node) === input && document.activeElement === input) {
+      input.dispatchEvent(new FocusEvent("blur"));
+    }
+    return removeChild.call(this, child) as T;
+  });
+}
+
+it.each(["record", "escape"])("restores button focus after %s even when removing the input emits blur", async (action) => {
+  await button("Settings", "重新绑定").trigger("click");
+  const input = wrapper.get("[data-keymap-recorder]");
+  blurWhenRemoved(input.element);
+  await input.trigger("keydown", action === "record" ? { key: "k", ctrlKey: true, altKey: true } : { key: "Escape" });
+  await nextTick();
+  expect(document.activeElement).toBe(button("Settings", "重新绑定").element);
+  expect(wrapper.find("[data-keymap-recorder]").exists()).toBe(false);
+  expect(wrapper.emitted("patch")?.length ?? 0).toBe(action === "record" ? 1 : 0);
+});
+
+it("ignores an old recorder's removal blur when another action starts recording", async () => {
+  await button("Settings", "重新绑定").trigger("click");
+  blurWhenRemoved(wrapper.get("[data-keymap-recorder]").element);
+  await button("Git.Push", "重新绑定").trigger("click");
+  await nextTick();
+  expect(row("Git.Push").find("[data-keymap-recorder]").exists()).toBe(true);
+  expect(document.activeElement).toBe(row("Git.Push").get("input").element);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});
+
+it.each(["blur", "filter", "disabled", "unmount"])("does not steal focus after %s cancels recording", async (action) => {
+  await button("Settings", "重新绑定").trigger("click");
+  const input = wrapper.get("[data-keymap-recorder]");
+  blurWhenRemoved(input.element);
+  const search = wrapper.get('input[type="search"]');
+  if (action === "blur") (search.element as HTMLInputElement).focus();
+  if (action === "filter") await search.setValue("Settings");
+  if (action === "disabled") await wrapper.setProps({ disabled: true });
+  if (action === "unmount") wrapper.unmount();
+  await nextTick();
+  expect(document.activeElement?.hasAttribute("data-keymap-rebind")).toBe(false);
+  expect(wrapper.emitted("patch")).toBeUndefined();
+});

@@ -9,7 +9,7 @@ import { useRewriteDialog } from "./useRewriteDialog";
 const props = defineProps<{ target: string }>();
 const rewrite = useRewriteStore();
 const { t } = useI18n();
-const { path, busy, error, current, dismiss, showError, submit } = useRewriteDialog();
+const { path, busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
 const target = props.target;
 
 const mode = ref<ResetMode>("mixed");
@@ -57,7 +57,7 @@ async function ok() {
     aria-modal="true"
     :aria-label="t('rewrite.resetTitle')"
     :aria-busy="loading || busy"
-    @keydown.esc.stop.prevent="dismiss"
+    @keydown.esc="onEscape"
   >
     <div
       class="max-h-[90vh] w-full max-w-md overflow-auto rounded-lg border bg-popover p-4 shadow-lg"

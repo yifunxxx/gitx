@@ -32,6 +32,13 @@ const track = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
 
+function onEscape(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!busy.value) close();
+}
+
 async function submit() {
   if (busy.value || locating.value || !location.value.trim() || workspace.repoPath !== repoPath)
     return;
@@ -57,7 +64,7 @@ async function submit() {
 <template>
   <div
     class="fixed inset-0 flex items-center justify-center bg-black/40 p-4"
-    @keydown.esc.stop="!busy && close()"
+    @keydown.esc="onEscape"
   >
     <form
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
