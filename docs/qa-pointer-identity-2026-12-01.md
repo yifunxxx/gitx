@@ -37,3 +37,5 @@
 关闭窗口后7个记录进程身份自然退出、9494无监听；HEAD引用及SHA、refs、索引树、status、worktrees/config及notes.txt与基线一致，个人settings哈希保持，专用settings归档移除。现场记录见`native/focus-results.json`、`process-exit.json`、`restored.json`。
 
 按下期间精确数据刷新/触摸竞态仍为受控真实浏览器证据，不能代替全部原生硬件输入或持续滚动性能测量。提交前再次fetch并ff-only整合两分支成功，无新提交；QA222验收完成待独立提交推送，新增QA223待修，原10项加QA223共11项及总体目标继续。
+
+后续交付确认：功能 `8fda1694c710c3c373e2780b4da0e617a65cee86` 已独立推送，远端完整 SHA 一致；精确 CI46666984803 的前端、Rust 工作区/应用 lib、Clippy 和构建全部成功。E2E 占位不计为实际测试。QA223 后续独立处理反馈引起的布局位移，见 [Log 反馈报告](qa-log-feedback-layout-2026-12-01.md)。

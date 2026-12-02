@@ -742,51 +742,46 @@ function onCommitContext(sha: string, e: MouseEvent) {
         </label>
       </div>
 
-      <div v-if="log.activeFilterChips.length" class="flex flex-wrap gap-1 border-b px-2 py-1">
-        <button
-          v-for="chip in log.activeFilterChips"
-          :key="chip.key"
-          type="button"
-          class="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] hover:bg-accent"
-          @click="
-            log.clearFilter(chip.key);
-            reloadFilters();
-          "
-        >
-          {{ chip.label }} ×
-        </button>
-      </div>
-
-      <div
-        v-if="log.navigationMiss"
-        role="status"
-        class="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs"
-      >
-        <span>{{ t("log.commitOutsideHistory", { sha: log.navigationMiss.slice(0, 7) }) }}</span>
-        <button
-          v-if="log.activeFilterChips.length"
-          type="button"
-          class="text-primary hover:underline"
-          @click="goToCommit(true)"
-        >
-          {{ t("log.clearAndGo") }}
-        </button>
-      </div>
-
-      <div
-        v-if="log.loading"
-        role="status"
-        class="flex shrink-0 items-center gap-2 border-b px-2 py-1 text-xs text-muted-foreground"
-      >
-        <LoaderCircle class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-        {{ t("log.loadingHistory") }}
-      </div>
-
       <Splitpanes class="min-h-0 flex-1">
         <Pane :size="18" min-size="12" max-size="36">
           <BranchesPane />
         </Pane>
-        <Pane :size="82" min-size="40" :aria-busy="log.loading">
+        <Pane :size="82" min-size="40" class="relative flex min-h-0 flex-col">
+          <!-- Keep history feedback inside this pane so branch targets stay under the pointer. -->
+          <div
+            v-if="log.activeFilterChips.length"
+            class="flex shrink-0 flex-wrap gap-1 border-b px-2 py-1"
+          >
+            <button
+              v-for="chip in log.activeFilterChips"
+              :key="chip.key"
+              type="button"
+              class="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] hover:bg-accent"
+              @click="
+                log.clearFilter(chip.key);
+                reloadFilters();
+              "
+            >
+              {{ chip.label }} ×
+            </button>
+          </div>
+
+          <div
+            v-if="log.navigationMiss"
+            role="status"
+            class="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs"
+          >
+            <span>{{ t("log.commitOutsideHistory", { sha: log.navigationMiss.slice(0, 7) }) }}</span>
+            <button
+              v-if="log.activeFilterChips.length"
+              type="button"
+              class="text-primary hover:underline"
+              @click="goToCommit(true)"
+            >
+              {{ t("log.clearAndGo") }}
+            </button>
+          </div>
+
           <ErrorState v-if="log.error" role="alert" :title="t('log.failed')" :message="log.error">
             <Button size="xs" variant="outline" @click="retrySearch">
               {{ t("log.retryLoadMore") }}
@@ -797,7 +792,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
             :title="t('log.noMatchesTitle')"
             :description="t('log.noMatchesHint')"
           />
-          <Splitpanes v-else class="h-full min-h-0">
+          <Splitpanes v-else class="min-h-0 flex-1" :aria-busy="log.loading">
             <Pane :size="72" min-size="35">
               <div ref="graphPanel" class="flex h-full min-h-0 flex-col">
                 <div class="shrink-0 overflow-hidden">
@@ -1110,6 +1105,18 @@ function onCommitContext(sha: string, e: MouseEvent) {
               </Splitpanes>
             </Pane>
           </Splitpanes>
+
+          <div
+            v-if="log.loading"
+            role="status"
+            class="pointer-events-none absolute bottom-2 right-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground shadow-sm"
+          >
+            <LoaderCircle
+              class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            {{ t("log.loadingHistory") }}
+          </div>
         </Pane>
       </Splitpanes>
     </template>

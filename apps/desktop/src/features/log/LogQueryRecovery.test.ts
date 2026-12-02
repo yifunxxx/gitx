@@ -281,8 +281,12 @@ it("announces a pending query and keeps its task until it returns a genuine empt
   const view = mountView();
   await settle();
   expect(view.text()).not.toContain("log.noMatchesTitle");
-  expect(view.get('[role="status"]').text()).toContain("log.loadingHistory");
-  expect(view.find('[aria-busy="true"]').exists()).toBe(true);
+  const loading = view.get('[role="status"]');
+  const history = view.get('[aria-busy="true"]');
+  expect(loading.text()).toContain("log.loadingHistory");
+  expect(history.element.contains(view.get('[role="listbox"]').element)).toBe(true);
+  // The loading announcement must remain exposed while the result list is busy.
+  expect(loading.element.closest('[aria-busy="true"]')).toBeNull();
   expect(useJobsStore().running).toEqual([
     expect.objectContaining({ title: "log.loadingHistory", message: "A" }),
   ]);
