@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-03 QA245 交付确认：功能`f840dd9eb53d0dc3569c90a02c04aa866d79565b`普通Git无代理首次push成功，ls-remote完整SHA一致；精确CI `47121556103`前端和Rust全部成功，E2E echo占位不计实际验收。watch首次查询超时，重新读取同一run并确认完成，未重跑测试。补记前再次直连fetch/ff-only确认master f66f893…与交付f840dd9…均无新增。新增并解决QA245，原10项及总体七项目标继续；[报告](qa-terminal-response-retention-2026-12-03.md)明确真实xterm/ConPTY联合证据与原生WebView未验边界，安装版未更新，全程主智能体。
+
 2026-12-03 QA245 验收完成：完整3856前端/4既有skip、类型/Vite/lint/格式、Windows独立构建及双语文档站通过；12场真实xterm旧新回收和两场Windows PTY联合清理证据已核验，977处报告链接通过。开始前与提交前均直连同步两分支，原10项继续；原生WebView界面本项未验，安装版未更新。准备独立提交并普通Git无代理推送，详见[报告](qa-terminal-response-retention-2026-12-03.md)。
 
 2026-12-03 QA245 修复与联合验证完成：[终端响应释放](qa-terminal-response-retention-2026-12-03.md)在关闭、自然退出与故障时结束失效read/write/resize前端等待，保留真实open/close及失败重试。4项新增旧版全部失败，完整3856前端/4既有skip及类型/Vite/lint通过；12场真实xterm旧新回收对照和两场Windows PTY联合清理通过。两场各7身份退出，空夹具及个人settings保持。提交前直连fetch/ff-only确认两分支无新增，Windows构建与交付记录收尾中。本项新增并解决QA245，原10项及总体目标继续，原生界面未验、安装版未更新，全程主智能体。
