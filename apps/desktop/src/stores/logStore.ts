@@ -119,6 +119,11 @@ export const useLogStore = defineStore("log", () => {
   const indexStatus = ref<IndexStatus | null>(null);
   const goToInput = ref("");
   let foregroundRequest: { current: () => boolean; promise: Promise<void> } | null = null;
+  let navigationRequest: {
+    revision: string;
+    current: () => boolean;
+    promise: Promise<string | undefined>;
+  } | null = null;
 
   /** Monotonic generation — supersedes in-flight loads (dedupe / cancel). */
   let loadGen = 0;
@@ -146,6 +151,7 @@ export const useLogStore = defineStore("log", () => {
   });
 
   function invalidateSelection() {
+    navigationRequest = null;
     ++selectGen;
     ++detailsGen;
     detailsReady = null;
@@ -230,6 +236,7 @@ export const useLogStore = defineStore("log", () => {
       ++loadGen;
       foregroundRequest = null;
       locating.value = false;
+      navigationRequest = null;
       loading.value = false;
       loadingMore.value = false;
       loadingPrevious.value = false;
@@ -308,6 +315,7 @@ export const useLogStore = defineStore("log", () => {
       return;
 
     const gen = ++loadGen;
+    navigationRequest = null;
     locating.value = false;
     loadingPrevious.value = false;
     navigationMiss.value = null;
@@ -560,6 +568,7 @@ export const useLogStore = defineStore("log", () => {
     if (disposed) return;
     // Every selection gesture supersedes an earlier go-to, even if its focus
     // stays unchanged. Details have a separate lifetime so they can be reused.
+    navigationRequest = null;
     ++selectGen;
     if (range && selectionAnchor) {
       const order = selectionOrder ?? commits.value.map((commit) => commit.sha);
@@ -602,6 +611,7 @@ export const useLogStore = defineStore("log", () => {
     if (disposed || detailsLoading.value || !selectedSha.value || !workspace.isRepo) return;
     // A retry only reads the focused commit; it must not collapse a Ctrl/Shift
     // selection or move the anchor used by the next range extension.
+    navigationRequest = null;
     ++selectGen;
     ++selectionIntentGen;
     await readSelectedDetails();
@@ -824,6 +834,39 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function goToHashOrRef(revision = goToInput.value.trim()) {
+    const active = navigationRequest;
+    if (active?.revision === revision && active.current()) {
+      // The original caller owns reveal/focus and error feedback. Repeated
+      // arrows join the same work without replacing it or replaying its UI.
+      await active.promise.catch(() => {});
+      return;
+    }
+    if (disposed || !revision || !workspace.repoPath || !workspace.repoId) return;
+    const repository = currentRepository();
+    const repoId = workspace.repoId;
+    const selection = selectGen;
+    const pending = locateCommit(revision);
+    const gen = loadGen;
+    const request = {
+      revision,
+      current: () =>
+        !disposed &&
+        gen === loadGen &&
+        selection === selectGen &&
+        repository() &&
+        workspace.repoId === repoId &&
+        locating.value,
+      promise: pending,
+    };
+    navigationRequest = request;
+    try {
+      return await pending;
+    } finally {
+      if (navigationRequest === request) navigationRequest = null;
+    }
+  }
+
+  async function locateCommit(revision: string) {
     const isCurrentRepository = currentRepository();
     const path = workspace.repoPath;
     if (disposed || !revision || !path || !workspace.repoId) return;

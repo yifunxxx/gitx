@@ -9,8 +9,9 @@ import LogView from "./LogView.vue";
 const m = vi.hoisted(() => ({
   workspace: {} as any,
   settings: {} as any,
-  backend: { logCommitDetails: vi.fn(), logChangedFiles: vi.fn() },
+  backend: { logCommitDetails: vi.fn(), logChangedFiles: vi.fn(), logLocate: vi.fn(), logQuery: vi.fn() },
   copy: vi.fn(),
+  toast: vi.fn(),
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => m.backend }));
 vi.mock("@/lib/clipboard", () => ({ writeClipboardText: m.copy }));
@@ -27,7 +28,7 @@ vi.mock("@/stores/rewriteStore", () => ({
 }));
 vi.mock("@/composables/useConfirm", () => ({ confirmDialog: vi.fn(), promptDialog: vi.fn() }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: vi.fn() }));
-vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
+vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref("en") }) }));
 
@@ -120,6 +121,8 @@ beforeEach(() => {
     body: "",
   }));
   m.backend.logChangedFiles.mockResolvedValue([]);
+  m.backend.logLocate.mockReset();
+  m.backend.logQuery.mockReset();
   vi.spyOn(log(), "load").mockResolvedValue();
 });
 afterEach(() => {
@@ -129,6 +132,70 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it.each(["locate", "window"])("keeps repeated parent navigation on one %s read", async (stage) => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    let release!: (value: any) => void;
+    const pending = new Promise((resolve) => { release = resolve; });
+    m.backend.logLocate.mockResolvedValue({ sha: "c2000", offset: 2000 });
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    if (stage === "locate") m.backend.logLocate.mockReturnValue(pending);
+    else m.backend.logQuery.mockReturnValue(pending);
+    const scroll = vi.spyOn(wrapper.findComponent(VirtualList).vm.$.exposed!, "scrollToIndex");
+    key(row(0), "ArrowLeft");
+    await render();
+    for (let i = 0; i < 3; i++) key(row(0), "ArrowLeft", { repeat: i < 2 });
+    const reads = m.backend.logLocate.mock.calls.length;
+    release(stage === "locate" ? { sha: "c2000", offset: 2000 } : { commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    await render();
+    await render();
+    expect(reads).toBe(1);
+    expect(m.backend.logQuery).toHaveBeenCalledOnce();
+    expect(log().selectedSha).toBe("c2000");
+    expect(document.activeElement).toBe(row(2000));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(log().locating).toBe(false);
+  });
+  it("shows one parent navigation error and can retry after repeated arrows", async () => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    let reject!: (error: Error) => void;
+    m.backend.logLocate.mockReturnValue(new Promise((_, no) => { reject = no; }));
+    key(row(0), "ArrowLeft");
+    key(row(0), "ArrowLeft", { repeat: true });
+    const reads = m.backend.logLocate.mock.calls.length;
+    reject(new Error("Parent read failed"));
+    await render();
+    expect(reads).toBe(1);
+    expect(m.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ description: "Parent read failed" }));
+    m.backend.logLocate.mockResolvedValue({ sha: "c2000", offset: 2000 });
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    key(row(0), "ArrowLeft");
+    await render();
+    await render();
+    expect(log().selectedSha).toBe("c2000");
+    expect(m.backend.logLocate).toHaveBeenCalledTimes(2);
+  });
+  it("keeps filter focus while a shared parent lookup completes", async () => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    let release!: (value: any) => void;
+    m.backend.logLocate.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    key(row(0), "ArrowLeft");
+    key(row(0), "ArrowLeft", { repeat: true });
+    const input = wrapper.get<HTMLInputElement>('input[placeholder="log.searchPlaceholder"]').element;
+    input.focus();
+    release({ sha: "c2000", offset: 2000 });
+    await render();
+    await render();
+    expect(document.activeElement).toBe(input);
+    expect(log().selectedSha).toBe("c2000");
+    expect(m.backend.logLocate).toHaveBeenCalledOnce();
+  });
   it("keeps one tab entry when the selected row is outside the rendered window", async () => {
     await create(mode);
     const input = wrapper.get<HTMLInputElement>(
