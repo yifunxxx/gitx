@@ -1,4 +1,5 @@
 import { commands, type TerminalInfo, type TerminalOpenReq } from "@/lib/backend/bindings";
+import { cancellableWait } from "@/lib/cancellableWait";
 import { terminalSize } from "./terminalSize";
 
 export type TerminalApi = Pick<
@@ -26,11 +27,31 @@ export class TerminalConnection {
   private releaseOutput: (() => void) | null = null;
   private releasing: Promise<boolean> | null = null;
   private opening: Promise<TerminalInfo> | null = null;
+  private pending = new Set<() => void>();
 
   constructor(
     private sink: TerminalSink,
     private api: TerminalApi = commands,
   ) {}
+
+  private async waitForResponse<T>(operation: Promise<T>) {
+    const wait = cancellableWait(operation);
+    this.pending.add(wait.cancel);
+    try {
+      return await wait.result;
+    } finally {
+      this.pending.delete(wait.cancel);
+    }
+  }
+
+  private stopWaiting() {
+    // Stop retaining this connection and its input queue through stale IPC.
+    // Opening and closing still need their real results to release the PTY.
+    for (const cancel of this.pending) cancel();
+    this.pending.clear();
+    this.releaseOutput?.();
+    this.releaseOutput = null;
+  }
 
   async start(req: TerminalOpenReq) {
     if (this.closed || this.ended || this.opening || this.id) return;
@@ -55,8 +76,9 @@ export class TerminalConnection {
 
   private async pump() {
     while (!this.closed && !this.ended && this.id) {
-      const output = await this.api.terminalRead(this.id);
-      if (this.closed || this.ended) break;
+      const result = await this.waitForResponse(this.api.terminalRead(this.id));
+      if (result.cancelled || this.closed || this.ended) break;
+      const output = result.value;
       if (output.data.length) {
         await new Promise<void>((resolve) => {
           this.releaseOutput = resolve;
@@ -70,6 +92,8 @@ export class TerminalConnection {
       if (output.error) this.sink.error(output.error);
       if (output.exited) {
         this.ended = true;
+        this.dimensions = null;
+        this.stopWaiting();
         this.sink.exited(output.exitCode);
         await this.release();
         break;
@@ -92,7 +116,10 @@ export class TerminalConnection {
           let to = Math.min(from + 8192, data.length);
           const last = data.charCodeAt(to - 1);
           if (to < data.length && last >= 0xd800 && last <= 0xdbff) to--;
-          await this.api.terminalWrite({ id: this.id, data: data.slice(from, to) });
+          const result = await this.waitForResponse(
+            this.api.terminalWrite({ id: this.id, data: data.slice(from, to) }),
+          );
+          if (result.cancelled) return;
           from = to;
         }
       })
@@ -123,7 +150,10 @@ export class TerminalConnection {
         )
           continue;
         try {
-          await this.api.terminalResize({ id: this.id, ...dimensions });
+          const result = await this.waitForResponse(
+            this.api.terminalResize({ id: this.id, ...dimensions }),
+          );
+          if (result.cancelled || this.closed || this.ended) return;
           this.appliedDimensions = dimensions;
         } catch (error) {
           // A failed response cannot prove that the PTY kept its old size.
@@ -144,8 +174,7 @@ export class TerminalConnection {
     // queued input (especially Enter) continue against that unknown state.
     this.ended = true;
     this.dimensions = null;
-    this.releaseOutput?.();
-    this.releaseOutput = null;
+    this.stopWaiting();
     if (source) this.sink.error(error, source);
     else this.sink.error(error);
     if (this.id) this.sink.exited(null);
@@ -178,8 +207,7 @@ export class TerminalConnection {
   async close() {
     this.closed = true;
     this.dimensions = null;
-    this.releaseOutput?.();
-    this.releaseOutput = null;
+    this.stopWaiting();
     if (this.opening) {
       try {
         await this.opening;

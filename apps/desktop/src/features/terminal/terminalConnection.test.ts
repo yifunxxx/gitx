@@ -42,6 +42,65 @@ it("does not resize an already matching PTY on activation", async () => {
   await f.connection.close();
 });
 
+it.each(["close", "input-failure"] as const)(
+  "finishes the read loop after %s without waiting for a stale read response",
+  async (end) => {
+    const f = fixture();
+    const settled = vi.fn();
+    const running = f.connection.start(req).then(settled);
+    await flushPromises();
+    if (end === "close") await f.connection.close();
+    else {
+      f.api.terminalWrite.mockRejectedValueOnce(new Error("input stopped"));
+      f.connection.write("input");
+    }
+    await flushPromises();
+    const finishedBeforeRead = settled.mock.calls.length;
+    f.read.resolve({ data: [65], exited: true, exitCode: 7, error: "stale read" });
+    await running;
+    expect(finishedBeforeRead).toBe(1);
+    expect(f.sink.output).not.toHaveBeenCalled();
+    expect(f.api.terminalRead).toHaveBeenCalledOnce();
+    expect(f.api.terminalClose).toHaveBeenCalledOnce();
+    expect(vi.mocked(f.sink.exited).mock.calls).toEqual(end === "close" ? [] : [[null]]);
+    expect(vi.mocked(f.sink.error).mock.calls).toEqual(
+      end === "close" ? [] : [[new Error("input stopped"), "input"]],
+    );
+  },
+);
+
+it.each(["resolve", "reject"] as const)(
+  "ends stale reads when close fails and preserves retry before a late %s",
+  async (completion) => {
+    const f = fixture();
+    const settled = vi.fn();
+    const running = f.connection.start(req).then(settled);
+    await flushPromises();
+    const failure = new Error("close response lost");
+    f.api.terminalClose.mockRejectedValueOnce(failure);
+    expect(await f.connection.close()).toBe(false);
+    await flushPromises();
+    const finishedBeforeRead = settled.mock.calls.length;
+    const releasing = deferred<null>();
+    f.api.terminalClose.mockReturnValueOnce(releasing.promise);
+    const closed = vi.fn();
+    const retry = f.connection.close().then(closed);
+    await flushPromises();
+    expect(closed).not.toHaveBeenCalled();
+    if (completion === "resolve")
+      f.read.resolve({ data: [65], exited: true, exitCode: 7, error: "stale read" });
+    else f.read.reject(new Error("stale failure"));
+    releasing.resolve(null);
+    await Promise.all([running, retry]);
+    expect(finishedBeforeRead).toBe(1);
+    expect(closed).toHaveBeenCalledExactlyOnceWith(true);
+    expect(f.api.terminalClose.mock.calls).toEqual([["pty"], ["pty"]]);
+    expect(f.sink.output).not.toHaveBeenCalled();
+    expect(f.sink.exited).not.toHaveBeenCalled();
+    expect(f.sink.error).toHaveBeenCalledExactlyOnceWith(failure, "close");
+  },
+);
+
 it("coalesces repeated sizes behind a pending resize", async () => {
   const f = fixture();
   void f.connection.start(req);
