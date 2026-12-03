@@ -269,7 +269,8 @@ it.each([
     await store.open(path);
     const tab = store.tabs[0]!;
     expect(tab.editable).toBe(false);
-    expect(tab.text).toContain(error);
+    expect(tab.loadError).toContain(error);
+    expect(tab.text).toBe("");
     store.setDocument(tab.id, "accidental overwrite");
     expect(await store.saveActive()).toBe(false);
     expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();

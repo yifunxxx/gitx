@@ -125,12 +125,12 @@ it("renders the first asynchronous file result after the loading host is replace
   const store = useFileViewerStore();
   const pending = store.open("a.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
-  expect(wrapper.text()).toContain("Loading");
+  expect(wrapper.get('[role="status"]').text()).toBe("editor.loading");
   expect(wrapper.find(".cm-editor").exists()).toBe(false);
   response.resolve("base\nworking\n");
   await pending;
   await flushPromises();
-  expect(wrapper.text()).not.toContain("Loading");
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
   expect(editor(wrapper).state.doc.toString()).toBe("base\nworking\n");
   expect(wrapper.findAll(".cm-editor")).toHaveLength(1);
 });
@@ -142,7 +142,7 @@ it.each([false, true])("renders and preserves the editor while initial Git marks
   const opening = store.open("a.txt");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
   await flushPromises();
-  expect(wrapper.text()).not.toContain("Loading");
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
   const cm = editor(wrapper);
   if (edited) cm.dispatch({ changes: { from: 0, insert: "draft " } });
   cm.dispatch({ selection: { anchor: 1, head: 3 } });
@@ -248,21 +248,106 @@ it("displays an asynchronous load failure instead of a blank document", async ()
   response.reject(new Error("missing file"));
   await pending;
   await flushPromises();
-  expect(editor(wrapper).state.doc.toString()).toContain("missing file");
+  expect(wrapper.get('[role="alert"]').text()).toContain("missing file");
+  expect(wrapper.find('.cm-editor').exists()).toBe(false);
 });
 
-it("renders a rejected binary Commit file read-only and refuses editing or saving", async () => {
+it("retries from the error panel with busy feedback and keeps the recovered editor editable", async () => {
+  mocks.fsReadFile.mockRejectedValueOnce(new Error("access denied"));
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const wrapper = mount(FileViewer, {
+    props: { tabId: store.activeId! },
+    attachTo: document.body,
+  });
+  await flushPromises();
+  const retry = wrapper.get("button");
+  expect(retry.text()).toBe("editor.retryLoad");
+  const read = deferred();
+  mocks.fsReadFile.mockReturnValueOnce(read.promise);
+  retry.element.focus();
+  await retry.trigger("click");
+  await retry.trigger("click");
+  expect(wrapper.attributes("aria-busy")).toBe("true");
+  expect(wrapper.get('[role="status"]').text()).toBe("editor.loading");
+  expect(wrapper.get('[role="alert"]').text()).toContain("access denied");
+  expect(retry.attributes("disabled")).toBeDefined();
+  expect(mocks.fsReadFile).toHaveBeenCalledTimes(2);
+  read.resolve("recovered");
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(wrapper.attributes("aria-busy")).toBeUndefined();
+  const cm = editor(wrapper);
+  expect(cm.state.doc.toString()).toBe("recovered");
+  expect(cm.contentDOM.getAttribute("contenteditable")).toBe("true");
+  cm.dispatch({ changes: { from: cm.state.doc.length, insert: " draft" } });
+  expect(await store.saveActive()).toBe(true);
+  expect(undo(cm)).toBe(true);
+  expect(store.tabs[0]!.text).toBe("recovered");
+});
+
+it.each([false, true])(
+  "keeps retry errors and protects outside focus with search reveal %s",
+  async (reveal) => {
+    mocks.fsReadFile
+      .mockRejectedValueOnce(new Error("first error"))
+      .mockRejectedValueOnce(new Error("second error"));
+    const store = useFileViewerStore();
+    await store.open(
+      "a.txt",
+      reveal ? { folderPath: "repo-A", line: 2, column: 3 } : undefined,
+    );
+    const wrapper = mount(FileViewer, {
+      props: { tabId: store.activeId! },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await wrapper.get("button").trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain("second error");
+    expect(wrapper.get("button").attributes("disabled")).toBeUndefined();
+    const read = deferred();
+    mocks.fsReadFile.mockReturnValueOnce(read.promise);
+    wrapper.get("button").element.focus();
+    await wrapper.get("button").trigger("click");
+    const outside = document.createElement("input");
+    document.body.append(outside);
+    outside.focus();
+    try {
+      read.resolve("first\nsecond\n");
+      await flushPromises();
+      expect(document.activeElement).toBe(outside);
+      if (reveal) expect(editor(wrapper).state.selection.main.head).toBe(8);
+    } finally {
+      outside.remove();
+    }
+  },
+);
+
+it("keeps the original search reveal through a failed read and successful retry", async () => {
+  mocks.fsReadFile.mockRejectedValueOnce(new Error("temporarily unavailable"));
+  const store = useFileViewerStore();
+  await store.open("a.txt", { folderPath: "repo-A", line: 2, column: 3 });
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  expect(store.tabs[0]!.reveal).toEqual({ line: 2, column: 3 });
+  mocks.fsReadFile.mockResolvedValueOnce("first\nsecond\n");
+  await wrapper.get("button").trigger("click");
+  await flushPromises();
+  expect(editor(wrapper).state.selection.main.head).toBe(8);
+});
+
+it("reports a rejected binary Commit file without exposing editable error text", async () => {
   mocks.fsReadFile.mockRejectedValueOnce(new Error("binary files cannot be edited as text"));
   mocks.diffFile.mockResolvedValue({ rightText: null, hunks: [], binary: true });
   const store = useFileViewerStore();
   await store.open("binary.dat");
   const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
   await flushPromises();
-  const cm = editor(wrapper);
-  expect(cm.state.facet(EditorState.readOnly)).toBe(true);
-  expect(cm.contentDOM.getAttribute("contenteditable")).toBe("false");
+  expect(wrapper.find('.cm-editor').exists()).toBe(false);
+  expect(wrapper.get('[role="alert"]').text()).toContain("binary files cannot be edited as text");
   store.setDocument(store.activeId!, "overwrite");
-  expect(store.tabs[0]!.text).toContain("binary files cannot be edited as text");
+  expect(store.tabs[0]!.text).toBe("");
   expect(await store.saveActive()).toBe(false);
   expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();
 });
@@ -281,7 +366,7 @@ it("renders cached empty files and releases each editor when switching through a
   mocks.fsReadFile.mockReturnValueOnce(response.promise);
   const pending = store.open("later.txt");
   await wrapper.setProps({ tabId: store.activeId! });
-  expect(wrapper.text()).toContain("Loading");
+  expect(wrapper.get('[role="status"]').text()).toBe("editor.loading");
   expect(firstDestroy).toHaveBeenCalledOnce();
   response.resolve("later");
   await pending;

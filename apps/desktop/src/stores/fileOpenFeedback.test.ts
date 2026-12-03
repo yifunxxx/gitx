@@ -282,7 +282,8 @@ it("preserves strict disk errors without attempting optional Git reads", async (
     editable: false,
     dirty: false,
   });
-  expect(store.tabs[0]!.text).toContain("file is not valid UTF-8");
+  expect(store.tabs[0]!.loadError).toContain("file is not valid UTF-8");
+  expect(store.tabs[0]!.text).toBe("");
   expect(mocks.diffFile).not.toHaveBeenCalled();
   expect(await store.saveActive()).toBe(false);
 });
