@@ -37,6 +37,8 @@ GC探针与模拟后端只验证对象可回收性，不代表自然回收时延
 
 独立Windows debug/no-bundle构建通过，Rust编译3分33秒，产物`gitx-qa245.exe`及SHA256保存在`verification.json`，identifier为`app.gitx.qa245terminal20261203`。本项未启动原生实例，用户安装版未更新。第一次构建因当前PATH未包含隔离Rust工具链而未开始编译，使用仓库已有隔离cargo/rustup后成功，原日志保留。
 
+后续原生补验更正：上述产物首次启动时只显示本地目录索引。原因是诊断配置将绝对Windows路径写入frontendDist，被解释为URL；因此上述记录仅证明编译通过，不能据此称产物可运行。源码、前端回归和真实ConPTY联合证据不受此诊断配置影响。补验沿用仓库原相对路径重新构建，已通过实际Tauri/WebView中的输出期间菜单/切换/关闭、空状态重建及带双会话退出，详见[原生记录](qa-terminal-native-lifecycle-2026-12-03.md)。没有在原生WebView注入挂起IPC或执行GC探针，相关回收结论仍以本报告旧新受控证据为准。
+
 977处QA报告链接、旧新对象回收记录、两场真实PTY身份/资源/夹具及个人settings核验通过，1518/1525端口无监听，本轮桥进程已退出。文档检查、中英文VitePress构建和diff检查通过。
 
 提交前再次普通Git直连fetch及ff-only整合两分支成功，无新提交。本轮新增并解决QA245；原10项长期验收与七项目标继续，已知事项数量不是全部潜在问题总数。[QA174](qa-terminal-clipboard-retention-2026-11-29.md)处理的剪贴板保留路径保持独立，本项补齐连接响应路径。提交、推送和精确CI结果在统一台账补记。
