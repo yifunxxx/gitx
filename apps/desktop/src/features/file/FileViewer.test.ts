@@ -134,6 +134,33 @@ it("renders the first asynchronous file result after the loading host is replace
   expect(editor(wrapper).state.doc.toString()).toBe("base\nworking\n");
   expect(wrapper.findAll(".cm-editor")).toHaveLength(1);
 });
+
+it.each([false, true])("renders and preserves the editor while initial Git marks arrive (edited: %s)", async (edited) => {
+  const marks = deferred();
+  mocks.diffFile.mockReturnValueOnce(marks.promise);
+  const store = useFileViewerStore();
+  const opening = store.open("a.txt");
+  const wrapper = mount(FileViewer, { props: { tabId: store.activeId! } });
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("Loading");
+  const cm = editor(wrapper);
+  if (edited) cm.dispatch({ changes: { from: 0, insert: "draft " } });
+  cm.dispatch({ selection: { anchor: 1, head: 3 } });
+  marks.resolve({ rightText: "base\n", hunks: [{ index: 0, header: "@@ -1 +1 @@",
+    oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-before", "+base"] }] });
+  await opening;
+  await flushPromises();
+  expect(editor(wrapper)).toBe(cm);
+  expect(cm.state.selection.main.anchor).toBe(1);
+  expect(cm.state.selection.main.head).toBe(3);
+  expect(cm.state.doc.toString()).toBe(edited ? "draft base\n" : "base\n");
+  if (edited) {
+    expect(store.tabs[0]!.hunks).toEqual([]);
+    expect(undo(cm)).toBe(true);
+    expect(store.tabs[0]!.text).toBe("base\n");
+  } else expect(wrapper.find(".cm-file-modified").exists()).toBe(true);
+});
+
 it("preserves the editor instance and undo on rename and can reopen the old path", async () => {
   mocks.fsReadFile.mockResolvedValue("original");
   const store = useFileViewerStore();

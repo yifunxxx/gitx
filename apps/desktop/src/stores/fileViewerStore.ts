@@ -210,6 +210,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     const repoPath = workspace.repoPath;
     const repoId = workspace.repoId;
     const current = () =>
+      !disposed &&
       tabs.value.includes(tab) &&
       workspace.repoPath === repoPath &&
       workspace.navigationToken() === navigation;
@@ -222,26 +223,20 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
         filePath: sourceFilePath,
       });
       if (!current()) return;
-      const diff =
-        folderPath || text.length > 5 * 1024 * 1024
-          ? null
-          : await backend
-              .diffFile({
-                repoId: repoId!,
-                path: repoPath!,
-                filePath,
-                left: "head",
-                right: "worktree",
-              })
-              .catch(() => null);
-      if (!current()) return;
       tab.text = text;
       tab.baseline = text;
-      // A failed HEAD read must not prevent editing. Concurrent disk changes
-      // can also make the optional gutter describe a different snapshot.
-      tab.hunks = diff?.rightText === text ? diff.hunks : [];
       tab.dirty = false;
       tab.editable = true;
+      // Complete disk text is ready to edit. Optional Git marks share the save
+      // queue so a slow initial read cannot block opening or overwrite a draft.
+      if (!folderPath && text.length <= 5 * 1024 * 1024)
+        void refreshSavedGutters(tab, {
+          repoPath: repoPath!,
+          repoId: repoId!,
+          path: filePath,
+          content: text,
+          navigation,
+        });
     } catch (e) {
       if (!current()) return;
       const text = `// failed to load ${filePath}\n// ${formatErrorMessage(e)}`;
@@ -250,7 +245,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       tab.dirty = false;
       tab.editable = false;
     } finally {
-      if (tabs.value.includes(tab)) {
+      if (current()) {
         tab.loading = false;
         tab.loadGeneration += 1;
       }
