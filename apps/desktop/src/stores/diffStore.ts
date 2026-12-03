@@ -44,6 +44,7 @@ export const useDiffStore = defineStore("diff", () => {
   }>();
   /** Per-tab load generation — stale responses are dropped. */
   const loadGen = new Map<string, number>();
+  const pendingReads = new Map<string, Promise<void>>();
   // Hidden tabs keep their paint and coalesce repository events into one read
   // when shown again. A Set avoids reactive churn for every hidden tab.
   const staleTabs = new Set<string>();
@@ -54,6 +55,7 @@ export const useDiffStore = defineStore("diff", () => {
     () => [workspace.repoPath, workspace.repoId, workspace.navigationToken()],
     () => {
       loadGen.clear();
+      pendingReads.clear();
       staleTabs.clear();
       paneStates.clear();
       tabs.value = [];
@@ -169,11 +171,13 @@ export const useDiffStore = defineStore("diff", () => {
       kind: "file",
     });
     const refresh = !!opts?.force || staleTabs.has(id);
+    const pending = refresh ? undefined : pendingReads.get(id);
     // This entry point owns the read; activation must not also start one.
     if (refresh || !tab.result) staleTabs.delete(id);
     activeId.value = id;
     layout.activeEditorKind = "diff";
 
+    if (pending) return await pending;
     // Fresh cached tabs reactivate instantly; invalidated tabs catch up once.
     if (tab.result) {
       if (refresh) await reloadTab(id, { soft: true });
@@ -208,10 +212,12 @@ export const useDiffStore = defineStore("diff", () => {
       collapseUnchanged: true,
       kind: "compare",
     });
+    const pending = staleTabs.has(id) ? undefined : pendingReads.get(id);
     const refresh = isLiveComparison(tab) || staleTabs.has(id);
     if (refresh || !tab.result) staleTabs.delete(id);
     activeId.value = id;
     layout.activeEditorKind = "diff";
+    if (pending) return await pending;
     if (tab.result) {
       if (refresh) await reloadTab(id, { soft: true });
       return;
@@ -241,6 +247,17 @@ export const useDiffStore = defineStore("diff", () => {
         tab.textsLoaded ||
         tab.result?.leftText != null ||
         tab.result?.rightText != null);
+    const pending = readTab(id, gen, includeTexts, opts?.leftPath);
+    pendingReads.set(id, pending);
+    try {
+      await pending;
+    } finally {
+      // An older completion must not remove a refresh or same-id reopening.
+      if (pendingReads.get(id) === pending) pendingReads.delete(id);
+    }
+  }
+
+  async function readTab(id: string, gen: number, includeTexts: boolean, leftPath?: string | null) {
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
       const backend = getBackend();
@@ -254,7 +271,7 @@ export const useDiffStore = defineStore("diff", () => {
           filePath: live.path,
           leftRev: live.leftRev ?? live.left.toUpperCase(),
           rightRev: live.rightRev ?? live.right.toUpperCase(),
-          leftPath: opts?.leftPath ?? live.leftPath ?? null,
+          leftPath: leftPath ?? live.leftPath ?? null,
           ignoreWhitespace: live.ignoreWhitespace,
           includeTexts,
         });
@@ -298,6 +315,7 @@ export const useDiffStore = defineStore("diff", () => {
 
   function closeTab(id: string) {
     bumpGen(id);
+    pendingReads.delete(id);
     staleTabs.delete(id);
     paneStates.delete(id);
     tabs.value = tabs.value.filter((t) => t.id !== id);
