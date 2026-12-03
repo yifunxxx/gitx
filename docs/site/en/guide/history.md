@@ -29,6 +29,8 @@ Confirming an input-method candidate does not apply filters or navigate; press E
 
 After a newer query or commit navigation, an older query finishing will not scroll the list back to the top. A newer selection made while the graph or tree layout is pending is also preserved.
 
+While a query is pending, you can still select commits, use Ctrl/Shift for multiple selections, or deselect them. When results arrive, newer selections that remain in the results keep their details and list position. Filtered-out commits are removed from the selection, and an intentional empty selection stays empty.
+
 Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
 
 Revision ranges such as `main..feature`, `main...feature`, or `feature^!`, and other filters, can hide parent commits. A short dotted endpoint marks direct parents absent from the current results. When a normal straight parent line is also present, the dotted hint branches beside it so the solid line cannot cover it. Hover over the graph to read the hidden parents' short hashes; its accessible description provides the same information. Excluded history does not leave empty lanes running through the list. If a parent belongs to a later page, loading that page reconnects the normal graph line. Plain branch names and inclusive ancestor revisions keep the full-history graph behavior.

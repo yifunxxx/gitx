@@ -124,6 +124,7 @@ export const useLogStore = defineStore("log", () => {
   let loadGen = 0;
   let indexGen = 0;
   let selectGen = 0;
+  let selectionIntentGen = 0;
   let detailsGen = 0;
   let detailsReady: (() => boolean) | null = null;
   let selectionAnchor: string | null = null;
@@ -307,7 +308,9 @@ export const useLogStore = defineStore("log", () => {
     loadingPrevious.value = false;
     navigationMiss.value = null;
     const path = workspace.repoPath;
-    const previousSha = selectedSha.value;
+    let previousSha = selectedSha.value;
+    const selectionIntentAtStart = selectionIntentGen;
+    let keepEmptySelection = false;
     if (reset) {
       if (!background) invalidateSelection();
       loading.value = !background;
@@ -422,9 +425,25 @@ export const useLogStore = defineStore("log", () => {
       if (reset) {
         startOffset.value = offset;
         const windowChanged = !sameCommitWindow(commits.value, page.commits);
-        const nextSelected = background
-          ? page.commits.find((c) => c.sha === selectedSha.value)
-          : undefined;
+        const interacted = selectionIntentGen !== selectionIntentAtStart;
+        const previousFocus = selectedSha.value;
+        if (interacted) {
+          // A query does not own choices made while its rows remain usable.
+          // Keep surviving selections, with a valid focus and range anchor.
+          keepEmptySelection = !previousFocus && !selectedShas.value.length;
+          const known = new Set(page.commits.map((commit) => commit.sha));
+          selectedShas.value = selectedShas.value.filter((sha) => known.has(sha));
+          if (!previousFocus || !known.has(previousFocus))
+            selectedSha.value = selectedShas.value.at(-1) ?? null;
+          if (selectionAnchor && !known.has(selectionAnchor)) selectionAnchor = selectedSha.value;
+          // If every new choice disappeared, use the first actual result, not
+          // an earlier selection from before the user's latest gesture.
+          previousSha = selectedSha.value;
+        }
+        const nextSelected =
+          background || interacted
+            ? page.commits.find((c) => c.sha === selectedSha.value)
+            : undefined;
         const previousSelected =
           windowChanged && nextSelected
             ? commits.value.find((c) => c.sha === selectedSha.value)
@@ -432,18 +451,22 @@ export const useLogStore = defineStore("log", () => {
         if (windowChanged) commits.value = page.commits;
         truncated.value = page.truncated;
         nextOffset.value = page.nextOffset;
-        if (!background || !nextSelected) {
+        if (!nextSelected) {
           invalidateSelection();
           selectedSha.value = null;
           selectedShas.value = [];
           details.value = null;
           changedFiles.value = [];
-        } else if (windowChanged) {
+        } else if (windowChanged || previousFocus !== selectedSha.value) {
           const known = new Set(page.commits.map((c) => c.sha));
           selectedShas.value = selectedShas.value.filter((sha) => known.has(sha));
           // A replacement object can change metadata under the same displayed SHA.
           // Supersede even pending details, preserving the selection and its anchor.
-          if (!previousSelected || !sameCommitMetadata(previousSelected, nextSelected)) {
+          if (
+            previousFocus !== selectedSha.value ||
+            !previousSelected ||
+            !sameCommitMetadata(previousSelected, nextSelected)
+          ) {
             ++selectGen;
             void readSelectedDetails().catch((e) => {
               toast({
@@ -493,11 +516,13 @@ export const useLogStore = defineStore("log", () => {
       gen === loadGen &&
       isCurrentRepository() &&
       reset &&
+      !keepEmptySelection &&
+      !error.value &&
       !selectedSha.value &&
       commits.value[0]
     ) {
       const target = commits.value.find((c) => c.sha === previousSha) ?? commits.value[0];
-      void select(target.sha).catch((e) => {
+      void selectInner(target.sha).catch((e) => {
         toast({
           title: String(i18n.global.t("log.failed")),
           description: formatErrorMessage(e),
@@ -507,6 +532,17 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function select(
+    sha: string,
+    multi = false,
+    range = false,
+    selectionOrder?: readonly string[],
+  ) {
+    if (disposed) return;
+    ++selectionIntentGen;
+    await selectInner(sha, multi, range, selectionOrder);
+  }
+
+  async function selectInner(
     sha: string,
     multi = false,
     range = false,
@@ -555,6 +591,7 @@ export const useLogStore = defineStore("log", () => {
     // A retry only reads the focused commit; it must not collapse a Ctrl/Shift
     // selection or move the anchor used by the next range extension.
     ++selectGen;
+    ++selectionIntentGen;
     await readSelectedDetails();
   }
 
@@ -758,6 +795,7 @@ export const useLogStore = defineStore("log", () => {
     const gen = loadGen;
     const repository = currentRepository();
     const repoId = workspace.repoId;
+    const selectionIntent = selectionIntentGen;
     await pending;
     const selection = selectGen;
     // A view may await graph/tree layout before scrolling. Keep the completed
@@ -768,6 +806,7 @@ export const useLogStore = defineStore("log", () => {
       repository() &&
       workspace.isRepo &&
       workspace.repoId === repoId &&
+      selectionIntent === selectionIntentGen &&
       selection === selectGen &&
       !error.value;
   }

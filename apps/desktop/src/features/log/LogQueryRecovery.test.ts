@@ -504,6 +504,45 @@ it.each(["flat", "tree"])(
   },
 );
 
+it.each(
+  ["flat", "tree"].flatMap((mode) =>
+    ["single", "ctrl", "shift", "deselect"].map((gesture) => ({ mode, gesture })),
+  ),
+)(
+  "keeps $mode $gesture input during a pending Apply without resetting the viewport",
+  async ({ mode, gesture }) => {
+    mocks.mode = mode;
+    const rows = {
+      commits: [commit("top"), commit("middle"), commit("target")],
+      nextOffset: 3,
+      truncated: false,
+    };
+    mocks.backend.logQuery.mockResolvedValue(rows);
+    const view = mountView();
+    await settle();
+    const query = deferred();
+    mocks.backend.logQuery.mockReturnValueOnce(query.promise);
+    await button("common.apply").trigger("click");
+    const sha = gesture === "deselect" ? "top" : "target";
+    const row = view.findAll('[role="option"]').find((item) => item.text().includes(sha))!;
+    await row.trigger("click", {
+      ctrlKey: gesture === "ctrl" || gesture === "deselect",
+      shiftKey: gesture === "shift",
+    });
+    await settle();
+    const selected = [...useLogStore().selectedShas];
+    const focus = useLogStore().selectedSha;
+    mocks.scroll.mockClear();
+    query.resolve(rows);
+    await settle();
+    expect(useLogStore().selectedShas).toEqual(selected);
+    expect(useLogStore().selectedSha).toBe(focus);
+    expect(view.findAll('[aria-selected="true"]')).toHaveLength(selected.length);
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    expect(useJobsStore().count).toBe(0);
+  },
+);
+
 it("keeps overlapping query tasks separate and rejects the obsolete failure", async () => {
   const old = deferred();
   const current = deferred();
