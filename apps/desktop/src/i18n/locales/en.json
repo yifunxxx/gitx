@@ -271,6 +271,7 @@
     "colDate": "Date",
     "changedFiles": "Changed Files",
     "loadingDetails": "Reading commit {sha} and files…",
+    "openingChanges": "Opening commit changes…",
     "detailsFailed": "Could not read this commit",
     "noChangedFiles": "This commit has no changed files",
     "selectCommitHint": "Select a commit to view its details",

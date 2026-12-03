@@ -67,6 +67,7 @@ const {
   ctxCompareVersions,
   ctxRepoAtRev,
   ctxCombined,
+  isOpeningChanges,
   openCommitChanges,
   fileDiff,
   fileHistory,
@@ -385,7 +386,9 @@ function commitOptionAttrs(commit: LogCommit) {
   const [firstRef, secondRef, thirdRef] = visibleRefs(commit.refs, 3);
   const context = [commit.author, formatTime(commit.authorTime), firstRef, secondRef].filter(Boolean);
   if (thirdRef) context.push(t("log.moreRefs"));
+  if (isOpeningChanges(commit)) context.push(t("log.openingChanges"));
   return {
+    "aria-busy": isOpeningChanges(commit),
     "aria-label": commit.subject.trim() ? `${commit.subject} (${commit.shortSha})` : commit.shortSha,
     "aria-description": context.join(", "),
   };
@@ -975,6 +978,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         />
                       </span>
                       <span class="flex min-w-0 items-center gap-1 truncate">
+                        <LoaderCircle
+                          v-if="isOpeningChanges(c)"
+                          class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+                          :title="t('log.openingChanges')"
+                          aria-hidden="true"
+                        />
                         <span
                           v-for="refName in visibleRefs(c.refs)"
                           :key="refName"
@@ -1058,6 +1067,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       @contextmenu="onCommitContext(row.commit.sha, $event)"
                     >
                       <span class="flex min-w-0 items-center gap-1 truncate">
+                        <LoaderCircle
+                          v-if="isOpeningChanges(row.commit)"
+                          class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+                          :title="t('log.openingChanges')"
+                          aria-hidden="true"
+                        />
                         <span
                           v-for="refName in visibleRefs(row.commit.refs)"
                           :key="refName"

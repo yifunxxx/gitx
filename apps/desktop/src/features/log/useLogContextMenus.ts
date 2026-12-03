@@ -10,7 +10,7 @@ import { useRepoAtRevStore } from "@/stores/repoAtRevStore";
 import { useDiffStore } from "@/stores/diffStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
-import type { ChangedFile } from "@/lib/backend";
+import type { ChangedFile, LogCommit } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
 import { writeClipboardText } from "@/lib/clipboard";
 
@@ -46,6 +46,17 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
   const target = ref<LogMenuTarget | null>(null);
   const fileTarget = ref<LogMenuTarget | null>(null);
   const selectedFile = ref<ChangedFile | null>(null);
+  const openingChanges = computed(
+    () =>
+      new Set(
+        compare.tabs
+          .filter((tab) => tab.mode === "commits" && (tab.loading || tab.combinedLoading))
+          .map((tab) => `${tab.left}:${tab.right}`),
+      ),
+  );
+  function isOpeningChanges(commit: Pick<LogCommit, "sha" | "parents">) {
+    return openingChanges.value.has(`${commit.parents[0] ?? "EMPTY"}:${commit.sha}`);
+  }
   let serial = 0;
   const capture = useRepositoryAction(() => {
     closeMenus();
@@ -289,6 +300,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     ctxCompareVersions,
     ctxRepoAtRev,
     ctxCombined,
+    isOpeningChanges,
     openCommitChanges,
     fileDiff,
     fileHistory,

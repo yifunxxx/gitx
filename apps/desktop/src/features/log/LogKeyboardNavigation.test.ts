@@ -17,7 +17,7 @@ vi.mock("@/lib/clipboard", () => ({ writeClipboardText: m.copy }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => m.settings }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [] }) }));
-vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({}) }));
+vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({ tabs: [] }) }));
 vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
 vi.mock("@/stores/repoAtRevStore", () => ({ useRepoAtRevStore: () => ({}) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
