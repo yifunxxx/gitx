@@ -129,6 +129,118 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it("keeps one tab entry when the selected row is outside the rendered window", async () => {
+    await create(mode);
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    port.scrollTop = 22000;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    expect(wrapper.find('[data-commit-sha="c0"]').exists()).toBe(false);
+    expect(port.tabIndex).toBe(0);
+    expect(wrapper.findAll('[role="option"][tabindex="0"]')).toHaveLength(0);
+    expect(document.activeElement).toBe(input);
+    expect(port.scrollTop).toBe(22000);
+    port.focus();
+    key(port, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+    expect(port.tabIndex).toBe(-1);
+    expect(wrapper.findAll('[role="option"][tabindex="0"]')).toHaveLength(1);
+  });
+  it("keeps a first-row tab entry after deliberate deselection", async () => {
+    await create(mode, true);
+    await log().select("c0", true);
+    await render();
+    expect(log().selectedSha).toBeNull();
+    expect(log().selectedShas).toEqual([]);
+    expect(row(0).tabIndex).toBe(0);
+    expect(port.tabIndex).toBe(-1);
+    expect(wrapper.findAll('[role="option"][tabindex="0"]')).toHaveLength(1);
+    row(0).focus();
+    key(row(0), "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it.each(["ArrowDown", "ArrowUp"])(
+    "starts an empty offscreen selection with %s from the tab entry",
+    async (direction) => {
+      await create(mode);
+      await log().select("c0", true);
+      const input = wrapper.get<HTMLInputElement>(
+        'input[placeholder="log.searchPlaceholder"]',
+      ).element;
+      input.focus();
+      port.scrollTop = 22000;
+      port.dispatchEvent(new Event("scroll"));
+      await render();
+      expect(log().selectedSha).toBeNull();
+      expect(port.tabIndex).toBe(0);
+      expect(document.activeElement).toBe(input);
+      port.focus();
+      expect(key(port, direction).defaultPrevented).toBe(true);
+      await render();
+      const expected = direction === "ArrowDown" ? 0 : 1999;
+      expect(log().selectedSha).toBe(`c${expected}`);
+      expect(document.activeElement).toBe(row(expected));
+      expect(port.tabIndex).toBe(-1);
+    },
+  );
+  it("updates its single tab entry when an outside selection becomes visible again", async () => {
+    await create(mode);
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    port.scrollTop = 22000;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(port.tabIndex).toBe(0);
+    port.scrollTop = 0;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(port.tabIndex).toBe(-1);
+    expect(row(0).tabIndex).toBe(0);
+    expect(document.activeElement).toBe(input);
+  });
+  it("ignores modified or composing arrows at an empty container entry", async () => {
+    await create(mode);
+    await log().select("c0", true);
+    await render();
+    port.focus();
+    for (const options of [
+      { ctrlKey: true },
+      { altKey: true },
+      { metaKey: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ]) {
+      expect(key(port, "ArrowDown", options).defaultPrevented).toBe(false);
+      expect(key(port, "ArrowUp", options).defaultPrevented).toBe(false);
+    }
+    await render();
+    expect(log().selectedSha).toBeNull();
+    expect(document.activeElement).toBe(port);
+  });
+  it("does not take external focus after navigation starts at an empty entry", async () => {
+    await create(mode);
+    await log().select("c0", true);
+    await render();
+    port.focus();
+    key(port, "ArrowDown");
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    expect(document.activeElement).toBe(input);
+  });
   it("pages by the viewport, selects and focuses distant rows with bounded DOM", async () => {
     await create(mode);
     expect(key(row(0), "PageDown").defaultPrevented).toBe(true);
