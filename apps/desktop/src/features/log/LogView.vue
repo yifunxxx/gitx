@@ -172,7 +172,15 @@ function graphOptions() {
       log.filters.paths?.length ||
       log.filters.since ||
       log.filters.until ||
-      log.filters.noMerges
+      log.filters.noMerges ||
+      // Ranges and exclusions can remove ancestors just like text/path filters.
+      // Plain refs and inclusive ancestor selectors retain incremental lanes.
+      log.filters.revisions?.some(
+        (revision) =>
+          revision.startsWith("^") ||
+          revision.includes("..") ||
+          /\^(?:!|-\d*)$/.test(revision),
+      )
     ),
     firstParent: !!log.filters.firstParent,
   };
@@ -193,6 +201,7 @@ watch(
       log.filters.until,
       log.filters.noMerges,
       log.filters.firstParent,
+      log.filters.revisions,
     ] as const,
   () => {
     if (graphRaf) cancelAnimationFrame(graphRaf);

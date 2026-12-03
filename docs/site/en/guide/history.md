@@ -27,6 +27,8 @@ Confirming an input-method candidate does not apply filters or navigate; press E
 
 Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
 
+Revision ranges such as `main..feature`, `main...feature`, or `feature^!`, and other filters, can hide parent commits. A short dotted endpoint marks direct parents absent from the current results; hover to read their short hashes. Excluded history does not leave empty lanes running through the list. If a parent belongs to a later page, loading that page reconnects the normal graph line. Plain branch names and inclusive ancestor revisions keep the full-history graph behavior.
+
 **Load newer commits** adds a task identifying the source repository until reading finishes. If history changes during the read, the existing list and selection stay intact and an error appears. Click again to retry, or use **Back to latest** to reload; incompatible pages are not joined into a discontinuous history.
 
 **Load more** also checks the join with the last commit in the current list. It relocates that commit when history changes. If history shifts again during the read, it keeps the list and selection and reports that you can retry. The task remains until reading finishes; repeated clicks do not start duplicate loads.

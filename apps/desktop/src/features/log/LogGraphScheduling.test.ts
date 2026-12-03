@@ -116,6 +116,96 @@ async function renderFrame() {
   await flushPromises();
 }
 
+function revisionRangeCommits() {
+  return [
+    ...Array.from({ length: 40 }, (_, i) =>
+      commit(`feature-${i}`, [i === 39 ? "base" : `feature-${i + 1}`, `main-${i}`]),
+    ),
+    commit("base", ["root"]),
+  ];
+}
+
+it.each([
+  ["two-dot", ["main..feature"]],
+  ["three-dot", ["main...feature"]],
+  ["excluded ancestor", ["feature", "^main"]],
+  ["parent range", ["feature^-2"]],
+  ["first-parent range", ["feature^-"]],
+] as const)("bounds revision %s graphs without phantom ancestor lanes", async (_, revisions) => {
+  const log = useLogStore();
+  log.filters.revisions = [...revisions];
+  log.commits = revisionRangeCommits();
+  await mountView("flat");
+  await renderFrame();
+  const cells = wrapper!.findAllComponents(CommitGraphCell);
+  expect(cells).toHaveLength(41);
+  expect(cells.every((cell) => cell.props("maxLane") === 0)).toBe(true);
+  expect(cells[0]!.props("hiddenParents")).toEqual(["main-0"]);
+  expect(cells[39]!.props("graph").edges).toEqual([{ fromLane: 0, toLane: 0 }]);
+  expect(cells[40]!.props("hiddenParents")).toEqual(["root"]);
+});
+
+it("shows both hidden parents for a revision merge-only selection", async () => {
+  const log = useLogStore();
+  log.filters.revisions = ["feature^!"];
+  log.commits = [commit("merge", ["main", "side"])];
+  await mountView("flat");
+  await renderFrame();
+  const cell = wrapper!.findComponent(CommitGraphCell);
+  expect(cell.props("hiddenParents")).toEqual(["main", "side"]);
+  expect(cell.props("graph").edges).toEqual([]);
+});
+
+it("rebuilds revision boundary hints when only the range filter changes", async () => {
+  const log = useLogStore();
+  log.commits = revisionRangeCommits();
+  await mountView("flat");
+  await renderFrame();
+  expect(wrapper!.findComponent(CommitGraphCell).props("maxLane")).toBe(40);
+  log.setRevisions(["main..feature"]);
+  await renderFrame();
+  expect(wrapper!.findComponent(CommitGraphCell).props("maxLane")).toBe(0);
+  log.setRevisions(["feature"]);
+  await renderFrame();
+  expect(wrapper!.findComponent(CommitGraphCell).props("maxLane")).toBe(40);
+});
+
+it("connects a revision parent when its next page arrives and preserves earlier edges", async () => {
+  const log = useLogStore();
+  log.filters.revisions = ["main..feature"];
+  const commits = revisionRangeCommits();
+  log.commits = commits.slice(0, 20);
+  await mountView("flat");
+  await renderFrame();
+  const first = wrapper!.findAllComponents(CommitGraphCell);
+  const prefix = first.slice(0, 19).map((cell) => cell.props("graph"));
+  expect(first[19]!.props("hiddenParents")).toEqual(["feature-20", "main-19"]);
+  log.commits = commits;
+  await renderFrame();
+  const all = wrapper!.findAllComponents(CommitGraphCell);
+  expect(all.slice(0, 19).map((cell) => cell.props("graph"))).toEqual(prefix);
+  expect(all[19]!.props("hiddenParents")).toEqual(["main-19"]);
+  expect(all[20]!.props("incoming")).toBe(true);
+  expect(all.every((cell) => cell.props("maxLane") === 0)).toBe(true);
+});
+
+it.each(["feature", "feature~2", "feature^2", "feature^@"])(
+  "retains append reuse for inclusive revision %s",
+  async (revision) => {
+    const log = useLogStore();
+    log.filters.revisions = [revision];
+    log.commits = [commit("tip", ["next"])];
+    await mountView("flat");
+    await renderFrame();
+    const first = wrapper!.findComponent(CommitGraphCell).props("graph");
+    expect(first.edges).toEqual([{ fromLane: 0, toLane: 0 }]);
+    log.commits = [...log.commits, commit("next", ["root"])];
+    await renderFrame();
+    expect(wrapper!.findComponent(CommitGraphCell).props("graph")).toBe(first);
+    expect(wrapper!.findAllComponents(CommitGraphCell)[1]!.props("incoming")).toBe(true);
+  },
+);
+
 it("does not build a hidden graph when mounting the tree view", async () => {
   await mountView();
   await renderFrame();
