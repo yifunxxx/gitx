@@ -21,7 +21,7 @@ import { formatErrorMessage } from "@/lib/errors";
 import { cloneJson } from "@/lib/clone";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
-import { useLogContextMenus } from "./useLogContextMenus";
+import { useLogContextMenus, type LogMenuTarget } from "./useLogContextMenus";
 import {
   Select,
   SelectContent,
@@ -423,6 +423,22 @@ async function retryCommitDetails() {
   }
 }
 
+function pageCommitIndex(sha: string, direction: 1 | -1) {
+  const { shas, positions } = commitNavigation.value;
+  const page = Math.max(1, Math.floor((commitListRef.value?.el?.clientHeight ?? 0) / ROW_H));
+  const boundary = positions.get(sha)!.rowIndex + direction * page;
+  let low = 0;
+  let high = shas.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions.get(shas[mid]!)!.rowIndex < boundary) low = mid + 1;
+    else high = mid;
+  }
+  // Group headings take up space but cannot be selected. Move past a heading
+  // in the direction of travel, then let normal boundary clamping apply.
+  return direction < 0 && positions.get(shas[low] ?? "")?.rowIndex !== boundary ? low - 1 : low;
+}
+
 async function onCommitKeydown(sha: string, event: KeyboardEvent) {
   if (
     event.defaultPrevented ||
@@ -438,12 +454,29 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
   const displayedCommits = listMode.value === "flat" ? graphCommits.value : log.commits;
   const position = navigation.positions.get(sha);
   if (!position) return;
+  if ((event.key === "F10" && event.shiftKey) || (event.key === "ContextMenu" && !event.shiftKey)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat && event.currentTarget instanceof HTMLElement) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (!log.selectedShas.includes(sha)) void selectCommit(sha);
+      openContext(sha, rect.left + 8, rect.bottom);
+    }
+    return;
+  }
+  const focusOrigin = document.activeElement;
+  const port = commitListRef.value?.el;
+  // Layout or a remote parent lookup can finish after focus has moved to an
+  // input/menu. Only the original focus or VirtualList's recycling fallback owns it.
+  const ownsFocus = () => document.activeElement === focusOrigin || document.activeElement === port;
   let targetIndex = position.orderIndex;
   let targetSha: string | undefined;
   if (event.key === "ArrowDown") targetIndex++;
   else if (event.key === "ArrowUp") targetIndex--;
   else if (event.key === "Home") targetIndex = 0;
   else if (event.key === "End") targetIndex = navigation.shas.length - 1;
+  else if (event.key === "PageDown") targetIndex = pageCommitIndex(sha, 1);
+  else if (event.key === "PageUp") targetIndex = pageCommitIndex(sha, -1);
   else if (event.key === "ArrowLeft") {
     const parent = displayedCommits.find((commit) => commit.sha === sha)?.parents[0];
     if (!parent) return;
@@ -454,7 +487,7 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
         const selected = await log.goToHashOrRef();
         if (!source.current() || selected !== parent) return;
         // The navigation already selected the parent and started its details.
-        await scrollToCommit(parent, undefined, true);
+        await scrollToCommit(parent, undefined, true, ownsFocus);
         return;
       } catch (error) {
         if (source.current())
@@ -476,10 +509,15 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
   targetSha ??= navigation.shas[Math.max(0, Math.min(navigation.shas.length - 1, targetIndex))];
   if (!targetSha) return;
   void selectCommit(targetSha, false, event.shiftKey);
-  await scrollToCommit(targetSha, undefined, true);
+  await scrollToCommit(targetSha, undefined, true, ownsFocus);
 }
 
-async function scrollToCommit(sha: string, align?: "nearest" | "center", focus = false) {
+async function scrollToCommit(
+  sha: string,
+  align?: "nearest" | "center",
+  focus = false,
+  ownsFocus: () => boolean = () => true,
+) {
   const source = captureAction();
   await waitForLayout(source.current);
   if (!source.current() || log.selectedSha !== sha) return;
@@ -489,7 +527,7 @@ async function scrollToCommit(sha: string, align?: "nearest" | "center", focus =
   else commitListRef.value?.scrollToIndex?.(position.rowIndex);
   if (focus) {
     await nextTick();
-    if (!source.current() || log.selectedSha !== sha) return;
+    if (!source.current() || log.selectedSha !== sha || !ownsFocus()) return;
     commitListRef.value?.el
       ?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')
       ?.focus({ preventScroll: true });
@@ -569,6 +607,30 @@ const commitListRef = ref<{
   pointerDown?: boolean;
   scrollToIndex: (index: number, align?: "nearest" | "center") => void;
 } | null>(null);
+
+function commitMenuFocusTarget(menu: LogMenuTarget) {
+  if (!menu.current()) return null;
+  const port = commitListRef.value?.el;
+  if (!port) return null;
+  return (
+    Array.from(port.querySelectorAll<HTMLElement>("[data-commit-sha]")).find(
+      (row) => row.dataset.commitSha === menu.sha,
+    ) ?? port
+  );
+}
+
+function onCommitListKeydown(event: KeyboardEvent) {
+  if (event.target !== commitListRef.value?.el) return;
+  // Virtualization can return focus to the scrollport after the original menu
+  // row leaves the visible window. Navigation still follows the selected SHA.
+  const sha = log.selectedSha;
+  if (sha && commitNavigation.value.positions.has(sha)) {
+    void onCommitKeydown(sha, event);
+  } else if (event.key === "Home" || event.key === "End") {
+    const first = commitNavigation.value.shas[0];
+    if (first) void onCommitKeydown(first, event);
+  }
+}
 
 function onListScroll(e: Event) {
   const el = e.target as HTMLElement;
@@ -869,12 +931,14 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
                   @scroll="onListScroll"
+                  @keydown="onCommitListKeydown"
                 >
                   <template #default="{ item: c, index: idx }">
                     <button
                       type="button"
                       class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                       role="option"
+                      :data-commit-sha="c.sha"
                       v-bind="commitOptionAttrs(c)"
                       :aria-selected="selectedSet.has(c.sha)"
                       :tabindex="
@@ -960,6 +1024,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
                   @scroll="onListScroll"
+                  @keydown="onCommitListKeydown"
                 >
                   <template #default="{ item: row }">
                     <div
@@ -973,6 +1038,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       type="button"
                       class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                       role="option"
+                      :data-commit-sha="row.commit.sha"
                       v-bind="commitOptionAttrs(row.commit)"
                       :aria-selected="selectedSet.has(row.commit.sha)"
                       :tabindex="log.selectedSha === row.commit.sha ? 0 : -1"
@@ -1147,6 +1213,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
       :anchor-y="ctx.y"
       :width="260"
       :estimated-height="420"
+      :resolve-return-focus="() => commitMenuFocusTarget(menu)"
       @close="closeCtx"
     >
       <button

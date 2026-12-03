@@ -1,0 +1,174 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -3683,7 +3683,13 @@
+     return EditorSelection.undirectionalRange(from + line.from, to + line.from);
+ }
+ function posAtCoordsImprecise(view, contentRect, block, x, y) {
+-    let into = Math.round((x - contentRect.left) * view.defaultCharacterWidth);
++    // Use the rendered text inset and the measured character width for an unmounted line.
++    let line = view.contentDOM.querySelector(".cm-line");
++    let box = line ? line.getBoundingClientRect() : contentRect;
++    let style = line && view.win.getComputedStyle(line), rtl = view.textDirectionAt(block.from) == Direction.RTL;
++    let padding = style ? parseFloat(rtl ? style.paddingRight : style.paddingLeft) || 0 : 0;
++    let distance = rtl ? box.right - x : x - box.left;
++    let into = Math.max(0, Math.round((distance - padding * view.scaleX) / view.defaultCharacterWidth));
+     if (view.lineWrapping && block.height > view.defaultLineHeight * 1.5) {
+         let textHeight = view.viewState.heightOracle.textHeight;
+         let line = Math.floor((y - block.top - (view.defaultLineHeight - textHeight) * 0.5) / textHeight);
+@@ -6254,6 +6260,7 @@
+     }
+     get estimatedHeight() { return this.vertical ? this.size : -1; }
+ }
++const viewportMargin = Facet.define({ combine: values => values.length ? values[0] : 1000 });
+ class ViewState {
+     constructor(view, state) {
+         this.view = view;
+@@ -6497,10 +6504,11 @@
+         // This will divide VP.Margin between the top and the
+         // bottom, depending on the bias (the change in viewport position
+         // since the last update). It'll hold a number between 0 and 1
+-        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
++        let margin = this.state.facet(viewportMargin);
++        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / margin / 2));
+         let map = this.heightMap, oracle = this.heightOracle;
+         let { visibleTop, visibleBottom } = this;
+-        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
++        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * margin, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * margin, QueryType.ByHeight, oracle, 0, 0).to);
+         // If scrollTarget is given, make sure the viewport includes that position
+         if (scrollTarget) {
+             let { head } = scrollTarget.range;
+@@ -6513,7 +6521,7 @@
+                     topPos = block.top;
+                 else
+                     topPos = block.bottom - viewHeight;
+-                viewport = new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
++                viewport = new Viewport(map.lineAt(topPos - margin / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + margin / 2, QueryType.ByHeight, oracle, 0, 0).to);
+             }
+         }
+         return viewport;
+@@ -6527,13 +6535,14 @@
+     viewportIsAppropriate({ from, to }, bias = 0) {
+         if (!this.inView)
+             return true;
++        let margin = this.state.facet(viewportMargin);
+         let { top } = this.heightMap.lineAt(from, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { bottom } = this.heightMap.lineAt(to, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { visibleTop, visibleBottom } = this;
+-        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, 250 /* VP.MaxCoverMargin */))) &&
++        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, margin / 4))) &&
+             (to == this.state.doc.length ||
+-                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, 250 /* VP.MaxCoverMargin */))) &&
+-            (top > visibleTop - 2 * 1000 /* VP.Margin */ && bottom < visibleBottom + 2 * 1000 /* VP.Margin */);
++                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, margin / 4))) &&
++            (top > visibleTop - 2 * margin && bottom < visibleBottom + 2 * margin);
+     }
+     mapLineGaps(gaps, changes) {
+         if (!gaps.length || changes.empty)
+@@ -8924,6 +8933,7 @@
+ [`readOnly`](https://codemirror.net/6/docs/ref/#state.EditorState.readOnly) facet for that.)
+ */
+ EditorView.editable = editable;
++EditorView.viewportMargin = viewportMargin;
+ /**
+ Allows you to influence the way mouse selection happens. The
+ functions in this facet will be called for a `mousedown` event
+diff --git a/dist/index.cjs b/dist/index.cjs
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -3687,7 +3687,13 @@
+     return state.EditorSelection.undirectionalRange(from + line.from, to + line.from);
+ }
+ function posAtCoordsImprecise(view, contentRect, block, x, y) {
+-    let into = Math.round((x - contentRect.left) * view.defaultCharacterWidth);
++    // Use the rendered text inset and the measured character width for an unmounted line.
++    let line = view.contentDOM.querySelector(".cm-line");
++    let box = line ? line.getBoundingClientRect() : contentRect;
++    let style = line && view.win.getComputedStyle(line), rtl = view.textDirectionAt(block.from) == exports.Direction.RTL;
++    let padding = style ? parseFloat(rtl ? style.paddingRight : style.paddingLeft) || 0 : 0;
++    let distance = rtl ? box.right - x : x - box.left;
++    let into = Math.max(0, Math.round((distance - padding * view.scaleX) / view.defaultCharacterWidth));
+     if (view.lineWrapping && block.height > view.defaultLineHeight * 1.5) {
+         let textHeight = view.viewState.heightOracle.textHeight;
+         let line = Math.floor((y - block.top - (view.defaultLineHeight - textHeight) * 0.5) / textHeight);
+@@ -6259,6 +6265,7 @@
+     }
+     get estimatedHeight() { return this.vertical ? this.size : -1; }
+ }
++const viewportMargin = state.Facet.define({ combine: values => values.length ? values[0] : 1000 });
+ class ViewState {
+     constructor(view, state$1) {
+         this.view = view;
+@@ -6502,10 +6509,11 @@
+         // This will divide VP.Margin between the top and the
+         // bottom, depending on the bias (the change in viewport position
+         // since the last update). It'll hold a number between 0 and 1
+-        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / 1000 /* VP.Margin */ / 2));
++        let margin = this.state.facet(viewportMargin);
++        let marginTop = 0.5 - Math.max(-0.5, Math.min(0.5, bias / margin / 2));
+         let map = this.heightMap, oracle = this.heightOracle;
+         let { visibleTop, visibleBottom } = this;
+-        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * 1000 /* VP.Margin */, QueryType.ByHeight, oracle, 0, 0).to);
++        let viewport = new Viewport(map.lineAt(visibleTop - marginTop * margin, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(visibleBottom + (1 - marginTop) * margin, QueryType.ByHeight, oracle, 0, 0).to);
+         // If scrollTarget is given, make sure the viewport includes that position
+         if (scrollTarget) {
+             let { head } = scrollTarget.range;
+@@ -6518,7 +6526,7 @@
+                     topPos = block.top;
+                 else
+                     topPos = block.bottom - viewHeight;
+-                viewport = new Viewport(map.lineAt(topPos - 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + 1000 /* VP.Margin */ / 2, QueryType.ByHeight, oracle, 0, 0).to);
++                viewport = new Viewport(map.lineAt(topPos - margin / 2, QueryType.ByHeight, oracle, 0, 0).from, map.lineAt(topPos + viewHeight + margin / 2, QueryType.ByHeight, oracle, 0, 0).to);
+             }
+         }
+         return viewport;
+@@ -6532,13 +6540,14 @@
+     viewportIsAppropriate({ from, to }, bias = 0) {
+         if (!this.inView)
+             return true;
++        let margin = this.state.facet(viewportMargin);
+         let { top } = this.heightMap.lineAt(from, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { bottom } = this.heightMap.lineAt(to, QueryType.ByPos, this.heightOracle, 0, 0);
+         let { visibleTop, visibleBottom } = this;
+-        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, 250 /* VP.MaxCoverMargin */))) &&
++        return (from == 0 || top <= visibleTop - Math.max(10 /* VP.MinCoverMargin */, Math.min(-bias, margin / 4))) &&
+             (to == this.state.doc.length ||
+-                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, 250 /* VP.MaxCoverMargin */))) &&
+-            (top > visibleTop - 2 * 1000 /* VP.Margin */ && bottom < visibleBottom + 2 * 1000 /* VP.Margin */);
++                bottom >= visibleBottom + Math.max(10 /* VP.MinCoverMargin */, Math.min(bias, margin / 4))) &&
++            (top > visibleTop - 2 * margin && bottom < visibleBottom + 2 * margin);
+     }
+     mapLineGaps(gaps, changes) {
+         if (!gaps.length || changes.empty)
+@@ -8929,6 +8938,7 @@
+ [`readOnly`](https://codemirror.net/6/docs/ref/#state.EditorState.readOnly) facet for that.)
+ */
+ EditorView.editable = editable;
++EditorView.viewportMargin = viewportMargin;
+ /**
+ Allows you to influence the way mouse selection happens. The
+ functions in this facet will be called for a `mousedown` event
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1281,6 +1281,8 @@
+     [`readOnly`](https://codemirror.net/6/docs/ref/#state.EditorState.readOnly) facet for that.)
+     */
+     static editable: Facet<boolean, boolean>;
++    /** Extra vertical rendering space in pixels. Defaults to 1000. */
++    static viewportMargin: Facet<number, number>;
+     /**
+     Allows you to influence the way mouse selection happens. The
+     functions in this facet will be called for a `mousedown` event
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -1281,6 +1281,8 @@
+     [`readOnly`](https://codemirror.net/6/docs/ref/#state.EditorState.readOnly) facet for that.)
+     */
+     static editable: Facet<boolean, boolean>;
++    /** Extra vertical rendering space in pixels. Defaults to 1000. */
++    static viewportMargin: Facet<number, number>;
+     /**
+     Allows you to influence the way mouse selection happens. The
+     functions in this facet will be called for a `mousedown` event

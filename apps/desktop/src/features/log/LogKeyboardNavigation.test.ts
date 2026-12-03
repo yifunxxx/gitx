@@ -1,0 +1,377 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, shallowMount, type VueWrapper } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { nextTick, reactive, ref } from "vue";
+import { useLogStore } from "@/stores/logStore";
+import VirtualList from "@/components/common/VirtualList.vue";
+import LogView from "./LogView.vue";
+
+const m = vi.hoisted(() => ({
+  workspace: {} as any,
+  settings: {} as any,
+  backend: { logCommitDetails: vi.fn(), logChangedFiles: vi.fn() },
+  copy: vi.fn(),
+}));
+vi.mock("@/lib/backend", () => ({ getBackend: () => m.backend }));
+vi.mock("@/lib/clipboard", () => ({ writeClipboardText: m.copy }));
+vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
+vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => m.settings }));
+vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [] }) }));
+vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({}) }));
+vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
+vi.mock("@/stores/repoAtRevStore", () => ({ useRepoAtRevStore: () => ({}) }));
+vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
+vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => ({}) }));
+vi.mock("@/stores/rewriteStore", () => ({
+  useRewriteStore: () => ({ busy: false, repositoryToken: () => 1 }),
+}));
+vi.mock("@/composables/useConfirm", () => ({ confirmDialog: vi.fn(), promptDialog: vi.fn() }));
+vi.mock("@/composables/useDialog", () => ({ openDialog: vi.fn() }));
+vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref("en") }) }));
+
+const commit = (index: number, grouped = false) => ({
+  sha: `c${index}`,
+  shortSha: `c${index}`,
+  subject: `Commit ${index}`,
+  parents: grouped || index === 1999 ? [] : [`c${index + 1}`],
+  refs: grouped ? [`branch-${index}`] : [],
+  author: "QA",
+  authorEmail: "qa@example.invalid",
+  authorTime: 1,
+  graph: { lane: 0, color: 0, edges: [] },
+});
+let wrapper: VueWrapper;
+let port: HTMLElement;
+let frames: Map<number, FrameRequestCallback>;
+let frameId = 0;
+const log = () => useLogStore();
+const row = (index: number) =>
+  wrapper.get<HTMLElement>(`[role="option"][aria-label="Commit ${index} (c${index})"]`).element;
+function key(target: Element, name: string, options: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", {
+    key: name,
+    bubbles: true,
+    cancelable: true,
+    ...options,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+async function render() {
+  await nextTick();
+  const pending = [...frames.values()];
+  frames.clear();
+  pending.forEach((callback) => callback(0));
+  await flushPromises();
+}
+async function create(mode: "flat" | "tree", grouped = false) {
+  m.settings.settings.git.logListMode = mode;
+  log().commits = Array.from({ length: 2000 }, (_, index) => commit(index, grouped));
+  await log().select("c0");
+  wrapper = shallowMount(LogView, {
+    attachTo: document.body,
+    global: {
+      stubs: {
+        Splitpanes: { template: "<div><slot /></div>" },
+        Pane: { template: "<div><slot /></div>" },
+        Tip: { template: "<span><slot /></span>" },
+        Button: { template: "<button><slot /></button>" },
+        VirtualList: false,
+        ContextMenuSurface: false,
+        Teleport: false,
+      },
+    },
+  });
+  await render();
+  port = (wrapper.findComponent(VirtualList).vm as unknown as { el: HTMLElement }).el;
+  Object.defineProperty(port, "clientHeight", { configurable: true, value: 220 });
+  row(0).focus();
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  setActivePinia(createPinia());
+  frames = new Map();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  m.workspace = reactive({
+    repoPath: "A",
+    repoId: "A",
+    isRepo: true,
+    generation: 0,
+    navigationToken() {
+      return this.generation;
+    },
+  });
+  m.settings = reactive({ settings: { git: { logListMode: "flat" } } });
+  m.backend.logCommitDetails.mockImplementation(async ({ sha }) => ({
+    ...commit(Number(sha.slice(1))),
+    body: "",
+  }));
+  m.backend.logChangedFiles.mockResolvedValue([]);
+  vi.spyOn(log(), "load").mockResolvedValue();
+});
+afterEach(() => {
+  wrapper?.unmount();
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it("pages by the viewport, selects and focuses distant rows with bounded DOM", async () => {
+    await create(mode);
+    expect(key(row(0), "PageDown").defaultPrevented).toBe(true);
+    await render();
+    expect(log().selectedSha).toBe("c10");
+    expect(document.activeElement).toBe(row(10));
+    key(row(10), "PageUp");
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    key(row(0), "End");
+    await render();
+    expect(document.activeElement).toBe(row(1999));
+    key(row(1999), "PageDown");
+    await render();
+    expect(log().selectedSha).toBe("c1999");
+    key(row(1999), "PageUp");
+    await render();
+    expect(document.activeElement).toBe(row(1989));
+    expect(wrapper.findAll('[role="option"]').length).toBeLessThan(80);
+  });
+  it("extends and contracts a page range without moving its anchor", async () => {
+    await create(mode);
+    key(row(0), "PageDown", { shiftKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(Array.from({ length: 11 }, (_, i) => `c${i}`));
+    key(row(10), "PageUp", { shiftKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(["c0"]);
+  });
+  it.each(["ContextMenu", "F10"])(
+    "opens %s for the focused selection and restores focus on Escape",
+    async (name) => {
+      await create(mode);
+      await log().select("c1", true);
+      await render();
+      row(1).focus();
+      const before = [...log().selectedShas];
+      expect(key(row(1), name, { shiftKey: name === "F10" }).defaultPrevented).toBe(true);
+      await render();
+      const menu = document.querySelector<HTMLElement>('[role="menu"]');
+      expect(menu).not.toBeNull();
+      expect(menu!.contains(document.activeElement)).toBe(true);
+      expect(log().selectedShas).toEqual(before);
+      key(document.activeElement!, "Escape");
+      await render();
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+      expect(document.activeElement).toBe(row(1));
+    },
+  );
+  it("selects an unselected keyboard menu target even while its details are pending", async () => {
+    await create(mode);
+    m.backend.logCommitDetails.mockImplementation(() => new Promise(() => {}));
+    row(2).focus();
+    key(row(2), "F10", { shiftKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(["c2"]);
+    expect(log().detailsLoading).toBe(true);
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  });
+  it("does not take focus back after the user enters a filter during navigation", async () => {
+    await create(mode);
+    key(row(0), "ArrowDown");
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(input);
+  });
+  it("ignores composing, consumed, modified and repeated menu requests", async () => {
+    await create(mode);
+    for (const options of [
+      { isComposing: true },
+      { keyCode: 229 },
+      { ctrlKey: true },
+      { metaKey: true },
+      { altKey: true },
+    ]) {
+      key(row(0), "PageDown", options);
+      key(row(0), "F10", { shiftKey: true, ...options });
+    }
+    key(row(0), "F10", { shiftKey: true, repeat: true });
+    const consumed = new KeyboardEvent("keydown", {
+      key: "PageDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    consumed.preventDefault();
+    row(0).dispatchEvent(consumed);
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+  it("keeps repeated paging responsive while details remain pending", async () => {
+    await create(mode);
+    m.backend.logCommitDetails.mockImplementation(() => new Promise(() => {}));
+    for (let page = 0; page < 8; page++) {
+      key(document.activeElement!, "PageDown", { repeat: page > 0 });
+      await render();
+    }
+    expect(log().selectedSha).toBe("c80");
+    expect(document.activeElement).toBe(row(80));
+    expect(log().detailsLoading).toBe(true);
+  });
+  it("returns to the original commit after a background prepend recycles its button", async () => {
+    await create(mode);
+    const originalButton = row(0);
+    key(originalButton, "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    await render();
+    expect(row(-1)).toBe(originalButton);
+    expect(log().selectedSha).toBe("c0");
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(0));
+    key(document.activeElement!, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+  });
+  it("returns by SHA after a background reorder and metadata replacement", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    const [first, second, ...rest] = log().commits;
+    log().commits = [second!, { ...first!, author: "Updated author" }, ...rest];
+    await render();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(0));
+    expect(row(0).getAttribute("aria-description")).toContain("Updated author");
+  });
+  it("returns by SHA when a background refresh closes the menu in the same update", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    // Background loads publish the surviving selection even when its SHA is unchanged.
+    log().selectedShas = [...log().selectedShas];
+    await render();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    // Flat graph layout can settle after menu unmount and send focus to the port.
+    expect([port, row(0)]).toContain(document.activeElement);
+    key(document.activeElement!, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it("activates the captured commit and returns focus after its DOM is recycled", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    await render();
+    key(document.activeElement!, "Enter");
+    await render();
+    expect(m.copy).toHaveBeenCalledExactlyOnceWith("c0");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(row(0));
+  });
+  it("returns to the list when the original commit is outside the mounted window", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    port.scrollTop = 2200;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(wrapper.find('[data-commit-sha="c0"]').exists()).toBe(false);
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(port);
+    expect(log().selectedSha).toBe("c0");
+    key(port, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it("recovers from a removed commit with Home without selecting its recycled row", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = log().commits.slice(1);
+    await render();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(port);
+    expect(log().selectedSha).toBe("c0");
+    key(port, "Home");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it("does not return to a row from a previous repository", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    m.workspace.generation++;
+    await render();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+  it("keeps focus deliberately moved to the filter when a menu closes", async () => {
+    await create(mode);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    log().commits = [commit(-1), ...log().commits];
+    await render();
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    key(document.querySelector('[role="menuitem"]')!, "Escape");
+    await render();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+  it("does not focus rows after navigation or disposal invalidates the request", async () => {
+    await create(mode);
+    key(row(0), "PageDown");
+    m.workspace.generation++;
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    await render();
+    expect(document.activeElement).toBe(input);
+    row(10).focus();
+    key(row(10), "PageDown");
+    wrapper.unmount();
+    await render();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+it("counts tree headings in a page and skips them in the direction of travel", async () => {
+  await create("tree", true);
+  key(row(0), "PageDown");
+  await render();
+  expect(log().selectedSha).toBe("c5");
+  Object.defineProperty(port, "clientHeight", { configurable: true, value: 198 });
+  key(row(5), "PageUp", { shiftKey: true });
+  await render();
+  expect(log().selectedSha).toBe("c0");
+  expect(log().selectedShas).toEqual(Array.from({ length: 6 }, (_, i) => `c${i}`));
+});

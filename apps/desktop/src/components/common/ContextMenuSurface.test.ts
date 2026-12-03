@@ -17,12 +17,13 @@ function key(key: string, options: KeyboardEventInit = {}, target = document.act
 }
 async function fixture(
   slot = '<button role="menuitem" id="first">First</button><button role="menuitem" disabled>Disabled</button><button role="menuitem" id="last">Last</button>',
+  resolveReturnFocus?: () => HTMLElement | null,
 ) {
   const opener = document.createElement("button");
   document.body.append(opener);
   opener.focus();
   const menu = mount(ContextMenuSurface, {
-    props: { open: false, anchorX: 10, anchorY: 10, label: "Actions" },
+    props: { open: false, anchorX: 10, anchorY: 10, label: "Actions", resolveReturnFocus },
     slots: { default: slot },
     attachTo: document.body,
   });
@@ -165,6 +166,56 @@ it("restores focus on unmount and leaves no keyboard handler behind", async () =
   expect(key("Escape").defaultPrevented).toBe(false);
 });
 
+it("resolves the current logical opener when its original DOM has been recycled", async () => {
+  const target = document.createElement("button");
+  document.body.append(target);
+  const { menu, opener } = await fixture(undefined, () => target);
+  opener.textContent = "Different item now";
+  await menu.setProps({ open: false });
+  expect(document.activeElement).toBe(target);
+});
+
+it.each(["null", "detached", "hidden"])(
+  "does not fall back to stale DOM for a %s target",
+  async (state) => {
+    const target = state === "null" ? null : document.createElement("button");
+    if (state === "hidden") {
+      target!.hidden = true;
+      document.body.append(target!);
+    }
+    const { menu, opener } = await fixture(undefined, () => target);
+    await menu.setProps({ open: false });
+    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).not.toBe(opener);
+  },
+);
+
+it("captures the resolver for each menu session and releases it on close", async () => {
+  const first = document.createElement("button");
+  const second = document.createElement("button");
+  document.body.append(first, second);
+  const { menu, opener } = await fixture(undefined, () => first);
+  await menu.setProps({ resolveReturnFocus: () => second });
+  await menu.setProps({ open: false });
+  expect(document.activeElement).toBe(first);
+  opener.focus();
+  await menu.setProps({ open: true });
+  await flushPromises();
+  menu.unmount();
+  expect(document.activeElement).toBe(second);
+});
+
+it("does not invoke a return resolver after focus moves outside the menu", async () => {
+  const resolveReturnFocus = vi.fn(() => document.createElement("button"));
+  const { menu } = await fixture(undefined, resolveReturnFocus);
+  const input = document.createElement("input");
+  document.body.append(input);
+  input.focus();
+  await menu.setProps({ open: false });
+  expect(resolveReturnFocus).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(input);
+});
+
 it("does not focus after unmount during opening", async () => {
   const opener = document.createElement("button");
   document.body.append(opener);
@@ -179,54 +230,59 @@ it("does not focus after unmount during opening", async () => {
   expect(document.activeElement).toBe(opener);
 });
 
-it("lets an action open a dialog and restores the original opener when that dialog closes", async () => {
-  const opener = document.createElement("button");
-  document.body.append(opener);
-  opener.focus();
-  const opened = ref(true);
-  const Dialog = defineComponent({
-    template: '<div role="dialog"><input id="dialog-input" /></div>',
-  });
-  mount(
-    defineComponent({
-      setup: () => () => [
-        h(DialogHost),
-        h(
-          ContextMenuSurface,
-          {
-            open: opened.value,
-            anchorX: 0,
-            anchorY: 0,
-            onClose: () => {
-              opened.value = false;
+it.each([false, true])(
+  "returns from a dialog to its opener (logical resolver: %s)",
+  async (logical) => {
+    const opener = document.createElement("button");
+    const logicalOpener = document.createElement("button");
+    document.body.append(opener, logicalOpener);
+    opener.focus();
+    const opened = ref(true);
+    const Dialog = defineComponent({
+      template: '<div role="dialog"><input id="dialog-input" /></div>',
+    });
+    mount(
+      defineComponent({
+        setup: () => () => [
+          h(DialogHost),
+          h(
+            ContextMenuSurface,
+            {
+              open: opened.value,
+              anchorX: 0,
+              anchorY: 0,
+              resolveReturnFocus: logical ? () => logicalOpener : undefined,
+              onClose: () => {
+                opened.value = false;
+              },
             },
-          },
-          {
-            default: () =>
-              h(
-                "button",
-                {
-                  role: "menuitem",
-                  onClick: () => {
-                    opened.value = false;
-                    void openDialog(Dialog);
+            {
+              default: () =>
+                h(
+                  "button",
+                  {
+                    role: "menuitem",
+                    onClick: () => {
+                      opened.value = false;
+                      void openDialog(Dialog);
+                    },
                   },
-                },
-                "Open dialog",
-              ),
-          },
-        ),
-      ],
-    }),
-    { attachTo: document.body },
-  );
-  await flushPromises();
-  key("Enter");
-  await flushPromises();
-  expect(document.activeElement?.id).toBe("dialog-input");
-  expect(key("Home").defaultPrevented).toBe(false);
-  closeDialog(null);
-  await nextTick();
-  await nextTick();
-  expect(document.activeElement).toBe(opener);
-});
+                  "Open dialog",
+                ),
+            },
+          ),
+        ],
+      }),
+      { attachTo: document.body },
+    );
+    await flushPromises();
+    key("Enter");
+    await flushPromises();
+    expect(document.activeElement?.id).toBe("dialog-input");
+    expect(key("Home").defaultPrevented).toBe(false);
+    closeDialog(null);
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).toBe(logical ? logicalOpener : opener);
+  },
+);
