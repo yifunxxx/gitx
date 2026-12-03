@@ -107,6 +107,27 @@ function curvePath(from: number, to: number) {
 }
 
 const tip = computed(() => props.nodeLabel || tipForLane(props.graph.lane) || "");
+const hiddenParentDescription = computed(() =>
+  props.hiddenParents?.length
+    ? t("log.hiddenParents", {
+        parents: props.hiddenParents.map((sha) => sha.slice(0, 7)).join(", "),
+      })
+    : "",
+);
+const graphTitle = computed(() =>
+  [tip.value, hiddenParentDescription.value].filter(Boolean).join(" — "),
+);
+const hiddenParentPath = computed(() => {
+  const lane = props.graph.lane;
+  // A dashed line over a retained solid parent is invisible. Branch the hint
+  // inside the same lane instead; keep the actual parent connection intact.
+  const hasStraightParent = props.graph.edges.some(
+    (edge) => edge.fromLane === lane && edge.toLane === lane,
+  );
+  return hasStraightParent
+    ? `M ${cx(lane) + 3} ${cy() + 3} L ${cx(lane) + Math.min(7, W.value / 2)} ${height.value - 3}`
+    : `M ${cx(lane)} ${cy() + 4} L ${cx(lane)} ${height.value - 3}`;
+});
 </script>
 
 <template>
@@ -118,8 +139,9 @@ const tip = computed(() => props.nodeLabel || tipForLane(props.graph.lane) || ""
     :viewBox="`0 0 ${width} ${height}`"
     role="img"
     :aria-label="tip || undefined"
+    :aria-description="hiddenParentDescription || undefined"
   >
-    <title v-if="tip">{{ tip }}</title>
+    <title v-if="graphTitle">{{ graphTitle }}</title>
     <g fill="none" stroke-width="2" stroke-linecap="round">
       <path
         v-for="s in visibleSegments"
@@ -142,15 +164,10 @@ const tip = computed(() => props.nodeLabel || tipForLane(props.graph.lane) || ""
         v-if="hiddenParents?.length"
         :stroke="laneColor(graph.color)"
         stroke-dasharray="2 2"
-        :d="`M ${cx(graph.lane)} ${cy() + 4} L ${cx(graph.lane)} ${height - 3}`"
+        stroke-linecap="butt"
+        :d="hiddenParentPath"
       >
-        <title>
-          {{
-            t("log.hiddenParents", {
-              parents: hiddenParents.map((sha) => sha.slice(0, 7)).join(", "),
-            })
-          }}
-        </title>
+        <title>{{ hiddenParentDescription }}</title>
       </path>
     </g>
     <circle
