@@ -590,9 +590,10 @@ function retrySearch() {
 
 async function reloadFilters() {
   const source = captureAction();
-  await log.applyFilters();
-  await waitForLayout(source.current);
-  if (!source.current()) return;
+  const queryCurrent = await log.applyFilters();
+  const current = () => source.current() && queryCurrent();
+  await waitForLayout(current);
+  if (!current()) return;
   commitListRef.value?.scrollToIndex?.(0);
 }
 

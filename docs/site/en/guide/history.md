@@ -27,6 +27,8 @@ Confirming an input-method candidate does not apply filters or navigate; press E
 
 **Apply** shows a loading icon while history is being read. Repeated clicks or Enter presses share the current read for the same filters. You can still change filters and submit a new query; an older result cannot replace it. Applying again after the read finishes starts a fresh query, and failed reads can be retried.
 
+After a newer query or commit navigation, an older query finishing will not scroll the list back to the top. A newer selection made while the graph or tree layout is pending is also preserved.
+
 Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
 
 Revision ranges such as `main..feature`, `main...feature`, or `feature^!`, and other filters, can hide parent commits. A short dotted endpoint marks direct parents absent from the current results. When a normal straight parent line is also present, the dotted hint branches beside it so the solid line cannot cover it. Hover over the graph to read the hidden parents' short hashes; its accessible description provides the same information. Excluded history does not leave empty lanes running through the list. If a parent belongs to a later page, loading that page reconnects the normal graph line. Plain branch names and inclusive ancestor revisions keep the full-history graph behavior.

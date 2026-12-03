@@ -12,14 +12,17 @@ const mocks = vi.hoisted(() => ({
     logIndexStatus: vi.fn(),
     logCommitDetails: vi.fn(),
     logChangedFiles: vi.fn(),
+    logLocate: vi.fn(),
   },
   ws: {} as any,
   toast: vi.fn(),
+  scroll: vi.fn(),
+  mode: "flat",
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
 vi.mock("@/stores/settingsStore", () => ({
-  useSettingsStore: () => ({ settings: { git: { logListMode: "flat" } } }),
+  useSettingsStore: () => ({ settings: { git: { logListMode: mocks.mode } } }),
 }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [] }) }));
 vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({ tabs: [] }) }));
@@ -84,7 +87,7 @@ function mountView() {
         Button: { template: "<button><slot /></button>" },
         VirtualList: {
           props: ["items"],
-          methods: { scrollToIndex() {} },
+          methods: { scrollToIndex: mocks.scroll },
           template:
             '<div><slot v-for="(item, index) in items" :item="item" :index="index" /></div>',
         },
@@ -104,6 +107,7 @@ function field(name: string) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.mode = "flat";
   setActivePinia(createPinia());
   frames = new Map();
   frameId = 0;
@@ -126,6 +130,7 @@ beforeEach(() => {
   }));
   mocks.backend.logChangedFiles.mockResolvedValue([]);
   mocks.backend.logIndexStatus.mockResolvedValue(null);
+  mocks.backend.logLocate.mockResolvedValue({ sha: "target", offset: 1 });
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -344,6 +349,160 @@ it("shows stable apply-button progress and allows changed drafts to replace a pe
   expect(button("common.apply").find(".animate-spin").exists()).toBe(false);
   expect(useJobsStore().count).toBe(0);
 });
+
+it.each(["flat", "tree"].flatMap((mode) => [false, true].map((fails) => ({ mode, fails }))))(
+  "keeps a newer $mode query viewport when an older Apply ends (failure=$fails)",
+  async ({ mode, fails }) => {
+    mocks.mode = mode;
+    mocks.backend.logQuery.mockResolvedValue(page("initial"));
+    mountView();
+    await settle();
+    const old = deferred();
+    mocks.backend.logQuery.mockReturnValueOnce(old.promise);
+    await field("search").setValue("old");
+    await button("common.apply").trigger("click");
+    mocks.backend.logQuery.mockResolvedValue(page("new result"));
+    await field("search").setValue("new");
+    await button("common.apply").trigger("click");
+    await settle();
+    expect(mocks.scroll).toHaveBeenCalledWith(0);
+    mocks.scroll.mockClear();
+    if (fails) old.reject(new Error("obsolete read"));
+    else old.resolve(page("old result"));
+    await settle();
+    expect(useLogStore().selectedSha).toBe("new result");
+    expect(mocks.scroll).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["flat", "tree"])(
+  "does not move a %s go-to target back to the top when an old Apply ends",
+  async (mode) => {
+    mocks.mode = mode;
+    mocks.backend.logQuery.mockResolvedValue(page("initial"));
+    mountView();
+    await settle();
+    const old = deferred();
+    mocks.backend.logQuery.mockReturnValueOnce(old.promise);
+    await button("common.apply").trigger("click");
+    mocks.backend.logQuery.mockResolvedValue({
+      commits: [commit("top"), commit("target")],
+      nextOffset: 2,
+      truncated: false,
+    });
+    await field("goTo").setValue("target");
+    await field("goTo").trigger("keydown", { key: "Enter" });
+    await settle();
+    expect(useLogStore().selectedSha).toBe("target");
+    expect(mocks.scroll.mock.lastCall?.[1]).toBe("center");
+    mocks.scroll.mockClear();
+    old.resolve(page("old result"));
+    await settle();
+    expect(useLogStore().selectedSha).toBe("target");
+    expect(mocks.scroll).not.toHaveBeenCalled();
+  },
+);
+
+it("does not scroll after an explicit reload supersedes a pending Apply", async () => {
+  mountView();
+  await settle();
+  const old = deferred();
+  mocks.backend.logQuery.mockReturnValueOnce(old.promise);
+  await button("common.apply").trigger("click");
+  mocks.backend.logQuery.mockResolvedValue(page("refreshed"));
+  await useLogStore().load();
+  await settle();
+  mocks.scroll.mockClear();
+  old.resolve(page("obsolete"));
+  await settle();
+  expect(useLogStore().selectedSha).toBe("refreshed");
+  expect(mocks.scroll).not.toHaveBeenCalled();
+});
+
+it.each(["flat", "tree"])(
+  "rechecks query ownership after waiting for the %s layout",
+  async (mode) => {
+    mocks.mode = mode;
+    mountView();
+    await settle();
+    mocks.backend.logQuery.mockResolvedValue({
+      commits: [commit("top"), commit("target")],
+      nextOffset: 2,
+      truncated: false,
+    });
+    await button("common.apply").trigger("click");
+    await flushPromises();
+    expect(frames.size).toBeGreaterThan(0);
+    await field("goTo").setValue("target");
+    await field("goTo").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    mocks.scroll.mockClear();
+    await settle();
+    expect(useLogStore().selectedSha).toBe("target");
+    expect(mocks.scroll).toHaveBeenCalledTimes(1);
+    expect(mocks.scroll.mock.lastCall?.[1]).toBe("center");
+  },
+);
+
+it.each(["path", "reopen", "repoId", "unmount"])(
+  "does not scroll a pending Apply after %s invalidates the view",
+  async (kind) => {
+    mountView();
+    await settle();
+    const old = deferred();
+    mocks.backend.logQuery.mockReturnValueOnce(old.promise).mockResolvedValue(page("replacement"));
+    await button("common.apply").trigger("click");
+    if (kind === "path") mocks.ws.repoPath = "B";
+    else if (kind === "reopen") mocks.ws.generation++;
+    else if (kind === "repoId") mocks.ws.repoId = "new-id";
+    else {
+      wrapper!.unmount();
+      wrapper = undefined;
+    }
+    await settle();
+    mocks.scroll.mockClear();
+    old.resolve(page("old"));
+    await settle();
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    expect(useJobsStore().count).toBe(0);
+  },
+);
+
+it.each(["flat", "tree"])("keeps a later %s row selection during layout waiting", async (mode) => {
+  mocks.mode = mode;
+  const rows = { commits: [commit("top"), commit("target")], nextOffset: 2, truncated: false };
+  mocks.backend.logQuery.mockResolvedValue(rows);
+  const view = mountView();
+  await settle();
+  const updated = structuredClone(rows);
+  updated.commits[0]!.subject = "updated top";
+  mocks.backend.logQuery.mockResolvedValue(updated);
+  await button("common.apply").trigger("click");
+  await flushPromises();
+  expect(frames.size).toBeGreaterThan(0);
+  const target = view.findAll('[role="option"]').find((row) => row.text().includes("target"))!;
+  await target.trigger("click");
+  mocks.scroll.mockClear();
+  await settle();
+  expect(useLogStore().selectedSha).toBe("target");
+  expect(mocks.scroll).not.toHaveBeenCalled();
+});
+
+it.each(["flat", "tree"])(
+  "still resets a current %s query after the layout is ready",
+  async (mode) => {
+    mocks.mode = mode;
+    mountView();
+    await settle();
+    mocks.backend.logQuery.mockResolvedValue(page("matching"));
+    await button("common.apply").trigger("click");
+    await flushPromises();
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    await settle();
+    expect(mocks.scroll).toHaveBeenCalledExactlyOnceWith(0);
+    expect(useLogStore().selectedSha).toBe("matching");
+  },
+);
 
 it("keeps overlapping query tasks separate and rejects the obsolete failure", async () => {
   const old = deferred();

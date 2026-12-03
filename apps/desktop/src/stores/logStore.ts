@@ -752,10 +752,24 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function applyFilters() {
-    if (disposed) return;
-    if (foregroundRequest?.current()) return await foregroundRequest.promise;
+    if (disposed) return () => false;
     // Explicit load() callers (refresh and repository writes) always read anew.
-    await load(true);
+    const pending = foregroundRequest?.current() ? foregroundRequest.promise : load(true);
+    const gen = loadGen;
+    const repository = currentRepository();
+    const repoId = workspace.repoId;
+    await pending;
+    const selection = selectGen;
+    // A view may await graph/tree layout before scrolling. Keep the completed
+    // query's ownership check live through that wait and later user navigation.
+    return () =>
+      !disposed &&
+      gen === loadGen &&
+      repository() &&
+      workspace.isRepo &&
+      workspace.repoId === repoId &&
+      selection === selectGen &&
+      !error.value;
   }
 
   async function goToHashOrRef(revision = goToInput.value.trim()) {
