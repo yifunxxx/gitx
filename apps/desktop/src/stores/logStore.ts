@@ -70,6 +70,24 @@ const copyFilters = (value: LogFilters): LogFilters => ({
   paths: [...(value.paths ?? [])],
 });
 
+// Filter payloads are small. Canonical values preserve a pending query when
+// Apply republishes equal arrays, while in-place edits still invalidate it.
+function filterKey(value: LogFilters) {
+  return JSON.stringify([
+    value.text ?? null,
+    !!value.regex,
+    !!value.matchCase,
+    value.authors ?? [],
+    value.since ?? null,
+    value.until ?? null,
+    value.paths ?? [],
+    value.revisions ?? [],
+    !!value.firstParent,
+    !!value.noMerges,
+    value.order ?? "date",
+  ]);
+}
+
 export const useLogStore = defineStore("log", () => {
   // Huge arrays must stay shallow — deep `ref` proxies every commit on replace/append.
   const commits = shallowRef<LogCommit[]>([]);
@@ -100,6 +118,7 @@ export const useLogStore = defineStore("log", () => {
   const showTagNames = ref(true);
   const indexStatus = ref<IndexStatus | null>(null);
   const goToInput = ref("");
+  let foregroundRequest: { current: () => boolean; promise: Promise<void> } | null = null;
 
   /** Monotonic generation — supersedes in-flight loads (dedupe / cancel). */
   let loadGen = 0;
@@ -119,6 +138,7 @@ export const useLogStore = defineStore("log", () => {
     ++loadGen;
     ++indexGen;
     invalidateSelection();
+    foregroundRequest = null;
     indexRebuilds.value = new Set();
   });
 
@@ -140,6 +160,7 @@ export const useLogStore = defineStore("log", () => {
     () => workspace.repoPath,
     () => {
       ++loadGen;
+      foregroundRequest = null;
       invalidateSelection();
       ++indexGen;
       commits.value = [];
@@ -200,25 +221,47 @@ export const useLogStore = defineStore("log", () => {
   });
 
   watch(
-    filters,
+    () => filterKey(filters.value),
     () => {
       ++loadGen;
+      foregroundRequest = null;
       locating.value = false;
       loading.value = false;
       loadingMore.value = false;
       loadingPrevious.value = false;
       navigationMiss.value = null;
     },
-    { flush: "sync", deep: true },
+    { flush: "sync" },
   );
 
   async function load(reset = true, background = false, options: { taskOwned?: boolean } = {}) {
     const label = reset ? (background ? "log.load:refresh" : "log.load:reset") : "log.loadMore";
-    return timedAsync(
+    const pending = timedAsync(
       label,
       () => loadInner(reset, background, options.taskOwned ?? false),
       background || !reset ? 50 : 100,
     );
+    if (!reset || background || disposed || !loading.value) return pending;
+    const gen = loadGen;
+    const repository = currentRepository();
+    const repoId = workspace.repoId;
+    const request = {
+      current: () =>
+        !disposed &&
+        gen === loadGen &&
+        repository() &&
+        workspace.isRepo &&
+        workspace.repoId === repoId &&
+        loading.value,
+      promise: pending,
+    };
+    foregroundRequest = request;
+    try {
+      await pending;
+    } finally {
+      // An obsolete read must not release a newer query's shared promise.
+      if (foregroundRequest === request) foregroundRequest = null;
+    }
   }
 
   async function loadInner(reset = true, background = false, taskOwned = false) {
@@ -709,6 +752,9 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function applyFilters() {
+    if (disposed) return;
+    if (foregroundRequest?.current()) return await foregroundRequest.promise;
+    // Explicit load() callers (refresh and repository writes) always read anew.
     await load(true);
   }
 

@@ -282,9 +282,9 @@ it("announces a pending query and keeps its task until it returns a genuine empt
   await settle();
   expect(view.text()).not.toContain("log.noMatchesTitle");
   const loading = view.get('[role="status"]');
-  const history = view.get('[aria-busy="true"]');
+  const history = view.get('[role="listbox"]').element.closest('[aria-busy="true"]');
   expect(loading.text()).toContain("log.loadingHistory");
-  expect(history.element.contains(view.get('[role="listbox"]').element)).toBe(true);
+  expect(history).not.toBeNull();
   // The loading announcement must remain exposed while the result list is busy.
   expect(loading.element.closest('[aria-busy="true"]')).toBeNull();
   expect(useJobsStore().running).toEqual([
@@ -294,6 +294,54 @@ it("announces a pending query and keeps its task until it returns a genuine empt
   await settle();
   expect(view.text()).toContain("log.noMatchesTitle");
   expect(view.find('[aria-busy="true"]').exists()).toBe(false);
+  expect(useJobsStore().count).toBe(0);
+});
+
+it.each(["apply", "enter"])(
+  "shares pending history when the same drafts are submitted through %s",
+  async (action) => {
+    const pending = deferred();
+    mocks.backend.logQuery.mockReturnValue(pending.promise);
+    mountView();
+    await settle();
+    for (let i = 0; i < 3; i++) {
+      if (action === "apply") await button("common.apply").trigger("click");
+      else await field("search").trigger("keydown", { key: "Enter" });
+    }
+    const reads = mocks.backend.logQuery.mock.calls.length;
+    const tasks = useJobsStore().count;
+    pending.resolve(page("one result"));
+    await settle();
+    expect(reads).toBe(1);
+    expect(tasks).toBe(1);
+    expect(useLogStore().selectedSha).toBe("one result");
+    expect(useJobsStore().count).toBe(0);
+  },
+);
+
+it("shows stable apply-button progress and allows changed drafts to replace a pending query", async () => {
+  const old = deferred();
+  const current = deferred();
+  mocks.backend.logQuery.mockReturnValueOnce(old.promise).mockReturnValue(current.promise);
+  mountView();
+  await settle();
+  const apply = button("common.apply");
+  expect(apply.attributes("aria-busy")).toBe("true");
+  expect(apply.find(".animate-spin").exists()).toBe(true);
+  expect(apply.attributes("disabled")).toBeUndefined();
+  await field("search").setValue("new query");
+  await apply.trigger("click");
+  await field("search").trigger("keydown", { key: "Enter" });
+  const reads = mocks.backend.logQuery.mock.calls.length;
+  old.resolve(page("old result"));
+  await settle();
+  expect(useLogStore().loading).toBe(true);
+  current.resolve(page("new result"));
+  await settle();
+  expect(reads).toBe(2);
+  expect(useLogStore().selectedSha).toBe("new result");
+  expect(button("common.apply").attributes("aria-busy")).toBe("false");
+  expect(button("common.apply").find(".animate-spin").exists()).toBe(false);
   expect(useJobsStore().count).toBe(0);
 });
 

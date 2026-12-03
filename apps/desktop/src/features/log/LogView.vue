@@ -722,9 +722,15 @@ function onCommitContext(sha: string, e: MouseEvent) {
           </SelectContent>
         </Select>
         <Tip :text="t('log.applyTip')">
-          <Button size="xs" variant="secondary" @click="applySearch">{{
-            t("common.apply")
-          }}</Button>
+          <Button size="xs" variant="secondary" :aria-busy="log.loading" @click="applySearch">
+            <span class="inline-flex h-3 w-3 shrink-0" aria-hidden="true">
+              <LoaderCircle
+                v-if="log.loading"
+                class="h-3 w-3 animate-spin motion-reduce:animate-none"
+              />
+            </span>
+            {{ t("common.apply") }}
+          </Button>
         </Tip>
         <Tip :text="t('log.clearTip')">
           <Button size="xs" variant="ghost" @click="clearSearch">
