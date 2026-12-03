@@ -31,6 +31,8 @@ After a newer query or commit navigation, an older query finishing will not scro
 
 While a query is pending, you can still select commits, use Ctrl/Shift for multiple selections, or deselect them. When results arrive, newer selections that remain in the results keep their details and list position. Filtered-out commits are removed from the selection, and an intentional empty selection stays empty.
 
+Background refresh also preserves selections that still exist. If the focused commit disappears, details move to another selected commit. If the Shift-range anchor disappears, further ranges start at the current commit. Background refresh respects deliberate deselection; applying a query again still restores a single selection.
+
 Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
 
 Revision ranges such as `main..feature`, `main...feature`, or `feature^!`, and other filters, can hide parent commits. A short dotted endpoint marks direct parents absent from the current results. When a normal straight parent line is also present, the dotted hint branches beside it so the solid line cannot cover it. Hover over the graph to read the hidden parents' short hashes; its accessible description provides the same information. Excluded history does not leave empty lanes running through the list. If a parent belongs to a later page, loading that page reconnects the normal graph line. Plain branch names and inclusive ancestor revisions keep the full-history graph behavior.

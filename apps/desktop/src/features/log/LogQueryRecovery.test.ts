@@ -543,6 +543,55 @@ it.each(
   },
 );
 
+it.each(
+  ["flat", "tree"].flatMap((mode) =>
+    ["focus", "anchor", "empty"].map((removed) => ({ mode, removed })),
+  ),
+)("preserves $mode choices through background removal of $removed", async ({ mode, removed }) => {
+  mocks.mode = mode;
+  const rows = {
+    commits: ["top", "a", "b", "c", "d"].map(commit),
+    nextOffset: 5,
+    truncated: false,
+  };
+  mocks.backend.logQuery.mockResolvedValue(rows);
+  const view = mountView();
+  await settle();
+  const selectRow = (sha: string) =>
+    view.get(`[role="option"][data-commit-sha="${sha}"]`);
+  await selectRow("a").trigger("click");
+  await settle();
+  await selectRow(removed === "empty" ? "a" : "c").trigger("click", {
+    ctrlKey: removed === "empty",
+    shiftKey: removed !== "empty",
+  });
+  await settle();
+  const shas =
+    removed === "focus"
+      ? ["top", "a", "b", "d"]
+      : removed === "anchor"
+        ? ["top", "b", "c", "d"]
+        : ["top", "a", "b", "c", "d"];
+  mocks.backend.logQuery.mockResolvedValue({
+    ...rows,
+    commits: shas.map(commit),
+    nextOffset: shas.length,
+  });
+  mocks.scroll.mockClear();
+  await useLogStore().load(true, true);
+  await settle();
+  const selected = removed === "focus" ? ["a", "b"] : removed === "anchor" ? ["b", "c"] : [];
+  expect(useLogStore().selectedShas).toEqual(selected);
+  expect(view.findAll('[aria-selected="true"]')).toHaveLength(selected.length);
+  expect(mocks.scroll).not.toHaveBeenCalled();
+  if (removed !== "empty") {
+    await selectRow("d").trigger("click", { shiftKey: true });
+    await settle();
+    expect(useLogStore().selectedShas).toEqual(removed === "focus" ? ["a", "b", "d"] : ["c", "d"]);
+  }
+  expect(useJobsStore().count).toBe(0);
+});
+
 it("keeps overlapping query tasks separate and rejects the obsolete failure", async () => {
   const old = deferred();
   const current = deferred();

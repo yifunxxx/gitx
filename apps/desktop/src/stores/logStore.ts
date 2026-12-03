@@ -125,6 +125,7 @@ export const useLogStore = defineStore("log", () => {
   let indexGen = 0;
   let selectGen = 0;
   let selectionIntentGen = 0;
+  let emptySelectionIntent: (() => boolean) | null = null;
   let detailsGen = 0;
   let detailsReady: (() => boolean) | null = null;
   let selectionAnchor: string | null = null;
@@ -139,6 +140,7 @@ export const useLogStore = defineStore("log", () => {
     ++loadGen;
     ++indexGen;
     invalidateSelection();
+    emptySelectionIntent = null;
     foregroundRequest = null;
     indexRebuilds.value = new Set();
   });
@@ -170,6 +172,7 @@ export const useLogStore = defineStore("log", () => {
       selectedSha.value = null;
       selectedShas.value = [];
       selectionAnchor = null;
+      emptySelectionIntent = null;
       nextOffset.value = 0;
       startOffset.value = 0;
       navigationMiss.value = null;
@@ -285,6 +288,7 @@ export const useLogStore = defineStore("log", () => {
       nextOffset.value = 0;
       navigationMiss.value = null;
       selectionAnchor = null;
+      emptySelectionIntent = null;
       return;
     }
 
@@ -426,13 +430,20 @@ export const useLogStore = defineStore("log", () => {
         startOffset.value = offset;
         const windowChanged = !sameCommitWindow(commits.value, page.commits);
         const interacted = selectionIntentGen !== selectionIntentAtStart;
+        const preserveSelection = background || interacted;
         const previousFocus = selectedSha.value;
-        if (interacted) {
-          // A query does not own choices made while its rows remain usable.
-          // Keep surviving selections, with a valid focus and range anchor.
-          keepEmptySelection = !previousFocus && !selectedShas.value.length;
+        if (preserveSelection) {
+          keepEmptySelection =
+            !previousFocus &&
+            !selectedShas.value.length &&
+            (interacted || !!emptySelectionIntent?.());
+        }
+        if (preserveSelection && (windowChanged || interacted)) {
+          // Background refresh and choices made during a foreground query
+          // retain surviving selections, with a valid focus and range anchor.
           const known = new Set(page.commits.map((commit) => commit.sha));
-          selectedShas.value = selectedShas.value.filter((sha) => known.has(sha));
+          const surviving = selectedShas.value.filter((sha) => known.has(sha));
+          if (surviving.length !== selectedShas.value.length) selectedShas.value = surviving;
           if (!previousFocus || !known.has(previousFocus))
             selectedSha.value = selectedShas.value.at(-1) ?? null;
           if (selectionAnchor && !known.has(selectionAnchor)) selectionAnchor = selectedSha.value;
@@ -440,10 +451,9 @@ export const useLogStore = defineStore("log", () => {
           // an earlier selection from before the user's latest gesture.
           previousSha = selectedSha.value;
         }
-        const nextSelected =
-          background || interacted
-            ? page.commits.find((c) => c.sha === selectedSha.value)
-            : undefined;
+        const nextSelected = preserveSelection
+          ? page.commits.find((c) => c.sha === selectedSha.value)
+          : undefined;
         const previousSelected =
           windowChanged && nextSelected
             ? commits.value.find((c) => c.sha === selectedSha.value)
@@ -458,8 +468,6 @@ export const useLogStore = defineStore("log", () => {
           details.value = null;
           changedFiles.value = [];
         } else if (windowChanged || previousFocus !== selectedSha.value) {
-          const known = new Set(page.commits.map((c) => c.sha));
-          selectedShas.value = selectedShas.value.filter((sha) => known.has(sha));
           // A replacement object can change metadata under the same displayed SHA.
           // Supersede even pending details, preserving the selection and its anchor.
           if (
@@ -517,6 +525,7 @@ export const useLogStore = defineStore("log", () => {
       isCurrentRepository() &&
       reset &&
       !keepEmptySelection &&
+      !(background && emptySelectionIntent?.()) &&
       !error.value &&
       !selectedSha.value &&
       commits.value[0]
@@ -576,6 +585,9 @@ export const useLogStore = defineStore("log", () => {
       selectedShas.value = [sha];
       selectionAnchor = sha;
     }
+    // Remember deliberate deselection even across empty background results.
+    // A new repository navigation or any actual selection invalidates it.
+    emptySelectionIntent = selectedSha.value ? null : currentRepository();
     const pending = detailsRequest.value;
     if (pending?.current()) {
       // The original reader owns error feedback; repeated clicks only join it.
