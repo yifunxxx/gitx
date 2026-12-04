@@ -18,7 +18,7 @@ vi.mock("@/stores/workspaceStore", () => ({
 vi.mock("@/stores/branchesStore", () => ({
   useBranchesStore: () => ({ refs: { local: [], remote: [], tags: [] }, remotes: [] }),
 }));
-vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({}) }));
+vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({ tabs: [] }) }));
 vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
 vi.mock("@/stores/repoAtRevStore", () => ({ useRepoAtRevStore: () => ({}) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));

@@ -9,15 +9,16 @@ import LogView from "./LogView.vue";
 const m = vi.hoisted(() => ({
   workspace: {} as any,
   settings: {} as any,
-  backend: { logCommitDetails: vi.fn(), logChangedFiles: vi.fn() },
+  backend: { logCommitDetails: vi.fn(), logChangedFiles: vi.fn(), logLocate: vi.fn(), logQuery: vi.fn() },
   copy: vi.fn(),
+  toast: vi.fn(),
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => m.backend }));
 vi.mock("@/lib/clipboard", () => ({ writeClipboardText: m.copy }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => m.settings }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [] }) }));
-vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({}) }));
+vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({ tabs: [] }) }));
 vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
 vi.mock("@/stores/repoAtRevStore", () => ({ useRepoAtRevStore: () => ({}) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
@@ -27,7 +28,7 @@ vi.mock("@/stores/rewriteStore", () => ({
 }));
 vi.mock("@/composables/useConfirm", () => ({ confirmDialog: vi.fn(), promptDialog: vi.fn() }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: vi.fn() }));
-vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
+vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref("en") }) }));
 
@@ -120,6 +121,8 @@ beforeEach(() => {
     body: "",
   }));
   m.backend.logChangedFiles.mockResolvedValue([]);
+  m.backend.logLocate.mockReset();
+  m.backend.logQuery.mockReset();
   vi.spyOn(log(), "load").mockResolvedValue();
 });
 afterEach(() => {
@@ -129,6 +132,182 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it.each(["locate", "window"])("keeps repeated parent navigation on one %s read", async (stage) => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    let release!: (value: any) => void;
+    const pending = new Promise((resolve) => { release = resolve; });
+    m.backend.logLocate.mockResolvedValue({ sha: "c2000", offset: 2000 });
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    if (stage === "locate") m.backend.logLocate.mockReturnValue(pending);
+    else m.backend.logQuery.mockReturnValue(pending);
+    const scroll = vi.spyOn(wrapper.findComponent(VirtualList).vm.$.exposed!, "scrollToIndex");
+    key(row(0), "ArrowLeft");
+    await render();
+    for (let i = 0; i < 3; i++) key(row(0), "ArrowLeft", { repeat: i < 2 });
+    const reads = m.backend.logLocate.mock.calls.length;
+    release(stage === "locate" ? { sha: "c2000", offset: 2000 } : { commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    await render();
+    await render();
+    expect(reads).toBe(1);
+    expect(m.backend.logQuery).toHaveBeenCalledOnce();
+    expect(log().selectedSha).toBe("c2000");
+    expect(document.activeElement).toBe(row(2000));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(log().locating).toBe(false);
+  });
+  it("shows one parent navigation error and can retry after repeated arrows", async () => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    let reject!: (error: Error) => void;
+    m.backend.logLocate.mockReturnValue(new Promise((_, no) => { reject = no; }));
+    key(row(0), "ArrowLeft");
+    key(row(0), "ArrowLeft", { repeat: true });
+    const reads = m.backend.logLocate.mock.calls.length;
+    reject(new Error("Parent read failed"));
+    await render();
+    expect(reads).toBe(1);
+    expect(m.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ description: "Parent read failed" }));
+    m.backend.logLocate.mockResolvedValue({ sha: "c2000", offset: 2000 });
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    key(row(0), "ArrowLeft");
+    await render();
+    await render();
+    expect(log().selectedSha).toBe("c2000");
+    expect(m.backend.logLocate).toHaveBeenCalledTimes(2);
+  });
+  it("keeps filter focus while a shared parent lookup completes", async () => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    let release!: (value: any) => void;
+    m.backend.logLocate.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    key(row(0), "ArrowLeft");
+    key(row(0), "ArrowLeft", { repeat: true });
+    const input = wrapper.get<HTMLInputElement>('input[placeholder="log.searchPlaceholder"]').element;
+    input.focus();
+    release({ sha: "c2000", offset: 2000 });
+    await render();
+    await render();
+    expect(document.activeElement).toBe(input);
+    expect(log().selectedSha).toBe("c2000");
+    expect(m.backend.logLocate).toHaveBeenCalledOnce();
+  });
+  it("keeps one tab entry when the selected row is outside the rendered window", async () => {
+    await create(mode);
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    port.scrollTop = 22000;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    expect(wrapper.find('[data-commit-sha="c0"]').exists()).toBe(false);
+    expect(port.tabIndex).toBe(0);
+    expect(wrapper.findAll('[role="option"][tabindex="0"]')).toHaveLength(0);
+    expect(document.activeElement).toBe(input);
+    expect(port.scrollTop).toBe(22000);
+    port.focus();
+    key(port, "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+    expect(port.tabIndex).toBe(-1);
+    expect(wrapper.findAll('[role="option"][tabindex="0"]')).toHaveLength(1);
+  });
+  it("keeps a first-row tab entry after deliberate deselection", async () => {
+    await create(mode, true);
+    await log().select("c0", true);
+    await render();
+    expect(log().selectedSha).toBeNull();
+    expect(log().selectedShas).toEqual([]);
+    expect(row(0).tabIndex).toBe(0);
+    expect(port.tabIndex).toBe(-1);
+    expect(wrapper.findAll('[role="option"][tabindex="0"]')).toHaveLength(1);
+    row(0).focus();
+    key(row(0), "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+  });
+  it.each(["ArrowDown", "ArrowUp"])(
+    "starts an empty offscreen selection with %s from the tab entry",
+    async (direction) => {
+      await create(mode);
+      await log().select("c0", true);
+      const input = wrapper.get<HTMLInputElement>(
+        'input[placeholder="log.searchPlaceholder"]',
+      ).element;
+      input.focus();
+      port.scrollTop = 22000;
+      port.dispatchEvent(new Event("scroll"));
+      await render();
+      expect(log().selectedSha).toBeNull();
+      expect(port.tabIndex).toBe(0);
+      expect(document.activeElement).toBe(input);
+      port.focus();
+      expect(key(port, direction).defaultPrevented).toBe(true);
+      await render();
+      const expected = direction === "ArrowDown" ? 0 : 1999;
+      expect(log().selectedSha).toBe(`c${expected}`);
+      expect(document.activeElement).toBe(row(expected));
+      expect(port.tabIndex).toBe(-1);
+    },
+  );
+  it("updates its single tab entry when an outside selection becomes visible again", async () => {
+    await create(mode);
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    port.scrollTop = 22000;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(port.tabIndex).toBe(0);
+    port.scrollTop = 0;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(port.tabIndex).toBe(-1);
+    expect(row(0).tabIndex).toBe(0);
+    expect(document.activeElement).toBe(input);
+  });
+  it("ignores modified or composing arrows at an empty container entry", async () => {
+    await create(mode);
+    await log().select("c0", true);
+    await render();
+    port.focus();
+    for (const options of [
+      { ctrlKey: true },
+      { altKey: true },
+      { metaKey: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ]) {
+      expect(key(port, "ArrowDown", options).defaultPrevented).toBe(false);
+      expect(key(port, "ArrowUp", options).defaultPrevented).toBe(false);
+    }
+    await render();
+    expect(log().selectedSha).toBeNull();
+    expect(document.activeElement).toBe(port);
+  });
+  it("does not take external focus after navigation starts at an empty entry", async () => {
+    await create(mode);
+    await log().select("c0", true);
+    await render();
+    port.focus();
+    key(port, "ArrowDown");
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="log.searchPlaceholder"]',
+    ).element;
+    input.focus();
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    expect(document.activeElement).toBe(input);
+  });
   it("pages by the viewport, selects and focuses distant rows with bounded DOM", async () => {
     await create(mode);
     expect(key(row(0), "PageDown").defaultPrevented).toBe(true);

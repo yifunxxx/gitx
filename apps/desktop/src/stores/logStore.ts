@@ -70,6 +70,24 @@ const copyFilters = (value: LogFilters): LogFilters => ({
   paths: [...(value.paths ?? [])],
 });
 
+// Filter payloads are small. Canonical values preserve a pending query when
+// Apply republishes equal arrays, while in-place edits still invalidate it.
+function filterKey(value: LogFilters) {
+  return JSON.stringify([
+    value.text ?? null,
+    !!value.regex,
+    !!value.matchCase,
+    value.authors ?? [],
+    value.since ?? null,
+    value.until ?? null,
+    value.paths ?? [],
+    value.revisions ?? [],
+    !!value.firstParent,
+    !!value.noMerges,
+    value.order ?? "date",
+  ]);
+}
+
 export const useLogStore = defineStore("log", () => {
   // Huge arrays must stay shallow — deep `ref` proxies every commit on replace/append.
   const commits = shallowRef<LogCommit[]>([]);
@@ -100,11 +118,19 @@ export const useLogStore = defineStore("log", () => {
   const showTagNames = ref(true);
   const indexStatus = ref<IndexStatus | null>(null);
   const goToInput = ref("");
+  let foregroundRequest: { current: () => boolean; promise: Promise<void> } | null = null;
+  let navigationRequest: {
+    revision: string;
+    current: () => boolean;
+    promise: Promise<string | undefined>;
+  } | null = null;
 
   /** Monotonic generation — supersedes in-flight loads (dedupe / cancel). */
   let loadGen = 0;
   let indexGen = 0;
   let selectGen = 0;
+  let selectionIntentGen = 0;
+  let emptySelectionIntent: (() => boolean) | null = null;
   let detailsGen = 0;
   let detailsReady: (() => boolean) | null = null;
   let selectionAnchor: string | null = null;
@@ -119,10 +145,13 @@ export const useLogStore = defineStore("log", () => {
     ++loadGen;
     ++indexGen;
     invalidateSelection();
+    emptySelectionIntent = null;
+    foregroundRequest = null;
     indexRebuilds.value = new Set();
   });
 
   function invalidateSelection() {
+    navigationRequest = null;
     ++selectGen;
     ++detailsGen;
     detailsReady = null;
@@ -140,6 +169,7 @@ export const useLogStore = defineStore("log", () => {
     () => workspace.repoPath,
     () => {
       ++loadGen;
+      foregroundRequest = null;
       invalidateSelection();
       ++indexGen;
       commits.value = [];
@@ -148,6 +178,7 @@ export const useLogStore = defineStore("log", () => {
       selectedSha.value = null;
       selectedShas.value = [];
       selectionAnchor = null;
+      emptySelectionIntent = null;
       nextOffset.value = 0;
       startOffset.value = 0;
       navigationMiss.value = null;
@@ -200,25 +231,48 @@ export const useLogStore = defineStore("log", () => {
   });
 
   watch(
-    filters,
+    () => filterKey(filters.value),
     () => {
       ++loadGen;
+      foregroundRequest = null;
       locating.value = false;
+      navigationRequest = null;
       loading.value = false;
       loadingMore.value = false;
       loadingPrevious.value = false;
       navigationMiss.value = null;
     },
-    { flush: "sync", deep: true },
+    { flush: "sync" },
   );
 
   async function load(reset = true, background = false, options: { taskOwned?: boolean } = {}) {
     const label = reset ? (background ? "log.load:refresh" : "log.load:reset") : "log.loadMore";
-    return timedAsync(
+    const pending = timedAsync(
       label,
       () => loadInner(reset, background, options.taskOwned ?? false),
       background || !reset ? 50 : 100,
     );
+    if (!reset || background || disposed || !loading.value) return pending;
+    const gen = loadGen;
+    const repository = currentRepository();
+    const repoId = workspace.repoId;
+    const request = {
+      current: () =>
+        !disposed &&
+        gen === loadGen &&
+        repository() &&
+        workspace.isRepo &&
+        workspace.repoId === repoId &&
+        loading.value,
+      promise: pending,
+    };
+    foregroundRequest = request;
+    try {
+      await pending;
+    } finally {
+      // An obsolete read must not release a newer query's shared promise.
+      if (foregroundRequest === request) foregroundRequest = null;
+    }
   }
 
   async function loadInner(reset = true, background = false, taskOwned = false) {
@@ -241,6 +295,7 @@ export const useLogStore = defineStore("log", () => {
       nextOffset.value = 0;
       navigationMiss.value = null;
       selectionAnchor = null;
+      emptySelectionIntent = null;
       return;
     }
 
@@ -260,11 +315,14 @@ export const useLogStore = defineStore("log", () => {
       return;
 
     const gen = ++loadGen;
+    navigationRequest = null;
     locating.value = false;
     loadingPrevious.value = false;
     navigationMiss.value = null;
     const path = workspace.repoPath;
-    const previousSha = selectedSha.value;
+    let previousSha = selectedSha.value;
+    const selectionIntentAtStart = selectionIntentGen;
+    let keepEmptySelection = false;
     if (reset) {
       if (!background) invalidateSelection();
       loading.value = !background;
@@ -379,7 +437,29 @@ export const useLogStore = defineStore("log", () => {
       if (reset) {
         startOffset.value = offset;
         const windowChanged = !sameCommitWindow(commits.value, page.commits);
-        const nextSelected = background
+        const interacted = selectionIntentGen !== selectionIntentAtStart;
+        const preserveSelection = background || interacted;
+        const previousFocus = selectedSha.value;
+        if (preserveSelection) {
+          keepEmptySelection =
+            !previousFocus &&
+            !selectedShas.value.length &&
+            (interacted || !!emptySelectionIntent?.());
+        }
+        if (preserveSelection && (windowChanged || interacted)) {
+          // Background refresh and choices made during a foreground query
+          // retain surviving selections, with a valid focus and range anchor.
+          const known = new Set(page.commits.map((commit) => commit.sha));
+          const surviving = selectedShas.value.filter((sha) => known.has(sha));
+          if (surviving.length !== selectedShas.value.length) selectedShas.value = surviving;
+          if (!previousFocus || !known.has(previousFocus))
+            selectedSha.value = selectedShas.value.at(-1) ?? null;
+          if (selectionAnchor && !known.has(selectionAnchor)) selectionAnchor = selectedSha.value;
+          // If every new choice disappeared, use the first actual result, not
+          // an earlier selection from before the user's latest gesture.
+          previousSha = selectedSha.value;
+        }
+        const nextSelected = preserveSelection
           ? page.commits.find((c) => c.sha === selectedSha.value)
           : undefined;
         const previousSelected =
@@ -389,18 +469,20 @@ export const useLogStore = defineStore("log", () => {
         if (windowChanged) commits.value = page.commits;
         truncated.value = page.truncated;
         nextOffset.value = page.nextOffset;
-        if (!background || !nextSelected) {
+        if (!nextSelected) {
           invalidateSelection();
           selectedSha.value = null;
           selectedShas.value = [];
           details.value = null;
           changedFiles.value = [];
-        } else if (windowChanged) {
-          const known = new Set(page.commits.map((c) => c.sha));
-          selectedShas.value = selectedShas.value.filter((sha) => known.has(sha));
+        } else if (windowChanged || previousFocus !== selectedSha.value) {
           // A replacement object can change metadata under the same displayed SHA.
           // Supersede even pending details, preserving the selection and its anchor.
-          if (!previousSelected || !sameCommitMetadata(previousSelected, nextSelected)) {
+          if (
+            previousFocus !== selectedSha.value ||
+            !previousSelected ||
+            !sameCommitMetadata(previousSelected, nextSelected)
+          ) {
             ++selectGen;
             void readSelectedDetails().catch((e) => {
               toast({
@@ -450,11 +532,14 @@ export const useLogStore = defineStore("log", () => {
       gen === loadGen &&
       isCurrentRepository() &&
       reset &&
+      !keepEmptySelection &&
+      !(background && emptySelectionIntent?.()) &&
+      !error.value &&
       !selectedSha.value &&
       commits.value[0]
     ) {
       const target = commits.value.find((c) => c.sha === previousSha) ?? commits.value[0];
-      void select(target.sha).catch((e) => {
+      void selectInner(target.sha).catch((e) => {
         toast({
           title: String(i18n.global.t("log.failed")),
           description: formatErrorMessage(e),
@@ -470,8 +555,20 @@ export const useLogStore = defineStore("log", () => {
     selectionOrder?: readonly string[],
   ) {
     if (disposed) return;
+    ++selectionIntentGen;
+    await selectInner(sha, multi, range, selectionOrder);
+  }
+
+  async function selectInner(
+    sha: string,
+    multi = false,
+    range = false,
+    selectionOrder?: readonly string[],
+  ) {
+    if (disposed) return;
     // Every selection gesture supersedes an earlier go-to, even if its focus
     // stays unchanged. Details have a separate lifetime so they can be reused.
+    navigationRequest = null;
     ++selectGen;
     if (range && selectionAnchor) {
       const order = selectionOrder ?? commits.value.map((commit) => commit.sha);
@@ -497,6 +594,9 @@ export const useLogStore = defineStore("log", () => {
       selectedShas.value = [sha];
       selectionAnchor = sha;
     }
+    // Remember deliberate deselection even across empty background results.
+    // A new repository navigation or any actual selection invalidates it.
+    emptySelectionIntent = selectedSha.value ? null : currentRepository();
     const pending = detailsRequest.value;
     if (pending?.current()) {
       // The original reader owns error feedback; repeated clicks only join it.
@@ -511,7 +611,9 @@ export const useLogStore = defineStore("log", () => {
     if (disposed || detailsLoading.value || !selectedSha.value || !workspace.isRepo) return;
     // A retry only reads the focused commit; it must not collapse a Ctrl/Shift
     // selection or move the anchor used by the next range extension.
+    navigationRequest = null;
     ++selectGen;
+    ++selectionIntentGen;
     await readSelectedDetails();
   }
 
@@ -709,10 +811,62 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function applyFilters() {
-    await load(true);
+    if (disposed) return () => false;
+    // Explicit load() callers (refresh and repository writes) always read anew.
+    const pending = foregroundRequest?.current() ? foregroundRequest.promise : load(true);
+    const gen = loadGen;
+    const repository = currentRepository();
+    const repoId = workspace.repoId;
+    const selectionIntent = selectionIntentGen;
+    await pending;
+    const selection = selectGen;
+    // A view may await graph/tree layout before scrolling. Keep the completed
+    // query's ownership check live through that wait and later user navigation.
+    return () =>
+      !disposed &&
+      gen === loadGen &&
+      repository() &&
+      workspace.isRepo &&
+      workspace.repoId === repoId &&
+      selectionIntent === selectionIntentGen &&
+      selection === selectGen &&
+      !error.value;
   }
 
   async function goToHashOrRef(revision = goToInput.value.trim()) {
+    const active = navigationRequest;
+    if (active?.revision === revision && active.current()) {
+      // The original caller owns reveal/focus and error feedback. Repeated
+      // arrows join the same work without replacing it or replaying its UI.
+      await active.promise.catch(() => {});
+      return;
+    }
+    if (disposed || !revision || !workspace.repoPath || !workspace.repoId) return;
+    const repository = currentRepository();
+    const repoId = workspace.repoId;
+    const selection = selectGen;
+    const pending = locateCommit(revision);
+    const gen = loadGen;
+    const request = {
+      revision,
+      current: () =>
+        !disposed &&
+        gen === loadGen &&
+        selection === selectGen &&
+        repository() &&
+        workspace.repoId === repoId &&
+        locating.value,
+      promise: pending,
+    };
+    navigationRequest = request;
+    try {
+      return await pending;
+    } finally {
+      if (navigationRequest === request) navigationRequest = null;
+    }
+  }
+
+  async function locateCommit(revision: string) {
     const isCurrentRepository = currentRepository();
     const path = workspace.repoPath;
     if (disposed || !revision || !path || !workspace.repoId) return;

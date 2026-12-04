@@ -152,3 +152,53 @@ it("does not attach stale combined output to the comparison reopened in its orig
   expect(tab.combined).toBeNull();
   expect(tab.combinedLoading).toBe(false);
 });
+
+it.each(kinds)(
+  "shares an in-progress %s opening, then reloads on a later explicit open",
+  async (kind) => {
+    const s = useCompareStore(),
+      response = deferred();
+    const target = kind === "local" ? "WORKTREE" : right;
+    m.diffRefs.mockReturnValueOnce(response.promise);
+    const first = open(kind),
+      second = open(kind);
+    expect(m.diffRefs).toHaveBeenCalledTimes(1);
+    expect(m.logQuery).toHaveBeenCalledTimes(kind === "refs" ? 2 : 0);
+    response.resolve(result(left, target));
+    const [one, two] = await Promise.all([first, second]);
+    expect(one).toBe(two);
+    expect(two).toBe(s.tabs[0]);
+    await open(kind);
+    expect(m.diffRefs).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("does not coalesce distinct modes that share the same tab id", async () => {
+  const s = useCompareStore(),
+    old = deferred();
+  m.diffRefs.mockReturnValueOnce(old.promise);
+  const first = s.compareWithLocal(left);
+  const latest = await s.compareVersions(left, "WORKTREE");
+  expect(m.diffRefs).toHaveBeenCalledTimes(2);
+  expect(latest!.mode).toBe("commits");
+  old.resolve(result("stale", "stale"));
+  expect(await first).toBeUndefined();
+  expect([latest!.left, latest!.right]).toEqual([left, "WORKTREE"]);
+});
+
+it("keeps a newer pending reload when an older opening settles", async () => {
+  const s = useCompareStore(),
+    old = deferred(),
+    latest = deferred();
+  m.diffRefs.mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
+  const first = open("refs"),
+    tab = s.tabs[0]!;
+  const refresh = s.reload(tab);
+  old.resolve(result(left, right));
+  expect(await first).toBeUndefined();
+  const repeat = open("refs");
+  expect(m.diffRefs).toHaveBeenCalledTimes(2);
+  latest.resolve(result(left, right));
+  expect(await refresh).toBe(tab);
+  expect(await repeat).toBe(tab);
+});

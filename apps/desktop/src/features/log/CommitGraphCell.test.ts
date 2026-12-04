@@ -192,3 +192,48 @@ it("uses the configured lane width and row height without changing visible path 
   expect(drawings(wrapper)).toEqual([{ d: "M 56 0 L 56 30", stroke: "rgb(var(--graph-lane-2))" }]);
   expect(wrapper.find("circle").attributes("cy")).toBe("15");
 });
+
+it("separates hidden parents from a retained parent line and describes them on the graph", () => {
+  const props = {
+    graph: { lane: 0, color: 0, edges: [straight(0)] },
+    edgeColors: [0],
+    maxLane: 0,
+    hiddenParents: ["123456789abcdef", "abcdef0123456789"],
+    nodeLabel: "feature",
+  };
+  const wrapper = cell(props);
+  const normal = cell({ ...props, hiddenParents: [] });
+  expect(wrapper.find("circle").attributes()).toEqual(normal.find("circle").attributes());
+  expect(drawings(wrapper)[0]).toEqual(drawings(normal)[0]);
+  expect(wrapper.find("svg").attributes("width")).toBe("26");
+  expect(wrapper.find('[stroke-dasharray="2 2"]').attributes("d")).not.toBe(
+    "M 13 15 L 13 19",
+  );
+  expect(wrapper.find("svg").attributes("aria-label")).toBe("feature");
+  expect(wrapper.find("svg").attributes("aria-description")).toBe(
+    "log.hiddenParents:1234567, abcdef0",
+  );
+  expect(wrapper.find("svg > title").text()).toBe(
+    "feature — log.hiddenParents:1234567, abcdef0",
+  );
+});
+
+it("keeps a vertical hidden endpoint when no visible parent leaves the node", () => {
+  const wrapper = cell({
+    graph: { lane: 0, color: 0, edges: [straight(1)] },
+    hiddenParents: ["123456789abcdef"],
+  });
+  expect(wrapper.find('[stroke-dasharray="2 2"]').attributes("d")).toBe("M 13 15 L 13 19");
+  expect(wrapper.find("svg").attributes("aria-description")).toBe("log.hiddenParents:1234567");
+});
+
+it("updates a recycled cell's hidden-parent description and removes it when fully connected", async () => {
+  const wrapper = cell({ hiddenParents: ["123456789abcdef"], nodeLabel: "first" });
+  await wrapper.setProps({ hiddenParents: ["abcdef0123456789"], nodeLabel: "second" });
+  expect(wrapper.find("svg > title").text()).toBe("second — log.hiddenParents:abcdef0");
+  expect(wrapper.find("svg").attributes("aria-description")).toBe("log.hiddenParents:abcdef0");
+  await wrapper.setProps({ hiddenParents: [] });
+  expect(wrapper.find('[stroke-dasharray="2 2"]').exists()).toBe(false);
+  expect(wrapper.find("svg").attributes("aria-description")).toBeUndefined();
+  expect(wrapper.find("svg > title").text()).toBe("second");
+});

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { fileTheme } from "@/features/editor/editorThemes";
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "@/components/ui/button";
 import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
@@ -295,7 +297,7 @@ function clipboardContextCurrent({ view: target, tab: current, state, action }: 
 
 function mount() {
   release();
-  if (!host.value || !tab.value || tab.value.loading) return;
+  if (!host.value || !tab.value || tab.value.loading || tab.value.loadError) return;
   const current = tab.value;
   const snapshot = store.takeEditorSnapshot(current);
   const state = snapshot?.state ?? createFileEditorState(current.text);
@@ -390,6 +392,15 @@ function mount() {
   });
 }
 
+let loadRetryFocus: { tab: FileViewerTab; button: HTMLElement } | null = null;
+
+function retryStillOwnsFocus(button: HTMLElement) {
+  return (
+    document.activeElement === button ||
+    (!button.isConnected && document.activeElement === document.body)
+  );
+}
+
 function revealPosition() {
   const target = tab.value?.reveal;
   if (!view || viewTab !== tab.value || !target || tab.value?.loading) return;
@@ -398,14 +409,42 @@ function revealPosition() {
   const line = view.state.doc.line(
     Math.max(1, Math.min(view.state.doc.lines, Math.floor(target.line))),
   );
-  const position = line.from + Math.max(0, Math.min(line.length, Math.floor(target.column) - 1));
+  const position =
+    line.from +
+    Math.max(0, Math.min(line.length, Math.floor(target.column) - 1));
   view.dispatch({
     selection: { anchor: position },
     effects: EditorView.scrollIntoView(position, { y: "center" }),
   });
-  view.focus();
+  if (
+    loadRetryFocus?.tab !== tab.value ||
+    retryStillOwnsFocus(loadRetryFocus.button)
+  ) {
+    view.focus();
+  }
 }
 watch(() => tab.value?.reveal, revealPosition, { flush: "post" });
+
+async function retryFileLoad(event: MouseEvent) {
+  const current = tab.value;
+  const button = event.currentTarget;
+  if (!current || current.loading || !(button instanceof HTMLElement)) return;
+  const request = { tab: current, button };
+  loadRetryFocus = request;
+  try {
+    await store.retryLoad(current.id);
+    await nextTick();
+    if (
+      tab.value === current &&
+      !current.loading &&
+      !current.loadError &&
+      retryStillOwnsFocus(button)
+    )
+      view?.focus();
+  } finally {
+    if (loadRetryFocus === request) loadRetryFocus = null;
+  }
+}
 
 watch(
   () => tab.value?.restorePending,
@@ -514,7 +553,7 @@ function menuShortcut(action: MenuAction) {
   <div
     v-if="tab"
     class="flex h-full min-h-0 flex-col"
-    :aria-busy="tab.restorePending || !!clipboardPending || formatting.busy || undefined"
+    :aria-busy="tab.loading || tab.restorePending || !!clipboardPending || formatting.busy || undefined"
     @keydown="
       ($event.key === 'ContextMenu' || ($event.shiftKey && $event.key === 'F10')) &&
       openMenu($event)
@@ -591,9 +630,45 @@ function menuShortcut(action: MenuAction) {
         {{ formatting.busy ? t("editor.cancelFormat") : t("editor.dismissClipboard") }}
       </button>
     </div>
-    <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">Loading…</div>
     <div
-      v-else
+      v-if="tab.loadError"
+      role="alert"
+      class="space-y-2 border-b p-3 text-xs"
+    >
+      <div
+        class="max-h-40 overflow-auto whitespace-pre-wrap break-words text-destructive"
+      >
+        {{ t("editor.loadFailed") }}: {{ tab.loadError }}
+      </div>
+      <Button
+        size="xs"
+        variant="outline"
+        :disabled="
+          tab.loading ||
+          tab.saving ||
+          tab.dirty ||
+          store.fileMutationPending ||
+          tab.fileOperationPending ||
+          tab.restorePending
+        "
+        @click="retryFileLoad"
+      >
+        {{ t("editor.retryLoad") }}
+      </Button>
+    </div>
+    <div
+      v-if="tab.loading"
+      role="status"
+      class="flex items-center gap-2 p-4 text-xs text-muted-foreground"
+    >
+      <LoaderCircle
+        class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+        aria-hidden="true"
+      />
+      {{ t("editor.loading") }}
+    </div>
+    <div
+      v-else-if="!tab.loadError"
       ref="host"
       class="min-h-0 flex-1 overflow-hidden"
       data-file-viewer-host

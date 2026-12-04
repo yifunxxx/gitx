@@ -25,7 +25,17 @@ Use **Page Up / Page Down** to move the selection by the current viewport height
 
 Confirming an input-method candidate does not apply filters or navigate; press Enter again after completing the text. Holding Enter or adding Ctrl, Alt, Shift, or Meta does not repeat these actions. Commit rows support continuous Up/Down navigation and Shift selection; ordinary Enter opens the commit's diff.
 
+**Apply** shows a loading icon while history is being read. Repeated clicks or Enter presses share the current read for the same filters. You can still change filters and submit a new query; an older result cannot replace it. Applying again after the read finishes starts a fresh query, and failed reads can be retried.
+
+After a newer query or commit navigation, an older query finishing will not scroll the list back to the top. A newer selection made while the graph or tree layout is pending is also preserved.
+
+While a query is pending, you can still select commits, use Ctrl/Shift for multiple selections, or deselect them. When results arrive, newer selections that remain in the results keep their details and list position. Filtered-out commits are removed from the selection, and an intentional empty selection stays empty.
+
+Background refresh also preserves selections that still exist. If the focused commit disappears, details move to another selected commit. If the Shift-range anchor disappears, further ranges start at the current commit. Background refresh respects deliberate deselection; applying a query again still restores a single selection.
+
 Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
+
+Revision ranges such as `main..feature`, `main...feature`, or `feature^!`, and other filters, can hide parent commits. A short dotted endpoint marks direct parents absent from the current results. When a normal straight parent line is also present, the dotted hint branches beside it so the solid line cannot cover it. Hover over the graph to read the hidden parents' short hashes; its accessible description provides the same information. Excluded history does not leave empty lanes running through the list. If a parent belongs to a later page, loading that page reconnects the normal graph line. Plain branch names and inclusive ancestor revisions keep the full-history graph behavior.
 
 **Load newer commits** adds a task identifying the source repository until reading finishes. If history changes during the read, the existing list and selection stay intact and an error appears. Click again to retry, or use **Back to latest** to reload; incompatible pages are not joined into a discontinuous history.
 

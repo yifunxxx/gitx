@@ -67,6 +67,7 @@ const {
   ctxCompareVersions,
   ctxRepoAtRev,
   ctxCombined,
+  isOpeningChanges,
   openCommitChanges,
   fileDiff,
   fileHistory,
@@ -171,7 +172,15 @@ function graphOptions() {
       log.filters.paths?.length ||
       log.filters.since ||
       log.filters.until ||
-      log.filters.noMerges
+      log.filters.noMerges ||
+      // Ranges and exclusions can remove ancestors just like text/path filters.
+      // Plain refs and inclusive ancestor selectors retain incremental lanes.
+      log.filters.revisions?.some(
+        (revision) =>
+          revision.startsWith("^") ||
+          revision.includes("..") ||
+          /\^(?:!|-\d*)$/.test(revision),
+      )
     ),
     firstParent: !!log.filters.firstParent,
   };
@@ -192,6 +201,7 @@ watch(
       log.filters.until,
       log.filters.noMerges,
       log.filters.firstParent,
+      log.filters.revisions,
     ] as const,
   () => {
     if (graphRaf) cancelAnimationFrame(graphRaf);
@@ -385,7 +395,9 @@ function commitOptionAttrs(commit: LogCommit) {
   const [firstRef, secondRef, thirdRef] = visibleRefs(commit.refs, 3);
   const context = [commit.author, formatTime(commit.authorTime), firstRef, secondRef].filter(Boolean);
   if (thirdRef) context.push(t("log.moreRefs"));
+  if (isOpeningChanges(commit)) context.push(t("log.openingChanges"));
   return {
+    "aria-busy": isOpeningChanges(commit),
     "aria-label": commit.subject.trim() ? `${commit.subject} (${commit.shortSha})` : commit.shortSha,
     "aria-description": context.join(", "),
   };
@@ -439,16 +451,19 @@ function pageCommitIndex(sha: string, direction: 1 | -1) {
   return direction < 0 && positions.get(shas[low] ?? "")?.rowIndex !== boundary ? low - 1 : low;
 }
 
-async function onCommitKeydown(sha: string, event: KeyboardEvent) {
-  if (
+function ignoresCommitKey(event: KeyboardEvent) {
+  return (
     event.defaultPrevented ||
     event.isComposing ||
     event.keyCode === 229 ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey
-  )
-    return;
+  );
+}
+
+async function onCommitKeydown(sha: string, event: KeyboardEvent) {
+  if (ignoresCommitKey(event)) return;
   const source = captureAction();
   const navigation = commitNavigation.value;
   const displayedCommits = listMode.value === "flat" ? graphCommits.value : log.commits;
@@ -578,9 +593,10 @@ function retrySearch() {
 
 async function reloadFilters() {
   const source = captureAction();
-  await log.applyFilters();
-  await waitForLayout(source.current);
-  if (!source.current()) return;
+  const queryCurrent = await log.applyFilters();
+  const current = () => source.current() && queryCurrent();
+  await waitForLayout(current);
+  if (!current()) return;
   commitListRef.value?.scrollToIndex?.(0);
 }
 
@@ -605,8 +621,16 @@ async function goToCommit(reveal = false) {
 const commitListRef = ref<{
   el?: HTMLElement;
   pointerDown?: boolean;
+  isIndexVisible?: (index: number) => boolean;
   scrollToIndex: (index: number, align?: "nearest" | "center") => void;
 } | null>(null);
+const commitTabSha = computed(() => log.selectedSha ?? commitNavigation.value.shas[0]);
+const commitListTabindex = computed(() => {
+  const position = commitNavigation.value.positions.get(commitTabSha.value ?? "");
+  // The roving row may be outside the virtual window. Keep a single stable
+  // entry without selecting a different commit or moving the reading position.
+  return position && commitListRef.value?.isIndexVisible?.(position.rowIndex) ? -1 : 0;
+});
 
 function commitMenuFocusTarget(menu: LogMenuTarget) {
   if (!menu.current()) return null;
@@ -626,6 +650,23 @@ function onCommitListKeydown(event: KeyboardEvent) {
   const sha = log.selectedSha;
   if (sha && commitNavigation.value.positions.has(sha)) {
     void onCommitKeydown(sha, event);
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (ignoresCommitKey(event)) return;
+    const target =
+      event.key === "ArrowDown"
+        ? commitNavigation.value.shas[0]
+        : commitNavigation.value.shas.at(-1);
+    if (!target) return;
+    event.preventDefault();
+    const origin = document.activeElement;
+    const port = commitListRef.value?.el;
+    void selectCommit(target, false, event.shiftKey);
+    void scrollToCommit(
+      target,
+      undefined,
+      true,
+      () => document.activeElement === origin || document.activeElement === port,
+    );
   } else if (event.key === "Home" || event.key === "End") {
     const first = commitNavigation.value.shas[0];
     if (first) void onCommitKeydown(first, event);
@@ -710,9 +751,15 @@ function onCommitContext(sha: string, e: MouseEvent) {
           </SelectContent>
         </Select>
         <Tip :text="t('log.applyTip')">
-          <Button size="xs" variant="secondary" @click="applySearch">{{
-            t("common.apply")
-          }}</Button>
+          <Button size="xs" variant="secondary" :aria-busy="log.loading" @click="applySearch">
+            <span class="inline-flex h-3 w-3 shrink-0" aria-hidden="true">
+              <LoaderCircle
+                v-if="log.loading"
+                class="h-3 w-3 animate-spin motion-reduce:animate-none"
+              />
+            </span>
+            {{ t("common.apply") }}
+          </Button>
         </Tip>
         <Tip :text="t('log.clearTip')">
           <Button size="xs" variant="ghost" @click="clearSearch">
@@ -927,6 +974,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   :get-key="(c) => c.sha"
                   preserve-scroll-anchor
                   recycle-keys
+                  :scroll-tabindex="commitListTabindex"
                   role="listbox"
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
@@ -941,9 +989,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :data-commit-sha="c.sha"
                       v-bind="commitOptionAttrs(c)"
                       :aria-selected="selectedSet.has(c.sha)"
-                      :tabindex="
-                        log.selectedSha === c.sha || (!log.selectedSha && idx === 0) ? 0 : -1
-                      "
+                      :tabindex="commitTabSha === c.sha ? 0 : -1"
                       @keydown="onCommitKeydown(c.sha, $event)"
                       :style="{
                         gridTemplateColumns: gridColumns,
@@ -975,6 +1021,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         />
                       </span>
                       <span class="flex min-w-0 items-center gap-1 truncate">
+                        <LoaderCircle
+                          v-if="isOpeningChanges(c)"
+                          class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+                          :title="t('log.openingChanges')"
+                          aria-hidden="true"
+                        />
                         <span
                           v-for="refName in visibleRefs(c.refs)"
                           :key="refName"
@@ -1020,6 +1072,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   :get-key="logTreeRowKey"
                   preserve-scroll-anchor
                   recycle-keys
+                  :scroll-tabindex="commitListTabindex"
                   role="listbox"
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
@@ -1041,7 +1094,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :data-commit-sha="row.commit.sha"
                       v-bind="commitOptionAttrs(row.commit)"
                       :aria-selected="selectedSet.has(row.commit.sha)"
-                      :tabindex="log.selectedSha === row.commit.sha ? 0 : -1"
+                      :tabindex="commitTabSha === row.commit.sha ? 0 : -1"
                       @keydown="onCommitKeydown(row.commit.sha, $event)"
                       :style="{
                         gridTemplateColumns: gridColumns,
@@ -1058,6 +1111,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       @contextmenu="onCommitContext(row.commit.sha, $event)"
                     >
                       <span class="flex min-w-0 items-center gap-1 truncate">
+                        <LoaderCircle
+                          v-if="isOpeningChanges(row.commit)"
+                          class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+                          :title="t('log.openingChanges')"
+                          aria-hidden="true"
+                        />
                         <span
                           v-for="refName in visibleRefs(row.commit.refs)"
                           :key="refName"

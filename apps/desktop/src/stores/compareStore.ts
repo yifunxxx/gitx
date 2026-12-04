@@ -43,7 +43,10 @@ export const useCompareStore = defineStore("compare", () => {
     tabs.value = [];
     activeId.value = null;
   });
-  const requests = new WeakMap<CompareTab, { load: number; combined: number }>();
+  const requests = new WeakMap<
+    CompareTab,
+    { load: number; combined: number; pending?: Promise<CompareTab | undefined> }
+  >();
   function live(tab: CompareTab) {
     return tabs.value.includes(tab) && capture().current();
   }
@@ -83,6 +86,7 @@ export const useCompareStore = defineStore("compare", () => {
       tabs.value = [...tabs.value, tab];
     }
     tab = tabs.value.find((t) => t.id === id)!;
+    const reusePending = tab.left === left && tab.right === right && tab.mode === mode;
     // A tab can have been swapped since it was opened. A new explicit action
     // uses its requested targets; activating or refreshing the tab keeps them.
     tab.left = left;
@@ -90,6 +94,13 @@ export const useCompareStore = defineStore("compare", () => {
     tab.mode = mode;
     activeId.value = id;
     useLayoutStore().activeEditorKind = "compare";
+    // Repeated open actions reveal the same in-progress comparison. Explicit
+    // reload/swap still start a new generation and supersede earlier results.
+    if (reusePending) {
+      const pending = requests.get(tab)?.pending;
+      if (tab.loading && pending) return await pending;
+      if (tab.combinedLoading) return tab;
+    }
     return await reload(tab);
   }
 
@@ -108,6 +119,17 @@ export const useCompareStore = defineStore("compare", () => {
   async function reload(tab: CompareTab) {
     const source = begin(tab);
     if (!source || !source.path || !source.repoId) return;
+    const state = requests.get(tab)!;
+    const pending = loadComparison(tab, source);
+    state.pending = pending;
+    try {
+      return await pending;
+    } finally {
+      if (state.pending === pending) delete state.pending;
+    }
+  }
+
+  async function loadComparison(tab: CompareTab, source: NonNullable<ReturnType<typeof begin>>) {
     const { left, right } = tab;
     tab.loading = true;
     tab.error = null;

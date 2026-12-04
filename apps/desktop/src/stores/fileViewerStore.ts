@@ -26,6 +26,7 @@ export type FileViewerTab = {
   baseline: string;
   hunks: DiffHunk[];
   loading: boolean;
+  loadError?: string | null;
   saving: boolean;
   fileOperationPending?: boolean;
   restorePending?: boolean;
@@ -152,7 +153,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     filePath: string,
     source?: { folderPath: string | null; line?: number; column?: number },
   ) {
-    if (fileMutationPending.value) return;
+    if (disposed || fileMutationPending.value) return;
     const workspace = useWorkspaceStore();
     const layout = useLayoutStore();
     const sourceRoot = source?.folderPath ?? workspace.repoPath;
@@ -196,6 +197,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       set baseline(value: string) { document.baseline = value; },
       hunks: [],
       loading: true,
+      loadError: null,
       saving: false,
       editable: true,
       dirty: false,
@@ -206,11 +208,27 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     tabs.value.push(tab);
     activeId.value = id;
     layout.activeEditorKind = "file";
+    await loadContent(tab, sourceRoot, sourceFilePath, navigation);
+  }
 
+  async function loadContent(
+    tab: FileViewerTab,
+    sourceRoot: string,
+    sourceFilePath: string,
+    navigation: number,
+  ) {
+    const filePath = tab.path;
+    const folderPath = tab.folderPath;
     const repoPath = workspace.repoPath;
     const repoId = workspace.repoId;
+    tab.loading = true;
+    invalidateGutters(tab);
+    editorSnapshots.delete(tab);
     const current = () =>
+      !disposed &&
       tabs.value.includes(tab) &&
+      tab.path === filePath &&
+      tab.folderPath === folderPath &&
       workspace.repoPath === repoPath &&
       workspace.navigationToken() === navigation;
     try {
@@ -222,39 +240,52 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
         filePath: sourceFilePath,
       });
       if (!current()) return;
-      const diff =
-        folderPath || text.length > 5 * 1024 * 1024
-          ? null
-          : await backend
-              .diffFile({
-                repoId: repoId!,
-                path: repoPath!,
-                filePath,
-                left: "head",
-                right: "worktree",
-              })
-              .catch(() => null);
-      if (!current()) return;
       tab.text = text;
       tab.baseline = text;
-      // A failed HEAD read must not prevent editing. Concurrent disk changes
-      // can also make the optional gutter describe a different snapshot.
-      tab.hunks = diff?.rightText === text ? diff.hunks : [];
+      tab.loadError = null;
       tab.dirty = false;
       tab.editable = true;
+      // Complete disk text is ready to edit. Optional Git marks share the save
+      // queue so a slow initial read cannot block opening or overwrite a draft.
+      if (!folderPath && text.length <= 5 * 1024 * 1024)
+        void refreshSavedGutters(tab, {
+          repoPath: repoPath!,
+          repoId: repoId!,
+          path: filePath,
+          content: text,
+          navigation,
+        });
     } catch (e) {
       if (!current()) return;
-      const text = `// failed to load ${filePath}\n// ${formatErrorMessage(e)}`;
-      tab.text = text;
-      tab.baseline = text;
+      tab.loadError = formatErrorMessage(e);
+      tab.text = "";
+      tab.baseline = "";
       tab.dirty = false;
       tab.editable = false;
     } finally {
-      if (tabs.value.includes(tab)) {
+      if (current()) {
         tab.loading = false;
         tab.loadGeneration += 1;
       }
     }
+  }
+
+  async function retryLoad(id: string) {
+    const tab = tabs.value.find((tab) => tab.id === id);
+    if (
+      disposed ||
+      !tab?.loadError ||
+      tab.loading ||
+      tab.saving ||
+      tab.dirty ||
+      fileMutationPending.value ||
+      tab.fileOperationPending ||
+      tab.restorePending
+    )
+      return;
+    const root = tab.folderPath ?? workspace.repoPath;
+    if (!root) return;
+    await loadContent(tab, root, tab.path, workspace.navigationToken());
   }
 
   function setDocument(id: string, text: string) {
@@ -430,6 +461,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     activeId,
     fileMutationPending,
     open,
+    retryLoad,
     setDocument,
     setEditorDocument,
     save,
