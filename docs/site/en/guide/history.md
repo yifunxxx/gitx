@@ -45,7 +45,9 @@ When several pages are loaded, background refresh checks each join and updates t
 
 If the initial history query or a filter fails, the filter bar stays available so you can correct the condition, clear it, or use **Retry** in the error area. The failed view does not present old commits as current results. Retry uses the current input conditions and returns focus to the message filter.
 
-**Log list mode** selects a flat list or branch-oriented tree. **Rebuild index** rebuilds a local index used for filtering; it does not create or rewrite commits. If filters return nothing, Clear them and check the revision scope.
+**Log list mode** selects a flat list or branch-oriented tree. Tree mode creates a group only for a commit chain that has not been shown yet. Branches pointing to the same commit or an already displayed ancestor do not add empty headings; their references remain on the commit and can also be found in the branch list on the left. Other loaded commits appear in the **Other** group.
+
+**Rebuild index** rebuilds a local index used for filtering; it does not create or rewrite commits. If filters return nothing, Clear them and check the revision scope.
 
 While a history query is running, **Loading commit history…** appears and the bottom-left task queue identifies the repository. The task disappears only after the query settles; only a genuine empty response shows no matches. While rebuilding, the button shows **Rebuilding…** and the bottom-left task queue identifies the repository's index task. You can keep filtering and browsing. Returning to the same repository does not start a duplicate rebuild. Completion updates the index status; after a failure, read the error and retry with the enabled button.
 

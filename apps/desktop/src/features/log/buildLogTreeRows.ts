@@ -10,7 +10,7 @@ function refLabel(ref: string) {
 
 /**
  * Branch-oriented commit tree (IDEA / SourceTree style):
- * one section per tip ref, first-parent chain until a commit already shown.
+ * one section per unseen tip, first-parent chain until a commit already shown.
  * Remaining loaded commits append under an "Other" bucket so nothing disappears.
  */
 export function buildLogTreeRows(
@@ -34,6 +34,9 @@ export function buildLogTreeRows(
   }
 
   for (const tip of tips) {
+    // Aliases and ancestor refs remain on their commit. A heading needs a
+    // previously unseen chain; otherwise it creates a misleading empty group.
+    if (seen.has(tip.sha)) continue;
     rows.push({ kind: "branch", key: `branch:${tip.name}`, name: tip.name });
     let sha: string | undefined = tip.sha;
     while (sha) {

@@ -132,6 +132,31 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it("keeps shared-reference history compact and preserves range/menu navigation", async () => {
+    await create(mode);
+    log().commits = [
+      { ...commit(0), parents: ["c1"], refs: ["main", ...Array.from({ length: 6000 }, (_, i) => `alias-${i}`)] },
+      { ...commit(1), parents: [], refs: ["base"] },
+      { ...commit(2), parents: [], refs: ["topic"] },
+    ];
+    await render();
+    const items = (wrapper.findComponent(VirtualList).props() as { items: unknown[] }).items;
+    expect(items).toHaveLength(mode === "tree" ? 5 : 3);
+    expect(log().commits[0]!.refs).toHaveLength(6001);
+    row(0).focus();
+    key(row(0), "PageDown", { shiftKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(["c0", "c1", "c2"]);
+    expect(document.activeElement).toBe(row(2));
+    key(row(2), "F10", { shiftKey: true });
+    await render();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(2));
+    expect(log().selectedShas).toEqual(["c0", "c1", "c2"]);
+  });
+
   it.each(["locate", "window"])("keeps repeated parent navigation on one %s read", async (stage) => {
     await create(mode);
     log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
