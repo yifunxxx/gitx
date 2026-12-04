@@ -35,4 +35,8 @@ Windows独立0.1.70 debug构建通过（4分38秒），程序`gitx-qa250.exe`的
 
 关闭后7个PID/创建时间身份全部退出，专用程序/profile无匹配进程、49251端口无监听。个人settings哈希保持；专用settings归档并移除。工作仓库原HEAD、索引、状态、配置、文件内容及原引用保持，新增备份引用留在独立夹具。用户安装版未更新。
 
-提交前再次普通无代理fetch成功，并ff-only确认master d6a4b48…及交付f5267a7…均无新增。准备独立提交推送，实际交付SHA和CI结果另补。新增并解决QA250，原10项长期验收及整体七项目标继续；系统代理/DNS和Git持久配置保持。
+提交前再次普通无代理fetch成功，并ff-only确认master d6a4b48…及交付f5267a7…均无新增。功能提交`2d7b7f510335d25f089c4c337c51890899597a36`（`fix(log): bind undo commit to the selected revision`）普通Git无代理首次push成功，独立ls-remote完整SHA一致。
+
+精确CI `47324899546`前端3分47秒、Rust3分26秒全部成功，包含前端类型/完整测试/生产构建/绑定检查，Rust格式/helper构建/工作区测试/Clippy/应用lib及构建。E2E任务只是echo占位，不计真实验收。完整结果保存在`ci-result.json`，已核对headSha；没有将CI绑定文件存在检查替代本地真实生成核对。
+
+交付补记前再次普通直连fetch成功，ff-only确认master `d6a4b48ddb8eed492d3b287f640481bead32f9c0`和交付2d7b7f5…均已包含、无新增。新增并解决QA250，原10项长期验收及整体七项目标继续；用户安装版未更新，系统代理/DNS和Git持久配置保持。
