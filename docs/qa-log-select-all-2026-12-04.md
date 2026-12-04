@@ -37,4 +37,10 @@
 
 ## 交付状态
 
-代码、自动/浏览器和上述有限原生验收已完成。提交前普通无代理fetch再次成功，ff-only确认master d6a4b48…及交付3856666…无新增，准备独立提交推送；实际SHA和CI在交付后补记。新增并完成QA249一项功能改进，原10项长期验收及整体七项目标继续。系统代理/DNS及Git持久配置保持原状。
+代码、自动/浏览器和上述有限原生验收已完成。功能提交`fbe33d4c2397e6b7d82c544a10ba2fb298e37890`（`feat(log): select all loaded commits from the keyboard`）已通过普通Git无代理首次push交付至`codex/log-interaction-qa`，独立ls-remote核对完整SHA一致。
+
+精确提交CI `47267280666`全部成功：前端任务3分45秒，包括类型检查、完整测试、生产构建和bindings检查；Rust任务3分15秒，包括格式、helper构建、工作区测试、Clippy、应用lib测试及构建。E2E任务仅为echo占位，不计真实端到端验收。CI保留actions运行环境的Node20弃用提示，没有测试失败，未据此登记产品缺陷；完整结果见`ci-result.json`。
+
+功能提交前普通无代理fetch成功，ff-only确认master d6a4b48…及交付3856666…无新增。验收补记前前三次直连fetch分别遇到连接重置、空响应、连接重置，第四次普通直连成功，再次ff-only确认master `d6a4b48ddb8eed492d3b287f640481bead32f9c0`及交付fbe33d4…均已包含；独立分支API核对相同SHA。同步失败期间仅整理现有验证和重试，没有开始下一项优化。
+
+新增并完成QA249一项功能改进，原10项长期验收及整体七项目标继续。用户安装版未更新。系统代理/DNS及Git持久配置保持原状。
