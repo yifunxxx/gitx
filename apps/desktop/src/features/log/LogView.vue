@@ -462,7 +462,30 @@ function ignoresCommitKey(event: KeyboardEvent) {
   );
 }
 
+function onSelectAllKey(event: KeyboardEvent, focusSha = log.selectedSha) {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.altKey ||
+    event.shiftKey ||
+    !(event.ctrlKey || event.metaKey) ||
+    (event.key.toLowerCase() !== "a" && event.code !== "KeyA")
+  )
+    return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) {
+    const source = captureAction();
+    void log.selectAll(commitNavigation.value.shas, focusSha).catch((error) => {
+      if (source.current()) toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+    });
+  }
+  return true;
+}
+
 async function onCommitKeydown(sha: string, event: KeyboardEvent) {
+  if (onSelectAllKey(event, sha)) return;
   if (ignoresCommitKey(event)) return;
   const source = captureAction();
   const navigation = commitNavigation.value;
@@ -645,6 +668,7 @@ function commitMenuFocusTarget(menu: LogMenuTarget) {
 
 function onCommitListKeydown(event: KeyboardEvent) {
   if (event.target !== commitListRef.value?.el) return;
+  if (onSelectAllKey(event)) return;
   // Virtualization can return focus to the scrollport after the original menu
   // row leaves the visible window. Navigation still follows the selected SHA.
   const sha = log.selectedSha;

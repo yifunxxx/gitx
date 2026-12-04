@@ -132,6 +132,120 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it.each(["ctrlKey", "metaKey"] as const)("selects all loaded commits with %s+A while keeping focus and details", async (modifier) => {
+    await create(mode);
+    await log().select("c4");
+    await render();
+    row(4).focus();
+    const details = log().details;
+    m.backend.logCommitDetails.mockClear();
+    const event = key(row(4), "a", { [modifier]: true });
+    await render();
+    expect(event.defaultPrevented).toBe(true);
+    expect(log().selectedShas).toEqual(log().commits.map((commit) => commit.sha));
+    expect(log().selectedSha).toBe("c4");
+    expect(document.activeElement).toBe(row(4));
+    expect(log().details).toBe(details);
+    expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+    key(row(4), "ArrowDown", { shiftKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(["c4", "c5"]);
+  });
+
+  it("selects displayed commit order without adding group headings", async () => {
+    await create(mode);
+    log().commits = [
+      { ...commit(0), parents: ["c2"], refs: ["main"] },
+      { ...commit(1), parents: ["c3"], refs: ["topic"] },
+      { ...commit(2), parents: ["c3"] },
+      { ...commit(3), parents: [] },
+    ];
+    await render();
+    key(row(0), "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(mode === "tree" ? ["c0", "c2", "c3", "c1"] : ["c0", "c1", "c2", "c3"]);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(0));
+    expect(log().selectedShas).toHaveLength(4);
+  });
+
+  it("selects all from the virtual scrollport without moving the viewport or loading pages", async () => {
+    await create(mode);
+    port.scrollTop = 10000;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    port.focus();
+    const more = vi.spyOn(log(), "loadMore");
+    key(port, "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toHaveLength(2000);
+    expect(log().selectedSha).toBe("c0");
+    expect(document.activeElement).toBe(port);
+    expect(port.scrollTop).toBe(10000);
+    expect(more).not.toHaveBeenCalled();
+  });
+
+  it("starts all-selection from an empty selection without taking scrollport focus", async () => {
+    await create(mode);
+    await log().select("c0", true);
+    await render();
+    port.focus();
+    key(port, "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toHaveLength(2000);
+    expect(log().selectedSha).toBe("c0");
+    expect(log().details?.sha).toBe("c0");
+    expect(document.activeElement).toBe(port);
+  });
+
+  it("keeps the focused row when it was previously deselected", async () => {
+    await create(mode);
+    await log().select("c1", true);
+    await log().select("c1", true);
+    await render();
+    row(1).focus();
+    key(row(1), "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toHaveLength(2000);
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+    expect(log().details?.sha).toBe("c1");
+  });
+
+  it("does not handle select-all in filter inputs or with unrelated modifiers", async () => {
+    await create(mode);
+    const input = wrapper.get('input').element;
+    input.focus();
+    expect(key(input, "a", { ctrlKey: true }).defaultPrevented).toBe(false);
+    for (const options of [{}, { ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, { ctrlKey: true, isComposing: true }, { ctrlKey: true, keyCode: 229 }]) {
+      row(0).focus();
+      expect(key(row(0), "a", options).defaultPrevented).toBe(false);
+    }
+    await render();
+    expect(log().selectedShas).toEqual(["c0"]);
+  });
+
+  it("consumes held select-all keys without repeating work and leaves menus independent", async () => {
+    await create(mode);
+    const all = vi.spyOn(log(), "selectAll");
+    expect(key(row(0), "ф", { code: "KeyA", ctrlKey: true }).defaultPrevented).toBe(true);
+    await render();
+    expect(key(row(0), "a", { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
+    expect(all).toHaveBeenCalledOnce();
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    key(document.activeElement!, "a", { ctrlKey: true });
+    await render();
+    expect(all).toHaveBeenCalledOnce();
+    expect(log().selectedShas).toHaveLength(2000);
+  });
+
   it("keeps shared-reference history compact and preserves range/menu navigation", async () => {
     await create(mode);
     log().commits = [

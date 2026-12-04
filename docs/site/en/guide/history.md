@@ -14,6 +14,8 @@ Clicking the focused commit again, or pressing an arrow key beyond the first or 
 
 Ctrl-click selects multiple commits; Shift extends a range. The context menu can copy a revision, create a branch/tag, check out, compare, cherry-pick, or [rewrite history](./rewrite). Write actions depend on the number selected and repository state.
 
+With focus in the commit list, **Ctrl+A** (**Cmd+A** on macOS) selects all currently loaded commits, including rows outside the viewport. Tree mode uses displayed commit order and excludes group headings. Select-all preserves the current focus, details, and scroll position; Shift+arrow then starts a range from the focused commit. It does not load more history or automatically select commits added by pagination or refresh; select all again when needed. In a filter input, the shortcut still selects text only.
+
 Use **Page Up / Page Down** to move the selection by the current viewport height and **Home / End** to reach the first or last loaded commit. Hold **Shift** to extend or shrink a range. Tree mode counts group headings toward the page height and skips them as selection targets. **Shift+F10** or the menu key opens the focused commit's menu while preserving an existing multiple selection; **Escape** returns focus to the row. Navigation remains available while details load and does not reclaim focus after you move to a filter field.
 
 ## Filter and locate commits

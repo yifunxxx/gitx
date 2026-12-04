@@ -597,6 +597,27 @@ export const useLogStore = defineStore("log", () => {
     // Remember deliberate deselection even across empty background results.
     // A new repository navigation or any actual selection invalidates it.
     emptySelectionIntent = selectedSha.value ? null : currentRepository();
+    await ensureSelectedDetails();
+  }
+
+  async function selectAll(selectionOrder?: readonly string[], focusSha = selectedSha.value) {
+    if (disposed) return;
+    const known = new Set(commits.value.map((commit) => commit.sha));
+    // Deferred graph/tree rows can lag a replacement query. Never select a
+    // removed commit, duplicate a row or implicitly select an unloaded page.
+    const shas = selectionOrder ? selectionOrder.filter((sha) => known.delete(sha)) : [...known];
+    if (!shas.length) return;
+    ++selectionIntentGen;
+    ++selectGen;
+    navigationRequest = null;
+    selectedShas.value = shas;
+    selectedSha.value = focusSha && shas.includes(focusSha) ? focusSha : shas[0]!;
+    selectionAnchor = selectedSha.value;
+    emptySelectionIntent = null;
+    await ensureSelectedDetails();
+  }
+
+  async function ensureSelectedDetails() {
     const pending = detailsRequest.value;
     if (pending?.current()) {
       // The original reader owns error feedback; repeated clicks only join it.
@@ -1010,6 +1031,7 @@ export const useLogStore = defineStore("log", () => {
     activeFilterChips,
     load,
     select,
+    selectAll,
     retryDetails,
     loadMore,
     loadPrevious,
