@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     repoOpStateGet: vi.fn(),
     smartRestoreChanges: vi.fn(),
     undoRewrite: vi.fn(),
+    uncommit: vi.fn(),
   },
   changes: { refresh: vi.fn() },
   log: { load: vi.fn() },
@@ -72,6 +73,32 @@ beforeEach(() => {
   mocks.backend.rewordCommit.mockResolvedValue(success);
 });
 afterEach(() => disposePinia(pinia));
+
+it.each(["selected-head", undefined])("passes the Undo Commit target through the backend (%s)", async (sha) => {
+  mocks.backend.uncommit.mockResolvedValue(success);
+  await useRewriteStore().uncommit(sha);
+  expect(mocks.backend.uncommit).toHaveBeenCalledExactlyOnceWith({ path: "A", expectedSha: sha ?? null });
+  expect(mocks.log.load).toHaveBeenCalledOnce();
+  expect(useRewriteStore().busy).toBe(false);
+});
+
+it("reports a stale Undo Commit without refreshing or publishing a success", async () => {
+  mocks.backend.uncommit.mockRejectedValue({ code: "staleUncommit", message: "HEAD changed" });
+  await expect(useRewriteStore().uncommit("old-head")).rejects.toThrow("rewrite.staleUncommit");
+  expect(mocks.toast).not.toHaveBeenCalled();
+  expect(mocks.log.load).not.toHaveBeenCalled();
+  expect(useRewriteStore().busy).toBe(false);
+});
+
+it("does not queue a second Undo Commit while one is pending", async () => {
+  const pending = deferred<typeof success>();
+  mocks.backend.uncommit.mockReturnValue(pending.promise);
+  const first = useRewriteStore().uncommit("head");
+  await useRewriteStore().uncommit("head");
+  expect(mocks.backend.uncommit).toHaveBeenCalledOnce();
+  pending.resolve(success);
+  await first;
+});
 
 it("restores the displayed saved object once and refreshes after success", async () => {
   const store = useRewriteStore();

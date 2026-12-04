@@ -54,7 +54,7 @@ async fn refuses_unavailable_backup(operation: &str) {
                 .await
         }
         "drop" => runner.drop_commits(path, &["HEAD".into()], &cancel).await,
-        "uncommit" => runner.uncommit(path, &cancel).await,
+        "uncommit" => runner.uncommit(path, None, &cancel).await,
         "revert" => {
             runner
                 .revert_run(path, &["HEAD".into()], None, false, &cancel)

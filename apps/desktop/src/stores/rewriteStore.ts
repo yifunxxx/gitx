@@ -482,7 +482,7 @@ export const useRewriteStore = defineStore("rewrite", () => {
     }
   }
 
-  async function uncommit() {
+  async function uncommit(expectedSha?: string) {
     const ws = useWorkspaceStore();
     if (!ws.repoPath) return null;
     if (busy.value) return null;
@@ -490,8 +490,12 @@ export const useRewriteStore = defineStore("rewrite", () => {
     if (!context.current()) return null;
     busy.value = true;
     try {
-      const result = await getBackend().uncommit({ path: context.path });
+      const result = await getBackend().uncommit({ path: context.path, expectedSha: expectedSha ?? null });
       return await handleResult(result, "uncommit", context);
+    } catch (error) {
+      if (invokeErrorCode(error) === "staleUncommit")
+        throw new Error(String(i18n.global.t("rewrite.staleUncommit")));
+      throw error;
     } finally {
       busy.value = false;
     }

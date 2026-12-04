@@ -475,6 +475,14 @@ pub struct UndoRewriteReq {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct UncommitReq {
+    pub path: String,
+    /// Log supplies its captured target; the global command uses current HEAD.
+    pub expected_sha: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct PartialChangesReq {
     pub path: String,
     pub commit: String,
@@ -627,7 +635,10 @@ pub async fn fixup_into(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn uncommit(state: State<'_, AppState>, req: PathReq) -> Result<RewriteResult, AppError> {
+pub async fn uncommit(
+    state: State<'_, AppState>,
+    req: UncommitReq,
+) -> Result<RewriteResult, AppError> {
     let path = PathBuf::from(&req.path);
     let git = state.git.read().await;
     let cancel = CancellationToken::new();
@@ -638,7 +649,10 @@ pub async fn uncommit(state: State<'_, AppState>, req: PathReq) -> Result<Rewrit
             &req.path,
             OpKind::Write,
             &cancel,
-            git.with_rewrite_undo(&path, &cancel, async { git.uncommit(&path, &cancel).await }),
+            git.with_rewrite_undo(&path, &cancel, async {
+                git.uncommit(&path, req.expected_sha.as_deref(), &cancel)
+                    .await
+            }),
         )
         .await
 }

@@ -125,6 +125,33 @@ const menu = (label: string) =>
 const context = async (index = 0) =>
   wrapper.findAll('[role="option"]')[index]!.trigger("contextmenu", { clientX: 100, clientY: 100 });
 
+it("passes the captured commit to Undo Commit", async () => {
+  await context();
+  await menu("actions.uncommit").trigger("click");
+  expect(m.rewrite.uncommit).toHaveBeenCalledExactlyOnceWith("a");
+});
+
+it.each(["moved", "removed", "detached"])("disables an open Undo Commit menu after HEAD is %s", async (change) => {
+  const log = useLogStore();
+  await context();
+  const old = menu("actions.uncommit");
+  expect(old.attributes("disabled")).toBeUndefined();
+  log.commits = change === "removed"
+    ? [commit("b", ["root"]), commit("root")]
+    : log.commits.map((c) => ({ ...c, refs: c.sha === "b" ? [change === "detached" ? "HEAD" : "HEAD -> main"] : [] }));
+  await flushPromises();
+  expect(menu("actions.uncommit").attributes("disabled")).toBeDefined();
+  await old.trigger("click");
+  expect(m.rewrite.uncommit).not.toHaveBeenCalled();
+});
+
+it("keeps Undo Commit available after an unchanged HEAD refresh", async () => {
+  await context();
+  useLogStore().commits = useLogStore().commits.map((c) => ({ ...c, refs: [...c.refs] }));
+  await flushPromises();
+  expect(menu("actions.uncommit").attributes("disabled")).toBeUndefined();
+});
+
 it.each(["keydown", "dblclick"])(
   "opens the focused commit through %s without an open menu",
   async (event) => {

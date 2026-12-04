@@ -45,6 +45,7 @@ pub enum ErrorCode {
     MergeCommitNotAllowed,
     AlreadyPushed,
     StaleUndo,
+    StaleUncommit,
     // M6
     InvalidArgument,
     NotFound,

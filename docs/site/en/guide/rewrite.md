@@ -58,6 +58,8 @@ Preserve needed work before Hard reset. It does not have the same recovery behav
 
 ## Revert and recovery
 
+**Undo Commit** from a Log context menu is bound to the commit captured when the menu opened. A background refresh disables it if that commit is no longer HEAD. The backend also rejects a stale target if the change is not yet visible; refresh Log and select again. Success preserves the index and working files, leaving the commit's changes staged. Root commits, merge commits, and unresolved index conflicts are rejected. The global **Undo Commit** command still uses HEAD at the start of execution.
+
 Revert creates a new commit that reverses an earlier change, making it useful for shared history. If it conflicts, inspect the state banner, resolve the files, and use the available continuation path. Use **Abort Revert** to cancel.
 
 **Undo Last History Rewrite** is available when a supported undo record exists. It returns to before the most recent supported rewrite, not arbitrary file deletions or every Git operation performed outside the app. Preserve current work first. If unavailable, inspect backup branches, Git reflog, or saved records rather than repeating an uncertain rewrite.

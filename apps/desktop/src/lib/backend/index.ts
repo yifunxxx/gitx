@@ -136,6 +136,7 @@ import type {
   ResetPreviewReq,
   ResetRunReq,
   UndoRewriteReq,
+  UncommitReq,
   PartialChangesReq,
   LinesReq,
   ChangelistPathReq,
@@ -315,7 +316,7 @@ export type Backend = {
   squashCommits(req: SquashCommitsReq): Promise<RewriteResult>;
   dropCommits(req: DropCommitsReq): Promise<RewriteResult>;
   fixupInto(req: FixupIntoReq): Promise<RewriteResult>;
-  uncommit(req: RewritePathReq): Promise<RewriteResult>;
+  uncommit(req: UncommitReq): Promise<RewriteResult>;
   revertRun(req: RevertRunReq): Promise<RewriteResult>;
   revertContinue(req: RewritePathReq): Promise<RewriteResult>;
   revertAbort(req: RewritePathReq): Promise<RewriteResult>;

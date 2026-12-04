@@ -384,7 +384,7 @@ export const commands = {
   async fixupInto(req: FixupIntoReq): Promise<RewriteResult> {
     return await TAURI_INVOKE("fixup_into", { req });
   },
-  async uncommit(req: PathReq): Promise<RewriteResult> {
+  async uncommit(req: UncommitReq): Promise<RewriteResult> {
     return await TAURI_INVOKE("uncommit", { req });
   },
   async revertRun(req: RevertRunReq): Promise<RewriteResult> {
@@ -1041,6 +1041,7 @@ export type ErrorCode =
   | "mergeCommitNotAllowed"
   | "alreadyPushed"
   | "staleUndo"
+  | "staleUncommit"
   | "invalidArgument"
   | "notFound"
   | "stashFailed"
@@ -1848,6 +1849,13 @@ export type TreeEntry = {
 };
 export type TreeListReq = { path: string; rev: string; dir?: string };
 export type UiSyncPayload = { channel: string; data: JsonValue };
+export type UncommitReq = {
+  path: string;
+  /**
+   * Log supplies its captured target; the global command uses current HEAD.
+   */
+  expectedSha: string | null;
+};
 export type UndoRewriteReq = {
   path: string;
   backupRef: string;
