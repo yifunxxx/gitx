@@ -1008,6 +1008,8 @@
   "history": {
     "tabTitle": "History: {file}",
     "repositoryTabTitle": "Repository at {rev}",
+    "snapshotAt": "Snapshot {rev}",
+    "refreshSnapshot": "Reload the current revision and update this snapshot",
     "comparisonTabTitle": "Compare {left} → {right}",
     "showCombined": "Show Combined Diff",
     "loadingCombined": "Loading combined diff…",

@@ -904,6 +904,28 @@ impl GitRunner {
         })
     }
 
+    /// Resolve a revision once so a multi-step reader can keep one immutable snapshot.
+    pub async fn resolve_revision(
+        &self,
+        cwd: &Path,
+        rev: &str,
+        cancel: &CancellationToken,
+    ) -> Result<String, AppError> {
+        let peeled = format!("{rev}^{{}}");
+        let inv = GitInvocation::new(cwd, ["rev-parse", "--verify", "--end-of-options", &peeled])
+            .kind(OpKind::Read)
+            .git_bin(self.git_bin.clone());
+        let out = self.run(inv, cancel).await?;
+        let oid = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(AppError::new(
+                ErrorCode::Internal,
+                "invalid resolved object ID",
+            ));
+        }
+        Ok(oid)
+    }
+
     pub async fn tree_list(
         &self,
         cwd: &Path,

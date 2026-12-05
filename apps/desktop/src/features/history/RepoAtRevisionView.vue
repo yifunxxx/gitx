@@ -25,6 +25,13 @@ const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
       <span class="max-w-48 truncate font-medium" :title="tab.rev">{{
         revisionLabel(tab.rev, 12)
       }}</span>
+      <span
+        v-if="tab.snapshotRev && tab.snapshotRev !== tab.rev"
+        class="shrink-0 font-mono text-muted-foreground"
+        :title="tab.snapshotRev"
+      >
+        {{ t("history.snapshotAt", { rev: revisionLabel(tab.snapshotRev, 12) }) }}
+      </span>
       <span class="max-w-48 truncate font-mono text-muted-foreground" :title="tab.dir || '/'">{{
         tab.dir || "/"
       }}</span>
@@ -36,7 +43,8 @@ const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
         size="xs"
         variant="ghost"
         :disabled="tab.loading"
-        @click="store.loadDir(tab, tab.dir)"
+        :title="t('history.refreshSnapshot')"
+        @click="store.refresh(tab)"
         >{{ t("history.refresh") }}</Button
       >
       <Button
@@ -121,7 +129,7 @@ const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
         </EmptyState>
         <TextViewport
           v-else-if="typeof tab.blob?.text === 'string'"
-          :key="`${tab.id}:${tab.rev}:${tab.selectedPath}`"
+          :key="`${tab.id}:${tab.snapshotRev}:${tab.selectedPath}`"
           :text="tab.blob.text"
           :label="tab.selectedPath || tab.title"
           class="h-full"

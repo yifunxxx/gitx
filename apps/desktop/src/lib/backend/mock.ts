@@ -1139,6 +1139,9 @@ export const mockBackend: Backend = {
       ],
     };
   },
+  async revisionResolve(req) {
+    return /^[a-f0-9]{40}$|^[a-f0-9]{64}$/i.test(req.rev) ? req.rev : mockLog()[0]!.sha;
+  },
   async treeList(req) {
     if (req.dir && req.dir !== "" && req.dir !== "/") {
       return [

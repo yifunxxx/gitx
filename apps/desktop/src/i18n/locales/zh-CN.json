@@ -1008,6 +1008,8 @@
   "history": {
     "tabTitle": "历史：{file}",
     "repositoryTabTitle": "修订版仓库：{rev}",
+    "snapshotAt": "快照 {rev}",
+    "refreshSnapshot": "重新读取当前修订并更新此快照",
     "comparisonTabTitle": "比较 {left} → {right}",
     "showCombined": "显示合并差异",
     "loadingCombined": "正在加载合并差异…",

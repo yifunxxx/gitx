@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   fileWriteWorktree: vi.fn(),
   fsMutate: vi.fn(),
   treeList: vi.fn(),
+  revisionResolve: vi.fn(),
   blobRead: vi.fn(),
   checkoutPathFromRev: vi.fn(),
   refresh: vi.fn(),
@@ -42,6 +43,7 @@ const deferred = <T = any>() => {
 let pinia: Pinia;
 beforeEach(() => {
   vi.resetAllMocks();
+  m.revisionResolve.mockImplementation(async ({ rev }) => rev);
   pinia = createPinia();
   setActivePinia(pinia);
   m.workspace = reactive({

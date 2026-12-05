@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   fileHistory: vi.fn(),
   diffFileAt: vi.fn(),
   treeList: vi.fn(),
+  revisionResolve: vi.fn(),
   blobRead: vi.fn(),
   openRevDiff: vi.fn(),
   checkoutPathFromRev: vi.fn(),
@@ -102,6 +103,7 @@ const blob = (path: string) => ({
 let pinia: ReturnType<typeof createPinia>;
 beforeEach(() => {
   vi.resetAllMocks();
+  m.revisionResolve.mockImplementation(async ({ rev }) => rev);
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -171,6 +173,7 @@ it.each(["path", "identity", "navigation", "notRepo", "dispose"])(
       ro = r.open("rev");
     const ht = h.tabs[0]!,
       rt = r.tabs[0]!;
+    await flushPromises();
     if (change === "path") {
       m.ws.repoPath = "B";
       m.ws.repoPath = "A";

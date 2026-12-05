@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   fileHistory: vi.fn(),
   diffFileAt: vi.fn(),
   treeList: vi.fn(),
+  revisionResolve: vi.fn(),
   blobRead: vi.fn(),
   jobList: vi.fn(),
 }));
@@ -64,6 +65,7 @@ function deferred() {
 let pinia: ReturnType<typeof createPinia>;
 beforeEach(() => {
   vi.resetAllMocks();
+  m.revisionResolve.mockImplementation(async ({ rev }) => rev);
   pinia = createPinia();
   setActivePinia(pinia);
   m.ws = reactive({

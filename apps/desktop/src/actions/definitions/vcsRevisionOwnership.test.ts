@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   diffRefs: vi.fn(),
   logQuery: vi.fn(),
   treeList: vi.fn(),
+  revisionResolve: vi.fn(),
   workspaceOpen: vi.fn(),
   workspaceRecent: vi.fn(),
   prompt: vi.fn(),
@@ -73,6 +74,7 @@ function run(kind: Kind) {
 }
 beforeEach(async () => {
   vi.resetAllMocks();
+  m.revisionResolve.mockImplementation(async ({ rev }) => rev);
   localStorage.clear();
   pinia = createPinia();
   setActivePinia(pinia);

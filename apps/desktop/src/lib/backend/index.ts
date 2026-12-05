@@ -23,6 +23,7 @@ import type {
   BlameResult,
   BlobContent,
   BlobReadReq,
+  RevisionResolveReq,
   BranchCheckoutReq,
   BranchCreateReq,
   BranchDeleteReq,
@@ -253,6 +254,7 @@ export type Backend = {
   // M3
   fileHistory(req: FileHistoryReq): Promise<HistoryPage>;
   blameFile(req: BlameReq): Promise<BlameResult>;
+  revisionResolve(req: RevisionResolveReq): Promise<string>;
   treeList(req: TreeListReq): Promise<TreeEntry[]>;
   blobRead(req: BlobReadReq): Promise<BlobContent>;
   checkoutPathFromRev(req: CheckoutPathReq): Promise<null>;
@@ -432,6 +434,7 @@ export const tauriBackend: Backend = {
   logChangedFiles: (req) => commands.logChangedFiles(req),
   fileHistory: (req) => commands.fileHistory(req),
   blameFile: (req) => commands.blameFile(req),
+  revisionResolve: (req) => commands.revisionResolve(req),
   treeList: (req) => commands.treeList(req),
   blobRead: (req) => commands.blobRead(req),
   checkoutPathFromRev: (req) => commands.checkoutPathFromRev(req),

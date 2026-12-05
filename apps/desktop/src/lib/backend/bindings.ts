@@ -204,6 +204,9 @@ export const commands = {
   async blameFile(req: BlameReq): Promise<BlameResult> {
     return await TAURI_INVOKE("blame_file", { req });
   },
+  async revisionResolve(req: RevisionResolveReq): Promise<string> {
+    return await TAURI_INVOKE("revision_resolve", { req });
+  },
   async treeList(req: TreeListReq): Promise<TreeEntry[]> {
     return await TAURI_INVOKE("tree_list", { req });
   },
@@ -1689,6 +1692,7 @@ export type RevertRunReq = {
   mainline: number | null;
   noCommit: boolean;
 };
+export type RevisionResolveReq = { path: string; rev: string };
 export type RewordCommitReq = { path: string; sha: string; message: string };
 export type RewriteHead = {
   oid: string;
