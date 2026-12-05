@@ -50,6 +50,76 @@ fn result_invocation(marker: &str, exit: i32) -> GitInvocation {
     .env("GITX_RUNNER_EXIT", exit.to_string())
 }
 
+#[test]
+#[ignore = "subprocess used by limited_stdout tests"]
+fn runner_limit_fixture() {
+    use std::io::{Read, Write};
+    let Ok(exit) = std::env::var("GITX_LIMIT_EXIT") else {
+        return;
+    };
+    std::io::stdout()
+        .write_all(&vec![b'x'; 2 * 1024 * 1024])
+        .unwrap();
+    std::io::stdout().flush().unwrap();
+    std::io::stderr()
+        .write_all(&vec![b'y'; 2 * 1024 * 1024])
+        .unwrap();
+    eprintln!("trailing diagnostic");
+    let mut input = Vec::new();
+    std::io::stdin().read_to_end(&mut input).unwrap();
+    assert_eq!(input, vec![b'p'; 2 * 1024 * 1024]);
+    std::process::exit(exit.parse().unwrap());
+}
+
+fn limited_invocation(exit: i32) -> GitInvocation {
+    GitInvocation::new(
+        std::env::temp_dir(),
+        [
+            "--exact",
+            "runner_limit_fixture",
+            "--ignored",
+            "--nocapture",
+        ],
+    )
+    .git_bin(std::env::current_exe().unwrap().to_string_lossy())
+    .env("GITX_LIMIT_EXIT", exit.to_string())
+    .stdin(vec![b'p'; 2 * 1024 * 1024])
+    .timeout(Some(Duration::from_secs(10)))
+}
+
+#[tokio::test]
+async fn limited_stdout_counts_all_bytes_and_drains_both_pipes_while_writing_input() {
+    let runner = GitRunner::default();
+    let cancel = CancellationToken::new();
+    let full = runner.run(limited_invocation(0), &cancel).await.unwrap();
+    assert_eq!(full.stdout_bytes, full.stdout.len() as u64);
+    assert!(full.stdout.len() > 2 * 1024 * 1024);
+    for limit in [0, 1, 8000, 3 * 1024 * 1024] {
+        let out = runner
+            .run(limited_invocation(0).stdout_limit(limit), &cancel)
+            .await
+            .unwrap();
+        assert_eq!(out.stdout, full.stdout[..limit.min(full.stdout.len())]);
+        assert_eq!(out.stdout_bytes, full.stdout_bytes);
+        assert_eq!(out.stderr, full.stderr);
+        assert!(out.stderr.ends_with(b"trailing diagnostic\n"));
+    }
+}
+
+#[tokio::test]
+async fn limited_stdout_does_not_hide_a_nonzero_exit_after_the_prefix() {
+    let error = GitRunner::default()
+        .run(
+            limited_invocation(37).stdout_limit(8000),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, gitx_core::ErrorCode::GitCommandFailed);
+    assert_eq!(error.exit_code, Some(37));
+    assert!(error.git_stderr.unwrap().ends_with("trailing diagnostic"));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn concurrent_commands_keep_their_own_results() {
     // On Windows each command starts suspended. Concurrent snapshots must
@@ -126,12 +196,11 @@ fn runner_handle_fixture() {
         for batch in 0..3 {
             for index in 0..8 {
                 let exit = if index % 2 == 0 { 0 } else { 23 };
-                let result = runner
-                    .run(
-                        result_invocation(&format!("{batch}-{index}"), exit),
-                        &cancel,
-                    )
-                    .await;
+                let mut invocation = result_invocation(&format!("{batch}-{index}"), exit);
+                if index % 4 < 2 {
+                    invocation = invocation.stdout_limit(8);
+                }
+                let result = runner.run(invocation, &cancel).await;
                 assert_eq!(result.is_ok(), exit == 0);
             }
             // Failure before attachment must also release the new Job object.
@@ -257,7 +326,12 @@ fn runner_descendant_fixture() {
 
 #[tokio::test]
 async fn process_tree_cleanup() {
-    for cancelled in [false, true] {
+    for (cancelled, limit) in [
+        (false, None),
+        (true, None),
+        (false, Some(8)),
+        (true, Some(8)),
+    ] {
         let temp = tempfile::tempdir().unwrap();
         let heartbeat = temp.path().join("heartbeat");
         let exe = std::env::current_exe()
@@ -267,7 +341,7 @@ async fn process_tree_cleanup() {
         let runner = GitRunner::new(&exe);
         let cancel = CancellationToken::new();
         let token = cancel.clone();
-        let invocation = GitInvocation::new(
+        let mut invocation = GitInvocation::new(
             temp.path(),
             [
                 "--exact",
@@ -282,6 +356,7 @@ async fn process_tree_cleanup() {
         // builds/UI automation are active. Allow startup before exercising
         // cleanup; the heartbeat must still stop after timeout/cancellation.
         .timeout(Some(Duration::from_secs(if cancelled { 10 } else { 5 })));
+        invocation.stdout_limit = limit;
         let task = tokio::spawn(async move { runner.run(invocation, &token).await });
         let started = tokio::time::timeout(Duration::from_secs(4), async {
             while !heartbeat.exists() {
@@ -329,72 +404,78 @@ fn runner_stdin_fixture() {
 
 #[tokio::test]
 async fn blocked_stdin_obeys_timeout() {
-    let exe = std::env::current_exe()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    let runner = GitRunner::new(&exe);
-    let inv = GitInvocation::new(
-        std::env::temp_dir(),
-        [
-            "--exact",
-            "runner_stdin_fixture",
-            "--ignored",
-            "--nocapture",
-        ],
-    )
-    .git_bin(&exe)
-    .env("GITX_STDIN_FIXTURE", "1")
-    .stdin(vec![b'p'; 8 * 1024 * 1024])
-    .timeout(Some(Duration::from_secs(1)));
-    let result = tokio::time::timeout(
-        Duration::from_secs(3),
-        runner.run(inv, &CancellationToken::new()),
-    )
-    .await
-    .expect("stdin write ignored the invocation deadline")
-    .expect_err("the input consumer must time out");
-    assert_eq!(result.code, gitx_core::ErrorCode::Timeout);
+    for limit in [None, Some(8)] {
+        let exe = std::env::current_exe()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let runner = GitRunner::new(&exe);
+        let mut inv = GitInvocation::new(
+            std::env::temp_dir(),
+            [
+                "--exact",
+                "runner_stdin_fixture",
+                "--ignored",
+                "--nocapture",
+            ],
+        )
+        .git_bin(&exe)
+        .env("GITX_STDIN_FIXTURE", "1")
+        .stdin(vec![b'p'; 8 * 1024 * 1024])
+        .timeout(Some(Duration::from_secs(1)));
+        inv.stdout_limit = limit;
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            runner.run(inv, &CancellationToken::new()),
+        )
+        .await
+        .expect("stdin write ignored the invocation deadline")
+        .expect_err("the input consumer must time out");
+        assert_eq!(result.code, gitx_core::ErrorCode::Timeout);
+    }
 }
 
 #[cfg(windows)]
 #[tokio::test]
 async fn dropping_an_invocation_also_terminates_orphaned_descendants() {
-    let temp = tempfile::tempdir().unwrap();
-    let heartbeat = temp.path().join("heartbeat");
-    let exe = std::env::current_exe()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    let runner = GitRunner::new(&exe);
-    let inv = GitInvocation::new(
-        temp.path(),
-        [
-            "--exact",
-            "runner_descendant_fixture",
-            "--ignored",
-            "--nocapture",
-        ],
-    )
-    .git_bin(&exe)
-    .env("GITX_DESCENDANT_HEARTBEAT", heartbeat.to_string_lossy())
-    .timeout(Some(Duration::from_secs(30)));
-    let task = tokio::spawn(async move { runner.run(inv, &CancellationToken::new()).await });
-    tokio::time::timeout(Duration::from_secs(4), async {
-        while !heartbeat.exists() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("descendant did not start");
-    task.abort();
-    assert!(task.await.unwrap_err().is_cancelled());
-    tokio::time::sleep(Duration::from_millis(150)).await;
-    let first = std::fs::read(&heartbeat).unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(
-        first,
-        std::fs::read(&heartbeat).unwrap(),
-        "descendant outlived the invocation"
-    );
+    for limit in [None, Some(8)] {
+        let temp = tempfile::tempdir().unwrap();
+        let heartbeat = temp.path().join("heartbeat");
+        let exe = std::env::current_exe()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let runner = GitRunner::new(&exe);
+        let mut inv = GitInvocation::new(
+            temp.path(),
+            [
+                "--exact",
+                "runner_descendant_fixture",
+                "--ignored",
+                "--nocapture",
+            ],
+        )
+        .git_bin(&exe)
+        .env("GITX_DESCENDANT_HEARTBEAT", heartbeat.to_string_lossy())
+        .timeout(Some(Duration::from_secs(30)));
+        inv.stdout_limit = limit;
+        let task = tokio::spawn(async move { runner.run(inv, &CancellationToken::new()).await });
+        tokio::time::timeout(Duration::from_secs(4), async {
+            while !heartbeat.exists() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("descendant did not start");
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let first = std::fs::read(&heartbeat).unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(
+            first,
+            std::fs::read(&heartbeat).unwrap(),
+            "descendant outlived the invocation"
+        );
+    }
 }

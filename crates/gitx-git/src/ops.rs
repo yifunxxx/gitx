@@ -1,6 +1,6 @@
 //! High-level git operations for M1 (status / stage / commit / log / init / diff sides).
 
-use crate::runner::{GitInvocation, GitRunner, OpKind};
+use crate::runner::{read_prefix, GitInvocation, GitRunner, OpKind};
 use crate::status::parse_status_porcelain_v2;
 use gitx_core::{
     AppError, BlameLine, BlameResult, BlobContent, BranchInfo, ChangedFile, CommitDetails,
@@ -9,6 +9,14 @@ use gitx_core::{
 };
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
+
+const BLOB_PREVIEW_LIMIT: usize = 5 * 1024 * 1024;
+
+#[derive(Default)]
+struct BlobReadOptions {
+    directories_absent: bool,
+    limit: Option<usize>,
+}
 
 pub(crate) struct CommitIndexLock {
     pub(crate) path: std::path::PathBuf,
@@ -282,19 +290,40 @@ impl GitRunner {
         directories_absent: bool,
         cancel: &CancellationToken,
     ) -> Result<Option<Vec<u8>>, AppError> {
+        Ok(self
+            .read_git_blob_with_options(
+                cwd,
+                rev,
+                path,
+                BlobReadOptions {
+                    directories_absent,
+                    limit: None,
+                },
+                cancel,
+            )
+            .await?
+            .map(|(bytes, _)| bytes))
+    }
+
+    async fn read_git_blob_with_options(
+        &self,
+        cwd: &Path,
+        rev: &str,
+        path: &str,
+        options: BlobReadOptions,
+        cancel: &CancellationToken,
+    ) -> Result<Option<(Vec<u8>, u64)>, AppError> {
         let spec = if rev.is_empty() {
             format!(":0:{path}")
         } else {
             format!("{rev}:{path}")
         };
-        let error = match self
-            .run(
-                GitInvocation::new(cwd, ["cat-file", "blob", "--", &spec]),
-                cancel,
-            )
-            .await
-        {
-            Ok(out) => return Ok(Some(out.stdout)),
+        let mut invocation = GitInvocation::new(cwd, ["cat-file", "blob", "--", &spec]);
+        if let Some(limit) = options.limit {
+            invocation = invocation.stdout_limit(limit);
+        }
+        let error = match self.run(invocation, cancel).await {
+            Ok(out) => return Ok(Some((out.stdout, out.stdout_bytes))),
             Err(error) if error.exit_code == Some(128) => error,
             Err(error) => return Err(error),
         };
@@ -312,7 +341,9 @@ impl GitRunner {
         };
         match self.run(GitInvocation::new(cwd, args), cancel).await {
             Ok(out) if out.stdout.is_empty() => Ok(None),
-            Ok(out) if directories_absent && lookup_is_directory(&out.stdout, rev, path) => {
+            Ok(out)
+                if options.directories_absent && lookup_is_directory(&out.stdout, rev, path) =>
+            {
                 if !rev.is_empty() {
                     // ls-tree can list an entry whose object is missing. Confirm
                     // the tree exists before treating this endpoint as no file.
@@ -962,8 +993,8 @@ impl GitRunner {
         path: &str,
         cancel: &CancellationToken,
     ) -> Result<BlobContent, AppError> {
-        let bytes = self
-            .read_blob_at(cwd, rev, path, cancel)
+        let (bytes, size) = self
+            .read_preview_blob(cwd, rev, path, cancel)
             .await?
             .ok_or_else(|| {
                 AppError::new(
@@ -971,9 +1002,8 @@ impl GitRunner {
                     format!("file not found at {rev}: {path}"),
                 )
             })?;
-        let size = bytes.len() as u64;
         let binary = bytes.iter().take(8000).any(|&c| c == 0);
-        let too_large = size > 5 * 1024 * 1024;
+        let too_large = size > BLOB_PREVIEW_LIMIT as u64;
         let text = if binary || too_large {
             None
         } else {
@@ -987,6 +1017,52 @@ impl GitRunner {
             too_large,
             size,
         })
+    }
+
+    async fn read_preview_blob(
+        &self,
+        cwd: &Path,
+        rev: &str,
+        path: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Option<(Vec<u8>, u64)>, AppError> {
+        if rev == "EMPTY" {
+            return Ok(None);
+        }
+        if cancel.is_cancelled() {
+            return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
+        }
+        if rev.eq_ignore_ascii_case("WORKTREE") || rev.is_empty() {
+            let read = async {
+                let mut file = tokio::fs::File::open(cwd.join(path)).await?;
+                read_prefix(&mut file, BLOB_PREVIEW_LIMIT).await
+            };
+            return tokio::select! {
+                biased;
+                _ = cancel.cancelled() => Err(AppError::new(ErrorCode::Cancelled, "operation cancelled")),
+                result = read => match result {
+                    Ok(blob) => Ok(Some(blob)),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(error) => Err(AppError::new(ErrorCode::FsError, format!("read worktree file: {error}"))),
+                },
+            };
+        }
+        let git_rev = if rev.eq_ignore_ascii_case("INDEX") || rev == ":0" {
+            ""
+        } else {
+            rev
+        };
+        self.read_git_blob_with_options(
+            cwd,
+            git_rev,
+            path,
+            BlobReadOptions {
+                limit: Some(BLOB_PREVIEW_LIMIT),
+                ..Default::default()
+            },
+            cancel,
+        )
+        .await
     }
 
     pub async fn checkout_path_from_rev(
