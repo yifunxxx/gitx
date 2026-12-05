@@ -93,6 +93,7 @@ const datePreset = computed(() =>
   log.filters.since === "24.hours" ? "24h" : log.filters.since === "7.days" ? "7d" : "all",
 );
 const selectedSet = computed(() => new Set(log.selectedShas));
+const currentCommitShas = computed(() => new Set(log.commits.map((commit) => commit.sha)));
 
 onMounted(() => {
   if (workspace.isRepo && !ownsWorkspaceInitialReads(workspace)) void log.load(true);
@@ -415,10 +416,14 @@ watch(
 );
 
 async function selectCommit(sha: string, multi = false, range = false) {
+  // A query can replace the store before the deferred graph/tree presentation.
+  // Old rows must not restore removed selections or request their details.
+  if (!currentCommitShas.value.has(sha)) return;
   const source = captureAction();
   try {
     if (range) {
-      await log.select(sha, multi, range, commitNavigation.value.shas);
+      const order = commitNavigation.value.shas.filter((item) => currentCommitShas.value.has(item));
+      await log.select(sha, multi, range, order);
     } else {
       await log.select(sha, multi, range);
     }
@@ -485,6 +490,7 @@ function onSelectAllKey(event: KeyboardEvent, focusSha = log.selectedSha) {
 }
 
 async function onCommitKeydown(sha: string, event: KeyboardEvent) {
+  if (!currentCommitShas.value.has(sha)) return;
   if (onSelectAllKey(event, sha)) return;
   if (ignoresCommitKey(event)) return;
   const source = captureAction();

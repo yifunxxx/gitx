@@ -132,6 +132,88 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it.each(["click", "ctrl", "shift", "context", "keyboard", "keyboard-menu"])(
+    "ignores a removed displayed row during deferred layout: %s",
+    async (gesture) => {
+      await create(mode);
+      const stale = row(1);
+      log().commits = [commit(0), commit(2), commit(3)];
+      await nextTick();
+      const details = log().details;
+      m.backend.logCommitDetails.mockClear();
+      m.backend.logChangedFiles.mockClear();
+      if (gesture === "keyboard") key(row(0), "ArrowDown");
+      else if (gesture === "keyboard-menu") key(stale, "F10", { shiftKey: true });
+      else stale.dispatchEvent(new MouseEvent(gesture === "context" ? "contextmenu" : "click", {
+        bubbles: true, cancelable: true, ctrlKey: gesture === "ctrl", shiftKey: gesture === "shift",
+      }));
+      await render();
+      expect(log().selectedSha).toBe("c0");
+      expect(log().selectedShas).toEqual(["c0"]);
+      expect(log().details).toBe(details);
+      expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+      expect(m.backend.logChangedFiles).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+    },
+  );
+
+  it("keeps a displayed range in display order while omitting removed commits", async () => {
+    await create(mode);
+    log().commits = [commit(2), commit(0), commit(3)];
+    await nextTick();
+    row(3).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await render();
+    expect(log().selectedSha).toBe("c3");
+    expect(log().selectedShas).toEqual(["c0", "c2", "c3"]);
+    expect(log().details?.sha).toBe("c3");
+  });
+
+  it("ignores navigation from a removed focused row without invalidating current details", async () => {
+    await create(mode);
+    const stale = row(1);
+    let release!: (value: any) => void;
+    m.backend.logCommitDetails.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    const reading = log().select("c2");
+    await flushPromises();
+    log().commits = [commit(0), commit(2), commit(3)];
+    await nextTick();
+    m.backend.logCommitDetails.mockClear();
+    m.backend.logChangedFiles.mockClear();
+    for (const name of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageDown", "Enter"])
+      key(stale, name);
+    release({ ...commit(2), body: "current details" });
+    await reading;
+    await render();
+    expect(log().selectedSha).toBe("c2");
+    expect(log().details?.body).toBe("current details");
+    expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+    expect(m.backend.logChangedFiles).not.toHaveBeenCalled();
+    expect(m.backend.logLocate).not.toHaveBeenCalled();
+  });
+
+  it("allows a surviving displayed row during deferred layout and resumes navigation", async () => {
+    await create(mode);
+    log().commits = [commit(0), commit(2), commit(3)];
+    await nextTick();
+    row(2).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await render();
+    expect(log().selectedSha).toBe("c2");
+    row(2).focus();
+    key(row(2), "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c3");
+    expect(document.activeElement).toBe(row(3));
+  });
+
+  it("allows visible selection while a replacement query has not returned", async () => {
+    await create(mode);
+    log().loading = true;
+    row(1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(log().details?.sha).toBe("c1");
+  });
+
   it.each(["ctrlKey", "metaKey"] as const)("selects all loaded commits with %s+A while keeping focus and details", async (modifier) => {
     await create(mode);
     await log().select("c4");
