@@ -370,6 +370,101 @@ it("leaves diff editor keys alone and gives separate mounted history lists uniqu
   );
 });
 
+it.each([
+  ["Home", "ctrlKey", 0],
+  ["End", "ctrlKey", 9999],
+  ["Home", "metaKey", 0],
+  ["End", "metaKey", 9999],
+] as const)(
+  "owns %s with %s and keeps its loaded boundary visible",
+  async (input, modifier, index) => {
+    const { list, port, tab, key } = await setup(10000);
+    port.element.focus();
+    await key("PageDown");
+    const event = await key(input, { [modifier]: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(tab.selectedSha).toBe(`sha-${index}`);
+    expect(document.activeElement).toBe(port.element);
+    const active = document.getElementById(port.attributes("aria-activedescendant")!);
+    expect(active?.getAttribute("aria-selected")).toBe("true");
+    expect(active?.textContent).toContain(`Revision ${index}`);
+    expect(list.findAll('[role="option"]').length).toBeLessThan(40);
+    expect(port.element.scrollTop).toBe(index === 0 ? 0 : 10000 * 52 - 260);
+    await flushPromises();
+    const reads = m.diffFileAt.mock.calls.length;
+    await key(input, { [modifier]: true, repeat: true });
+    expect(m.diffFileAt).toHaveBeenCalledTimes(reads);
+    expect(m.fileHistory).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each(["ctrlKey", "metaKey"] as const)(
+  "continues from %s boundaries while previous diffs are pending",
+  async (modifier) => {
+    const { port, tab, key } = await setup();
+    port.element.focus();
+    const pending = deferred();
+    m.diffFileAt.mockReturnValueOnce(pending.promise);
+    await key("End", { [modifier]: true });
+    expect(tab.selectedSha).toBe("sha-99");
+    expect(tab.diffLoading).toBe(true);
+    await key("ArrowUp");
+    expect(tab.selectedSha).toBe("sha-98");
+    await key("Home", { [modifier]: true });
+    await key("ArrowDown");
+    expect(tab.selectedSha).toBe("sha-1");
+    pending.resolve(diff("old-end"));
+    await flushPromises();
+    expect(tab.diff?.path).toBe("sha-1");
+    expect(document.activeElement).toBe(port.element);
+    expect(m.fileHistory).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([{ altKey: true }, { shiftKey: true }, { isComposing: true }, { keyCode: 229 }])(
+  "leaves modified boundary shortcuts alone during %j",
+  async (extra) => {
+    const { tab, key } = await setup();
+    for (const modifier of ["ctrlKey", "metaKey"]) {
+      for (const input of ["Home", "End"]) {
+        expect((await key(input, { [modifier]: true, ...extra })).defaultPrevented).toBe(false);
+      }
+    }
+    expect(tab.selectedSha).toBe("sha-0");
+    expect(m.diffFileAt).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("does not capture boundary shortcuts from toolbar, editor, or handled events", async () => {
+  const { view, port, tab } = await setup();
+  tab.diff = { ...diff("one"), hunks: [{}] } as any;
+  await nextTick();
+  const controls = [view.get('input[type="checkbox"]'), view.get('[contenteditable="true"]')];
+  for (const modifier of ["ctrlKey", "metaKey"]) {
+    for (const control of controls) {
+      const event = new KeyboardEvent("keydown", {
+        key: "End",
+        [modifier]: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      control.element.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    const handled = new KeyboardEvent("keydown", {
+      key: "End",
+      [modifier]: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    handled.preventDefault();
+    port.element.dispatchEvent(handled);
+  }
+  await nextTick();
+  expect(tab.selectedSha).toBe("sha-0");
+  expect(m.diffFileAt).toHaveBeenCalledTimes(1);
+});
+
 it.each(["refresh", "close", "source", "branches"])(
   "rejects detached row events and late diff focus on %s",
   async (change) => {

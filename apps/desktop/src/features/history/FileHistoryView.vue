@@ -83,12 +83,13 @@ function onListKeydown(event: KeyboardEvent) {
     event.defaultPrevented ||
     event.isComposing ||
     event.keyCode === 229 ||
-    event.ctrlKey ||
-    event.metaKey ||
     event.altKey ||
     event.shiftKey
   )
     return;
+  // Own modified boundary navigation too. The browser's default Ctrl+End/Home
+  // scroll can continue after the next arrow key and hide its selected row.
+  if ((event.ctrlKey || event.metaKey) && event.key !== "Home" && event.key !== "End") return;
   const index = selectedIndex.value;
   const page = Math.max(1, Math.floor(port.clientHeight / ROW_HEIGHT));
   let target: number;
