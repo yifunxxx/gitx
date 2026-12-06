@@ -284,6 +284,11 @@ it.each(["navigation", "identity", "reopen", "dispose"])(
 
 it("does not switch editors after a delayed file diff completes", async () => {
   const store = useCompareStore();
+  m.diffRefs.mockResolvedValueOnce({
+    left: "a",
+    right: "b",
+    files: [{ path: "file", origPath: "old-file", status: "R100" }],
+  });
   await store.compareVersions("a", "b");
   const response = deferred<void>();
   m.openRevDiff.mockReturnValueOnce(response.promise);

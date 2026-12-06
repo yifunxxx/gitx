@@ -184,9 +184,13 @@ export const useCompareStore = defineStore("compare", () => {
   }
 
   async function openFile(tab: CompareTab, filePath: string, origPath?: string | null) {
-    if (!live(tab)) return;
+    if (!live(tab) || tab.loading || tab.combinedLoading || tab.error) return;
+    const file = tab.files.find(
+      (item) => item.path === filePath && (item.origPath ?? null) === (origPath ?? null),
+    );
+    if (!file) return;
     const diffs = useDiffStore();
-    await diffs.openRevDiff(filePath, tab.left, tab.right, origPath ?? undefined);
+    await diffs.openRevDiff(file.path, tab.left, tab.right, file.origPath ?? undefined);
   }
 
   async function showCombined(tab: CompareTab) {

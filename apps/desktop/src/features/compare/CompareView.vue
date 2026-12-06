@@ -31,9 +31,31 @@ function mapStatus(s: string): FileChangeKind {
   }
 }
 
-function openCompareFile(f: ChangedFile) {
-  if (!tab.value) return;
-  compare.openFile(tab.value, f.path, f.origPath);
+let fileListSerial = 0;
+const fileList = computed(() => {
+  const current = tab.value;
+  if (!current || current.loading || current.combinedLoading || current.error) return null;
+  return {
+    id: ++fileListSerial,
+    tab: current,
+    left: current.left,
+    right: current.right,
+    files: current.files,
+  };
+});
+
+function openCompareFile(source: NonNullable<typeof fileList.value>, file: ChangedFile) {
+  // Loading, direction changes and tab replacement invalidate the rendered
+  // source before Vue removes its rows. Never retarget a queued event.
+  if (fileList.value !== source) return;
+  // PathTreeList copies entries to add directory metadata.
+  const current = source.files.find(
+    (item) =>
+      item.path === file.path &&
+      (item.origPath ?? null) === (file.origPath ?? null) &&
+      item.status === file.status,
+  );
+  if (current) void compare.openFile(source.tab, current.path, current.origPath);
 }
 </script>
 
@@ -129,11 +151,13 @@ function openCompareFile(f: ChangedFile) {
         <div class="flex h-full min-h-0 flex-col">
           <div class="border-b px-2 py-1 text-[11px] font-medium">{{ t("log.changedFiles") }}</div>
           <PathTreeList
-            :files="tab.files"
+            v-for="source in fileList ? [fileList] : []"
+            :key="source.id"
+            :files="source.files"
             :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"
             :empty-text="t('history.noFileDifferences')"
-            @select="openCompareFile"
-            @open="openCompareFile"
+            @select="(file) => openCompareFile(source, file)"
+            @open="(file) => openCompareFile(source, file)"
           />
         </div>
       </Pane>
