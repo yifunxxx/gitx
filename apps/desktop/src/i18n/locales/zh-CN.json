@@ -1006,6 +1006,7 @@
     "draftStorageHint": "本次会话仍会保留草稿，请在关闭应用前复制保存。"
   },
   "history": {
+    "revisionList": "{file} 的修订历史",
     "tabTitle": "历史：{file}",
     "repositoryTabTitle": "修订版仓库：{rev}",
     "snapshotAt": "快照 {rev}",

@@ -1007,6 +1007,7 @@
   },
   "history": {
     "tabTitle": "History: {file}",
+    "revisionList": "Revisions of {file}",
     "repositoryTabTitle": "Repository at {rev}",
     "snapshotAt": "Snapshot {rev}",
     "refreshSnapshot": "Reload the current revision and update this snapshot",

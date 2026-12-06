@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatCommitTime as formatTime } from "@/lib/commitTime";
-import { computed } from "vue";
+import { computed, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
 import { useHistoryStore } from "@/stores/historyStore";
@@ -14,6 +14,119 @@ const history = useHistoryStore();
 const { t } = useI18n();
 
 const tab = computed(() => history.tabs.find((t) => t.id === props.tabId));
+const ROW_HEIGHT = 52;
+const list = ref<{
+  el: HTMLElement | null;
+  isIndexVisible(index: number): boolean;
+  scrollToIndex(index: number): void;
+} | null>(null);
+const listId = useId();
+const optionId = (sha: string) => `${listId}-revision-${encodeURIComponent(sha)}`;
+const selectedIndex = computed(
+  () => tab.value?.commits.findIndex((commit) => commit.sha === tab.value?.selectedSha) ?? -1,
+);
+const activeDescendant = computed(() => {
+  const index = selectedIndex.value;
+  // Wheel scrolling may unmount the selected option. Keep DOM focus on the
+  // scrollport, but never point assistive technology at a missing element.
+  return index >= 0 && list.value?.isIndexVisible(index)
+    ? optionId(tab.value!.commits[index]!.sha)
+    : undefined;
+});
+
+function onListFocus(event: FocusEvent) {
+  const port = list.value?.el;
+  if (
+    event.target === port &&
+    // Moving from a row or the pagination footer is internal navigation;
+    // preserve the reading position even when selection is scrolled away.
+    !(event.relatedTarget instanceof Node && port?.parentElement?.contains(event.relatedTarget)) &&
+    selectedIndex.value >= 0
+  )
+    list.value?.scrollToIndex(selectedIndex.value);
+}
+
+function onRevisionClick(event: MouseEvent, sha: string) {
+  const current = tab.value;
+  const port = list.value?.el;
+  // Detached rows can still dispatch queued events after refresh or tab changes.
+  if (
+    !current ||
+    !port ||
+    !(event.currentTarget instanceof Node) ||
+    !port.contains(event.currentTarget) ||
+    !current.commits.some((c) => c.sha === sha)
+  )
+    return;
+  void history.select(current, sha);
+  port.focus({ preventScroll: true });
+}
+
+function onLoadMore() {
+  const current = tab.value;
+  const port = list.value?.el;
+  if (!current || !port || current.loading || !current.truncated) return;
+  // The footer becomes disabled while reading and disappears at EOF. Transfer
+  // focus now so neither change strands keyboard users on the document body.
+  // Never reclaim focus when the asynchronous page read finishes.
+  port.focus({ preventScroll: true });
+  void history.load(current, false);
+}
+
+function onListKeydown(event: KeyboardEvent) {
+  const current = tab.value;
+  const port = list.value?.el;
+  if (
+    !current?.commits.length ||
+    !port ||
+    event.target !== port ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    event.shiftKey
+  )
+    return;
+  const index = selectedIndex.value;
+  const page = Math.max(1, Math.floor(port.clientHeight / ROW_HEIGHT));
+  let target: number;
+  switch (event.key) {
+    case "ArrowDown":
+      target = index < 0 ? 0 : index + 1;
+      break;
+    case "ArrowUp":
+      target = index < 0 ? 0 : index - 1;
+      break;
+    case "PageDown":
+      target = index < 0 ? 0 : index + page;
+      break;
+    case "PageUp":
+      target = index < 0 ? 0 : index - page;
+      break;
+    case "Home":
+      target = 0;
+      break;
+    case "End":
+      target = current.commits.length - 1;
+      break;
+    case "Enter":
+    case " ":
+      event.preventDefault();
+      if (event.repeat) return;
+      target = Math.max(0, index);
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  target = Math.max(0, Math.min(current.commits.length - 1, target));
+  // Selection/loading update synchronously; slow reads must not delay navigation.
+  void history.select(current, current.commits[target]!.sha);
+  list.value?.scrollToIndex(target);
+}
 </script>
 
 <template>
@@ -61,20 +174,32 @@ const tab = computed(() => history.tabs.find((t) => t.id === props.tabId));
         </EmptyState>
         <VirtualList
           v-else
+          ref="list"
           :key="tab.allBranches ? 'all' : 'branch'"
-          class="h-full text-[12px]"
+          class="history-list h-full text-[12px]"
           :items="tab.commits"
-          :item-height="52"
+          :item-height="ROW_HEIGHT"
           :get-key="(c) => c.sha"
+          :scroll-tabindex="0"
+          scroll-role="listbox"
+          :scroll-label="t('history.revisionList', { file: tab.filePath })"
+          :scroll-active-descendant="activeDescendant"
           preserve-scroll-anchor
+          @keydown="onListKeydown"
+          @focusin="onListFocus"
         >
-          <template #default="{ item: c }">
+          <template #default="{ item: c, index }">
             <button
+              :id="optionId(c.sha)"
               type="button"
+              role="option"
+              tabindex="-1"
               class="flex h-full w-full min-w-0 flex-col justify-center gap-0.5 border-b px-2 text-left"
               :class="tab.selectedSha === c.sha ? 'bg-accent' : 'hover:bg-accent/40'"
-              :aria-pressed="tab.selectedSha === c.sha"
-              @click="history.select(tab, c.sha)"
+              :aria-selected="tab.selectedSha === c.sha"
+              :aria-posinset="index + 1"
+              :aria-setsize="tab.commits.length"
+              @click="onRevisionClick($event, c.sha)"
             >
               <span class="truncate font-medium">{{ c.subject }}</span>
               <span
@@ -95,7 +220,7 @@ const tab = computed(() => history.tabs.find((t) => t.id === props.tabId));
               type="button"
               class="w-full py-2 text-xs text-muted-foreground disabled:opacity-50"
               :disabled="tab.loading"
-              @click="history.load(tab, false)"
+              @click="onLoadMore"
             >
               {{
                 tab.loading
@@ -142,3 +267,14 @@ const tab = computed(() => history.tabs.find((t) => t.id === props.tabId));
     </Splitpanes>
   </div>
 </template>
+
+<style scoped>
+.history-list :deep([role="listbox"]:focus-visible) {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: -2px;
+}
+.history-list :deep([role="listbox"]:focus-visible [aria-selected="true"]) {
+  outline: 1px solid rgb(var(--ring));
+  outline-offset: -1px;
+}
+</style>

@@ -22,6 +22,10 @@ const props = withDefaults(
     /** Reuse a bounded pool of row elements across scroll windows. */
     recycleKeys?: boolean;
     scrollTabindex?: number;
+    /** Accessibility belongs to the scrollport, excluding the interactive footer. */
+    scrollRole?: string;
+    scrollLabel?: string;
+    scrollActiveDescendant?: string;
     getKey: (item: T, index: number) => string | number;
   }>(),
   { overscan: 10, recycleKeys: false },
@@ -480,6 +484,9 @@ defineExpose({
     <div
       ref="root"
       :tabindex="scrollTabindex ?? (recycleKeys ? -1 : undefined)"
+      :role="scrollRole"
+      :aria-label="scrollLabel"
+      :aria-activedescendant="scrollActiveDescendant"
       class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]"
       @scroll.passive="onScroll"
       @pointerdown.capture="onPointerDown"

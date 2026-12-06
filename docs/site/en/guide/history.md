@@ -76,6 +76,8 @@ When **Find Action** opens **Compare with Branch or Tag** or **Show Repository a
 3. Use **Compare with Local** to compare against the current file.
 4. Load additional history to inspect older records; use Retry after a loading error.
 
+Press `Tab` to enter the revision list, then use `↑` / `↓` to select adjacent revisions, `Home` / `End` to reach the first or last loaded record, and `PageUp` / `PageDown` to move by the visible window size. Selection immediately shows diff loading progress, and navigation remains available during the read. Press `Enter` or Space to retry a failed diff. The list has one Tab stop; press Tab again to leave it. Navigation does not fetch another page; use **Load more** for additional records.
+
 History follows earlier paths across renames. A first commit, deleted file, or merge commit may legitimately have an absent side; that alone is not a load failure.
 
 Load more checks the preceding page's last record and historical path. If added, removed, or rewritten history prevents a continuous join, the current list, selected revision, and diff stay visible. Use **Refresh** in the toolbar to reload the history. Ordinary read failures still support **Retry**. Pagination follows renames from the history tip, so earlier records remain available after a rename instead of ending the list prematurely.
