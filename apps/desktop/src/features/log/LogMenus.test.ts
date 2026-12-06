@@ -106,6 +106,7 @@ beforeEach(async () => {
         Pane: { template: "<div><slot /></div>" },
         VirtualList: {
           props: ["items"],
+          methods: { isIndexVisible: () => true, scrollToIndex: () => {} },
           template: '<div><slot v-for="(item,index) in items" :item="item" :index="index" /></div>',
         },
         ContextMenuSurface: {

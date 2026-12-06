@@ -81,7 +81,7 @@ async function setup() {
   const row = (name = "new.txt") =>
     view
       .getComponent(PathTreeList)
-      .findAll<HTMLElement>('[tabindex="0"]')
+      .findAll<HTMLElement>('[role="treeitem"]')
       .find((el) => el.text().includes(name))!;
   return { store, tab, view, row };
 }

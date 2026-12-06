@@ -83,7 +83,7 @@ async function setup() {
   const row = () =>
     view
       .getComponent(PathTreeList)
-      .findAll<HTMLElement>('[tabindex="0"]')
+      .findAll<HTMLElement>('[role="treeitem"]')
       .find((r) => r.text().includes("new.txt"))!;
   return { store, tab, view, row };
 }
@@ -117,7 +117,7 @@ it("folder context does not open a file", async () => {
   const { tab, view } = await setup();
   tab.files = [{ ...file, path: "dir/new.txt" }];
   await flushPromises();
-  await view.getComponent(PathTreeList).findAll('[tabindex="0"]')[0]!.trigger("contextmenu");
+  await view.getComponent(PathTreeList).findAll('[role="treeitem"]')[0]!.trigger("contextmenu");
   expect(m.diff).not.toHaveBeenCalled();
   expect(menu()).toBeNull();
 });
@@ -150,7 +150,7 @@ it.each(["diff", "history", "copy"] as const)(
 it.each(["ContextMenu", "F10"])(
   "opens with %s and Escape returns to the same file",
   async (key) => {
-    const { row } = await setup();
+    const { row, view } = await setup();
     row().element.focus();
     await row().trigger("keydown", { key, shiftKey: key === "F10" });
     await flushPromises();
@@ -162,7 +162,12 @@ it.each(["ContextMenu", "F10"])(
     );
     await flushPromises();
     expect(menu()).toBeNull();
-    expect(document.activeElement).toBe(row().element);
+    expect(document.activeElement).toBe(
+      view.getComponent(PathTreeList).get('[role="tree"]').element,
+    );
+    expect(document.activeElement?.getAttribute("aria-activedescendant")).toBe(
+      row().attributes("id"),
+    );
   },
 );
 

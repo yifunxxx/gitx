@@ -55,6 +55,8 @@ While a history query is running, **Loading commit history…** appears and the 
 
 ## Compare commits or compare with local
 
+The Changed Files tree in Log and the comparison file tree each have one Tab stop. Use `↑` / `↓` for adjacent visible rows, `Home` / `End` for the boundaries, and `PageUp` / `PageDown` for a viewport-sized move. `Ctrl+Home` / `Ctrl+End` (`Cmd` on macOS) also reach the boundaries. On a folder, `→` expands it, then enters its first child; `←` collapses it or moves to its parent. Type a name prefix to locate a row, or repeat an initial to cycle through matches. Navigation moves focus only. Enter opens the file; Space performs the existing selection action, which opens a diff in the comparison view. Press Tab again to leave. Scrolling, refreshing, and switching between tree and flat modes retain a still-valid focused path.
+
 - Select two commits and choose Compare, then inspect changed files and their diffs.
 - Select one commit and choose **Compare with Local** to compare it with the working tree.
 - Use Combined Diff to read multiple changed files together. Open a local file through File when you need to edit it.

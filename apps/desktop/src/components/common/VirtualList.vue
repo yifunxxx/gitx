@@ -459,6 +459,7 @@ watch(
 
 defineExpose({
   el: root,
+  viewportHeight: viewportH,
   pointerDown,
   scrolling,
   isIndexVisible: (index: number) => index >= start.value && index < end.value,

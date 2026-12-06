@@ -22,7 +22,7 @@ it.each(["click", "double-click", "Enter", "Space", "disclosure"])(
       props: { files: [{ path: "a/plain.txt" }, { path: "!a/bang.txt" }, { path: "!!a/two.txt" }] },
     });
     const folder = (name: string) =>
-      wrapper.findAll('[tabindex="0"]').find((r) => r.text() === name)!;
+      wrapper.findAll('[role="treeitem"]').find((r) => r.text() === name)!;
     const toggle = async (name: string) => {
       const row = folder(name);
       if (input === "disclosure") await row.get("button").trigger("click");
@@ -58,7 +58,7 @@ it("keeps ordinary sibling folding independent", async () => {
     props: { files: [{ path: "a/first.txt" }, { path: "b/second.txt" }] },
   });
   const folder = (name: string) =>
-    wrapper.findAll('[tabindex="0"]').find((r) => r.text() === name)!;
+    wrapper.findAll('[role="treeitem"]').find((r) => r.text() === name)!;
   await folder("a").trigger("click");
   await folder("b").trigger("click");
   await folder("b").trigger("click");
@@ -72,7 +72,7 @@ it.each(["tree", "flat"] as const)(
     const files = [{ path: "a/plain.txt" }, { path: "!a/bang.txt" }, { path: "!!a/two.txt" }];
     const wrapper = mount(PathTreeList, { props: { files } });
     const folder = (name: string) =>
-      wrapper.findAll('[tabindex="0"]').find((r) => r.text() === name)!;
+      wrapper.findAll('[role="treeitem"]').find((r) => r.text() === name)!;
     await folder("a").trigger("click");
     await folder("!a").trigger("click");
     await wrapper.setProps({ mode, files: files.map((f) => ({ ...f })) });
@@ -98,9 +98,9 @@ it("keeps nested overrides when closing and reopening the parent", async () => {
     props: { files: [{ path: "a/child/first.txt" }, { path: "!a/child/second.txt" }] },
   });
   const folder = (name: string) =>
-    wrapper.findAll('[tabindex="0"]').find((r) => r.text() === name)!;
+    wrapper.findAll('[role="treeitem"]').find((r) => r.text() === name)!;
   // The parent path must participate in identity even when labels are equal.
-  const rows = wrapper.findAll('[tabindex="0"]');
+  const rows = wrapper.findAll('[role="treeitem"]');
   const firstChild = rows.find((r) => r.text() === "child")!;
   await firstChild.trigger("click");
   expect(wrapper.text()).not.toContain("second.txt");

@@ -11,7 +11,7 @@ it("emits a context target without ordinary selection or opening", async () => {
     props: { files: [{ path: "new.txt", origPath: "old.txt" }] },
   });
   try {
-    await wrapper.get('[tabindex="0"]').trigger("contextmenu", { clientX: 17, clientY: 23 });
+    await wrapper.get('[role="treeitem"]').trigger("contextmenu", { clientX: 17, clientY: 23 });
     expect(wrapper.emitted("select")).toBeUndefined();
     expect(wrapper.emitted("open")).toBeUndefined();
     expect(wrapper.emitted("context")).toMatchObject([
@@ -33,7 +33,7 @@ it.each([
 ])("isolates keyboard menu input %j", async (input) => {
   const wrapper = mount(PathTreeList, { props: { files: [{ path: "file.txt" }] } });
   try {
-    await wrapper.get('[tabindex="0"]').trigger("keydown", input);
+    await wrapper.get('[role="treeitem"]').trigger("keydown", input);
     expect(wrapper.emitted("context")).toBeUndefined();
     expect(wrapper.emitted("open")).toBeUndefined();
   } finally {
@@ -50,7 +50,7 @@ it("toggles a directory once per double-click and supports Enter/Space without o
     },
   );
   const wrapper = mount(PathTreeList, { props: { files: [{ path: "src/example.ts" }] } });
-  const folder = wrapper.findAll('[tabindex="0"]')[0]!;
+  const folder = wrapper.findAll('[role="treeitem"]')[0]!;
   expect(wrapper.text()).toContain("example.ts");
   await folder.trigger("click", { detail: 1 });
   await folder.trigger("click", { detail: 2 });
@@ -64,7 +64,7 @@ it("toggles a directory once per double-click and supports Enter/Space without o
   await folder.get("button").trigger("keydown", { key: "Enter" });
   expect(wrapper.text()).not.toContain("example.ts");
   await folder.get("button").trigger("click");
-  const file = wrapper.findAll('[tabindex="0"]')[1]!;
+  const file = wrapper.findAll('[role="treeitem"]')[1]!;
   await file.trigger("keydown", { key: " " });
   expect(wrapper.emitted("select")).toMatchObject([[{ path: "src/example.ts" }]]);
   expect(wrapper.emitted("open")).toBeUndefined();
@@ -87,7 +87,7 @@ it("renders flat full paths without folder rows", async () => {
       files: [{ path: "src/example.ts" }, { path: "README.md" }],
     },
   });
-  const labels = wrapper.findAll('[tabindex="0"]').map((row) => row.text());
+  const labels = wrapper.findAll('[role="treeitem"]').map((row) => row.text());
   expect(labels).toEqual(["README.md", "src/example.ts"]);
   expect(wrapper.find("button").exists()).toBe(false);
   wrapper.unmount();
@@ -111,9 +111,9 @@ it("keeps replacement files selectable and openable when their same-name folder 
     };
     const keys = virtual.items.map(virtual.getKey);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(wrapper.findAll('[tabindex="0"]')).toHaveLength(3);
+    expect(wrapper.findAll('[role="treeitem"]')).toHaveLength(3);
     await wrapper.get("button").trigger("click");
-    const rows = wrapper.findAll('[tabindex="0"]');
+    const rows = wrapper.findAll('[role="treeitem"]');
     expect(rows).toHaveLength(2);
     const file = rows[1]!;
     await file.trigger("click");
@@ -125,14 +125,14 @@ it("keeps replacement files selectable and openable when their same-name folder 
     await file.trigger("keydown", { key: "Enter" });
     expect(wrapper.emitted("open")).toHaveLength(2);
     await wrapper.setProps({ mode: "flat" });
-    expect(wrapper.findAll('[tabindex="0"]').map((row) => row.text())).toEqual([
+    expect(wrapper.findAll('[role="treeitem"]').map((row) => row.text())).toEqual([
       "replacement",
       "replacement/new.txt",
     ]);
     await wrapper.setProps({ mode: "tree", files: [child, { ...oldFile }] });
-    expect(wrapper.findAll('[tabindex="0"]')).toHaveLength(2);
+    expect(wrapper.findAll('[role="treeitem"]')).toHaveLength(2);
     await wrapper.get("button").trigger("click");
-    await wrapper.findAll('[tabindex="0"]')[1]!.trigger("dblclick");
+    await wrapper.findAll('[role="treeitem"]')[1]!.trigger("dblclick");
     expect(wrapper.emitted("open")?.at(-1)).toMatchObject([child]);
   } finally {
     wrapper.unmount();
