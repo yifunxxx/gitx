@@ -2,6 +2,54 @@ import { describe, expect, it } from "vitest";
 import { buildPathTree, flattenPathTree } from "./buildPathTree";
 
 describe("buildPathTree", () => {
+  it.each([true, false])(
+    "keeps every literal folder independent with defaultExpanded=%s",
+    (defaultExpanded) => {
+      const folders = ["a", "!a", "!!a", "!!!a", "parent/a", "parent/!a"];
+      const files = folders.map((path) => ({ path: `${path}/file.txt` }));
+      const tree = buildPathTree(files);
+      // Exercise all independent open/closed combinations, including explicit
+      // true under a collapsed default and an open parent for nested paths.
+      for (let mask = 0; mask < 1 << folders.length; mask++) {
+        const state = new Map<string, boolean>([["parent", true]]);
+        folders.forEach((path, i) => state.set(path, !!(mask & (1 << i))));
+        const before = [...state];
+        const rows = flattenPathTree(tree, state, defaultExpanded);
+        expect(
+          rows
+            .filter((r) => r.node.file)
+            .map((r) => r.node.file!.path)
+            .sort(),
+        ).toEqual(
+          files
+            .filter((_f, i) => mask & (1 << i))
+            .map((f) => f.path)
+            .sort(),
+        );
+        expect([...state]).toEqual(before);
+      }
+    },
+  );
+
+  it("applies defaults only to folders without an explicit override", () => {
+    const tree = buildPathTree([{ path: "a/x.txt" }, { path: "!a/y.txt" }, { path: "b/z.txt" }]);
+    const state = new Map<string, boolean>([
+      ["a", false],
+      ["!a", true],
+    ]);
+    expect(
+      flattenPathTree(tree, state, false)
+        .filter((r) => r.node.file)
+        .map((r) => r.node.file!.path),
+    ).toEqual(["!a/y.txt"]);
+    expect(
+      flattenPathTree(tree, state, true)
+        .filter((r) => r.node.file)
+        .map((r) => r.node.file!.path)
+        .sort(),
+    ).toEqual(["!a/y.txt", "b/z.txt"]);
+  });
+
   it("nests files under folders", () => {
     const tree = buildPathTree([
       { path: "src/main/java/A.java" },
@@ -25,9 +73,9 @@ describe("buildPathTree", () => {
 
   it("flattens with collapse", () => {
     const tree = buildPathTree([{ path: "a/b/c.ts" }]);
-    const all = flattenPathTree(tree, new Set(), true);
+    const all = flattenPathTree(tree, new Map(), true);
     expect(all.map((r) => r.node.name)).toEqual(["a", "b", "c.ts"]);
-    const collapsed = flattenPathTree(tree, new Set(["!a"]), true);
+    const collapsed = flattenPathTree(tree, new Map([["a", false]]), true);
     expect(collapsed.map((r) => r.node.name)).toEqual(["a"]);
   });
 
@@ -78,10 +126,10 @@ describe("buildPathTree", () => {
       { path, origPath: "first" },
       { path, origPath: "final" },
     ]);
-    const flat = flattenPathTree(tree, new Set());
+    const flat = flattenPathTree(tree, new Map());
     expect(flat).toHaveLength(4001);
     expect(flat.at(-1)!.node).toMatchObject({ id: path, depth: 4000, file: { origPath: "final" } });
-    expect(flattenPathTree(tree, new Set(["!d"]))).toHaveLength(1);
+    expect(flattenPathTree(tree, new Map([["d", false]]))).toHaveLength(1);
   });
 
   it.each([false, true])(
@@ -93,7 +141,7 @@ describe("buildPathTree", () => {
         { path: "src/replacement/deep/file.txt", status: "A", origPath: null },
       ];
       const tree = buildPathTree(reverse ? files.slice().reverse() : files);
-      const flat = flattenPathTree(tree, new Set());
+      const flat = flattenPathTree(tree, new Map());
       expect(flat.flatMap(({ node }) => (node.file ? [node.file.path] : [])).sort()).toEqual(
         files.map((file) => file.path).sort(),
       );
@@ -105,7 +153,7 @@ describe("buildPathTree", () => {
       expect(siblings[1]!.file).toMatchObject(files[0]!);
       expect(siblings[1]!.depth).toBe(1);
       expect(
-        flattenPathTree(tree, new Set(["!src/replacement"]))
+        flattenPathTree(tree, new Map([["src/replacement", false]]))
           .map(({ node }) => node.file?.path)
           .filter(Boolean),
       ).toEqual(["src/replacement"]);
@@ -124,7 +172,7 @@ describe("buildPathTree", () => {
           ? [...files, { path: "replacement/child.txt", status: "A" }]
           : files;
         const tree = buildPathTree(reverse ? candidates.slice().reverse() : candidates);
-        const flat = flattenPathTree(tree, new Set());
+        const flat = flattenPathTree(tree, new Map());
         expect(flat.flatMap(({ node }) => (node.file ? [node.file.path] : [])).sort()).toEqual(
           candidates.map((file) => file.path).sort(),
         );

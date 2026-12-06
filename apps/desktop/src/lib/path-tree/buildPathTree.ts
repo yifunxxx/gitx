@@ -123,14 +123,12 @@ export type FlatTreeRow<T extends PathTreeFileMeta = PathTreeFileMeta> = {
 };
 
 /**
- * Flatten tree using an expanded-id set (iterative stack).
- * - id present → expanded
- * - `!id` present → collapsed
- * - neither → `defaultExpanded`
+ * Flatten tree using explicit expansion overrides (iterative stack).
+ * Paths are opaque keys: a status prefix would collide with real folder names.
  */
 export function flattenPathTree<T extends PathTreeFileMeta>(
   nodes: PathTreeNode<T>[],
-  expanded: Set<string>,
+  expanded: ReadonlyMap<string, boolean>,
   defaultExpanded = true,
 ): FlatTreeRow<T>[] {
   const out: FlatTreeRow<T>[] = [];
@@ -139,11 +137,7 @@ export function flattenPathTree<T extends PathTreeFileMeta>(
     const node = stack.pop()!;
     const isFolder = node.kind === "folder" && !!node.children?.length;
     let isOpen = false;
-    if (isFolder) {
-      if (expanded.has(`!${node.id}`)) isOpen = false;
-      else if (expanded.has(node.id)) isOpen = true;
-      else isOpen = defaultExpanded;
-    }
+    if (isFolder) isOpen = expanded.get(node.id) ?? defaultExpanded;
     out.push({ node, expanded: isOpen });
     if (isFolder && isOpen) {
       const kids = node.children!;

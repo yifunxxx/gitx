@@ -43,7 +43,7 @@ const emit = defineEmits<{
 
 const ROW_H = 22;
 /** Explicit expand/collapse overrides; default = expanded. */
-const expanded = ref<Set<string>>(new Set());
+const expanded = ref<Map<string, boolean>>(new Map());
 
 const tree = computed(() => (props.mode === "flat" ? [] : buildPathTree(props.files)));
 const rows = computed((): FlatTreeRow<T>[] => {
@@ -66,15 +66,8 @@ const rows = computed((): FlatTreeRow<T>[] => {
 });
 
 function toggleFolder(node: PathTreeNode<T>) {
-  const next = new Set(expanded.value);
-  const currentlyOpen = next.has(`!${node.id}`) ? false : next.has(node.id) ? true : true;
-  if (currentlyOpen) {
-    next.delete(node.id);
-    next.add(`!${node.id}`);
-  } else {
-    next.delete(`!${node.id}`);
-    next.add(node.id);
-  }
+  const next = new Map(expanded.value);
+  next.set(node.id, !(next.get(node.id) ?? true));
   expanded.value = next;
 }
 
