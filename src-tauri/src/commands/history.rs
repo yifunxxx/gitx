@@ -94,6 +94,13 @@ pub struct BlameReq {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct RevisionResolveReq {
+    pub path: String,
+    pub rev: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct TreeListReq {
     pub path: String,
     pub rev: String,
@@ -239,6 +246,21 @@ pub async fn blame_file(
         &req.rev,
         req.ignore_whitespace,
         &cancel,
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn revision_resolve(
+    state: State<'_, AppState>,
+    req: RevisionResolveReq,
+) -> Result<String, AppError> {
+    let git = state.git.read().await;
+    git.resolve_revision(
+        &PathBuf::from(&req.path),
+        &req.rev,
+        &CancellationToken::new(),
     )
     .await
 }

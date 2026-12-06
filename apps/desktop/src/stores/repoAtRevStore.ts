@@ -19,6 +19,7 @@ import { revisionLabel } from "@/lib/revisionLabel";
 export type RepoAtRevTab = {
   id: string;
   rev: string;
+  snapshotRev: string | null;
   title: string;
   dir: string;
   entries: TreeEntry[];
@@ -54,7 +55,7 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     return state;
   }
   function selectedEntry(tab: RepoAtRevTab) {
-    if (!live(tab) || tab.loading) return;
+    if (!live(tab) || tab.loading || !tab.snapshotRev) return;
     return tab.entries.find((e) => e.path === tab.selectedPath && e.kind === "blob");
   }
 
@@ -67,6 +68,7 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
       tab = {
         id,
         rev,
+        snapshotRev: null,
         get title() {
           return String(
             i18n.global.t("history.repositoryTabTitle", { rev: revisionLabel(this.rev) }),
@@ -111,12 +113,20 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
       const entries = await useJobsStore().run(
         String(i18n.global.t("history.readingDirectory", { dir: dir || "/", rev: tab.rev })),
         source.path,
-        () =>
-          getBackend().treeList({
+        async () => {
+          // Resolve before listing, and retain the result even if that listing fails.
+          // Navigation and retries must use the same version as the displayed snapshot.
+          const rev =
+            tab.snapshotRev ??
+            (await getBackend().revisionResolve({ path: source.path, rev: tab.rev }));
+          if (!current()) return [];
+          tab.snapshotRev = rev;
+          return getBackend().treeList({
             path: source.path,
-            rev: tab.rev,
+            rev,
             dir,
-          }),
+          });
+        },
       );
       if (current()) tab.entries = entries;
     } catch (e) {
@@ -126,9 +136,16 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     }
   }
 
+  async function refresh(tab: RepoAtRevTab) {
+    if (!live(tab) || tab.loading) return;
+    tab.snapshotRev = null;
+    await loadDir(tab, tab.dir);
+  }
+
   async function openEntry(tab: RepoAtRevTab, entry: TreeEntry) {
     const source = capture();
-    if (!source.current() || !source.path || !live(tab) || tab.loading) return;
+    const rev = tab.snapshotRev;
+    if (!source.current() || !source.path || !live(tab) || tab.loading || !rev) return;
     // Reject queued events from a directory that has already been replaced.
     if (!tab.entries.includes(entry)) return;
     if (entry.kind === "tree") {
@@ -147,12 +164,12 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     tab.restoreError = null;
     try {
       const blob = await useJobsStore().run(
-        String(i18n.global.t("history.readingFile", { file: entry.path, rev: tab.rev })),
+        String(i18n.global.t("history.readingFile", { file: entry.path, rev })),
         source.path,
         () =>
           getBackend().blobRead({
             path: source.path,
-            rev: tab.rev,
+            rev,
             filePath: entry.path,
           }),
       );
@@ -171,7 +188,8 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
 
   async function compareLocal(tab: RepoAtRevTab) {
     const entry = selectedEntry(tab);
-    if (entry) await useDiffStore().openRevDiff(entry.path, tab.rev, "WORKTREE");
+    if (entry && tab.snapshotRev)
+      await useDiffStore().openRevDiff(entry.path, tab.snapshotRev, "WORKTREE");
   }
 
   async function showHistory(tab: RepoAtRevTab) {
@@ -184,7 +202,8 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     const entry = selectedEntry(tab);
     if (!entry || !source.path || !source.repoId || !source.current() || busy.value) return false;
     const filePath = entry.path;
-    const rev = tab.rev;
+    const rev = tab.snapshotRev;
+    if (!rev) return false;
     const state = stateFor(tab);
     const generation = state.blob;
     const current = () => source.current() && live(tab) && generation === state.blob;
@@ -260,6 +279,7 @@ export const useRepoAtRevStore = defineStore("repoAtRev", () => {
     busy,
     open,
     loadDir,
+    refresh,
     openEntry,
     retryBlob,
     compareLocal,

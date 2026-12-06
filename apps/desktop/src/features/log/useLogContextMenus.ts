@@ -157,7 +157,16 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
       return false;
     if (rule === "pair" && count !== 2) return false;
     if (rule === "squash" && count < 2) return false;
-    if (rule === "uncommit" && !menu.isHead) return false;
+    if (
+      rule === "uncommit" &&
+      (!menu.isHead ||
+        !log.commits.some(
+          (commit) =>
+            commit.sha === menu.sha &&
+            commit.refs.some((ref) => ref === "HEAD" || ref.startsWith("HEAD -> ")),
+        ))
+    )
+      return false;
     if (
       rule === "extract" &&
       !partialChanges &&
@@ -234,8 +243,8 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
   async function ctxRevert(menu: LogMenuTarget) {
     await rewrite.revert([...menu.shas]);
   }
-  async function ctxUncommit() {
-    await rewrite.uncommit();
+  async function ctxUncommit(menu: LogMenuTarget) {
+    await rewrite.uncommit(menu.sha);
   }
   async function ctxReword(menu: LogMenuTarget) {
     const { openDialog } = await import("@/composables/useDialog");

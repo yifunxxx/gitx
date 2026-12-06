@@ -93,6 +93,7 @@ const datePreset = computed(() =>
   log.filters.since === "24.hours" ? "24h" : log.filters.since === "7.days" ? "7d" : "all",
 );
 const selectedSet = computed(() => new Set(log.selectedShas));
+const currentCommitShas = computed(() => new Set(log.commits.map((commit) => commit.sha)));
 
 onMounted(() => {
   if (workspace.isRepo && !ownsWorkspaceInitialReads(workspace)) void log.load(true);
@@ -415,10 +416,14 @@ watch(
 );
 
 async function selectCommit(sha: string, multi = false, range = false) {
+  // A query can replace the store before the deferred graph/tree presentation.
+  // Old rows must not restore removed selections or request their details.
+  if (!currentCommitShas.value.has(sha)) return;
   const source = captureAction();
   try {
     if (range) {
-      await log.select(sha, multi, range, commitNavigation.value.shas);
+      const order = commitNavigation.value.shas.filter((item) => currentCommitShas.value.has(item));
+      await log.select(sha, multi, range, order);
     } else {
       await log.select(sha, multi, range);
     }
@@ -462,7 +467,31 @@ function ignoresCommitKey(event: KeyboardEvent) {
   );
 }
 
+function onSelectAllKey(event: KeyboardEvent, focusSha = log.selectedSha) {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.altKey ||
+    event.shiftKey ||
+    !(event.ctrlKey || event.metaKey) ||
+    (event.key.toLowerCase() !== "a" && event.code !== "KeyA")
+  )
+    return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) {
+    const source = captureAction();
+    void log.selectAll(commitNavigation.value.shas, focusSha).catch((error) => {
+      if (source.current()) toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+    });
+  }
+  return true;
+}
+
 async function onCommitKeydown(sha: string, event: KeyboardEvent) {
+  if (!currentCommitShas.value.has(sha)) return;
+  if (onSelectAllKey(event, sha)) return;
   if (ignoresCommitKey(event)) return;
   const source = captureAction();
   const navigation = commitNavigation.value;
@@ -645,6 +674,7 @@ function commitMenuFocusTarget(menu: LogMenuTarget) {
 
 function onCommitListKeydown(event: KeyboardEvent) {
   if (event.target !== commitListRef.value?.el) return;
+  if (onSelectAllKey(event)) return;
   // Virtualization can return focus to the scrollport after the original menu
   // row leaves the visible window. Navigation still follows the selected SHA.
   const sha = log.selectedSha;

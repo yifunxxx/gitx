@@ -502,29 +502,47 @@ impl GitRunner {
     pub async fn uncommit(
         &self,
         cwd: &Path,
+        expected_sha: Option<&str>,
         cancel: &CancellationToken,
     ) -> Result<RewriteResult, AppError> {
         self.ensure_not_busy(cwd, cancel).await?;
         let head = self.rev_parse_public(cwd, "HEAD", cancel).await?;
+        if expected_sha.is_some_and(|expected| expected != head) {
+            return Err(AppError::new(
+                ErrorCode::StaleUncommit,
+                "HEAD changed before Undo Commit could run; refresh Log and select the intended commit again",
+            ));
+        }
         if self.is_merge_commit(cwd, &head, cancel).await {
             return Err(AppError::new(
                 ErrorCode::MergeCommitNotAllowed,
                 "cannot undo a merge commit — use Reset instead",
             ));
         }
+        if !self.unmerged_paths(cwd, cancel).await?.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::MergeConflict,
+                "cannot undo a commit while the index has unresolved conflicts",
+            ));
+        }
+        // Resolve the captured commit's parent, never a later HEAD~1. Reject a
+        // root before creating a backup or touching ORIG_HEAD.
+        let parent = self
+            .rev_parse_public(cwd, &format!("{head}^"), cancel)
+            .await?;
         let old = head;
         let backup = Some(self.safety_backup(cwd, "uncommit", &old, cancel).await?);
-        let inv = GitInvocation::new(cwd, ["reset", "--soft", "HEAD~1"])
+        // Soft reset only changes refs. Couple HEAD's compare-and-swap and
+        // ORIG_HEAD in one transaction, preserving the index and working files
+        // even if another writer moves HEAD while the backup is being made.
+        let inv = GitInvocation::new(cwd, ["update-ref", "-m", "gitx: undo commit", "--stdin"])
+            .stdin(format!("update HEAD {parent} {old}\nupdate ORIG_HEAD {old}\n").into_bytes())
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
-        let new = self
-            .rev_parse_public(cwd, "HEAD", cancel)
-            .await
-            .unwrap_or_default();
         Ok(RewriteResult {
             old_head: old,
-            new_head: new,
+            new_head: parent,
             outcome: RewriteOutcome::Success,
             message: "Undid commit — changes kept staged".into(),
             conflict_files: vec![],

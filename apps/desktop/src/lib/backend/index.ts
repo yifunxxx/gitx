@@ -23,6 +23,7 @@ import type {
   BlameResult,
   BlobContent,
   BlobReadReq,
+  RevisionResolveReq,
   BranchCheckoutReq,
   BranchCreateReq,
   BranchDeleteReq,
@@ -136,6 +137,7 @@ import type {
   ResetPreviewReq,
   ResetRunReq,
   UndoRewriteReq,
+  UncommitReq,
   PartialChangesReq,
   LinesReq,
   ChangelistPathReq,
@@ -252,6 +254,7 @@ export type Backend = {
   // M3
   fileHistory(req: FileHistoryReq): Promise<HistoryPage>;
   blameFile(req: BlameReq): Promise<BlameResult>;
+  revisionResolve(req: RevisionResolveReq): Promise<string>;
   treeList(req: TreeListReq): Promise<TreeEntry[]>;
   blobRead(req: BlobReadReq): Promise<BlobContent>;
   checkoutPathFromRev(req: CheckoutPathReq): Promise<null>;
@@ -315,7 +318,7 @@ export type Backend = {
   squashCommits(req: SquashCommitsReq): Promise<RewriteResult>;
   dropCommits(req: DropCommitsReq): Promise<RewriteResult>;
   fixupInto(req: FixupIntoReq): Promise<RewriteResult>;
-  uncommit(req: RewritePathReq): Promise<RewriteResult>;
+  uncommit(req: UncommitReq): Promise<RewriteResult>;
   revertRun(req: RevertRunReq): Promise<RewriteResult>;
   revertContinue(req: RewritePathReq): Promise<RewriteResult>;
   revertAbort(req: RewritePathReq): Promise<RewriteResult>;
@@ -431,6 +434,7 @@ export const tauriBackend: Backend = {
   logChangedFiles: (req) => commands.logChangedFiles(req),
   fileHistory: (req) => commands.fileHistory(req),
   blameFile: (req) => commands.blameFile(req),
+  revisionResolve: (req) => commands.revisionResolve(req),
   treeList: (req) => commands.treeList(req),
   blobRead: (req) => commands.blobRead(req),
   checkoutPathFromRev: (req) => commands.checkoutPathFromRev(req),

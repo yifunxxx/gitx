@@ -132,6 +132,227 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it.each(["click", "ctrl", "shift", "context", "keyboard", "keyboard-menu"])(
+    "ignores a removed displayed row during deferred layout: %s",
+    async (gesture) => {
+      await create(mode);
+      const stale = row(1);
+      log().commits = [commit(0), commit(2), commit(3)];
+      await nextTick();
+      const details = log().details;
+      m.backend.logCommitDetails.mockClear();
+      m.backend.logChangedFiles.mockClear();
+      if (gesture === "keyboard") key(row(0), "ArrowDown");
+      else if (gesture === "keyboard-menu") key(stale, "F10", { shiftKey: true });
+      else stale.dispatchEvent(new MouseEvent(gesture === "context" ? "contextmenu" : "click", {
+        bubbles: true, cancelable: true, ctrlKey: gesture === "ctrl", shiftKey: gesture === "shift",
+      }));
+      await render();
+      expect(log().selectedSha).toBe("c0");
+      expect(log().selectedShas).toEqual(["c0"]);
+      expect(log().details).toBe(details);
+      expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+      expect(m.backend.logChangedFiles).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+    },
+  );
+
+  it("keeps a displayed range in display order while omitting removed commits", async () => {
+    await create(mode);
+    log().commits = [commit(2), commit(0), commit(3)];
+    await nextTick();
+    row(3).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await render();
+    expect(log().selectedSha).toBe("c3");
+    expect(log().selectedShas).toEqual(["c0", "c2", "c3"]);
+    expect(log().details?.sha).toBe("c3");
+  });
+
+  it("ignores navigation from a removed focused row without invalidating current details", async () => {
+    await create(mode);
+    const stale = row(1);
+    let release!: (value: any) => void;
+    m.backend.logCommitDetails.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    const reading = log().select("c2");
+    await flushPromises();
+    log().commits = [commit(0), commit(2), commit(3)];
+    await nextTick();
+    m.backend.logCommitDetails.mockClear();
+    m.backend.logChangedFiles.mockClear();
+    for (const name of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageDown", "Enter"])
+      key(stale, name);
+    release({ ...commit(2), body: "current details" });
+    await reading;
+    await render();
+    expect(log().selectedSha).toBe("c2");
+    expect(log().details?.body).toBe("current details");
+    expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+    expect(m.backend.logChangedFiles).not.toHaveBeenCalled();
+    expect(m.backend.logLocate).not.toHaveBeenCalled();
+  });
+
+  it("allows a surviving displayed row during deferred layout and resumes navigation", async () => {
+    await create(mode);
+    log().commits = [commit(0), commit(2), commit(3)];
+    await nextTick();
+    row(2).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await render();
+    expect(log().selectedSha).toBe("c2");
+    row(2).focus();
+    key(row(2), "ArrowDown");
+    await render();
+    expect(log().selectedSha).toBe("c3");
+    expect(document.activeElement).toBe(row(3));
+  });
+
+  it("allows visible selection while a replacement query has not returned", async () => {
+    await create(mode);
+    log().loading = true;
+    row(1).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(log().details?.sha).toBe("c1");
+  });
+
+  it.each(["ctrlKey", "metaKey"] as const)("selects all loaded commits with %s+A while keeping focus and details", async (modifier) => {
+    await create(mode);
+    await log().select("c4");
+    await render();
+    row(4).focus();
+    const details = log().details;
+    m.backend.logCommitDetails.mockClear();
+    const event = key(row(4), "a", { [modifier]: true });
+    await render();
+    expect(event.defaultPrevented).toBe(true);
+    expect(log().selectedShas).toEqual(log().commits.map((commit) => commit.sha));
+    expect(log().selectedSha).toBe("c4");
+    expect(document.activeElement).toBe(row(4));
+    expect(log().details).toBe(details);
+    expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+    key(row(4), "ArrowDown", { shiftKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(["c4", "c5"]);
+  });
+
+  it("selects displayed commit order without adding group headings", async () => {
+    await create(mode);
+    log().commits = [
+      { ...commit(0), parents: ["c2"], refs: ["main"] },
+      { ...commit(1), parents: ["c3"], refs: ["topic"] },
+      { ...commit(2), parents: ["c3"] },
+      { ...commit(3), parents: [] },
+    ];
+    await render();
+    key(row(0), "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(mode === "tree" ? ["c0", "c2", "c3", "c1"] : ["c0", "c1", "c2", "c3"]);
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(0));
+    expect(log().selectedShas).toHaveLength(4);
+  });
+
+  it("selects all from the virtual scrollport without moving the viewport or loading pages", async () => {
+    await create(mode);
+    port.scrollTop = 10000;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    port.focus();
+    const more = vi.spyOn(log(), "loadMore");
+    key(port, "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toHaveLength(2000);
+    expect(log().selectedSha).toBe("c0");
+    expect(document.activeElement).toBe(port);
+    expect(port.scrollTop).toBe(10000);
+    expect(more).not.toHaveBeenCalled();
+  });
+
+  it("starts all-selection from an empty selection without taking scrollport focus", async () => {
+    await create(mode);
+    await log().select("c0", true);
+    await render();
+    port.focus();
+    key(port, "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toHaveLength(2000);
+    expect(log().selectedSha).toBe("c0");
+    expect(log().details?.sha).toBe("c0");
+    expect(document.activeElement).toBe(port);
+  });
+
+  it("keeps the focused row when it was previously deselected", async () => {
+    await create(mode);
+    await log().select("c1", true);
+    await log().select("c1", true);
+    await render();
+    row(1).focus();
+    key(row(1), "a", { ctrlKey: true });
+    await render();
+    expect(log().selectedShas).toHaveLength(2000);
+    expect(log().selectedSha).toBe("c1");
+    expect(document.activeElement).toBe(row(1));
+    expect(log().details?.sha).toBe("c1");
+  });
+
+  it("does not handle select-all in filter inputs or with unrelated modifiers", async () => {
+    await create(mode);
+    const input = wrapper.get('input').element;
+    input.focus();
+    expect(key(input, "a", { ctrlKey: true }).defaultPrevented).toBe(false);
+    for (const options of [{}, { ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, { ctrlKey: true, isComposing: true }, { ctrlKey: true, keyCode: 229 }]) {
+      row(0).focus();
+      expect(key(row(0), "a", options).defaultPrevented).toBe(false);
+    }
+    await render();
+    expect(log().selectedShas).toEqual(["c0"]);
+  });
+
+  it("consumes held select-all keys without repeating work and leaves menus independent", async () => {
+    await create(mode);
+    const all = vi.spyOn(log(), "selectAll");
+    expect(key(row(0), "ф", { code: "KeyA", ctrlKey: true }).defaultPrevented).toBe(true);
+    await render();
+    expect(key(row(0), "a", { ctrlKey: true, repeat: true }).defaultPrevented).toBe(true);
+    expect(all).toHaveBeenCalledOnce();
+    key(row(0), "F10", { shiftKey: true });
+    await render();
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    key(document.activeElement!, "a", { ctrlKey: true });
+    await render();
+    expect(all).toHaveBeenCalledOnce();
+    expect(log().selectedShas).toHaveLength(2000);
+  });
+
+  it("keeps shared-reference history compact and preserves range/menu navigation", async () => {
+    await create(mode);
+    log().commits = [
+      { ...commit(0), parents: ["c1"], refs: ["main", ...Array.from({ length: 6000 }, (_, i) => `alias-${i}`)] },
+      { ...commit(1), parents: [], refs: ["base"] },
+      { ...commit(2), parents: [], refs: ["topic"] },
+    ];
+    await render();
+    const items = (wrapper.findComponent(VirtualList).props() as { items: unknown[] }).items;
+    expect(items).toHaveLength(mode === "tree" ? 5 : 3);
+    expect(log().commits[0]!.refs).toHaveLength(6001);
+    row(0).focus();
+    key(row(0), "PageDown", { shiftKey: true });
+    await render();
+    expect(log().selectedShas).toEqual(["c0", "c1", "c2"]);
+    expect(document.activeElement).toBe(row(2));
+    key(row(2), "F10", { shiftKey: true });
+    await render();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    key(document.activeElement!, "Escape");
+    await render();
+    expect(document.activeElement).toBe(row(2));
+    expect(log().selectedShas).toEqual(["c0", "c1", "c2"]);
+  });
+
   it.each(["locate", "window"])("keeps repeated parent navigation on one %s read", async (stage) => {
     await create(mode);
     log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];

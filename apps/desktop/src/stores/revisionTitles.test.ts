@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   layout: {} as any,
   fileHistory: vi.fn(),
   treeList: vi.fn(),
+  revisionResolve: vi.fn(),
   diffRefs: vi.fn(),
   diffFileAt: vi.fn(),
   logQuery: vi.fn(),
@@ -29,6 +30,7 @@ const left = "refs/heads/feature/shared-prefix/left";
 const right = "refs/heads/feature/shared-prefix/right";
 beforeEach(() => {
   vi.resetAllMocks();
+  m.revisionResolve.mockImplementation(async ({ rev }) => rev);
   pinia = createPinia();
   setActivePinia(pinia);
   i18n.global.locale.value = "zh-CN";

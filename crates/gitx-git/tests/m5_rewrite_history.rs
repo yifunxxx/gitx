@@ -127,7 +127,7 @@ async fn uncommit_soft_and_reset_modes() {
     let cancel = CancellationToken::new();
     let cwd = repo.path();
 
-    let r = runner.uncommit(cwd, &cancel).await.expect("uncommit");
+    let r = runner.uncommit(cwd, None, &cancel).await.expect("uncommit");
     assert_eq!(r.outcome, RewriteOutcome::Success);
     let count: u32 = git_stdout(cwd, &["rev-list", "--count", "HEAD"])
         .trim()

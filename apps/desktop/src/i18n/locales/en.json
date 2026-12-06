@@ -530,6 +530,7 @@
     "undone": "Restored the previous commit",
     "undoFailed": "Could not complete undo",
     "staleUndo": "HEAD or the checked-out branch changed after this operation. This Undo action has expired; its backup is retained.",
+    "staleUncommit": "HEAD changed before Undo Commit could run. Refresh Log and select the intended commit again.",
     "undoUnavailable": "The commit and branch for this Undo action are unavailable. Review the retained backup instead.",
     "abortDone": "Operation aborted",
     "refreshFailed": "Operation completed, but the view could not refresh. Refresh the repository to see the result."
@@ -1007,6 +1008,8 @@
   "history": {
     "tabTitle": "History: {file}",
     "repositoryTabTitle": "Repository at {rev}",
+    "snapshotAt": "Snapshot {rev}",
+    "refreshSnapshot": "Reload the current revision and update this snapshot",
     "comparisonTabTitle": "Compare {left} → {right}",
     "showCombined": "Show Combined Diff",
     "loadingCombined": "Loading combined diff…",

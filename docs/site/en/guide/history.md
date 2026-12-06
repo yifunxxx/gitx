@@ -14,6 +14,8 @@ Clicking the focused commit again, or pressing an arrow key beyond the first or 
 
 Ctrl-click selects multiple commits; Shift extends a range. The context menu can copy a revision, create a branch/tag, check out, compare, cherry-pick, or [rewrite history](./rewrite). Write actions depend on the number selected and repository state.
 
+With focus in the commit list, **Ctrl+A** (**Cmd+A** on macOS) selects all currently loaded commits, including rows outside the viewport. Tree mode uses displayed commit order and excludes group headings. Select-all preserves the current focus, details, and scroll position; Shift+arrow then starts a range from the focused commit. It does not load more history or automatically select commits added by pagination or refresh; select all again when needed. In a filter input, the shortcut still selects text only.
+
 Use **Page Up / Page Down** to move the selection by the current viewport height and **Home / End** to reach the first or last loaded commit. Hold **Shift** to extend or shrink a range. Tree mode counts group headings toward the page height and skips them as selection targets. **Shift+F10** or the menu key opens the focused commit's menu while preserving an existing multiple selection; **Escape** returns focus to the row. Navigation remains available while details load and does not reclaim focus after you move to a filter field.
 
 ## Filter and locate commits
@@ -45,7 +47,9 @@ When several pages are loaded, background refresh checks each join and updates t
 
 If the initial history query or a filter fails, the filter bar stays available so you can correct the condition, clear it, or use **Retry** in the error area. The failed view does not present old commits as current results. Retry uses the current input conditions and returns focus to the message filter.
 
-**Log list mode** selects a flat list or branch-oriented tree. **Rebuild index** rebuilds a local index used for filtering; it does not create or rewrite commits. If filters return nothing, Clear them and check the revision scope.
+**Log list mode** selects a flat list or branch-oriented tree. Tree mode creates a group only for a commit chain that has not been shown yet. Branches pointing to the same commit or an already displayed ancestor do not add empty headings; their references remain on the commit and can also be found in the branch list on the left. Other loaded commits appear in the **Other** group.
+
+**Rebuild index** rebuilds a local index used for filtering; it does not create or rewrite commits. If filters return nothing, Clear them and check the revision scope.
 
 While a history query is running, **Loading commit history…** appears and the bottom-left task queue identifies the repository. The task disappears only after the query settles; only a genuine empty response shows no matches. While rebuilding, the button shows **Rebuilding…** and the bottom-left task queue identifies the repository's index task. You can keep filtering and browsing. Returning to the same repository does not start a duplicate rebuild. Completion updates the index status; after a failure, read the error and retry with the enabled button.
 
@@ -80,7 +84,9 @@ Load more checks the preceding page's last record and historical path. If added,
 
 File history pages, revision diffs, directories, and file contents appear in the bottom-left task queue while being read, with their target and source repository. Revision-specific reads also show the revision. Click the task indicator to inspect concurrent reads. Entries end on success or failure; errors remain in their panels with retry controls. Closing a tab or switching projects does not prematurely mark a pending read as finished or send its result to the new page.
 
-Select a Log commit and use **Show Repository at Revision** (`Ctrl+Shift+O`). Browse directories and choose a file to read its historical text. **Up** goes to the parent, **Show History** opens file history, and **Compare with Local** compares it with the working file.
+Select a Log commit and use **Show Repository at Revision** in its context menu. Alternatively, press `Ctrl+Shift+O` and enter HEAD, a branch, tag, or commit. Browse directories and choose a file to read its historical text. **Up** goes to the parent, **Show History** opens file history, and **Compare with Local** compares it with the working file.
+
+Each tab keeps the version resolved when it opens, with its snapshot shown in the toolbar. If a branch moves later, directories, previews, comparisons, and restoration still use that snapshot. **Refresh** resolves the original name again and clears the previous selection; closing and reopening also gets the new version. Opening an existing tab preserves its position and snapshot. **Retry** after a read failure keeps the snapshot already resolved.
 
 **Restore** writes the selected historical file into both your working tree and staging area. Verify the revision, path, and any local content that may be overwritten before confirming. Review and commit the restored changes. Reading a revision and restoring it are separate actions.
 

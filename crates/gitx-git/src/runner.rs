@@ -24,6 +24,8 @@ pub struct GitInvocation {
     pub args: Vec<OsString>,
     pub kind: OpKind,
     pub stdin: Option<Vec<u8>>,
+    /// Retain only this stdout prefix, while draining and counting the full stream.
+    pub stdout_limit: Option<usize>,
     pub timeout: Option<Duration>,
     pub git_bin: String,
     pub env: Vec<(String, String)>,
@@ -40,6 +42,7 @@ impl GitInvocation {
             args: args.into_iter().map(Into::into).collect(),
             kind: OpKind::Read,
             stdin: None,
+            stdout_limit: None,
             timeout: Some(Duration::from_secs(30)),
             git_bin: "git".into(),
             env: Vec::new(),
@@ -66,6 +69,11 @@ impl GitInvocation {
         self
     }
 
+    pub fn stdout_limit(mut self, limit: usize) -> Self {
+        self.stdout_limit = Some(limit);
+        self
+    }
+
     pub fn env(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.env.push((key.into(), value.into()));
         self
@@ -83,6 +91,8 @@ impl GitInvocation {
 #[derive(Debug, Clone)]
 pub struct GitOutput {
     pub stdout: Vec<u8>,
+    /// Total stdout bytes read, including bytes beyond `stdout_limit`.
+    pub stdout_bytes: u64,
     pub stderr: Vec<u8>,
     pub exit_code: i32,
     pub command: String,
@@ -233,6 +243,11 @@ impl GitRunner {
         let timeout = inv.timeout.unwrap_or(Duration::from_secs(30));
         let stdin = child.stdin.take();
         let input = inv.stdin.take();
+        let limited_stdout = inv.stdout_limit.map(|limit| {
+            // stdout is always piped above; take it out of wait_with_output so
+            // only this reader retains bytes when a caller requests a limit.
+            (child.stdout.take().expect("piped stdout"), limit)
+        });
         // Drain stdout/stderr while writing stdin. A hook or helper may fill its
         // output pipe before consuming a large patch; writing first deadlocks.
         let output_future = async move {
@@ -244,14 +259,27 @@ impl GitRunner {
                 }
                 Ok::<(), std::io::Error>(())
             };
-            let (_, output) = tokio::try_join!(write_input, child.wait_with_output())?;
-            Ok::<_, std::io::Error>(output)
+            let read_stdout = async move {
+                match limited_stdout {
+                    Some((mut stdout, limit)) => read_prefix(&mut stdout, limit).await.map(Some),
+                    None => Ok(None),
+                }
+            };
+            let (_, mut output, prefix) =
+                tokio::try_join!(write_input, child.wait_with_output(), read_stdout)?;
+            let stdout_bytes = if let Some((bytes, total)) = prefix {
+                output.stdout = bytes;
+                total
+            } else {
+                output.stdout.len() as u64
+            };
+            Ok::<_, std::io::Error>((output, stdout_bytes))
         };
         // Keep the child alive until cancellation has terminated its whole tree.
         // Dropping wait_with_output first only kills the root on Windows.
         tokio::pin!(output_future);
 
-        let output = tokio::select! {
+        let (output, stdout_bytes) = tokio::select! {
             _ = cancel.cancelled() => {
                 #[cfg(windows)]
                 process_job.terminate();
@@ -285,6 +313,7 @@ impl GitRunner {
         let exit_code = output.status.code().unwrap_or(-1);
         let git_out = GitOutput {
             stdout: output.stdout,
+            stdout_bytes,
             stderr: output.stderr,
             exit_code,
             command,
@@ -335,6 +364,81 @@ impl GitRunner {
         .kind(OpKind::Read)
         .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await
+    }
+}
+
+/// Keep a bounded prefix without hiding trailing read errors or truncating the
+/// byte count. Used by preview reads only; full-content readers remain uncapped.
+pub(crate) async fn read_prefix(
+    reader: &mut (impl tokio::io::AsyncRead + Unpin),
+    limit: usize,
+) -> std::io::Result<(Vec<u8>, u64)> {
+    use tokio::io::AsyncReadExt;
+    let mut bytes = Vec::new();
+    let mut total = 0u64;
+    // Keep the scratch storage out of the async future itself. Embedding a
+    // large array also inflates uncapped runner futures in deep write paths.
+    let mut buffer = vec![0u8; 16 * 1024];
+    loop {
+        let count = reader.read(&mut buffer).await?;
+        if count == 0 {
+            return Ok((bytes, total));
+        }
+        total += count as u64;
+        let keep = count.min(limit - bytes.len());
+        let needed = bytes.len() + keep;
+        if needed > bytes.capacity() {
+            // Grow geometrically for small reads, but never request capacity
+            // beyond the prefix limit (Vec's usual doubling may exceed it).
+            let capacity = needed.max(bytes.capacity().saturating_mul(2)).min(limit);
+            bytes.reserve_exact(capacity - bytes.len());
+        }
+        bytes.extend_from_slice(&buffer[..keep]);
+    }
+}
+
+#[cfg(test)]
+mod prefix_tests {
+    use super::read_prefix;
+    use std::io;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, ReadBuf};
+
+    struct FailingReader;
+    impl AsyncRead for FailingReader {
+        fn poll_read(
+            self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            _: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "trailing read error",
+            )))
+        }
+    }
+
+    #[tokio::test]
+    async fn read_error_after_a_full_prefix_is_not_hidden() {
+        let mut reader = (&b"more bytes than the limit"[..]).chain(FailingReader);
+        let error = read_prefix(&mut reader, 4).await.unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(error.to_string(), "trailing read error");
+    }
+
+    #[tokio::test]
+    async fn counts_late_chunks_until_eof_instead_of_stopping_at_the_limit() {
+        let (mut input, mut output) = tokio::io::duplex(3);
+        let writer = async move {
+            output.write_all(b"abcde").await.unwrap();
+            tokio::task::yield_now().await;
+            output.write_all(b"fghijk").await.unwrap();
+        };
+        let (result, ()) = tokio::join!(read_prefix(&mut input, 5), writer);
+        let (prefix, size) = result.unwrap();
+        assert_eq!(prefix, b"abcde");
+        assert_eq!(size, 11);
     }
 }
 
