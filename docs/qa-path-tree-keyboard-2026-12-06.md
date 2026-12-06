@@ -27,6 +27,8 @@
 
 ## 交付边界
 
-提交前普通无代理fetch及两分支ff-only成功，master `28dacd421c98858480a5ed300aab0f10f9a46d54` 与交付 `552ca00f74a3eab1dbc88069877c6dedebafba2b` 无新增；准备独立提交并推送。
+提交前普通无代理fetch及两分支ff-only成功，master `28dacd421c98858480a5ed300aab0f10f9a46d54` 与交付 `552ca00f74a3eab1dbc88069877c6dedebafba2b` 无新增。功能提交 `f9c1349b2ef53f5ac3dc08e798f8b1f96d0de7a4` 首次普通无代理Git push成功，独立ls-remote核对远端完整SHA一致。
+
+精确CI `47629191256` 已全部成功：前端类型、测试、构建和绑定检查，以及Rust格式、工作区测试、Clippy、应用库测试和构建均通过。E2E echo占位不计实际端到端验收；CI证据保存于`ci-final.json`和`ci-watch.log`。补记前再次普通无代理fetch及两分支ff-only成功，master仍为`28dacd4`、交付为`f9c1349`，无新增代码。
 
 代码、自动验证及上述原生范围已完成，用户安装版未更新。新增并完成QA259，回到原10项长期验收，整体七项目标继续；本项不代表读屏软件、系统IME、实体键盘、其他平台或长期性能已全部验收。
