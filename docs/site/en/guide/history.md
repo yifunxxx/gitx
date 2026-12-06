@@ -59,6 +59,8 @@ While a history query is running, **Loading commit history…** appears and the 
 - Select one commit and choose **Compare with Local** to compare it with the working tree.
 - Use Combined Diff to read multiple changed files together. Open a local file through File when you need to edit it.
 
+In the comparison file list, click, double-click, or press Enter to open a diff. Right-click opens a file menu with Show Diff, Show History, and Copy Relative Path. With a file row focused, press `Shift+F10` or the menu key to open this menu, use arrow keys to choose an action, Enter to run it, and Escape to return to the file row. Refreshing, swapping direction, or switching comparisons closes an older menu.
+
 The direction determines what counts as added or removed. Read labels again after swapping sides or changing a target. Comparing does not write files.
 
 Starting the same comparison again from a menu reuses its tab and reads the direction requested by that action, even if you previously swapped its sides. Switching back to the tab or using its **Refresh** button preserves its current direction. This applies to commit comparisons, reference comparisons, and comparisons with the working tree.

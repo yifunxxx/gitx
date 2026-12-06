@@ -6,6 +6,41 @@ import VirtualList from "@/components/common/VirtualList.vue";
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 afterEach(() => vi.unstubAllGlobals());
 
+it("emits a context target without ordinary selection or opening", async () => {
+  const wrapper = mount(PathTreeList, {
+    props: { files: [{ path: "new.txt", origPath: "old.txt" }] },
+  });
+  try {
+    await wrapper.get('[tabindex="0"]').trigger("contextmenu", { clientX: 17, clientY: 23 });
+    expect(wrapper.emitted("select")).toBeUndefined();
+    expect(wrapper.emitted("open")).toBeUndefined();
+    expect(wrapper.emitted("context")).toMatchObject([
+      [{ file: { path: "new.txt", origPath: "old.txt" }, x: 17, y: 23 }],
+    ]);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it.each([
+  { key: "ContextMenu", isComposing: true },
+  { key: "ContextMenu", keyCode: 229 },
+  { key: "ContextMenu", repeat: true },
+  { key: "ContextMenu", ctrlKey: true },
+  { key: "ContextMenu", metaKey: true },
+  { key: "F10" },
+  { key: "F10", shiftKey: true, altKey: true },
+])("isolates keyboard menu input %j", async (input) => {
+  const wrapper = mount(PathTreeList, { props: { files: [{ path: "file.txt" }] } });
+  try {
+    await wrapper.get('[tabindex="0"]').trigger("keydown", input);
+    expect(wrapper.emitted("context")).toBeUndefined();
+    expect(wrapper.emitted("open")).toBeUndefined();
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 it("toggles a directory once per double-click and supports Enter/Space without opening a file", async () => {
   vi.stubGlobal(
     "ResizeObserver",

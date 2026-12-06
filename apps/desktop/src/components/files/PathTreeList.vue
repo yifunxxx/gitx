@@ -93,6 +93,22 @@ function onRowDblClick(node: PathTreeNode<T>) {
 function onRowKeydown(node: PathTreeNode<T>, event: KeyboardEvent) {
   // The disclosure button already handles Enter/Space through its native click.
   if (event.target !== event.currentTarget) return;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  if (
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    ((event.key === "ContextMenu" && !event.shiftKey) || (event.key === "F10" && event.shiftKey))
+  ) {
+    if (!node.file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    const row = event.currentTarget as HTMLElement;
+    const rect = row.getBoundingClientRect();
+    emit("context", { file: node.file, x: rect.left + Math.min(24, rect.width), y: rect.bottom });
+    return;
+  }
   if (event.key !== "Enter" && event.key !== " ") return;
   event.preventDefault();
   if (node.kind === "folder" && node.children?.length) toggleFolder(node);
@@ -105,7 +121,8 @@ function onRowKeydown(node: PathTreeNode<T>, event: KeyboardEvent) {
 function onContext(node: PathTreeNode<T>, e: MouseEvent) {
   if (!node.file) return;
   markContextHandled(e);
-  emit("select", node.file);
+  // Context selection belongs to the consumer. Its ordinary select handler
+  // may immediately open a diff and unmount the menu's source view.
   emit("context", { file: node.file, x: e.clientX, y: e.clientY });
 }
 
@@ -137,6 +154,7 @@ function labelFor(node: PathTreeNode<T>) {
         :class="selectedPath && row.node.file?.path === selectedPath ? 'bg-accent' : ''"
         :style="{ paddingLeft: `${8 + row.node.depth * 12}px` }"
         tabindex="0"
+        :data-path-tree-file="row.node.file?.path"
         @keydown="onRowKeydown(row.node, $event)"
         @click="onRowClick(row.node, $event)"
         @dblclick="onRowDblClick(row.node)"

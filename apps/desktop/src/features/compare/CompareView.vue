@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Loader2 } from "@lucide/vue";
 import { Pane, Splitpanes } from "splitpanes";
@@ -10,11 +10,28 @@ import type { ChangedFile, FileChangeKind } from "@/lib/backend";
 import ViewportDiff from "@/features/diff/ViewportDiff.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import PathTreeList from "@/components/files/PathTreeList.vue";
+import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
+import { useHistoryStore } from "@/stores/historyStore";
+import { writeClipboardText } from "@/lib/clipboard";
+import { toast } from "@/composables/useToast";
+import { formatErrorMessage } from "@/lib/errors";
+import { cancellableWait } from "@/lib/cancellableWait";
 
 const props = defineProps<{ tabId: string }>();
 const compare = useCompareStore();
 const { t } = useI18n();
 const tab = computed(() => compare.tabs.find((t) => t.id === props.tabId));
+const root = ref<HTMLElement | null>(null);
+let disposed = false;
+let cancelCopyWait: (() => void) | undefined;
+function cancelPendingCopy() {
+  cancelCopyWait?.();
+  cancelCopyWait = undefined;
+}
+onBeforeUnmount(() => {
+  disposed = true;
+  cancelPendingCopy();
+});
 
 function mapStatus(s: string): FileChangeKind {
   switch (s) {
@@ -44,23 +61,87 @@ const fileList = computed(() => {
   };
 });
 
-function openCompareFile(source: NonNullable<typeof fileList.value>, file: ChangedFile) {
+type FileListSource = NonNullable<typeof fileList.value>;
+function resolveFile(source: FileListSource, file: ChangedFile) {
   // Loading, direction changes and tab replacement invalidate the rendered
   // source before Vue removes its rows. Never retarget a queued event.
-  if (fileList.value !== source) return;
+  if (disposed || fileList.value !== source) return;
   // PathTreeList copies entries to add directory metadata.
-  const current = source.files.find(
+  return source.files.find(
     (item) =>
       item.path === file.path &&
       (item.origPath ?? null) === (file.origPath ?? null) &&
       item.status === file.status,
   );
+}
+
+function openCompareFile(source: FileListSource, file: ChangedFile) {
+  closeFileMenu();
+  const current = resolveFile(source, file);
   if (current) void compare.openFile(source.tab, current.path, current.origPath);
+}
+
+type FileMenu = { id: number; source: FileListSource; file: ChangedFile; x: number; y: number };
+const fileMenu = shallowRef<FileMenu | null>(null);
+let menuSerial = 0;
+function closeFileMenu() {
+  fileMenu.value = null;
+}
+watch(
+  fileList,
+  () => {
+    closeFileMenu();
+    cancelPendingCopy();
+  },
+  { flush: "sync" },
+);
+function openFileMenu(
+  source: FileListSource,
+  payload: { file: ChangedFile; x: number; y: number },
+) {
+  closeFileMenu();
+  const file = resolveFile(source, payload.file);
+  if (file)
+    fileMenu.value = { id: ++menuSerial, source, file: { ...file }, x: payload.x, y: payload.y };
+}
+function menuReturnFocus(menu: FileMenu) {
+  if (!resolveFile(menu.source, menu.file)) return null;
+  // Virtual rows may be recycled while the menu is open. Resolve the logical
+  // file again instead of retaining a DOM element for a different file.
+  return (
+    [...(root.value?.querySelectorAll<HTMLElement>("[data-path-tree-file]") ?? [])].find(
+      (row) => row.dataset.pathTreeFile === menu.file.path,
+    ) ?? null
+  );
+}
+async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") {
+  if (fileMenu.value !== menu) return;
+  const current = resolveFile(menu.source, menu.file);
+  closeFileMenu();
+  if (!current) return;
+  let copyCancel: (() => void) | undefined;
+  try {
+    if (action === "diff") await compare.openFile(menu.source.tab, current.path, current.origPath);
+    else if (action === "history") await useHistoryStore().openFileHistory(current.path);
+    else {
+      cancelPendingCopy();
+      const wait = cancellableWait(writeClipboardText(current.path));
+      cancelCopyWait = copyCancel = wait.cancel;
+      const result = await wait.result;
+      if (result.cancelled) return;
+      if (resolveFile(menu.source, menu.file)) toast({ title: t("commitTw.copiedPath") });
+    }
+  } catch (error) {
+    if (resolveFile(menu.source, menu.file))
+      toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+  } finally {
+    if (cancelCopyWait === copyCancel) cancelCopyWait = undefined;
+  }
 }
 </script>
 
 <template>
-  <div v-if="tab" class="flex h-full min-h-0 flex-col">
+  <div v-if="tab" ref="root" class="flex h-full min-h-0 flex-col">
     <div
       class="flex min-h-8 shrink-0 flex-wrap items-center gap-2 border-b bg-dbx-chrome px-2 py-1 text-xs"
     >
@@ -154,10 +235,12 @@ function openCompareFile(source: NonNullable<typeof fileList.value>, file: Chang
             v-for="source in fileList ? [fileList] : []"
             :key="source.id"
             :files="source.files"
+            :selected-path="fileMenu?.source === source ? fileMenu.file.path : null"
             :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"
             :empty-text="t('history.noFileDifferences')"
             @select="(file) => openCompareFile(source, file)"
             @open="(file) => openCompareFile(source, file)"
+            @context="(payload) => openFileMenu(source, payload)"
           />
         </div>
       </Pane>
@@ -175,5 +258,41 @@ function openCompareFile(source: NonNullable<typeof fileList.value>, file: Chang
         </div>
       </Pane>
     </Splitpanes>
+    <ContextMenuSurface
+      v-for="menu in fileMenu ? [fileMenu] : []"
+      :key="menu.id"
+      :open="true"
+      :anchor-x="menu.x"
+      :anchor-y="menu.y"
+      :estimated-height="112"
+      :label="menu.file.path"
+      :resolve-return-focus="() => menuReturnFocus(menu)"
+      @close="closeFileMenu"
+    >
+      <button
+        type="button"
+        role="menuitem"
+        class="block w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+        @click="runFileMenu(menu, 'diff')"
+      >
+        {{ t("actions.showDiff") }}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        class="block w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+        @click="runFileMenu(menu, 'history')"
+      >
+        {{ t("history.showHistory") }}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        class="block w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+        @click="runFileMenu(menu, 'copy')"
+      >
+        {{ t("commitTw.copyRelativePath") }}
+      </button>
+    </ContextMenuSurface>
   </div>
 </template>
