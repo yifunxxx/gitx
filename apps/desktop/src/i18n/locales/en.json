@@ -268,6 +268,7 @@
     "tagNames": "Tag names",
     "showLongEdges": "Show long edges",
     "graphFollowConnections": "Follow connections ({count})",
+    "goToParent": "Go to parent commit {sha}",
     "longEdgesTip": "Show full connections across more than 20 rows. When hidden, click an arrow or use the row menu to jump to the other endpoint.",
     "graphJumpDown": "Follow connection down to {sha}",
     "graphJumpUp": "Follow connection up to {sha}",

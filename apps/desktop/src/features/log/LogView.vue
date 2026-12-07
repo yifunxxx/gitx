@@ -34,6 +34,7 @@ import type { ChangedFile } from "@/lib/backend";
 import BranchesPane from "@/features/branches/BranchesPane.vue";
 import CommitGraphCell from "./CommitGraphCell.vue";
 import GraphConnectionsMenu from "./GraphConnectionsMenu.vue";
+import { useLogParentLinks } from "./useLogParentLinks";
 import { collapseLongGraphEdges, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 import {
   layoutCommitGraphIncremental,
@@ -96,6 +97,26 @@ const datePreset = computed(() =>
 );
 const selectedSet = computed(() => new Set(log.selectedShas));
 const currentCommitShas = computed(() => new Set(log.commits.map((commit) => commit.sha)));
+const { parents: parentLinks, pendingParent } = useLogParentLinks(selectCommit, (sha, ownsFocus) =>
+  scrollToCommit(sha, "center", true, ownsFocus),
+);
+
+function onParentKeydown(event: KeyboardEvent, run: () => Promise<void>) {
+  if (event.defaultPrevented) return;
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.repeat &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey
+  )
+    void run();
+}
 
 onMounted(() => {
   if (workspace.isRepo && !ownsWorkspaceInitialReads(workspace)) void log.load(true);
@@ -1355,8 +1376,29 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       <dt>{{ t("log.date") }}</dt>
                       <dd>{{ formatTime(log.details.authorTime) }}</dd>
                       <dt>{{ t("log.parents") }}</dt>
-                      <dd class="font-mono">
-                        {{ log.details.parents.map((p) => p.slice(0, 7)).join(", ") || "—" }}
+                      <dd class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono">
+                        <button
+                          v-for="(parent, index) in parentLinks"
+                          :key="`${index}:${parent.sha}`"
+                          type="button"
+                          :data-log-parent="parent.sha"
+                          :title="parent.sha"
+                          :aria-label="t('log.goToParent', { sha: parent.sha })"
+                          :aria-busy="pendingParent === parent.sha"
+                          :aria-disabled="pendingParent === parent.sha"
+                          class="inline-flex items-center gap-1 rounded text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-progress"
+                          @click="parent.run"
+                          @keydown="onParentKeydown($event, parent.run)"
+                          @keyup.space.stop.prevent
+                        >
+                          <LoaderCircle
+                            v-if="pendingParent === parent.sha"
+                            class="h-3 w-3 animate-spin motion-reduce:animate-none"
+                            aria-hidden="true"
+                          />
+                          {{ parent.sha.slice(0, 7) }}
+                        </button>
+                        <span v-if="!parentLinks.length">—</span>
                       </dd>
                     </dl>
                   </div>
