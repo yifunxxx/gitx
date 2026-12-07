@@ -43,6 +43,7 @@ import {
 } from "./graphLayout";
 import { buildLogTreeRows, logTreeRowKey, type LogTreeRow } from "./buildLogTreeRows";
 import { timedSync } from "@/lib/longTaskLog";
+import { cancellableWait } from "@/lib/cancellableWait";
 
 const { t } = useI18n();
 const log = useLogStore();
@@ -84,7 +85,27 @@ const {
   ctxDrop,
   ctxExtract,
 } = useLogContextMenus();
-const captureAction = useRepositoryAction(cancelLoadMore);
+const navigationWaits = new Set<() => void>();
+function cancelNavigationWaits() {
+  for (const cancel of navigationWaits) cancel();
+  navigationWaits.clear();
+}
+const captureAction = useRepositoryAction(() => {
+  cancelLoadMore();
+  cancelNavigationWaits();
+});
+
+async function waitForNavigation(operation: Promise<string | undefined>, current: () => boolean) {
+  const wait = cancellableWait(operation);
+  navigationWaits.add(wait.cancel);
+  if (!current()) wait.cancel();
+  try {
+    const result = await wait.result;
+    return result.cancelled ? undefined : result.value;
+  } finally {
+    navigationWaits.delete(wait.cancel);
+  }
+}
 
 const ROW_H = 22;
 const textInput = ref<HTMLInputElement | null>(null);
@@ -413,6 +434,7 @@ function scheduleLoadMore(el: HTMLElement) {
   }, 180);
 }
 onUnmounted(() => {
+  cancelNavigationWaits();
   if (treeRaf) cancelAnimationFrame(treeRaf);
   treeRaf = 0;
   finishLayout();
@@ -652,9 +674,8 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
     if (!parent) return;
     event.preventDefault();
     if (!log.commits.some((commit) => commit.sha === parent)) {
-      log.goToInput = parent;
       try {
-        const selected = await log.goToHashOrRef();
+        const selected = await waitForNavigation(log.goToHashOrRef(parent), source.current);
         if (!source.current() || selected !== parent) return;
         // The navigation already selected the parent and started its details.
         await scrollToCommit(parent, undefined, true, ownsFocus);
@@ -765,7 +786,10 @@ async function clearSearch() {
 async function goToCommit(reveal = false) {
   const source = captureAction();
   try {
-    const selected = reveal ? await log.revealNavigationTarget() : await log.goToHashOrRef();
+    const selected = await waitForNavigation(
+      reveal ? log.revealNavigationTarget() : log.goToHashOrRef(),
+      source.current,
+    );
     if (!source.current() || !selected) return;
     await scrollToCommit(selected, "center");
   } catch (error) {

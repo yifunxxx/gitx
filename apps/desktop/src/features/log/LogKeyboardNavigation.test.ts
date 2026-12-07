@@ -132,6 +132,62 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it.each(["parent", "go-to"])("releases the %s view handler on unmount before the store read settles", async (kind) => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    let release!: (value: any) => void;
+    m.backend.logLocate.mockReturnValue(new Promise(resolve => { release = resolve; }));
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    let finished = false;
+    let pending: Promise<void>;
+    if(kind === "parent") {
+      pending = (row(0) as any).__vnode.props.onKeydown(new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true }));
+    } else {
+      log().goToInput = "c2000";
+      pending = (wrapper.vm.$ as unknown as { setupState: { goToCommit: () => Promise<void> } }).setupState.goToCommit();
+    }
+    const observed = pending.then(() => { finished = true; });
+    wrapper.unmount();
+    await flushPromises();
+    const released = finished;
+    release({ sha: "c2000", offset: 2000 });
+    await observed;
+    await render();
+    expect(released).toBe(true);
+    expect(m.toast).not.toHaveBeenCalled();
+  });
+
+  it("preserves the Go to draft while navigating an unloaded parent", async () => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    log().goToInput = "unfinished branch draft";
+    await render();
+    m.backend.logLocate.mockResolvedValue({ sha: "c2000", offset: 2000 });
+    m.backend.logQuery.mockResolvedValue({ commits: [commit(2000)], nextOffset: 2001, truncated: false });
+    key(row(0), "ArrowLeft");
+    await render();
+    await render();
+    expect(log().selectedSha).toBe("c2000");
+    expect(log().goToInput).toBe("unfinished branch draft");
+    expect(document.activeElement).toBe(row(2000));
+  });
+
+  it("unlocks Go to after selecting a row while parent lookup is unresolved", async () => {
+    await create(mode);
+    log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
+    await render();
+    m.backend.logLocate.mockReturnValue(new Promise(() => {}));
+    key(row(0), "ArrowLeft");
+    await render();
+    const input = wrapper.get<HTMLInputElement>('input[placeholder="log.goToPlaceholder"]');
+    expect(input.element.disabled).toBe(true);
+    row(1).click();
+    await render();
+    expect(log().selectedSha).toBe("c1");
+    expect(input.element.disabled).toBe(false);
+  });
+
   it.each(["click", "ctrl", "shift", "context", "keyboard", "keyboard-menu"])(
     "ignores a removed displayed row during deferred layout: %s",
     async (gesture) => {

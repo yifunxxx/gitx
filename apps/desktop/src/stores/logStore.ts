@@ -17,6 +17,7 @@ import { i18n } from "@/i18n";
 import { timedAsync } from "@/lib/longTaskLog";
 import { sameWorkspacePath, workspacePathKey } from "@/lib/workspacePath";
 import { useJobsStore } from "./jobsStore";
+import { cancellableWait } from "@/lib/cancellableWait";
 
 function sameCommitMetadata(left: LogCommit, right: LogCommit): boolean {
   if (
@@ -124,6 +125,7 @@ export const useLogStore = defineStore("log", () => {
     revision: string;
     current: () => boolean;
     promise: Promise<string | undefined>;
+    cancel: () => void;
   } | null = null;
 
   /** Monotonic generation — supersedes in-flight loads (dedupe / cancel). */
@@ -151,8 +153,15 @@ export const useLogStore = defineStore("log", () => {
     indexRebuilds.value = new Set();
   });
 
-  function invalidateSelection() {
+  function cancelNavigation() {
+    const previous = navigationRequest;
     navigationRequest = null;
+    previous?.cancel();
+    locating.value = false;
+  }
+
+  function invalidateSelection() {
+    cancelNavigation();
     ++selectGen;
     ++detailsGen;
     detailsReady = null;
@@ -165,6 +174,18 @@ export const useLogStore = defineStore("log", () => {
     const navigation = workspace.navigationToken();
     return () => workspace.repoPath === path && workspace.navigationToken() === navigation;
   }
+
+  // A same-path reopen or root identity change can precede a new history load.
+  // Release UI callers immediately; the backend job still tracks the real read.
+  watch(
+    () => [workspace.navigationToken(), workspace.repoId, workspace.isRepo],
+    () => {
+      if (!navigationRequest) return;
+      ++loadGen;
+      cancelNavigation();
+    },
+    { flush: "sync" },
+  );
 
   watch(
     () => workspace.repoPath,
@@ -237,7 +258,7 @@ export const useLogStore = defineStore("log", () => {
       ++loadGen;
       foregroundRequest = null;
       locating.value = false;
-      navigationRequest = null;
+      cancelNavigation();
       loading.value = false;
       loadingMore.value = false;
       loadingPrevious.value = false;
@@ -316,7 +337,7 @@ export const useLogStore = defineStore("log", () => {
       return;
 
     const gen = ++loadGen;
-    navigationRequest = null;
+    cancelNavigation();
     locating.value = false;
     loadingPrevious.value = false;
     navigationMiss.value = null;
@@ -569,7 +590,7 @@ export const useLogStore = defineStore("log", () => {
     if (disposed) return;
     // Every selection gesture supersedes an earlier go-to, even if its focus
     // stays unchanged. Details have a separate lifetime so they can be reused.
-    navigationRequest = null;
+    cancelNavigation();
     ++selectGen;
     if (range && selectionAnchor) {
       const order = selectionOrder ?? commits.value.map((commit) => commit.sha);
@@ -610,7 +631,7 @@ export const useLogStore = defineStore("log", () => {
     if (!shas.length) return;
     ++selectionIntentGen;
     ++selectGen;
-    navigationRequest = null;
+    cancelNavigation();
     selectedShas.value = shas;
     selectedSha.value = focusSha && shas.includes(focusSha) ? focusSha : shas[0]!;
     selectionAnchor = selectedSha.value;
@@ -633,7 +654,7 @@ export const useLogStore = defineStore("log", () => {
     if (disposed || detailsLoading.value || !selectedSha.value || !workspace.isRepo) return;
     // A retry only reads the focused commit; it must not collapse a Ctrl/Shift
     // selection or move the anchor used by the next range extension.
-    navigationRequest = null;
+    cancelNavigation();
     ++selectGen;
     ++selectionIntentGen;
     await readSelectedDetails();
@@ -864,10 +885,12 @@ export const useLogStore = defineStore("log", () => {
       return;
     }
     if (disposed || !revision || !workspace.repoPath || !workspace.repoId) return;
+    cancelNavigation();
     const repository = currentRepository();
     const repoId = workspace.repoId;
     const selection = selectGen;
-    const pending = locateCommit(revision);
+    const wait = cancellableWait(locateCommit(revision));
+    const pending = wait.result.then((result) => (result.cancelled ? undefined : result.value));
     const gen = loadGen;
     const request = {
       revision,
@@ -879,6 +902,7 @@ export const useLogStore = defineStore("log", () => {
         workspace.repoId === repoId &&
         locating.value,
       promise: pending,
+      cancel: wait.cancel,
     };
     navigationRequest = request;
     try {
@@ -931,6 +955,10 @@ export const useLogStore = defineStore("log", () => {
         truncated.value = page.truncated;
       }
       error.value = null;
+      // This successful lookup owns the selection it is about to publish.
+      // Detach first so select() only cancels competing navigation gestures.
+      navigationRequest = null;
+      locating.value = false;
       // Selection is synchronous; its details read has its own task and local
       // error/retry panel. Reveal the target without waiting for that read.
       void select(location.sha).catch(() => {
