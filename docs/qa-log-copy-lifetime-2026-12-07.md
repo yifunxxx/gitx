@@ -21,4 +21,8 @@
 - 最终完整前端 4170 项通过、4 项既有跳过、0 失败；类型/lint/Vite、Windows 构建及文档检查通过，Vite 既有大 chunk 提示保留。使用 Node 24.22.3、项目已安装 Vitest 和 pnpm 10.33.4；没有改依赖。没有 Rust 产品修改，后端回归交由精确交付 CI 核对。
 - 本项剪贴板由测试适配器控制，没有读写系统剪贴板。没有在 Windows 原生程序注入挂起 IPC；QA260 的原生文件选择证据属于其原提交，不写成本项新构建的原生全量验收。
 
-浏览器与服务已关闭，复用的隔离 Git fixture、个人 settings 和 QA260 原生进程退出状态再次核对保持。提交前再次普通无代理 fetch 和两分支 ff-only 成功，master28dacd4、交付c3d4b5b无新增；准备独立提交推送。用户安装版未更新，原10项长期验收与整体七项目标继续。
+浏览器与服务已关闭，复用的隔离 Git fixture、个人 settings 和 QA260 原生进程退出状态再次核对保持。提交前再次普通无代理 fetch 和两分支 ff-only 成功，master28dacd4、交付c3d4b5b无新增。
+
+功能提交 `f447d7ab32069b96a65c27c1f14a656844c7bf5e` 首次普通无代理 Git push 成功，独立 ls-remote 完整 SHA 一致。精确 CI `47746961758` 全部成功：前端类型/测试/构建/绑定，以及 Rust 格式、工作区测试、Clippy、应用库测试和构建通过。E2E echo 占位不计实际端到端验收。补记前再次 fetch/ff-only 确认 master28dacd4、交付f447d7a无新增，`ci-final.json`、`verification.json` 和证据清单留存。
+
+Windows 构建 SHA256 `108faaba85d32faf5808c309081758d9b49db32bef3f14c41dfab0160288320e`，本项没有启动该程序做原生操作。代码、自动验证和浏览器范围已交付；用户安装版未更新，原10项长期验收与整体七项目标继续。
