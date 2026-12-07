@@ -1432,8 +1432,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       {{ t("log.retryLoadMore") }}
                     </Button>
                   </div>
-                  <div v-else-if="log.details" class="h-full overflow-auto p-2 text-[12px]">
-                    <div class="font-mono text-[11px] text-muted-foreground">
+                  <div
+                    v-else-if="log.details"
+                    data-log-details
+                    class="h-full min-w-0 overflow-auto p-2 text-[12px] [overflow-wrap:anywhere]"
+                  >
+                    <div data-log-detail-sha class="font-mono text-[11px] text-muted-foreground">
                       {{ log.details.sha }}
                     </div>
                     <div class="mt-1 font-medium">{{ log.details.subject }}</div>
@@ -1442,7 +1446,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       class="mt-1 whitespace-pre-wrap font-sans text-muted-foreground"
                       >{{ log.details.body }}</pre>
                     <dl
-                      class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
+                      class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
                     >
                       <dt>{{ t("log.author") }}</dt>
                       <dd>{{ log.details.author }} &lt;{{ log.details.authorEmail }}&gt;</dd>
