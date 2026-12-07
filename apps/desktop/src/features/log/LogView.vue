@@ -1227,7 +1227,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :files="source.files"
                       :mode="changedFilesListMode"
                       :selected-path="selectedFile?.path"
-                      @select="selectFile"
+                      @select="(file) => selectFile(source, file)"
                       :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"
                       :empty-text="t('log.noChangedFiles')"
                       @open="(file) => openChangedFile(source, file)"

@@ -123,9 +123,11 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     target.value = snapshot(sha);
     ctx.value = { open: !!target.value, x, y };
   }
-  function selectFile(file: ChangedFile) {
+  function selectFile(list: FileListSource, file: ChangedFile) {
+    const resolved = resolveFile(list, file);
+    if (!resolved) return;
     closeMenus();
-    selectedFile.value = file;
+    selectedFile.value = resolved;
   }
   function resolveFile(list: FileListSource, file: ChangedFile) {
     if (!list.current()) return;
@@ -139,11 +141,11 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     list: FileListSource,
     { file, x, y }: { file: ChangedFile; x: number; y: number },
   ) {
-    closeMenus();
     const resolved = resolveFile(list, file);
     if (!resolved) return;
     const source = snapshot(list.sha);
     if (!source) return;
+    closeMenus();
     selectedFile.value = resolved;
     fileTarget.value = { ...source, shas: [source.sha], file: { ...resolved } };
     fileCtx.value = { open: true, x, y };
@@ -231,11 +233,12 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     await history.openFileHistory(menu.file.path);
   }
   async function openChangedFile(list: FileListSource, file: ChangedFile) {
-    closeMenus();
     const resolved = resolveFile(list, file);
     if (!resolved) return;
     const menu = snapshot(list.sha);
-    if (menu) await run({ ...menu, file: { ...resolved } }, fileDiff);
+    if (!menu) return;
+    closeMenus();
+    await run({ ...menu, file: { ...resolved } }, fileDiff);
   }
   async function ctxCherryPick(menu: LogMenuTarget) {
     await rewrite.cherryPick({ shas: [...menu.shas] });

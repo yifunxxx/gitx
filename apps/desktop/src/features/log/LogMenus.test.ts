@@ -410,6 +410,7 @@ it("shows current clipboard failures and suppresses failures from old repositori
 });
 
 it("invalidates a file menu on selection change without opening the wrong path", async () => {
+  useLogStore().changedFiles.push({ path: "other", origPath: null, status: "M" });
   const tree = wrapper.findComponent({ name: "PathTreeList" });
   tree.vm.$emit("context", { file: useLogStore().changedFiles[0], x: 1, y: 2 });
   await flushPromises();
