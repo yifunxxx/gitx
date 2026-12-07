@@ -33,6 +33,7 @@ import PathTreeList from "@/components/files/PathTreeList.vue";
 import type { ChangedFile } from "@/lib/backend";
 import BranchesPane from "@/features/branches/BranchesPane.vue";
 import CommitGraphCell from "./CommitGraphCell.vue";
+import { collapseLongGraphEdges, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 import {
   layoutCommitGraphIncremental,
   type GraphLayoutCursor,
@@ -138,6 +139,8 @@ function emptyGraphPresentation() {
   return {
     commits: [] as LogCommit[],
     layout: { rows: [], maxLane: 0, colPx: 48 } as GraphLayoutResult,
+    collapsed: [] as Array<LongEdgeRow | undefined>,
+    optionsKey: "",
   };
 }
 const graphPresentation = shallowRef(emptyGraphPresentation());
@@ -178,9 +181,7 @@ function graphOptions() {
       // Plain refs and inclusive ancestor selectors retain incremental lanes.
       log.filters.revisions?.some(
         (revision) =>
-          revision.startsWith("^") ||
-          revision.includes("..") ||
-          /\^(?:!|-\d*)$/.test(revision),
+          revision.startsWith("^") || revision.includes("..") || /\^(?:!|-\d*)$/.test(revision),
       )
     ),
     firstParent: !!log.filters.firstParent,
@@ -203,6 +204,7 @@ watch(
       log.filters.noMerges,
       log.filters.firstParent,
       log.filters.revisions,
+      log.showLongEdges,
     ] as const,
   () => {
     if (graphRaf) cancelAnimationFrame(graphRaf);
@@ -224,7 +226,12 @@ watch(
         layoutCommitGraphIncremental(commits, graphOptions(), graphCursor.value),
       );
       graphCursor.value = cursor;
-      graphPresentation.value = { commits, layout: next };
+      graphPresentation.value = {
+        commits,
+        layout: next,
+        collapsed: log.showLongEdges ? [] : collapseLongGraphEdges(next, commits),
+        optionsKey: JSON.stringify(log.filters),
+      };
       finishLayout();
     });
   },
@@ -279,6 +286,67 @@ const commitNavigation = computed(() => {
   }
   return { shas, positions };
 });
+
+// Bind arrow callbacks and menu items to the published presentation. A delayed
+// event from a recycled row must not navigate a newly filtered/replaced graph.
+const graphJumpActions = computed(() => {
+  const presentation = graphPresentation.value;
+  const source = captureAction();
+  const options = presentation.optionsKey;
+  return presentation.collapsed.map((row) =>
+    (row?.jumps ?? []).map((jump) => ({
+      jump,
+      run: async () => {
+        if (
+          !source.current() ||
+          log.showLongEdges ||
+          listMode.value !== "flat" ||
+          graphPresentation.value !== presentation ||
+          log.commits !== presentation.commits ||
+          JSON.stringify(log.filters) !== options ||
+          !currentCommitShas.value.has(jump.targetSha)
+        )
+          return;
+        const origin = document.activeElement;
+        const port = commitListRef.value?.el;
+        closeMenus();
+        void selectCommit(jump.targetSha);
+        await scrollToCommit(
+          jump.targetSha,
+          "center",
+          true,
+          () =>
+            document.activeElement === origin ||
+            document.activeElement === port ||
+            (!!port && port.contains(document.activeElement)),
+        );
+      },
+    })),
+  );
+});
+function graphRowJump(index: number) {
+  const actions = graphJumpActions.value[index] ?? [];
+  return (jump: GraphJump) => {
+    void actions
+      .find(
+        ({ jump: candidate }) =>
+          candidate.lane === jump.lane &&
+          candidate.direction === jump.direction &&
+          candidate.targetSha === jump.targetSha,
+      )
+      ?.run();
+  };
+}
+const graphMenuActions = computed(() => {
+  if (!target.value || log.showLongEdges || listMode.value !== "flat") return [];
+  const index = commitNavigation.value.positions.get(target.value.sha)?.rowIndex;
+  return index === undefined ? [] : (graphJumpActions.value[index] ?? []);
+});
+function graphJumpTitle(jump: GraphJump) {
+  return t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
+    sha: jump.targetLabel,
+  });
+}
 
 async function toggleChangedFilesListMode() {
   const next: ChangesListMode = changedFilesListMode.value === "tree" ? "flat" : "tree";
@@ -394,12 +462,21 @@ function visibleRefs(refs: string[], limit = log.compactRefs ? 2 : Infinity) {
 
 function commitOptionAttrs(commit: LogCommit) {
   const [firstRef, secondRef, thirdRef] = visibleRefs(commit.refs, 3);
-  const context = [commit.author, formatTime(commit.authorTime), firstRef, secondRef].filter(Boolean);
+  const context = [commit.author, formatTime(commit.authorTime), firstRef, secondRef].filter(
+    Boolean,
+  );
   if (thirdRef) context.push(t("log.moreRefs"));
   if (isOpeningChanges(commit)) context.push(t("log.openingChanges"));
+  if (listMode.value === "flat" && !log.showLongEdges) {
+    const index = commitNavigation.value.positions.get(commit.sha)?.rowIndex;
+    const count = index === undefined ? 0 : graphPresentation.value.collapsed[index]?.jumps.length;
+    if (count) context.push(t("log.graphConnections", { count }));
+  }
   return {
     "aria-busy": isOpeningChanges(commit),
-    "aria-label": commit.subject.trim() ? `${commit.subject} (${commit.shortSha})` : commit.shortSha,
+    "aria-label": commit.subject.trim()
+      ? `${commit.subject} (${commit.shortSha})`
+      : commit.shortSha,
     "aria-description": context.join(", "),
   };
 }
@@ -483,7 +560,8 @@ function onSelectAllKey(event: KeyboardEvent, focusSha = log.selectedSha) {
   if (!event.repeat) {
     const source = captureAction();
     void log.selectAll(commitNavigation.value.shas, focusSha).catch((error) => {
-      if (source.current()) toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+      if (source.current())
+        toast({ title: t("log.failed"), description: formatErrorMessage(error) });
     });
   }
   return true;
@@ -895,6 +973,10 @@ function onCommitContext(sha: string, e: MouseEvent) {
           <input v-model="log.showTagNames" type="checkbox" />
           {{ t("log.tagNames") }}
         </label>
+        <label class="flex items-center gap-1" :title="t('log.longEdgesTip')">
+          <input v-model="log.showLongEdges" type="checkbox" />
+          {{ t("log.showLongEdges") }}
+        </label>
       </div>
 
       <Splitpanes class="min-h-0 flex-1">
@@ -926,7 +1008,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
             role="status"
             class="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1 text-xs"
           >
-            <span>{{ t("log.commitOutsideHistory", { sha: log.navigationMiss.slice(0, 7) }) }}</span>
+            <span>{{
+              t("log.commitOutsideHistory", { sha: log.navigationMiss.slice(0, 7) })
+            }}</span>
             <button
               v-if="log.activeFilterChips.length"
               type="button"
@@ -1047,6 +1131,8 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           :lane-width="14"
                           :viewport-left="graphOffset"
                           :viewport-width="graphColumnWidth"
+                          :collapsed="graphPresentation.collapsed[idx]"
+                          v-bind="{ onJump: graphRowJump(idx) }"
                           :style="{ transform: `translateX(${-graphOffset}px)` }"
                         />
                       </span>
@@ -1313,6 +1399,17 @@ function onCommitContext(sha: string, e: MouseEvent) {
         @click="runMenu(menu, ctxCopy, 'any')"
       >
         {{ t("log.copyRevision") }}
+      </button>
+      <button
+        v-for="action in graphMenuActions"
+        :key="`${action.jump.direction}:${action.jump.lane}`"
+        role="menuitem"
+        type="button"
+        class="block w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+        :disabled="!canRun(menu, 'any')"
+        @click="runMenu(menu, action.run, 'any')"
+      >
+        {{ graphJumpTitle(action.jump) }}
       </button>
       <button
         role="menuitem"

@@ -116,6 +116,7 @@ export const useLogStore = defineStore("log", () => {
   const showGraphOptions = ref(false);
   const compactRefs = ref(true);
   const showTagNames = ref(true);
+  const showLongEdges = ref(false);
   const indexStatus = ref<IndexStatus | null>(null);
   const goToInput = ref("");
   let foregroundRequest: { current: () => boolean; promise: Promise<void> } | null = null;
@@ -1025,6 +1026,7 @@ export const useLogStore = defineStore("log", () => {
     showGraphOptions,
     compactRefs,
     showTagNames,
+    showLongEdges,
     indexStatus,
     rebuildingIndex,
     goToInput,

@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { GraphRow } from "@/lib/backend";
 import { useI18n } from "vue-i18n";
+import type { GraphJump, LongEdgeRow } from "./longGraphEdges";
 const { t } = useI18n();
 
 const props = defineProps<{
@@ -21,7 +22,9 @@ const props = defineProps<{
   /** Visible horizontal interval in this SVG's original coordinate space. */
   viewportLeft?: number;
   viewportWidth?: number;
+  collapsed?: LongEdgeRow;
 }>();
+const emit = defineEmits<{ jump: [jump: GraphJump] }>();
 
 const H = computed(() => props.rowHeight ?? 22);
 const W = computed(() => props.laneWidth ?? 16);
@@ -64,6 +67,7 @@ const segments = computed(() => {
   const seenThrough = new Set<number>();
 
   props.graph.edges.forEach((e, i) => {
+    if (e.fromLane === e.toLane && props.collapsed?.hiddenLanes.has(e.fromLane)) return;
     const color = props.edgeColors[i] ?? props.graph.color;
     if (e.fromLane === e.toLane) {
       if (e.fromLane === node) {
@@ -103,6 +107,33 @@ const visibleSegments = computed(() => {
   });
 });
 
+const visibleJumps = computed(() =>
+  (props.collapsed?.jumps ?? []).filter((jump) => {
+    const left = props.viewportLeft;
+    const viewportWidth = props.viewportWidth;
+    return (
+      left === undefined ||
+      viewportWidth === undefined ||
+      !Number.isFinite(left) ||
+      !Number.isFinite(viewportWidth) ||
+      viewportWidth <= 0 ||
+      (cx(jump.lane) + 6 >= left && cx(jump.lane) - 6 <= left + viewportWidth)
+    );
+  }),
+);
+function jumpTitle(jump: GraphJump) {
+  return t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
+    sha: jump.targetLabel,
+  });
+}
+function jumpPath(jump: GraphJump) {
+  const x = cx(jump.lane);
+  const y = jump.direction === "down" ? cy() - 2 : cy() + 2;
+  const tail = jump.direction === "down" ? 0 : height.value;
+  const wing = jump.direction === "down" ? y - 4 : y + 4;
+  return `M ${x} ${tail} L ${x} ${y} M ${x - 3} ${wing} L ${x} ${y} L ${x + 3} ${wing}`;
+}
+
 function curvePath(from: number, to: number) {
   const x1 = cx(from);
   const y1 = cy();
@@ -137,7 +168,7 @@ const hiddenParentPath = computed(() => {
 </script>
 
 <template>
-  <!-- Single SVG per recycled row; no duplicate transparent hit strokes (halves node count). -->
+  <!-- Ordinary strokes need no duplicate hit paths; jump arrows have their own hit areas. -->
   <svg
     class="block shrink-0 overflow-hidden [contain:strict]"
     :width="width"
@@ -179,6 +210,28 @@ const hiddenParentPath = computed(() => {
       >
         <title>{{ hiddenParentDescription }}</title>
       </path>
+    </g>
+    <!-- Row keyboard menus expose the same jumps without nested buttons or
+         adding every graph arrow to the virtual list's Tab sequence. -->
+    <g
+      v-for="jump in visibleJumps"
+      :key="`${jump.direction}:${jump.lane}`"
+      :data-graph-jump="jump.direction"
+      :data-graph-target="jump.targetSha"
+      class="cursor-pointer"
+      @click.stop="emit('jump', jump)"
+      @dblclick.stop.prevent
+    >
+      <title>{{ jumpTitle(jump) }}</title>
+      <rect :x="cx(jump.lane) - 6" y="0" width="12" :height="height" fill="transparent" />
+      <path
+        :d="jumpPath(jump)"
+        :stroke="laneColor(jump.color)"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+      />
     </g>
     <circle
       :cx="cx(graph.lane)"
