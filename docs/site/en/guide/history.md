@@ -37,6 +37,8 @@ Background refresh also preserves selections that still exist. If the focused co
 
 Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
 
+Hover over a graph line to see its branch label or short hash; a joining curve shows the destination lane's label. Hover over a dot for the current commit's references or short hash. Clicking, double-clicking, or right-clicking a line still operates on the commit in that row.
+
 Revision ranges such as `main..feature`, `main...feature`, or `feature^!`, and other filters, can hide parent commits. A short dotted endpoint marks direct parents absent from the current results. When a normal straight parent line is also present, the dotted hint branches beside it so the solid line cannot cover it. Hover over the graph to read the hidden parents' short hashes; its accessible description provides the same information. Excluded history does not leave empty lanes running through the list. If a parent belongs to a later page, loading that page reconnects the normal graph line. Plain branch names and inclusive ancestor revisions keep the full-history graph behavior.
 
 **Load newer commits** adds a task identifying the source repository until reading finishes. If history changes during the read, the existing list and selection stay intact and an error appears. Click again to retry, or use **Back to latest** to reload; incompatible pages are not joined into a discontinuous history.

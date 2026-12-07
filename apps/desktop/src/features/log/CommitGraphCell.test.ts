@@ -176,8 +176,21 @@ it("keeps the node, incoming line, hidden-parent hint and accessible title outsi
     "log.hiddenParents:1234567, abcdef0",
   );
   expect(clipped.find("svg").attributes("aria-label")).toBe("feature/main");
-  expect(clipped.findAll("title").map((title) => title.text())).toEqual(
-    full.findAll("title").map((title) => title.text()),
+  // Hidden ordinary strokes need no DOM or tooltip. The node, incoming spine
+  // and hidden-parent hint retain their own descriptions outside the viewport.
+  for (const selector of ["svg > title", "circle > title"]) {
+    expect(clipped.get(selector).text()).toBe(full.get(selector).text());
+  }
+  expect(
+    clipped
+      .findAll("g > path")
+      .slice(-2)
+      .map((path) => path.text()),
+  ).toEqual(
+    full
+      .findAll("g > path")
+      .slice(-2)
+      .map((path) => path.text()),
   );
 });
 

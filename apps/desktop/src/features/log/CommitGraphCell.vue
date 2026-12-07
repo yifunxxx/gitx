@@ -52,6 +52,12 @@ type Seg = { key: number } & (
   | { kind: "curve"; from: number; to: number; color: number }
 );
 
+function tipForSegment(segment: Seg) {
+  // A curve joins its destination lane. Passing lines belong to their own
+  // branch, not to the commit whose row happens to contain this SVG.
+  return tipForLane(segment.kind === "curve" ? segment.to : segment.lane);
+}
+
 const segments = computed(() => {
   const segs: Seg[] = [];
   const node = props.graph.lane;
@@ -154,12 +160,16 @@ const hiddenParentPath = computed(() => {
               ? `M ${cx(s.lane)} ${cy()} L ${cx(s.lane)} ${height}`
               : `M ${cx(s.lane)} 0 L ${cx(s.lane)} ${height}`
         "
-      />
+      >
+        <title v-if="tipForSegment(s)">{{ tipForSegment(s) }}</title>
+      </path>
       <path
         v-if="incoming"
         :stroke="laneColor(graph.color)"
         :d="`M ${cx(graph.lane)} 0 L ${cx(graph.lane)} ${cy()}`"
-      />
+      >
+        <title v-if="tip">{{ tip }}</title>
+      </path>
       <path
         v-if="hiddenParents?.length"
         :stroke="laneColor(graph.color)"
@@ -177,6 +187,8 @@ const hiddenParentPath = computed(() => {
       :fill="laneColor(graph.color)"
       class="stroke-background"
       stroke-width="1.5"
-    />
+    >
+      <title v-if="graphTitle">{{ graphTitle }}</title>
+    </circle>
   </svg>
 </template>
