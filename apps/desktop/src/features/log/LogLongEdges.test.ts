@@ -5,6 +5,7 @@ import { nextTick, reactive, ref } from "vue";
 import { useLogStore } from "@/stores/logStore";
 import VirtualList from "@/components/common/VirtualList.vue";
 import CommitGraphCell from "./CommitGraphCell.vue";
+import GraphConnectionsMenu from "./GraphConnectionsMenu.vue";
 import LogView from "./LogView.vue";
 import type { GraphJump } from "./longGraphEdges";
 
@@ -76,8 +77,8 @@ function key(el: Element, name: string, options: KeyboardEventInit = {}) {
     new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...options }),
   );
 }
-async function create() {
-  log().commits = history();
+async function create(commits = history()) {
+  log().commits = commits;
   await log().select("merge");
   wrapper = shallowMount(LogView, {
     attachTo: document.body,
@@ -90,6 +91,7 @@ async function create() {
         VirtualList: false,
         CommitGraphCell: false,
         ContextMenuSurface: false,
+        GraphConnectionsMenu: false,
         Teleport: false,
       },
     },
@@ -132,12 +134,91 @@ beforeEach(() => {
   });
   m.settings = reactive({ settings: { git: { logListMode: "flat" } } });
   m.backend.logCommitDetails.mockImplementation(async ({ sha }) => ({
-    ...history().find((c) => c.sha === sha),
+    ...(log().commits.find((commit) => commit.sha === sha) ?? c(sha)),
     body: "",
   }));
   m.backend.logChangedFiles.mockResolvedValue([]);
   vi.spyOn(log(), "load").mockResolvedValue();
 });
+
+const denseHistory = () => [
+  c("merge", ["a0", ...Array.from({ length: 40 }, (_, i) => `side${i}`)]),
+  ...Array.from({ length: 80 }, (_, i) => c(`a${i}`, [i < 79 ? `a${i + 1}` : "root"])),
+  ...Array.from({ length: 40 }, (_, i) => c(`side${i}`, ["root"])),
+  c("root"),
+];
+async function openDenseMenu() {
+  await create(denseHistory());
+  await log().select("a0");
+  row("a0").element.focus();
+  key(row("a0").element, "F10", { shiftKey: true });
+  await render();
+}
+
+it("groups dense connections into one parent command while keeping ordinary commands adjacent", async () => {
+  await openDenseMenu();
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  expect(items[1]!.getAttribute("aria-haspopup")).toBe("menu");
+  expect(items[1]!.textContent).toContain("log.graphFollowConnections");
+  expect(items[2]!.textContent).toContain("actions.cherryPick");
+  expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(15);
+});
+
+it("navigates a dense connection with Right and Enter, closing both menus", async () => {
+  await openDenseMenu();
+  key(document.activeElement!, "ArrowDown");
+  key(document.activeElement!, "ArrowRight");
+  await render();
+  expect(document.querySelectorAll('[role="menu"]')).toHaveLength(2);
+  expect(document.activeElement?.textContent).toContain("log.graphJumpDown:side0");
+  key(document.activeElement!, "Enter");
+  await render();
+  expect(log().selectedSha).toBe("side0");
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(row("side0").element);
+});
+
+it("returns from the connection submenu to its trigger then to the original row", async () => {
+  await openDenseMenu();
+  key(document.activeElement!, "ArrowDown");
+  const trigger = document.activeElement;
+  key(trigger!, "ArrowRight");
+  await render();
+  expect(document.querySelectorAll('[role="menu"]')).toHaveLength(2);
+  key(document.activeElement!, "Escape");
+  await render();
+  expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(trigger);
+  key(document.activeElement!, "Escape");
+  await render();
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(row("a0").element);
+  expect(log().selectedSha).toBe("a0");
+});
+
+it.each(["replace", "filter", "repo", "full-lines"])(
+  "rejects a captured submenu selection after %s",
+  async (change) => {
+    await openDenseMenu();
+    key(document.activeElement!, "ArrowDown");
+    key(document.activeElement!, "ArrowRight");
+    await render();
+    const component = wrapper.findComponent(GraphConnectionsMenu);
+    const action = component.props("actions")[0]!;
+    const select = component.vm.$.vnode.props!.onSelect as (selected: typeof action) => void;
+    if (change === "replace") log().commits = [...log().commits];
+    else if (change === "filter") log().filters.text = "new filter";
+    else if (change === "repo") m.workspace.repoPath = "B";
+    else log().showLongEdges = true;
+    await render();
+    const selection = log().selectedSha;
+    select(action);
+    await render();
+    expect(log().selectedSha).toBe(selection);
+    expect(m.backend.logLocate).not.toHaveBeenCalled();
+  },
+);
 afterEach(() => {
   wrapper?.unmount();
   disposePinia(getActivePinia()!);

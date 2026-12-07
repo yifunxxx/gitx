@@ -33,6 +33,7 @@ import PathTreeList from "@/components/files/PathTreeList.vue";
 import type { ChangedFile } from "@/lib/backend";
 import BranchesPane from "@/features/branches/BranchesPane.vue";
 import CommitGraphCell from "./CommitGraphCell.vue";
+import GraphConnectionsMenu from "./GraphConnectionsMenu.vue";
 import { collapseLongGraphEdges, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 import {
   layoutCommitGraphIncremental,
@@ -340,7 +341,9 @@ function graphRowJump(index: number) {
 const graphMenuActions = computed(() => {
   if (!target.value || log.showLongEdges || listMode.value !== "flat") return [];
   const index = commitNavigation.value.positions.get(target.value.sha)?.rowIndex;
-  return index === undefined ? [] : (graphJumpActions.value[index] ?? []);
+  return index === undefined
+    ? []
+    : [...(graphJumpActions.value[index] ?? [])].sort((a, b) => a.jump.lane - b.jump.lane);
 });
 function graphJumpTitle(jump: GraphJump) {
   return t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
@@ -1400,8 +1403,14 @@ function onCommitContext(sha: string, e: MouseEvent) {
       >
         {{ t("log.copyRevision") }}
       </button>
+      <GraphConnectionsMenu
+        v-if="graphMenuActions.length > 1"
+        :actions="graphMenuActions"
+        :disabled="!canRun(menu, 'any')"
+        @select="runMenu(menu, $event.run, 'any')"
+      />
       <button
-        v-for="action in graphMenuActions"
+        v-for="action in graphMenuActions.length === 1 ? graphMenuActions : []"
         :key="`${action.jump.direction}:${action.jump.lane}`"
         role="menuitem"
         type="button"

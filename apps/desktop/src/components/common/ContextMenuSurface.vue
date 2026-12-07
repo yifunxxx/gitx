@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { placeContextMenu, refineMenuPlacement, type MenuPlacement } from "@/lib/contextMenu";
+import { inject, nextTick, onBeforeUnmount, provide, ref, watch } from "vue";
+import {
+  placeContextMenu,
+  placeSubmenu,
+  refineMenuPlacement,
+  type MenuPlacement,
+} from "@/lib/contextMenu";
 
 const props = withDefaults(
   defineProps<{
@@ -11,19 +16,48 @@ const props = withDefaults(
     estimatedHeight?: number;
     minWidthClass?: string;
     label?: string;
+    panelId?: string;
     role?: "menu" | "dialog";
     /** Resolve the opener by logical identity when its DOM can be recycled. */
     resolveReturnFocus?: () => HTMLElement | null;
+    submenuAnchor?: HTMLElement | null;
+    focusOnOpen?: boolean;
   }>(),
   {
     width: 240,
     estimatedHeight: 320,
     minWidthClass: "min-w-48",
     role: "menu",
+    focusOnOpen: true,
   },
 );
 
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{
+  close: [];
+  pointerenter: [event: PointerEvent];
+  pointerleave: [event: PointerEvent];
+}>();
+
+type MenuFamily = {
+  register: (element: HTMLElement) => () => void;
+  restoreFocus: () => void;
+  dismiss: () => void;
+};
+const parentMenu = inject<MenuFamily | undefined>("gitx-context-menu-family", undefined);
+const children = new Set<HTMLElement>();
+let unregister: (() => void) | undefined;
+provide<MenuFamily>("gitx-context-menu-family", {
+  register(element) {
+    children.add(element);
+    const releaseParent = parentMenu?.register(element);
+    return () => {
+      children.delete(element);
+      releaseParent?.();
+    };
+  },
+  restoreFocus: () => (parentMenu ? parentMenu.restoreFocus() : restoreFocus()),
+  dismiss: () => (parentMenu ? parentMenu.dismiss() : emit("close")),
+});
 
 const panel = ref<HTMLElement | null>(null);
 let previousFocus: HTMLElement | null = null;
@@ -75,7 +109,14 @@ function syncItems() {
 }
 function restoreFocus() {
   const active = document.activeElement;
-  if (active !== document.body && !(active && ownedPanel?.contains(active))) return;
+  if (
+    active !== document.body &&
+    !(
+      active &&
+      (ownedPanel?.contains(active) || [...children].some((child) => child.contains(active)))
+    )
+  )
+    return;
   // A supplied resolver returning null invalidates the opener; never fall back
   // to its old DOM node, which may now represent an unrelated list item.
   const target = resolveReturnFocus ? resolveReturnFocus() : previousFocus;
@@ -84,9 +125,12 @@ function restoreFocus() {
 function endSession() {
   ++generation;
   window.removeEventListener("resize", onViewportResize);
+  window.removeEventListener("scroll", onAnchorScroll, true);
   observer?.disconnect();
   observer = undefined;
   restoreFocus();
+  unregister?.();
+  unregister = undefined;
   previousFocus = ownedPanel = lastFocused = null;
   resolveReturnFocus = undefined;
 }
@@ -99,11 +143,13 @@ watch(
     }
     const request = ++generation;
     window.addEventListener("resize", onViewportResize);
+    if (props.submenuAnchor) window.addEventListener("scroll", onAnchorScroll, true);
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     resolveReturnFocus = props.resolveReturnFocus;
     await nextTick();
     if (disposed || !props.open || request !== generation || !panel.value) return;
     ownedPanel = panel.value;
+    if (props.submenuAnchor) unregister = parentMenu?.register(ownedPanel);
     syncItems();
     observer = new MutationObserver(syncItems);
     observer.observe(ownedPanel, {
@@ -121,7 +167,10 @@ watch(
       ],
     });
     // An intervening dialog/input must retain its focus while the menu mounts.
-    if (document.activeElement === previousFocus || document.activeElement === document.body)
+    if (
+      props.focusOnOpen &&
+      (document.activeElement === previousFocus || document.activeElement === document.body)
+    )
       focusItem(props.role === "menu" ? enabledItems()[0] : undefined);
   },
   { immediate: true },
@@ -166,16 +215,25 @@ function onKeydown(event: KeyboardEvent) {
   }
   if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
   const activation = event.key === "Enter" || event.key === " ";
-  const navigation = ["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key);
+  const navigation = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(
+    event.key,
+  );
   if (event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key !== "Tab")) {
     // Prevent the browser from scrolling a focused command out of view even
     // though a modified key intentionally does not navigate the menu.
     if (activation || navigation) event.preventDefault();
     return;
   }
-  if (event.key === "Escape" || event.key === "Tab") {
+  if (
+    event.key === "Escape" ||
+    event.key === "Tab" ||
+    (props.submenuAnchor && event.key === "ArrowLeft")
+  ) {
     event.preventDefault();
-    if (!event.repeat) emit("close");
+    if (!event.repeat) {
+      if (event.key === "Tab" && props.submenuAnchor && parentMenu) parentMenu.dismiss();
+      else emit("close");
+    }
     return;
   }
   const available = enabledItems();
@@ -218,10 +276,11 @@ function onActivate(event: MouseEvent) {
   if (item && !enabledItems().includes(item)) {
     event.preventDefault();
     event.stopPropagation();
-  } else if (item) {
+  } else if (item && item.getAttribute("aria-haspopup") !== "menu") {
     // Restore before the action creates a dialog, so that dialog remembers
     // the opener instead of a menu item that is about to be removed.
-    restoreFocus();
+    if (props.submenuAnchor && parentMenu) parentMenu.restoreFocus();
+    else restoreFocus();
   }
 }
 function onPointerMove(event: PointerEvent) {
@@ -251,7 +310,26 @@ async function syncPlacement() {
   await nextTick();
   const el = panel.value;
   if (!el || disposed || !props.open || request !== generation) return;
-  place.value = refineMenuPlacement(el, props.anchorX, props.anchorY);
+  if (props.submenuAnchor) {
+    const previous = el.style.maxHeight;
+    el.style.maxHeight = "none";
+    const height = Math.ceil(el.scrollHeight + el.offsetHeight - el.clientHeight);
+    el.style.maxHeight = previous;
+    place.value = placeSubmenu(
+      props.submenuAnchor.getBoundingClientRect(),
+      el.offsetWidth || props.width,
+      height || props.estimatedHeight,
+    );
+  } else place.value = refineMenuPlacement(el, props.anchorX, props.anchorY);
+}
+
+function onAnchorScroll(event: Event) {
+  if (
+    props.submenuAnchor &&
+    event.target instanceof Element &&
+    event.target.contains(props.submenuAnchor)
+  )
+    emit("close");
 }
 
 function onViewportResize() {
@@ -265,23 +343,26 @@ watch(
   },
   { immediate: true },
 );
+defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
 </script>
 
 <template>
   <Teleport to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-[9998]"
+      class="fixed inset-0"
+      :class="submenuAnchor ? 'pointer-events-none z-[10000]' : 'z-[9998]'"
       @click="emit('close')"
       @contextmenu.prevent="emit('close')"
     >
       <div
         ref="panel"
+        :id="panelId"
         :role="role"
         :tabindex="role === 'dialog' ? 0 : -1"
         :aria-modal="role === 'dialog' ? true : undefined"
         :aria-label="label"
-        class="context-menu-panel absolute z-[9999] overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 shadow-lg ring-1 ring-foreground/10"
+        class="context-menu-panel pointer-events-auto absolute z-[9999] overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 shadow-lg ring-1 ring-foreground/10"
         :class="[
           minWidthClass,
           {
@@ -295,12 +376,16 @@ watch(
           maxHeight: `${place.maxHeight}px`,
           // Avoid sub-pixel bleed past the viewport bottom.
           boxSizing: 'border-box',
+          width: submenuAnchor ? `${width}px` : undefined,
+          maxWidth: submenuAnchor ? 'calc(100vw - 20px)' : undefined,
         }"
         @click.stop
         @click.capture="onActivate"
         @keydown="onKeydown"
         @keyup="onKeyup"
         @pointermove="onPointerMove"
+        @pointerenter="emit('pointerenter', $event)"
+        @pointerleave="emit('pointerleave', $event)"
         @focusin="lastFocused = $event.target as HTMLElement"
       >
         <slot />

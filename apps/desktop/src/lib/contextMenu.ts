@@ -14,16 +14,30 @@ export type PlaceMenuOptions = {
   margin?: number;
 };
 
+/** A submenu stays beside its trigger, flipping to the left near the edge. */
+export function placeSubmenu(
+  anchor: Pick<DOMRect, "left" | "right" | "top">,
+  width: number,
+  height: number,
+): MenuPlacement {
+  const margin = 10;
+  width = Math.min(width, Math.max(0, window.innerWidth - 2 * margin));
+  const maxHeight = Math.min(height, Math.max(0, window.innerHeight - 2 * margin));
+  const right = anchor.right + 4;
+  const left = right + width <= window.innerWidth - margin ? right : anchor.left - width - 4;
+  return {
+    x: Math.max(margin, Math.min(left, window.innerWidth - margin - width)),
+    y: Math.max(margin, Math.min(anchor.top - 4, window.innerHeight - margin - maxHeight)),
+    maxHeight,
+  };
+}
+
 /**
  * Place a fixed menu near (x, y). Opens below when it fits; otherwise flips
  * above the cursor. Always returns a maxHeight that fits the chosen side so
  * callers can set overflow-y: auto (reka-style collision).
  */
-export function placeContextMenu(
-  x: number,
-  y: number,
-  opts: PlaceMenuOptions = {},
-): MenuPlacement {
+export function placeContextMenu(x: number, y: number, opts: PlaceMenuOptions = {}): MenuPlacement {
   const width = opts.width ?? 240;
   const margin = opts.margin ?? 10;
   const estimatedHeight = Math.max(48, opts.estimatedHeight ?? 320);

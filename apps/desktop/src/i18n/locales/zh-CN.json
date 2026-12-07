@@ -267,6 +267,7 @@
     "compactRefs": "精简引用",
     "tagNames": "显示标签名",
     "showLongEdges": "显示长连接线",
+    "graphFollowConnections": "沿连接跳转（{count}）",
     "longEdgesTip": "显示跨越20行以上的完整连接。隐藏时可点击箭头或使用所在行菜单跳转到另一端。",
     "graphJumpDown": "沿连接向下跳转到 {sha}",
     "graphJumpUp": "沿连接向上跳转到 {sha}",
