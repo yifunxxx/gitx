@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { confirmDialog, promptDialog } from "@/composables/useConfirm";
@@ -13,6 +13,7 @@ import { useRewriteStore } from "@/stores/rewriteStore";
 import type { ChangedFile, LogCommit } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
 import { writeClipboardText } from "@/lib/clipboard";
+import { cancellableWait } from "@/lib/cancellableWait";
 
 export type LogMenuTarget = {
   id: number;
@@ -58,9 +59,16 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     return openingChanges.value.has(`${commit.parents[0] ?? "EMPTY"}:${commit.sha}`);
   }
   let serial = 0;
+  let cancelCopyWait: (() => void) | undefined;
+  function cancelPendingCopy() {
+    cancelCopyWait?.();
+    cancelCopyWait = undefined;
+  }
+  onScopeDispose(cancelPendingCopy);
   const capture = useRepositoryAction(() => {
     closeMenus();
     selectedFile.value = null;
+    cancelPendingCopy();
   });
   const fileList = computed<FileListSource | null>(() => {
     const sha = log.selectedSha;
@@ -196,9 +204,20 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     }
   }
   async function ctxCopy(menu: LogMenuTarget) {
-    // An unavailable clipboard must not be reported as a successful copy.
-    await writeClipboardText(menu.sha);
-    if (menu.current()) toast({ title: t("log.copiedRevision") });
+    cancelPendingCopy();
+    const wait = cancellableWait(writeClipboardText(menu.sha));
+    cancelCopyWait = wait.cancel;
+    const current = () => menu.current() && cancelCopyWait === wait.cancel;
+    try {
+      const result = await wait.result;
+      if (!result.cancelled && current()) toast({ title: t("log.copiedRevision") });
+    } catch (error) {
+      // Only the latest accepted copy owns feedback; the external write itself
+      // may be unabortable and settle after navigation or a replacement copy.
+      if (current()) toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+    } finally {
+      if (cancelCopyWait === wait.cancel) cancelCopyWait = undefined;
+    }
   }
   async function ctxCompareLocal(menu: LogMenuTarget) {
     layout.bottomMaximized = false;
