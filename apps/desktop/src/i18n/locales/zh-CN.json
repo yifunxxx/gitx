@@ -265,6 +265,7 @@
     "firstParent": "仅第一父提交",
     "noMerges": "不含合并",
     "compactRefs": "精简引用",
+    "references": "引用",
     "tagNames": "显示标签名",
     "showLongEdges": "显示长连接线",
     "graphFollowConnections": "沿连接跳转（{count}）",

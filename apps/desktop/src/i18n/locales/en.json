@@ -265,6 +265,7 @@
     "firstParent": "First parent",
     "noMerges": "No merges",
     "compactRefs": "Compact references",
+    "references": "References",
     "tagNames": "Tag names",
     "showLongEdges": "Show long edges",
     "graphFollowConnections": "Follow connections ({count})",
