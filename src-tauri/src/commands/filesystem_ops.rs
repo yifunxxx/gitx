@@ -29,6 +29,9 @@ pub struct FsMutateReq {
     pub folder_path: String,
     pub operation: FsOperation,
     pub items: Vec<FsMutation>,
+    /// Active repository for cancelling additions deleted in changelist mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -307,19 +310,306 @@ fn mutate(req: FsMutateReq) -> Result<FsMutateResult, AppError> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn fs_mutate(req: FsMutateReq) -> Result<FsMutateResult, AppError> {
+pub async fn fs_mutate(
+    state: tauri::State<'_, crate::state::AppState>,
+    mut req: FsMutateReq,
+) -> Result<FsMutateResult, AppError> {
+    if req.operation != FsOperation::Delete || state.settings.read().await.staging_mode {
+        req.repo_path = None;
+    }
+    let git = state.git.read().await;
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let _permits = if let Some(repo) = &req.repo_path {
+        Some(
+            state
+                .scheduler
+                .acquire_repo_write(&git, repo, &cancel)
+                .await?,
+        )
+    } else {
+        None
+    };
+    mutate_with_git(&git, req, &cancel).await
+}
+
+async fn mutate_with_git(
+    git: &gitx_git::GitRunner,
+    req: FsMutateReq,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<FsMutateResult, AppError> {
+    let mut additions = Vec::new();
+    let repository = if req.operation == FsOperation::Delete {
+        req.repo_path.as_deref()
+    } else {
+        None
+    };
+    let repository = if let Some(repo) = repository {
+        if !Path::new(repo).is_absolute() {
+            return Err(failure("repository path must be absolute"));
+        }
+        let repo = Path::new(repo).canonicalize().map_err(failure)?;
+        let folder = Path::new(&req.folder_path)
+            .canonicalize()
+            .map_err(failure)?;
+        if !inside(&folder, &repo) && !inside(&repo, &folder) {
+            return Err(failure("repository must belong to the workspace"));
+        }
+        let prefix = git
+            .run(
+                gitx_git::GitInvocation::new(&repo, ["rev-parse", "--show-prefix"])
+                    .git_bin(git.git_bin.clone()),
+                cancel,
+            )
+            .await?;
+        if !prefix.stdout.is_empty() && prefix.stdout != b"\n" {
+            return Err(failure("repository path must be its worktree root"));
+        }
+        let status = git.status_get(&repo, "file-delete", 0, cancel).await?;
+        for file in status.files {
+            // Never cancel an existing file's staged modification/deletion,
+            // a rename, a conflict, or an addition outside the deleted range.
+            if file.index_status != "A" || file.orig_path.is_some() {
+                continue;
+            }
+            let absolute = repo.join(&file.path);
+            if let Some(item) = req.items.iter().find(|item| {
+                validate_relative(&item.path).is_ok() && inside(&absolute, &folder.join(&item.path))
+            }) {
+                additions.push((file.path, item.path.clone()));
+            }
+        }
+        Some(repo)
+    } else {
+        None
+    };
     static MUTATIONS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    tokio::task::spawn_blocking(move || {
+    let mut result = tokio::task::spawn_blocking(move || {
         let _guard = MUTATIONS.lock().map_err(failure)?;
         mutate(req)
     })
     .await
-    .map_err(failure)?
+    .map_err(failure)??;
+    if let Some(repo) = repository {
+        let completed: std::collections::HashSet<_> = result
+            .completed
+            .iter()
+            .map(|item| item.path.as_str())
+            .collect();
+        additions.retain(|(_, source)| completed.contains(source.as_str()));
+        if !additions.is_empty() {
+            // Re-read after the disk operation: a failed delete or a recreated
+            // file must not lose its staged content. Refresh itself is read-only.
+            let cleanup = async {
+                let status = git.status_get(&repo, "file-delete", 0, cancel).await?;
+                let paths: Vec<_> = status
+                    .files
+                    .into_iter()
+                    .filter(|file| {
+                        file.index_status == "A"
+                            && file.worktree_status == "D"
+                            && file.orig_path.is_none()
+                            && additions.iter().any(|(path, _)| path == &file.path)
+                            && std::fs::symlink_metadata(repo.join(&file.path))
+                                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+                    })
+                    .map(|file| file.path)
+                    .collect();
+                git.unstage_paths(&repo, &paths, cancel).await
+            }
+            .await;
+            if let Err(error) = cleanup {
+                result.failures.push(FsMutationFailure {
+                    path: additions.iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>().join(", "),
+                    message: format!("Files were deleted, but cancelling their staged additions failed: {}. Refresh Commit and unstage these paths to retry.", error.message),
+                });
+            }
+        }
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn git_command(root: &Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{:?}: {}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn git_fixture(unborn: bool) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        git_command(root.path(), &["init", "-b", "main"]);
+        git_command(root.path(), &["config", "user.name", "qa272"]);
+        git_command(
+            root.path(),
+            &["config", "user.email", "qa272@example.invalid"],
+        );
+        git_command(root.path(), &["config", "core.autocrlf", "false"]);
+        git_command(root.path(), &["config", "core.hooksPath", ".git/no-hooks"]);
+        if !unborn {
+            fs::write(root.path().join("tracked.txt"), "committed\n").unwrap();
+            git_command(root.path(), &["add", "tracked.txt"]);
+            git_command(
+                root.path(),
+                &["-c", "commit.gpgSign=false", "commit", "-m", "baseline"],
+            );
+        }
+        root
+    }
+
+    async fn delete_git(folder: &Path, repo: Option<&Path>, paths: &[&str]) -> FsMutateResult {
+        mutate_with_git(
+            &gitx_git::GitRunner::new("git"),
+            FsMutateReq {
+                folder_path: folder.to_string_lossy().into_owned(),
+                repo_path: repo.map(|path| path.to_string_lossy().into_owned()),
+                operation: FsOperation::Delete,
+                items: paths
+                    .iter()
+                    .map(|path| FsMutation {
+                        path: (*path).into(),
+                        destination: None,
+                    })
+                    .collect(),
+            },
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn file_delete_cancels_added_file_in_existing_and_unborn_repositories() {
+        for unborn in [false, true] {
+            let root = git_fixture(unborn);
+            fs::write(root.path().join("new.txt"), "new\n").unwrap();
+            fs::write(root.path().join("other.txt"), "keep staged\n").unwrap();
+            git_command(root.path(), &["add", "new.txt", "other.txt"]);
+            let sibling = git_command(root.path(), &["ls-files", "--stage", "--", "other.txt"]);
+            let result = delete_git(root.path(), Some(root.path()), &["new.txt"]).await;
+            assert!(result.failures.is_empty(), "{:?}", result.failures);
+            assert_eq!(result.completed.len(), 1);
+            assert!(!root.path().join("new.txt").exists());
+            assert!(git_command(root.path(), &["ls-files", "--", "new.txt"]).is_empty());
+            assert_eq!(
+                git_command(root.path(), &["ls-files", "--stage", "--", "other.txt"]),
+                sibling
+            );
+            assert_eq!(
+                git_command(root.path(), &["status", "--porcelain"]).trim(),
+                "A  other.txt"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn file_delete_preserves_tracked_deletions_and_staged_modifications() {
+        let root = git_fixture(false);
+        fs::write(root.path().join("tracked.txt"), "staged\n").unwrap();
+        git_command(root.path(), &["add", "tracked.txt"]);
+        let index = git_command(root.path(), &["ls-files", "--stage"]);
+        let result = delete_git(root.path(), Some(root.path()), &["tracked.txt"]).await;
+        assert!(result.failures.is_empty());
+        assert_eq!(git_command(root.path(), &["ls-files", "--stage"]), index);
+        assert_eq!(
+            git_command(root.path(), &["status", "--porcelain"]).trim(),
+            "MD tracked.txt"
+        );
+    }
+
+    #[tokio::test]
+    async fn file_delete_directory_cleans_only_successful_literal_descendants() {
+        let root = git_fixture(false);
+        fs::create_dir(root.path().join("dir[1]")).unwrap();
+        for name in [
+            "dir[1]/new.txt",
+            "dir1.txt",
+            "dir[1]-keep.txt",
+            "failed.txt",
+            "plain.txt",
+        ] {
+            fs::write(root.path().join(name), "new\n").unwrap();
+        }
+        git_command(root.path(), &["add", "."]);
+        // Already absent: the filesystem operation fails and must preserve its index.
+        fs::remove_file(root.path().join("failed.txt")).unwrap();
+        let result = delete_git(root.path(), Some(root.path()), &["dir[1]", "failed.txt"]).await;
+        assert_eq!(result.completed.len(), 1);
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].path, "failed.txt");
+        let status = git_command(root.path(), &["status", "--porcelain"]);
+        assert!(!status.contains("dir[1]/new.txt"), "{status}");
+        for name in ["dir1.txt", "dir[1]-keep.txt", "failed.txt", "plain.txt"] {
+            assert!(status.contains(name), "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn file_delete_from_subfolder_maps_paths_to_the_repository() {
+        let root = git_fixture(false);
+        fs::create_dir(root.path().join("src")).unwrap();
+        fs::write(root.path().join("src/测试 [1].txt"), "new\n").unwrap();
+        fs::write(root.path().join("src/测试 1.txt"), "keep\n").unwrap();
+        git_command(root.path(), &["add", "."]);
+        let result = delete_git(
+            &root.path().join("src"),
+            Some(root.path()),
+            &["测试 [1].txt"],
+        )
+        .await;
+        assert!(result.failures.is_empty(), "{:?}", result.failures);
+        let files = git_command(root.path(), &["ls-files", "-z"]);
+        assert!(!files.contains("测试 [1].txt"));
+        assert!(
+            files.contains("测试 1.txt"),
+            "remaining index: {files:?}; status: {:?}",
+            git_command(root.path(), &["status", "--porcelain"])
+        );
+    }
+
+    #[tokio::test]
+    async fn file_delete_without_repository_keeps_the_staging_area() {
+        let root = git_fixture(false);
+        fs::write(root.path().join("new.txt"), "new\n").unwrap();
+        git_command(root.path(), &["add", "new.txt"]);
+        let result = delete_git(root.path(), None, &["new.txt"]).await;
+        assert!(result.failures.is_empty());
+        assert_eq!(
+            git_command(root.path(), &["status", "--porcelain"]).trim(),
+            "AD new.txt"
+        );
+    }
+
+    #[tokio::test]
+    async fn file_delete_reports_index_cleanup_failure_without_hiding_disk_success() {
+        let root = git_fixture(false);
+        fs::write(root.path().join("new.txt"), "new\n").unwrap();
+        git_command(root.path(), &["add", "new.txt"]);
+        let index = fs::read(root.path().join(".git/index")).unwrap();
+        fs::write(root.path().join(".git/index.lock"), "test lock").unwrap();
+        let result = delete_git(root.path(), Some(root.path()), &["new.txt"]).await;
+        assert_eq!(result.completed.len(), 1);
+        assert_eq!(result.failures.len(), 1);
+        assert!(result.failures[0].message.contains("Files were deleted"));
+        assert!(!root.path().join("new.txt").exists());
+        assert_eq!(fs::read(root.path().join(".git/index")).unwrap(), index);
+        assert_eq!(
+            fs::read_to_string(root.path().join(".git/index.lock")).unwrap(),
+            "test lock"
+        );
+    }
 
     fn run(
         root: &Path,
@@ -330,6 +620,7 @@ mod tests {
         mutate(FsMutateReq {
             folder_path: root.to_string_lossy().into_owned(),
             operation,
+            repo_path: None,
             items: vec![FsMutation {
                 path: path.into(),
                 destination: destination.map(str::to_owned),
@@ -422,6 +713,7 @@ mod tests {
         let result = mutate(FsMutateReq {
             folder_path: root.path().to_string_lossy().into_owned(),
             operation: FsOperation::CreateFile,
+            repo_path: None,
             items: ["exists", "new"]
                 .map(|path| FsMutation {
                     path: path.into(),

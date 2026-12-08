@@ -514,3 +514,33 @@ it("confirms recycle operations and asks before discarding unsaved drafts", asyn
     items: [{ path: "a", destination: null }],
   });
 });
+
+it("binds a deletion to its repository and waits for Git status independently of the tree", async () => {
+  mocks.workspace.repoPath = "C:/project";
+  const tree = deferred<void>();
+  const status = deferred<void>();
+  mocks.refreshTree.mockReturnValue(tree.promise);
+  mocks.refreshChanges.mockReturnValue(status.promise);
+  mocks.fsMutate.mockResolvedValue({
+    completed: [{ path: "new.txt", destination: null }],
+    failures: [],
+  });
+  const store = useFileOperationsStore();
+  const pending = store.run("delete", ["new.txt"]);
+  await vi.waitFor(() => expect(mocks.refreshChanges).toHaveBeenCalledOnce());
+  expect(mocks.fsMutate).toHaveBeenCalledWith(expect.objectContaining({ repoPath: "C:/project" }));
+  tree.resolve();
+  await Promise.resolve();
+  expect(store.busy).toBe(true);
+  expect(useJobsStore().count).toBe(1);
+  status.resolve();
+  await pending;
+  expect(store.busy).toBe(false);
+  expect(useJobsStore().count).toBe(0);
+});
+
+it("still refreshes Git status when the directory refresh fails", async () => {
+  mocks.refreshTree.mockRejectedValue(new Error("directory failed"));
+  await useFileOperationsStore().run("delete", ["new.txt"]);
+  expect(mocks.refreshChanges).toHaveBeenCalledOnce();
+});

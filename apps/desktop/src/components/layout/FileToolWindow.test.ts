@@ -166,7 +166,10 @@ beforeEach(() => {
     tabs: [] as { id: string; path: string }[],
     activeId: null as string | null,
   });
-  mocks.changes = reactive({ snapshot: { repoId: "repo", files: [change("changed.txt")] } });
+  mocks.changes = reactive({
+    snapshot: { repoId: "repo", files: [change("changed.txt")] },
+    refresh: vi.fn(),
+  });
   mocks.operations = reactive({ busy: false, activityTitle: "", run: mocks.operation });
   mocks.revealPath.mockResolvedValue(true);
 });
@@ -177,6 +180,29 @@ afterEach(() => {
   document.body.innerHTML = "";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+it("refreshes Git status with the directory tree so removed files clear folder decorations", async () => {
+  mocks.changes.snapshot.files = [
+    change("src/deleted-new.txt", { indexStatus: "A", worktreeStatus: ".", kind: "added" }),
+  ];
+  mocks.changes.refresh.mockImplementation(async () => {
+    mocks.changes.snapshot.files = [];
+  });
+  create();
+  expect(item("src").attributes("title")).toContain("fileTree.changedCount");
+  await wrapper.get('[aria-label="fileTree.refresh"]').trigger("click");
+  await flushPromises();
+  expect(mocks.tree.refreshExpanded).toHaveBeenCalledOnce();
+  expect(mocks.changes.refresh).toHaveBeenCalledOnce();
+  expect(item("src").attributes("title")).toBe("src");
+});
+
+it("refreshes a plain folder without asking Git for status", async () => {
+  mocks.ws.isRepo = false;
+  create();
+  await wrapper.get('[aria-label="fileTree.refresh"]').trigger("click");
+  expect(mocks.tree.refreshExpanded).toHaveBeenCalledOnce();
+  expect(mocks.changes.refresh).not.toHaveBeenCalled();
 });
 it("keeps multiselection in context menus and copies all selected paths", async () => {
   create();

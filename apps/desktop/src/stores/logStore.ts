@@ -105,9 +105,11 @@ export const useLogStore = defineStore("log", () => {
   const selectedShas = ref<string[]>([]);
   const details = ref<CommitDetails | null>(null);
   const changedFiles = ref<ChangedFile[]>([]);
-  const detailsRequest = shallowRef<{ current: () => boolean; promise: Promise<void> } | null>(
-    null,
-  );
+  const detailsRequest = shallowRef<{
+    current: () => boolean;
+    promise: Promise<void>;
+    cancel: () => void;
+  } | null>(null);
   const detailsFailure = shallowRef<{ current: () => boolean; message: string } | null>(null);
   const detailsLoading = computed(() => detailsRequest.value?.current() ?? false);
   const detailsError = computed(() =>
@@ -120,7 +122,11 @@ export const useLogStore = defineStore("log", () => {
   const showLongEdges = ref(false);
   const indexStatus = ref<IndexStatus | null>(null);
   const goToInput = ref("");
-  let foregroundRequest: { current: () => boolean; promise: Promise<void> } | null = null;
+  let foregroundRequest: {
+    current: () => boolean;
+    promise: Promise<void>;
+    cancel: () => void;
+  } | null = null;
   let navigationRequest: {
     revision: string;
     current: () => boolean;
@@ -145,13 +151,28 @@ export const useLogStore = defineStore("log", () => {
   let disposed = false;
   onScopeDispose(() => {
     disposed = true;
-    ++loadGen;
+    invalidateHistory();
     ++indexGen;
     invalidateSelection();
     emptySelectionIntent = null;
-    foregroundRequest = null;
     indexRebuilds.value = new Set();
   });
+
+  function cancelForegroundWait() {
+    const previous = foregroundRequest;
+    foregroundRequest = null;
+    previous?.cancel();
+  }
+
+  function invalidateHistory() {
+    ++loadGen;
+    cancelForegroundWait();
+    cancelNavigation();
+    loading.value = false;
+    loadingMore.value = false;
+    loadingPrevious.value = false;
+    navigationMiss.value = null;
+  }
 
   function cancelNavigation() {
     const previous = navigationRequest;
@@ -163,11 +184,20 @@ export const useLogStore = defineStore("log", () => {
   function invalidateSelection() {
     cancelNavigation();
     ++selectGen;
+    invalidateDetails();
+  }
+
+  function invalidateDetails() {
     ++detailsGen;
     detailsReady = null;
+    const previous = detailsRequest.value;
     detailsRequest.value = null;
+    previous?.cancel();
     detailsFailure.value = null;
   }
+
+  // Same-focus gestures reuse details; a changed focus releases obsolete callers.
+  watch(selectedSha, invalidateDetails, { flush: "sync" });
 
   function currentRepository() {
     const path = workspace.repoPath;
@@ -180,9 +210,10 @@ export const useLogStore = defineStore("log", () => {
   watch(
     () => [workspace.navigationToken(), workspace.repoId, workspace.isRepo],
     () => {
-      if (!navigationRequest) return;
-      ++loadGen;
-      cancelNavigation();
+      invalidateHistory();
+      invalidateSelection();
+      details.value = null;
+      changedFiles.value = [];
     },
     { flush: "sync" },
   );
@@ -190,8 +221,7 @@ export const useLogStore = defineStore("log", () => {
   watch(
     () => workspace.repoPath,
     () => {
-      ++loadGen;
-      foregroundRequest = null;
+      invalidateHistory();
       invalidateSelection();
       ++indexGen;
       commits.value = [];
@@ -252,22 +282,9 @@ export const useLogStore = defineStore("log", () => {
     return chips;
   });
 
-  watch(
-    () => filterKey(filters.value),
-    () => {
-      ++loadGen;
-      foregroundRequest = null;
-      locating.value = false;
-      cancelNavigation();
-      loading.value = false;
-      loadingMore.value = false;
-      loadingPrevious.value = false;
-      navigationMiss.value = null;
-    },
-    { flush: "sync" },
-  );
+  watch(() => filterKey(filters.value), invalidateHistory, { flush: "sync" });
 
-  async function load(reset = true, background = false, options: { taskOwned?: boolean } = {}) {
+  function load(reset = true, background = false, options: { taskOwned?: boolean } = {}) {
     const label = reset ? (background ? "log.load:refresh" : "log.load:reset") : "log.loadMore";
     const pending = timedAsync(
       label,
@@ -278,6 +295,7 @@ export const useLogStore = defineStore("log", () => {
     const gen = loadGen;
     const repository = currentRepository();
     const repoId = workspace.repoId;
+    const wait = cancellableWait(pending);
     const request = {
       current: () =>
         !disposed &&
@@ -286,22 +304,23 @@ export const useLogStore = defineStore("log", () => {
         workspace.isRepo &&
         workspace.repoId === repoId &&
         loading.value,
-      promise: pending,
+      promise: wait.result.then(() => {}),
+      cancel: wait.cancel,
     };
-    foregroundRequest = request;
-    try {
-      await pending;
-    } finally {
-      // An obsolete read must not release a newer query's shared promise.
+    request.promise = request.promise.finally(() => {
+      // An obsolete wait must not release a newer query's shared promise.
       if (foregroundRequest === request) foregroundRequest = null;
-    }
+    });
+    foregroundRequest = request;
+    // Explicit callers and the workspace opening task await the actual read.
+    return pending;
   }
 
   async function loadInner(reset = true, background = false, taskOwned = false) {
     if (disposed) return;
     const isCurrentRepository = currentRepository();
     if (!workspace.repoPath || !workspace.repoId || !workspace.isRepo) {
-      ++loadGen;
+      invalidateHistory();
       invalidateSelection();
       commits.value = [];
       selectedSha.value = null;
@@ -337,6 +356,7 @@ export const useLogStore = defineStore("log", () => {
       return;
 
     const gen = ++loadGen;
+    cancelForegroundWait();
     cancelNavigation();
     locating.value = false;
     loadingPrevious.value = false;
@@ -661,8 +681,10 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function readSelectedDetails() {
-    const gen = ++detailsGen;
+    invalidateDetails();
+    const gen = detailsGen;
     const path = workspace.repoPath;
+    const repoId = workspace.repoId;
     const target = selectedSha.value;
     const isCurrentRepository = currentRepository();
     details.value = null;
@@ -670,10 +692,15 @@ export const useLogStore = defineStore("log", () => {
     detailsRequest.value = null;
     detailsFailure.value = null;
     detailsReady = null;
-    if (disposed || !path || !target) return;
+    if (disposed || !path || !repoId || !workspace.isRepo || !target) return;
     const current = () =>
-      !disposed && gen === detailsGen && selectedSha.value === target && isCurrentRepository();
-    const request = { current, promise: Promise.resolve() };
+      !disposed &&
+      gen === detailsGen &&
+      selectedSha.value === target &&
+      workspace.isRepo &&
+      workspace.repoId === repoId &&
+      isCurrentRepository();
+    const request = { current, promise: Promise.resolve(), cancel: () => {} };
     detailsRequest.value = request;
     const backend = getBackend();
     const jobs = useJobsStore();
@@ -688,7 +715,7 @@ export const useLogStore = defineStore("log", () => {
       Promise.resolve().then(() => backend.logChangedFiles({ path, sha: target })),
     ] as const;
     void Promise.allSettled(reads).then(() => jobs.finished(job));
-    request.promise = (async () => {
+    const operation = (async () => {
       try {
         const [d, files] = await Promise.all(reads);
         if (!current()) return;
@@ -705,6 +732,9 @@ export const useLogStore = defineStore("log", () => {
         if (detailsRequest.value === request) detailsRequest.value = null;
       }
     })();
+    const wait = cancellableWait(operation);
+    request.cancel = wait.cancel;
+    request.promise = wait.result.then(() => {});
     await request.promise;
   }
 
@@ -730,6 +760,7 @@ export const useLogStore = defineStore("log", () => {
     )
       return;
     const gen = ++loadGen;
+    cancelForegroundWait();
     loadingPrevious.value = true;
     const current = () => !disposed && gen === loadGen && isCurrentRepository();
     const jobs = useJobsStore();
@@ -856,7 +887,13 @@ export const useLogStore = defineStore("log", () => {
   async function applyFilters() {
     if (disposed) return () => false;
     // Explicit load() callers (refresh and repository writes) always read anew.
-    const pending = foregroundRequest?.current() ? foregroundRequest.promise : load(true);
+    let pending = foregroundRequest?.current() ? foregroundRequest.promise : undefined;
+    if (!pending) {
+      const read = load(true);
+      // load creates the shared UI wait synchronously. Invalid/no-op reads
+      // have no foreground request and can simply finish on their own.
+      pending = foregroundRequest?.promise ?? read;
+    }
     const gen = loadGen;
     const repository = currentRepository();
     const repoId = workspace.repoId;
@@ -917,6 +954,7 @@ export const useLogStore = defineStore("log", () => {
     const path = workspace.repoPath;
     if (disposed || !revision || !path || !workspace.repoId) return;
     const gen = ++loadGen;
+    cancelForegroundWait();
     locating.value = true;
     loading.value = false;
     loadingMore.value = false;

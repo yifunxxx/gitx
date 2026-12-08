@@ -6,6 +6,8 @@ Clicking a file **selects** it for a diff or context-menu operation. A **checkbo
 
 **Batch Add to VCS:** Ctrl/⌘-click or Shift-click unversioned files, then right-click a selected row and choose **Add to VCS**. You can also check several unversioned files and right-click one of those checked files to add the checked group; the menu shows the count. An explicit selection of multiple rows takes priority. Right-clicking an unchecked, unselected file adds only that file. Checks in other groups are excluded. `Ctrl+Alt+A` (`⌘+Alt+A` on macOS) follows the same rules and uses checked unversioned files when there is no unversioned row selection. Other context-menu actions continue to use row selection.
 
+**Deleting a newly added file:** In Changelist mode, a successful deletion in File also cancels that file's uncommitted addition in the index, then refreshes Commit and folder markers. Deleting a previously committed file still leaves a pending deletion. Staging mode keeps the index independent. If an older version or an external deletion leaves `AD` (added in the index, deleted in the working tree), right-click that file in Commit and choose **Unstage** to cancel the addition. Refresh only reads status; it never discards staged content. The File refresh button reloads both directories and Git status.
+
 | Mode | Setting | What gets committed |
 | --- | --- | --- |
 | Changelist (default) | Settings → Git, staging mode off | Check the files for this commit; changelists organize changes by task |

@@ -215,7 +215,14 @@ export const useFileOperationsStore = defineStore("fileOperations", () => {
       viewer.fileMutationPending = true;
       let result;
       try {
-        result = await getBackend().fsMutate({ folderPath: folder, operation, items });
+        result = await getBackend().fsMutate({
+          folderPath: folder,
+          operation,
+          items,
+          ...(operation === "delete" && workspace.isRepo && workspace.repoPath
+            ? { repoPath: workspace.repoPath }
+            : {}),
+        });
         diskResultReceived = true;
         // Navigation does not cancel dispatched disk work. Report its source
         // and outcome before any optional view refresh can delay or hide it.
@@ -244,9 +251,13 @@ export const useFileOperationsStore = defineStore("fileOperations", () => {
       if (!current()) return;
       activity.value = { operation, current, phase: "refreshing" };
       jobs.progress(job, { title: t("fileOps.refreshing") });
-      await tree.refreshExpanded();
+      const refreshed = await Promise.allSettled([
+        tree.refreshExpanded(),
+        ...(workspace.isRepo ? [useChangesStore().refresh(true)] : []),
+      ]);
+      const failedRefresh = refreshed.find((result) => result.status === "rejected");
+      if (failedRefresh?.status === "rejected") throw failedRefresh.reason;
       if (!current()) return;
-      if (workspace.isRepo) void useChangesStore().refresh(true);
       if (create && operation === "createFile" && result.completed[0]) {
         activity.value = { operation, current, phase: "opening" };
         jobs.progress(job, { title: t("fileOps.opening") });

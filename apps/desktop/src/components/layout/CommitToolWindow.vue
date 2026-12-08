@@ -117,6 +117,26 @@ const showMessageEditor = computed(() => !layout.commitControlsHidden);
 
 const ctxIsStaged = computed(() => ctxMenu.value?.section === "staged");
 const ctxIsUnversioned = computed(() => ctxMenu.value?.section === "unversioned");
+function onlyDeletedAdditions(paths: string[]) {
+  const files = changes.snapshot?.files ?? [];
+  return (
+    paths.length > 0 &&
+    paths.every((path) =>
+      files.some(
+        (file) =>
+          file.path === path &&
+          file.indexStatus === "A" &&
+          file.worktreeStatus === "D" &&
+          !file.origPath,
+      ),
+    )
+  );
+}
+const ctxCanUnstage = computed(() =>
+  changes.stagingMode
+    ? ctxIsStaged.value
+    : !!ctxMenu.value && !ctxMenu.value.header && onlyDeletedAdditions(ctxMenu.value.target.paths),
+);
 const ctxIsTrackedChange = computed(
   () =>
     !!ctxMenu.value &&
@@ -202,6 +222,7 @@ async function stageSelected(target = captureSelection()) {
 
 async function unstageSelected(target = captureSelection()) {
   if (!target.current() || !target.paths.length) return;
+  if (!target.stagingMode && !onlyDeletedAdditions(target.paths)) return;
   await changes.unstage(target.paths);
   if (target.current())
     toast({ title: t("actions.unstage"), description: `${target.paths.length}` });
@@ -744,7 +765,7 @@ async function runCtx(action: string) {
         </button>
         <button
           role="menuitem"
-          v-if="changes.stagingMode && ctxIsStaged"
+          v-if="ctxCanUnstage"
           type="button"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
           @click="runCtx('unstage')"
