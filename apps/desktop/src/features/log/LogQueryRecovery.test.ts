@@ -52,10 +52,10 @@ const page = (sha?: string) => ({
   truncated: false,
   nextOffset: sha ? 1 : 0,
 });
-function deferred() {
-  let resolve!: (value: ReturnType<typeof page>) => void;
+function deferred<T = ReturnType<typeof page>>() {
+  let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;
-  const promise = new Promise<ReturnType<typeof page>>((done, fail) => {
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
     reject = fail;
   });
@@ -710,5 +710,48 @@ it.each(
   expect(early).toEqual({ finished: 2, loading: kind === "unmount", jobs: 1 });
   expect(log.commits.map((c) => c.sha)).toEqual(kind === "unmount" ? ["result"] : []);
   expect(mocks.scroll).not.toHaveBeenCalled();
+  expect(useJobsStore().count).toBe(0);
+});
+
+it.each(
+  ["selectCommit", "retryCommitDetails"].flatMap((action) =>
+    ["unmount", "reopen"].map((kind) => ({ action, kind })),
+  ),
+)("releases $action on $kind without ending the actual detail task", async ({ action, kind }) => {
+  mocks.backend.logQuery.mockResolvedValueOnce({
+    commits: [commit("a"), commit("b")],
+    nextOffset: 2,
+    truncated: false,
+  });
+  mountView();
+  await settle();
+  const log = useLogStore();
+  if (action === "retryCommitDetails") {
+    mocks.backend.logCommitDetails.mockRejectedValueOnce(new Error("retry me"));
+    await expect(log.select("b")).rejects.toThrow("retry me");
+  }
+  const pending = deferred<ReturnType<typeof commit>>();
+  mocks.backend.logCommitDetails.mockReturnValueOnce(pending.promise);
+  const handler = (
+    wrapper!.vm.$ as unknown as { setupState: Record<string, (sha: string) => Promise<void>> }
+  ).setupState[action]!;
+  let finished = false;
+  const request = handler("b").then(() => {
+    finished = true;
+  });
+  await settle();
+  const active = { finished, jobs: useJobsStore().count };
+  if (kind === "unmount") {
+    wrapper!.unmount();
+    wrapper = undefined;
+  } else mocks.ws.generation++;
+  await settle();
+  const early = { finished, jobs: useJobsStore().count };
+  pending.reject(new Error("late detail failure"));
+  await request;
+  await settle();
+  expect(active).toEqual({ finished: false, jobs: 1 });
+  expect(early).toEqual({ finished: true, jobs: 1 });
+  expect(mocks.toast).not.toHaveBeenCalled();
   expect(useJobsStore().count).toBe(0);
 });

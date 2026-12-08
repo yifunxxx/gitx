@@ -570,9 +570,9 @@ async function selectCommit(sha: string, multi = false, range = false) {
   try {
     if (range) {
       const order = commitNavigation.value.shas.filter((item) => currentCommitShas.value.has(item));
-      await log.select(sha, multi, range, order);
+      await waitForAction(log.select(sha, multi, range, order), source.current);
     } else {
-      await log.select(sha, multi, range);
+      await waitForAction(log.select(sha, multi, range), source.current);
     }
   } catch (error) {
     if (source.current()) toast({ title: t("log.failed"), description: formatErrorMessage(error) });
@@ -580,8 +580,9 @@ async function selectCommit(sha: string, multi = false, range = false) {
 }
 
 async function retryCommitDetails() {
+  const source = captureAction();
   try {
-    await log.retryDetails();
+    await waitForAction(log.retryDetails(), source.current);
   } catch {
     // The current selection's persistent error and retry remain in the panel.
   }
@@ -629,10 +630,12 @@ function onSelectAllKey(event: KeyboardEvent, focusSha = log.selectedSha) {
   event.stopPropagation();
   if (!event.repeat) {
     const source = captureAction();
-    void log.selectAll(commitNavigation.value.shas, focusSha).catch((error) => {
-      if (source.current())
-        toast({ title: t("log.failed"), description: formatErrorMessage(error) });
-    });
+    void waitForAction(log.selectAll(commitNavigation.value.shas, focusSha), source.current).catch(
+      (error) => {
+        if (source.current())
+          toast({ title: t("log.failed"), description: formatErrorMessage(error) });
+      },
+    );
   }
   return true;
 }

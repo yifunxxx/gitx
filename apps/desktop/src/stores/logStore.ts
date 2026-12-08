@@ -105,9 +105,11 @@ export const useLogStore = defineStore("log", () => {
   const selectedShas = ref<string[]>([]);
   const details = ref<CommitDetails | null>(null);
   const changedFiles = ref<ChangedFile[]>([]);
-  const detailsRequest = shallowRef<{ current: () => boolean; promise: Promise<void> } | null>(
-    null,
-  );
+  const detailsRequest = shallowRef<{
+    current: () => boolean;
+    promise: Promise<void>;
+    cancel: () => void;
+  } | null>(null);
   const detailsFailure = shallowRef<{ current: () => boolean; message: string } | null>(null);
   const detailsLoading = computed(() => detailsRequest.value?.current() ?? false);
   const detailsError = computed(() =>
@@ -182,11 +184,20 @@ export const useLogStore = defineStore("log", () => {
   function invalidateSelection() {
     cancelNavigation();
     ++selectGen;
+    invalidateDetails();
+  }
+
+  function invalidateDetails() {
     ++detailsGen;
     detailsReady = null;
+    const previous = detailsRequest.value;
     detailsRequest.value = null;
+    previous?.cancel();
     detailsFailure.value = null;
   }
+
+  // Same-focus gestures reuse details; a changed focus releases obsolete callers.
+  watch(selectedSha, invalidateDetails, { flush: "sync" });
 
   function currentRepository() {
     const path = workspace.repoPath;
@@ -198,7 +209,12 @@ export const useLogStore = defineStore("log", () => {
   // Release UI callers immediately; the backend job still tracks the real read.
   watch(
     () => [workspace.navigationToken(), workspace.repoId, workspace.isRepo],
-    invalidateHistory,
+    () => {
+      invalidateHistory();
+      invalidateSelection();
+      details.value = null;
+      changedFiles.value = [];
+    },
     { flush: "sync" },
   );
 
@@ -665,8 +681,10 @@ export const useLogStore = defineStore("log", () => {
   }
 
   async function readSelectedDetails() {
-    const gen = ++detailsGen;
+    invalidateDetails();
+    const gen = detailsGen;
     const path = workspace.repoPath;
+    const repoId = workspace.repoId;
     const target = selectedSha.value;
     const isCurrentRepository = currentRepository();
     details.value = null;
@@ -674,10 +692,15 @@ export const useLogStore = defineStore("log", () => {
     detailsRequest.value = null;
     detailsFailure.value = null;
     detailsReady = null;
-    if (disposed || !path || !target) return;
+    if (disposed || !path || !repoId || !workspace.isRepo || !target) return;
     const current = () =>
-      !disposed && gen === detailsGen && selectedSha.value === target && isCurrentRepository();
-    const request = { current, promise: Promise.resolve() };
+      !disposed &&
+      gen === detailsGen &&
+      selectedSha.value === target &&
+      workspace.isRepo &&
+      workspace.repoId === repoId &&
+      isCurrentRepository();
+    const request = { current, promise: Promise.resolve(), cancel: () => {} };
     detailsRequest.value = request;
     const backend = getBackend();
     const jobs = useJobsStore();
@@ -692,7 +715,7 @@ export const useLogStore = defineStore("log", () => {
       Promise.resolve().then(() => backend.logChangedFiles({ path, sha: target })),
     ] as const;
     void Promise.allSettled(reads).then(() => jobs.finished(job));
-    request.promise = (async () => {
+    const operation = (async () => {
       try {
         const [d, files] = await Promise.all(reads);
         if (!current()) return;
@@ -709,6 +732,9 @@ export const useLogStore = defineStore("log", () => {
         if (detailsRequest.value === request) detailsRequest.value = null;
       }
     })();
+    const wait = cancellableWait(operation);
+    request.cancel = wait.cancel;
+    request.promise = wait.result.then(() => {});
     await request.promise;
   }
 
