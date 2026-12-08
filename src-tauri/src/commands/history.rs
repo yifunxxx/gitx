@@ -127,6 +127,14 @@ pub struct CheckoutPathReq {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct RollbackNewFileReq {
+    pub repo_id: String,
+    pub path: String,
+    pub file_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct ListRefsReq {
     pub path: String,
 }
@@ -304,6 +312,22 @@ pub async fn checkout_path_from_rev(
         .await?;
     git.checkout_path_from_rev(&cwd, &req.rev, &req.file_path, &cancel)
         .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn rollback_new_file(
+    state: State<'_, AppState>,
+    req: RollbackNewFileReq,
+) -> Result<(), AppError> {
+    let cwd = PathBuf::from(&req.path);
+    let git = state.git.read().await;
+    let cancel = CancellationToken::new();
+    let _permits = state
+        .scheduler
+        .acquire_repo_write(&git, &req.path, &cancel)
+        .await?;
+    git.rollback_new_file(&cwd, &req.file_path, &cancel).await
 }
 
 #[tauri::command]

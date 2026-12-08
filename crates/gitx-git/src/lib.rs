@@ -26,6 +26,7 @@ mod refs_ops;
 mod remote_ops;
 mod rewrite_ops;
 mod rewrite_undo;
+mod rollback_ops;
 mod runner;
 mod scheduler;
 mod shelf_export;

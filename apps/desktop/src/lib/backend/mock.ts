@@ -1188,6 +1188,12 @@ export const mockBackend: Backend = {
     emitConsole("cmd", `git checkout ${req.rev} -- ${req.filePath}`);
     return null;
   },
+  async rollbackNewFile(req) {
+    emitConsole("cmd", `rollback new file -- ${req.filePath}`);
+    const index = files.findIndex((file) => file.path === req.filePath);
+    if (index >= 0) files.splice(index, 1);
+    return null;
+  },
   async listRefs() {
     return ["main", "feature", "v0.1", "origin/main"];
   },

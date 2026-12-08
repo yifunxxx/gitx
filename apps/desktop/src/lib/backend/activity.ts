@@ -32,6 +32,7 @@ export const operationTitles = {
   fileWriteWorktree: "save",
   fsWriteFile: "save",
   checkoutPathFromRev: "restore",
+  rollbackNewFile: "restore",
   mergeRun: "merge",
   mergeAbort: "merge",
   mergeCommit: "merge",

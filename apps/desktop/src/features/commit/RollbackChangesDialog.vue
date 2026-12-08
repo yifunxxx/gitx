@@ -22,7 +22,7 @@ const hadInitial = initial.size > 0;
 const candidateFiles = computed(() => {
   const seen = new Set<string>();
   const out: PathChecklistItem[] = [];
-  for (const file of [...changes.staged, ...changes.unstaged]) {
+  for (const file of [...changes.staged, ...changes.unstaged, ...changes.unversioned]) {
     if (seen.has(file.path)) continue;
     seen.add(file.path);
     out.push({
@@ -37,8 +37,7 @@ const candidateFiles = computed(() => {
 function defaultSelection(files: PathChecklistItem[]): string[] {
   if (!files.length) return [];
   if (hadInitial) {
-    const picked = files.filter((file) => initial.has(file.path)).map((file) => file.path);
-    return picked.length ? picked : files.map((file) => file.path);
+    return files.filter((file) => initial.has(file.path)).map((file) => file.path);
   }
   return files.map((file) => file.path);
 }
@@ -48,9 +47,8 @@ selectedPaths.value = defaultSelection(candidateFiles.value);
 watch(
   candidateFiles,
   (files) => {
-    if (!selectedPaths.value.length && files.length) {
-      selectedPaths.value = defaultSelection(files);
-    }
+    const available = new Set(files.map((file) => file.path));
+    selectedPaths.value = selectedPaths.value.filter((path) => available.has(path));
   },
   { flush: "post" },
 );
@@ -60,7 +58,9 @@ function cancel() {
 }
 function submit() {
   if (!selectedPaths.value.length || !source.current()) return;
-  closeDialog({ paths: [...selectedPaths.value] }, dialogId);
+  const available = new Set(candidateFiles.value.map((file) => file.path));
+  const paths = selectedPaths.value.filter((path) => available.has(path));
+  if (paths.length) closeDialog({ paths }, dialogId);
 }
 </script>
 

@@ -33,6 +33,7 @@ import type {
   BranchUpdateReq,
   ChangedFile,
   CheckoutPathReq,
+  RollbackNewFileReq,
   CloneCheckUrlReq,
   CloneResult,
   CloneRunReq,
@@ -258,6 +259,7 @@ export type Backend = {
   treeList(req: TreeListReq): Promise<TreeEntry[]>;
   blobRead(req: BlobReadReq): Promise<BlobContent>;
   checkoutPathFromRev(req: CheckoutPathReq): Promise<null>;
+  rollbackNewFile(req: RollbackNewFileReq): Promise<null>;
   listRefs(req: ListRefsReq): Promise<string[]>;
   logIndexStatus(req: IndexStatusReq): Promise<IndexStatus>;
   logIndexRebuild(req: IndexRebuildReq): Promise<IndexStatus>;
@@ -438,6 +440,7 @@ export const tauriBackend: Backend = {
   treeList: (req) => commands.treeList(req),
   blobRead: (req) => commands.blobRead(req),
   checkoutPathFromRev: (req) => commands.checkoutPathFromRev(req),
+  rollbackNewFile: (req) => commands.rollbackNewFile(req),
   listRefs: (req) => commands.listRefs(req),
   logIndexStatus: (req) => commands.logIndexStatus(req),
   logIndexRebuild: (req) => commands.logIndexRebuild(req),
