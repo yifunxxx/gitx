@@ -20,6 +20,7 @@ import { useLayoutStore } from "@/stores/layoutStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
+import { useFileTreeStore } from "@/stores/fileTreeStore";
 import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 import { useHistoryStore } from "@/stores/historyStore";
 import { toast } from "@/composables/useToast";
@@ -292,31 +293,64 @@ async function rollbackSelected(target: ChangesTarget) {
     initialPaths: [...target.paths],
   });
   if (!choice?.paths.length || !target.current()) return;
-  const paths = [...choice.paths];
+  const paths = [...new Set(choice.paths)];
+  const candidates = [...changes.staged, ...changes.unstaged, ...changes.unversioned];
+  const newPaths = new Set(
+    candidates
+      .filter(
+        (file) =>
+          paths.includes(file.path) &&
+          !file.origPath &&
+          (file.kind === "untracked" || file.indexStatus === "A" || file.worktreeStatus === "A"),
+      )
+      .map((file) => file.path),
+  );
+  if (newPaths.size) {
+    const confirmed = await confirmDialog({
+      title: t("commitTw.rollbackTitle"),
+      message: t("commitTw.rollbackNewFilesConfirm", { count: newPaths.size }),
+      confirmLabel: t("commitTw.rollbackContinue"),
+      destructive: true,
+    });
+    if (!confirmed || !target.current()) return;
+  }
   const editors = beginWorktreeRestore(target.path, paths);
   try {
     // Freeze the section as well as paths: confirmation may outlive selection.
     if (target.stagingMode && target.section === "staged") {
       const stagedSet = new Set(changes.staged.map((file) => file.path));
-      const stagedPaths = paths.filter((path) => stagedSet.has(path));
+      const stagedPaths = paths.filter((path) => stagedSet.has(path) && !newPaths.has(path));
       if (stagedPaths.length) await changes.unstage(stagedPaths);
     }
     for (const filePath of paths) {
       if (!target.current()) return;
-      await getBackend().checkoutPathFromRev({
-        repoId: target.repoId,
-        path: target.path,
-        rev: "HEAD",
-        filePath,
-      });
+      if (newPaths.has(filePath)) {
+        await getBackend().rollbackNewFile({
+          repoId: target.repoId,
+          path: target.path,
+          filePath,
+        });
+      } else {
+        await getBackend().checkoutPathFromRev({
+          repoId: target.repoId,
+          path: target.path,
+          rev: "HEAD",
+          filePath,
+        });
+      }
       editors.restored(filePath);
     }
   } finally {
     editors.release();
+    if (target.current()) {
+      await Promise.allSettled([
+        changes.refresh(),
+        ...(newPaths.size ? [useFileTreeStore().refreshExpanded()] : []),
+      ]);
+    }
   }
   if (!target.current()) return;
   toast({ title: t("commitTw.rollbackDone"), description: `${paths.length}` });
-  await changes.refresh();
 }
 
 async function moveToChangelistSelected(target: ChangesTarget) {
@@ -746,7 +780,7 @@ async function runCtx(action: string) {
         </button>
         <button
           role="menuitem"
-          v-if="ctxIsTrackedChange"
+          v-if="ctxIsTrackedChange || ctxIsUnversioned"
           type="button"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
           @click="runCtx('rollback')"

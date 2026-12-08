@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   prompt: vi.fn(),
   checkout: vi.fn(),
+  deleteNew: vi.fn(),
+  refreshTree: vi.fn(),
   toast: vi.fn(),
   open: vi.fn(),
   patch: vi.fn(),
@@ -39,6 +41,9 @@ vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => mocks.layout }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({ refreshOpState: vi.fn() }) }));
 vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({}) }));
 vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => mocks.files }));
+vi.mock("@/stores/fileTreeStore", () => ({
+  useFileTreeStore: () => ({ refreshExpanded: mocks.refreshTree }),
+}));
 vi.mock("@/stores/conflictsStore", () => ({ useConflictsStore: () => mocks.conflicts }));
 vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
@@ -49,7 +54,9 @@ vi.mock("@/composables/useConfirm", () => ({
   promptDialog: mocks.prompt,
 }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: mocks.dialog }));
-vi.mock("@/lib/backend", () => ({ getBackend: () => ({ checkoutPathFromRev: mocks.checkout }) }));
+vi.mock("@/lib/backend", () => ({
+  getBackend: () => ({ checkoutPathFromRev: mocks.checkout, rollbackNewFile: mocks.deleteNew }),
+}));
 vi.mock("@/actions", () => ({ runAction: mocks.patch }));
 vi.mock("@/lib/utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/utils")>()),
@@ -337,6 +344,170 @@ it("retains failed rollback buffers, closes successful ones, and releases the sh
   expect(mocks.toast).toHaveBeenCalledWith(
     expect.objectContaining({ title: "second file locked" }),
   );
+});
+
+function newFile(path: string, indexStatus = "A", worktreeStatus = ".") {
+  return {
+    path,
+    indexStatus,
+    worktreeStatus,
+    kind: indexStatus === "?" ? "untracked" : "added",
+    origPath: null,
+  };
+}
+
+it.each([true, false])(
+  "requires deletion confirmation before any mixed rollback writes (staging=%s)",
+  async (staging) => {
+    mocks.changes.stagingMode = staging;
+    mocks.changes.selectedSection = staging ? "staged" : "changelist:default";
+    mocks.changes.staged = [newFile("first.txt"), { path: "second.txt", indexStatus: "M" }];
+    mocks.dialog.mockResolvedValue({ paths: ["first.txt", "second.txt"] });
+    const answer = deferred<boolean>();
+    mocks.confirm.mockReturnValue(answer.promise);
+    await openMenu();
+    await click("commitTw.rollback");
+    expect(mocks.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "commitTw.rollbackNewFilesConfirm",
+        confirmLabel: "commitTw.rollbackContinue",
+        destructive: true,
+      }),
+    );
+    expect(mocks.changes.unstage).not.toHaveBeenCalled();
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(mocks.deleteNew).not.toHaveBeenCalled();
+    answer.resolve(false);
+    await flushPromises();
+    expect(mocks.changes.unstage).not.toHaveBeenCalled();
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(mocks.deleteNew).not.toHaveBeenCalled();
+  },
+);
+
+it.each([true, false])(
+  "continues by deleting new files and restoring existing files (staging=%s)",
+  async (staging) => {
+    mocks.changes.stagingMode = staging;
+    mocks.changes.selectedSection = staging ? "staged" : "changelist:default";
+    mocks.changes.staged = [newFile("first.txt"), { path: "second.txt", indexStatus: "M" }];
+    mocks.dialog.mockResolvedValue({ paths: ["first.txt", "second.txt", "first.txt"] });
+    await openMenu();
+    await click("commitTw.rollback");
+    expect(mocks.deleteNew).toHaveBeenCalledExactlyOnceWith({
+      repoId: "A",
+      path: "A",
+      filePath: "first.txt",
+    });
+    expect(mocks.checkout).toHaveBeenCalledExactlyOnceWith({
+      repoId: "A",
+      path: "A",
+      rev: "HEAD",
+      filePath: "second.txt",
+    });
+    if (staging) expect(mocks.changes.unstage).toHaveBeenCalledExactlyOnceWith(["second.txt"]);
+    else expect(mocks.changes.unstage).not.toHaveBeenCalled();
+    expect(mocks.refreshTree).toHaveBeenCalledOnce();
+    expect(mocks.files.fileMutationPending).toBe(false);
+  },
+);
+
+it.each([
+  ["?", "?"],
+  ["A", "M"],
+  ["A", "D"],
+  [".", "A"],
+])(
+  "deletes confirmed new files with status %s%s without a HEAD checkout",
+  async (index, worktree) => {
+    const file = newFile("first.txt", index, worktree);
+    mocks.changes.staged = index === "A" ? [file] : [];
+    mocks.changes.unstaged = index === "." ? [file] : [];
+    mocks.changes.unversioned = index === "?" ? [file] : [];
+    mocks.changes.selectedPaths = ["first.txt"];
+    mocks.changes.selectedSection = index === "?" ? "unversioned" : "unstaged";
+    mocks.dialog.mockResolvedValue({ paths: ["first.txt"] });
+    await openMenu();
+    await click("commitTw.rollback");
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+    expect(mocks.deleteNew).toHaveBeenCalledOnce();
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(mocks.changes.unstage).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["navigation", "roundtrip", "unmount", "draft"])(
+  "preserves files when %s happens during the deletion confirmation",
+  async (reason) => {
+    mocks.changes.staged = [newFile("first.txt")];
+    mocks.dialog.mockResolvedValue({ paths: ["first.txt"] });
+    const answer = deferred<boolean>();
+    mocks.confirm.mockReturnValue(answer.promise);
+    await openMenu();
+    await click("commitTw.rollback");
+    if (reason === "navigation") mocks.ws.generation++;
+    if (reason === "roundtrip") {
+      mocks.ws.repoPath = "B";
+      mocks.ws.repoPath = "A";
+    }
+    if (reason === "unmount") wrapper.unmount();
+    if (reason === "draft") mocks.files.tabs = [{ id: "draft", path: "first.txt", dirty: true }];
+    answer.resolve(true);
+    await flushPromises();
+    expect(mocks.deleteNew).not.toHaveBeenCalled();
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(mocks.changes.unstage).not.toHaveBeenCalled();
+  },
+);
+
+it("only deletes the files selected in the dialog even if the selection changes during confirmation", async () => {
+  mocks.changes.staged = [newFile("first.txt"), newFile("second.txt")];
+  mocks.dialog.mockResolvedValue({ paths: ["second.txt"] });
+  const answer = deferred<boolean>();
+  mocks.confirm.mockReturnValue(answer.promise);
+  await openMenu();
+  await click("commitTw.rollback");
+  mocks.changes.selectedPaths = ["first.txt"];
+  answer.resolve(true);
+  await flushPromises();
+  expect(mocks.deleteNew).toHaveBeenCalledExactlyOnceWith({
+    repoId: "A",
+    path: "A",
+    filePath: "second.txt",
+  });
+});
+
+it("keeps a failed deletion buffer and refreshes partial rollback results", async () => {
+  mocks.changes.staged = [newFile("first.txt"), newFile("second.txt")];
+  mocks.files.tabs = ["first.txt", "second.txt"].map((path) => ({
+    id: path,
+    path,
+    text: "keep",
+    dirty: false,
+  }));
+  mocks.dialog.mockResolvedValue({ paths: ["first.txt", "second.txt"] });
+  mocks.deleteNew.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("index locked"));
+  await openMenu();
+  mocks.changes.refresh.mockClear();
+  await click("commitTw.rollback");
+  expect(mocks.files.tabs.map((tab: any) => tab.path)).toEqual(["second.txt"]);
+  expect(mocks.files.fileMutationPending).toBe(false);
+  expect(mocks.changes.refresh).toHaveBeenCalledOnce();
+  expect(mocks.refreshTree).toHaveBeenCalledOnce();
+  expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "index locked" }));
+  expect(mocks.toast).not.toHaveBeenCalledWith(
+    expect.objectContaining({ title: "commitTw.rollbackDone" }),
+  );
+});
+
+it("does not ask to delete new files that were deselected", async () => {
+  mocks.changes.staged = [newFile("first.txt"), { path: "second.txt", indexStatus: "M" }];
+  mocks.dialog.mockResolvedValue({ paths: ["second.txt"] });
+  await openMenu();
+  await click("commitTw.rollback");
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  expect(mocks.deleteNew).not.toHaveBeenCalled();
+  expect(mocks.checkout).toHaveBeenCalledOnce();
 });
 
 it("cancels untracking when its confirmation is dismissed", async () => {

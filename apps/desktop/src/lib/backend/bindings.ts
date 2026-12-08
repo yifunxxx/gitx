@@ -216,6 +216,9 @@ export const commands = {
   async checkoutPathFromRev(req: CheckoutPathReq): Promise<null> {
     return await TAURI_INVOKE("checkout_path_from_rev", { req });
   },
+  async rollbackNewFile(req: RollbackNewFileReq): Promise<null> {
+    return await TAURI_INVOKE("rollback_new_file", { req });
+  },
   async listRefs(req: ListRefsReq): Promise<string[]> {
     return await TAURI_INVOKE("list_refs", { req });
   },
@@ -1725,6 +1728,7 @@ export type RewriteResult = {
   undoHead?: RewriteHead | null;
 };
 export type RmCachedReq = { path: string; paths: string[]; addToGitignore?: boolean };
+export type RollbackNewFileReq = { repoId: string; path: string; filePath: string };
 export type ShelfCreateReq = {
   path: string;
   message: string;

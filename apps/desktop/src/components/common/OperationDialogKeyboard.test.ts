@@ -80,6 +80,7 @@ beforeEach(() => {
     changed: [file],
     staged: [],
     unstaged: [file],
+    unversioned: [],
     changelists: { lists: [{ id: "default", name: "Changes", active: true }] },
   });
   mocks.conflicts = reactive({

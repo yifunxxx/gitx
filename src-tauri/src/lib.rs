@@ -33,7 +33,7 @@ use commands::filesystem_search::{fs_cancel_search, fs_search_files};
 use commands::history::{
     blame_file, blob_read, checkout_path_from_rev, file_history, list_refs, log_changed_files,
     log_commit_details, log_index_rebuild, log_index_status, log_locate, log_query,
-    revision_resolve, tree_list,
+    revision_resolve, rollback_new_file, tree_list,
 };
 use commands::ignore::{exclude_open, ignore_add, ignore_suggest_patterns, rm_cached};
 use commands::index_ops::{
@@ -160,6 +160,7 @@ pub fn run() {
             tree_list,
             blob_read,
             checkout_path_from_rev,
+            rollback_new_file,
             list_refs,
             log_index_status,
             log_index_rebuild,
