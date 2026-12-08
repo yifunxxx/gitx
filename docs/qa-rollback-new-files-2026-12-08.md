@@ -30,6 +30,7 @@
 - Windows 专用配置、独立 WebView 数据目录及真实 Git 夹具验收。首轮构建中，从暂存新增 SQL 的右键 Rollback 进入选择器后显示“本次回滚包含 1 个新建文件，回滚会删除这些文件。是否继续？”。点击取消后，磁盘内容、Git 状态和索引 SHA256 均保持；再次进入并继续后，SQL 文件及索引项删除，未选择的 tracked.txt 修改和 new-note.sql 保留。证据为 `native-confirm`、`native-cancelled`、`native-staged-deleted` 的 JSON/截图。
 - 补齐冲突保护和选择器刷新保护后的最终构建，从未跟踪 new-note.sql 的入口选择它与 tracked.txt 两项；确认准确显示 1 个新建文件，继续后新文件删除、tracked.txt 恢复 `original\n`，Commit 显示“没有本地变更”，真实 status 为空，HEAD 保持 `223e2ffab4f4c4662a96790aaa7e41775bb567ab`。证据为 `native-final-mixed-confirm`、`native-final-mixed-done` 及 `native-final-assertions.json`。首轮原生覆盖暂存新增项的取消/继续，最终原生覆盖未跟踪与已修改项的混合回滚；各状态组合由真实 Git 回归覆盖。
 - 两轮各 7 个记录的进程身份均退出，最终调试端口 9485 关闭；专用 settings 已归档移除。用户 settings SHA256 保持 `9bc9274864a692fa2f25dfbc4fa38292e3b5373cf2d900f95323864b7583eb06`。最终测试 EXE SHA256 为 `97dee8e8d4e4eff55bee6f9f191b42c2db775fbcce4f51db27d0b0580f5f7a7d`。
-- 提交前再次 fetch 成功，master `6642ef7539856cdcc07410ecfc557afcd9ff6eb2` ff-only 确认无新增；旧交付分支已合并删除，本项远端分支尚未创建。准备独立提交并推送 `codex/rollback-new-files`。
+- 功能提交前再次 fetch 成功，master `6642ef7539856cdcc07410ecfc557afcd9ff6eb2` ff-only 确认无新增；旧交付分支已合并删除。功能已独立提交为 `001032adcfe1853b0d436d5973d41f8351e2a914`，首次 push 连接重置，第二次成功创建远端 `codex/rollback-new-files`；独立 GitHub 引用 API 确认完整 SHA 一致。精确 CI `48006194224` 已启动；补记时尚在运行，不计为通过。
+- 交付后两次 ls-remote、两次补记 fetch 遇 443 超时；重新解析 DNS 后，第三次补记 fetch 及 master/交付分支 ff-only 均成功，独立 ls-remote 再次确认完整 SHA 一致。命令级地址映射不修改持久配置，失败期间只继续本项交付记录与同步重试，未开始下一优化。
 
 本轮新增并解决 QA273。代码、自动测试及上述原生流程已验收，用户安装版未更新，项目原长期 QA 事项继续；不以测试数量表示整体 QA 完成度。
