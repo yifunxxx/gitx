@@ -212,6 +212,8 @@ export const useLogStore = defineStore("log", () => {
     () => {
       invalidateHistory();
       invalidateSelection();
+      ++indexGen;
+      indexStatus.value = null;
       details.value = null;
       changedFiles.value = [];
     },
@@ -1022,12 +1024,17 @@ export const useLogStore = defineStore("log", () => {
     const path = workspace.repoPath;
     // A read taken while rebuilding may still see the previous index. The
     // rebuild result owns publication until it finishes for this repository.
-    if (disposed || !path || rebuildingIndex.value) return;
+    if (disposed || !path || !workspace.isRepo || rebuildingIndex.value) return;
     const gen = ++indexGen;
-    const load = loadGen;
+    const repoId = workspace.repoId;
     const isCurrentRepository = currentRepository();
+    // Index metadata describes the repository, not the filtered history window.
     const current = () =>
-      !disposed && gen === indexGen && load === loadGen && isCurrentRepository();
+      !disposed &&
+      gen === indexGen &&
+      isCurrentRepository() &&
+      workspace.isRepo &&
+      workspace.repoId === repoId;
     try {
       const result = await getBackend().logIndexStatus({ path });
       if (current()) indexStatus.value = result;
@@ -1043,9 +1050,15 @@ export const useLogStore = defineStore("log", () => {
     if (indexRebuilds.value.has(key)) return;
     indexRebuilds.value = new Set([...indexRebuilds.value, key]);
     const gen = ++indexGen;
+    const repoId = workspace.repoId;
     const isCurrentRepository = currentRepository();
     // The index belongs to the repository, independently of Log filters/pages.
-    const current = () => !disposed && gen === indexGen && isCurrentRepository();
+    const current = () =>
+      !disposed &&
+      gen === indexGen &&
+      isCurrentRepository() &&
+      workspace.isRepo &&
+      workspace.repoId === repoId;
     try {
       const result = await getBackend().logIndexRebuild({ path });
       if (current()) indexStatus.value = result;
