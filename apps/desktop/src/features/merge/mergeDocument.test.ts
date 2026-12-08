@@ -8,7 +8,6 @@ import {
   decideMergeSide,
   mergeRanges,
   pendingMergeCount,
-  confirmManualRange,
   syncMergeText,
   decideAllMergeSide,
 } from "./mergeDocument";
@@ -108,17 +107,14 @@ it("preserves unrelated hand edits, mixed line endings, blanks and no final newl
   expect(sourceText(e.state)).toBe("prefix\r\n\r\nbase\r\ntail");
 });
 
-it("does not overwrite a manually edited conflict and explicitly confirms that result", () => {
+it("does not overwrite a manually edited conflict and saves that result without another confirmation", () => {
   const e = editor(model(block(), equal("tail")));
   e.state = syncMergeText(e.state, "manual\n\ntail");
   expect(e.choose(0, "ours", "accept")).toBeNull();
   expect(sourceText(e.state)).toBe("manual\n\ntail");
-  const spec = confirmManualRange(e.state, 0)!;
-  e.state = e.state.update(spec).state;
   expect(pendingMergeCount(e.state)).toBe(0);
   undo(e.view);
   expect(pendingMergeCount(e.state)).toBe(1);
-  undo(e.view);
   expect(e.state.field(mergeRanges)[0]!.manual).toBe(false);
 });
 

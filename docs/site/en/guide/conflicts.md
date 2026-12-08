@@ -44,10 +44,10 @@ If restoration fails, inspect Stash/Shelf, conflicts, and the state banner while
 
 1. Use the state banner or **Resolve Conflicts** to open the file list.
 2. Select a text file and open the **Merge** editor.
-3. The side panes are sources; the middle pane is the editable result. Read their branch/commit labels first. During rebase, Yours/Theirs can differ from your intuitive interpretation.
+3. The side panes are read-only; the middle pane is the editable result. Read their branch/commit labels first. During rebase, Yours/Theirs can differ from your intuitive interpretation.
 4. For each block, use the side arrow to **accept that side**, or X to **ignore that side**. Decisions are independent. To include both sides, accept them in the intended order and review the result.
-5. Edit the middle result manually when needed. Replacing an existing manual result can require confirmation; you can keep manual content.
-6. Navigate with Previous/Next or `Shift+F7` / `F7`. Undo/Redo reverses edits or choices.
+5. Edit the middle result directly. Conflicts touched by an edit are treated as resolved without another per-block confirmation. Individual and bulk acceptance preserve manual blocks; undo their manual edits first to choose a source again. Untouched conflicts still need a decision.
+6. Navigate with Previous/Next or `Shift+F7` / `F7`. **Locate unresolved conflict** jumps to a block that still prevents saving. Undo/Redo restores both text and resolution status.
 7. Check the remaining-block count and the whole result, then click **Save and mark resolved**.
 8. Return to the file list, verify all files are resolved, and continue the merge, rebase, or cherry-pick.
 

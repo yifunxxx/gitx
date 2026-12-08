@@ -27,7 +27,6 @@ export type MergeRange = {
   theirs: MergeChoice;
   order: MergeSide[];
   manual: boolean;
-  confirmed: boolean;
 };
 export const mergeViewConfig = new Compartment();
 function mapRanges(ranges: readonly MergeRange[], changes: ChangeDesc) {
@@ -47,10 +46,25 @@ export const mergeRanges = StateField.define<readonly MergeRange[]>({
     return ranges.map((range) => {
       let touched = false;
       tr.changes.iterChangedRanges((from, to) => {
-        if (
-          from === to ? from >= range.from && from <= range.to : from < range.to && to > range.from
-        )
-          touched = true;
+        if (from === to) {
+          // A line boundary belongs to the following block. Appending to an
+          // unterminated final line still edits that line's conflict.
+          touched ||=
+            from >= range.from &&
+            (from < range.to ||
+              (from === range.to &&
+                (range.from === range.to ||
+                  (from === tr.startState.doc.length &&
+                    tr.startState.doc.lineAt(from).from < from))));
+        } else if (range.from === range.to) {
+          // Empty-base conflicts have no characters to intersect. Include
+          // their anchor when replacing the containing text, including EOF.
+          touched ||=
+            from <= range.from &&
+            (to > range.from || (to === range.from && to === tr.startState.doc.length));
+        } else {
+          touched ||= from < range.to && to > range.from;
+        }
       });
       const from = tr.changes.mapPos(range.from, touched ? -1 : 1);
       return {
@@ -58,7 +72,6 @@ export const mergeRanges = StateField.define<readonly MergeRange[]>({
         from,
         to: Math.max(from, tr.changes.mapPos(range.to, touched ? 1 : -1)),
         manual: range.manual || touched,
-        confirmed: touched ? false : range.confirmed,
       };
     });
   },
@@ -84,7 +97,6 @@ export function createMergeState(merge: Merge3Result) {
         theirs: "pending",
         order: [],
         manual: false,
-        confirmed: false,
       });
     offset += length;
   }
@@ -105,7 +117,7 @@ export function createMergeState(merge: Merge3Result) {
   });
 }
 export const rangePending = (range: MergeRange) =>
-  range.manual ? !range.confirmed : range.ours === "pending" || range.theirs === "pending";
+  !range.manual && (range.ours === "pending" || range.theirs === "pending");
 export const pendingMergeCount = (state: EditorState) =>
   state.field(mergeRanges).filter(rangePending).length;
 export const hasMergeDecisions = (state: EditorState) =>
@@ -162,17 +174,6 @@ export function decideMergeSide(
   };
 }
 
-export function confirmManualRange(state: EditorState, index: number): TransactionSpec | null {
-  const current = state.field(mergeRanges).find((r) => r.index === index);
-  if (!current?.manual || current.confirmed) return null;
-  return {
-    effects: restoreRanges.of(
-      state.field(mergeRanges).map((r) => (r.index === index ? { ...r, confirmed: true } : r)),
-    ),
-    annotations: [isolateHistory.of("full"), Transaction.userEvent.of("input.merge")],
-  };
-}
-
 /** Bulk acceptance is one transaction and one undo step, even for large merges. */
 export function decideAllMergeSide(
   state: EditorState,
@@ -185,7 +186,7 @@ export function decideAllMergeSide(
   let delta = 0;
   for (const range of state.field(mergeRanges)) {
     const from = range.from + delta;
-    if (!rangePending(range) || range.manual) {
+    if (!rangePending(range)) {
       ranges.push({ ...range, from, to: range.to + delta });
       continue;
     }

@@ -367,7 +367,7 @@
     "acceptRight": "Accept all right",
     "saving": "Saving…",
     "saveResolved": "Save and mark resolved",
-    "unresolvedMarkers": "Resolve the remaining conflicts or confirm that the manual results should be kept.",
+    "unresolvedMarkers": "Resolve the remaining conflicts and remove conflict markers from the result. Manually edited blocks are treated as resolved.",
     "manuallyEdited": "This block was edited manually. Finish resolving it in the result editor.",
     "resolvedFile": "Resolved {path}",
     "changesFrom": "Changes from {branch}",
@@ -453,8 +453,8 @@
     "undo": "Undo (Ctrl+Z)",
     "redo": "Redo (Ctrl+Shift+Z)",
     "inlineHint": "Arrows accept, × ignores. Accept both to combine; ignore both to keep the base. Non-conflicting changes are merged automatically.",
-    "manualHint": "This block has manual edits; replacement actions are disabled.",
-    "keepManual": "Keep this manual result"
+    "manualHint": "{count} block(s) handled manually. Saving keeps the current result; arrows cannot overwrite manual edits.",
+    "locatePending": "Locate unresolved conflict"
   },
   "toolWindows": {
     "file": "File",

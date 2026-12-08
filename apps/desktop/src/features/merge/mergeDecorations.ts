@@ -62,12 +62,11 @@ export const resultHighlights = highlightPlugin((view) =>
   view.state.field(mergeRanges).map((r) => ({
     from: r.from,
     to: r.to,
-    className:
-      r.manual && !r.confirmed
-        ? "cm-merge-manual"
-        : rangePending(r)
-          ? "cm-merge-pending"
-          : "cm-merge-accepted",
+    className: r.manual
+      ? "cm-merge-manual"
+      : rangePending(r)
+        ? "cm-merge-pending"
+        : "cm-merge-accepted",
   })),
 );
 
@@ -173,8 +172,9 @@ export function sourceDecorations(
     markers.set(anchor, group);
     colored.push({
       ...pos,
-      className:
-        range[side] === "accept"
+      className: range.manual
+        ? "cm-merge-manual"
+        : range[side] === "accept"
           ? "cm-merge-accepted"
           : range[side] === "ignore"
             ? "cm-merge-ignored"

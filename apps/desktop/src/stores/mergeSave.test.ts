@@ -3,12 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { reactive } from "vue";
 import { useConflictsStore } from "./conflictsStore";
 import type { ConflictEntry, Merge3Result } from "@/lib/backend";
-import {
-  syncMergeText,
-  confirmManualRange,
-  mergeRanges,
-  pendingMergeCount,
-} from "@/features/merge/mergeDocument";
+import { syncMergeText, pendingMergeCount } from "@/features/merge/mergeDocument";
 
 const mocks = vi.hoisted(() => ({
   ws: {} as { repoPath: string; repoId: string; isRepo: boolean; navigationToken: () => number },
@@ -63,11 +58,7 @@ const merge: Merge3Result = {
 };
 function keepManual(store: ReturnType<typeof useConflictsStore>, id: string, text: string) {
   const tab = store.mergeTabs.find((t) => t.id === id)!;
-  let state = syncMergeText(tab.mergeState, text);
-  for (const range of state.field(mergeRanges)) {
-    const spec = confirmManualRange(state, range.index);
-    if (spec) state = state.update(spec).state;
-  }
+  const state = syncMergeText(tab.mergeState, text);
   store.updateMergeState(id, state);
 }
 const deferred = <T>() => {
@@ -114,7 +105,7 @@ it("does not overwrite a manually resolved block when its old accept button is c
   expect(tab.error).toBe("merge.manuallyEdited");
 });
 
-it("blocks pending decisions and deduplicates saving after explicit manual resolution", async () => {
+it("blocks untouched decisions and deduplicates saving after manual editing", async () => {
   const store = useConflictsStore();
   await store.openMerge(entry);
   const tab = store.mergeTabs[0]!;
@@ -141,6 +132,50 @@ it("keeps the edited result available when saving fails", async () => {
   expect(store.mergeTabs[0]?.resultText).toBe("keep this draft");
   expect(tab.error).toContain("disk failure");
   expect(tab.saving).toBe(false);
+  expect(await store.applyMergeResult(tab.id)).toBe(true);
+  expect(mocks.backend.conflictSaveResult).toHaveBeenLastCalledWith({
+    path: "A",
+    filePath: "conflict.txt",
+    content: "keep this draft",
+  });
+});
+
+it.each(["manual\r\n\r\nresult", ""])(
+  "saves the exact manually replaced result %j without confirmation",
+  async (text) => {
+    const store = useConflictsStore();
+    await store.openMerge(entry);
+    const tab = store.mergeTabs[0]!;
+    keepManual(store, tab.id, text);
+    expect(await store.applyMergeResult(tab.id)).toBe(true);
+    expect(mocks.backend.conflictSaveResult).toHaveBeenCalledWith({
+      path: "A",
+      filePath: "conflict.txt",
+      content: text,
+    });
+  },
+);
+
+it("still rejects pasted conflict markers after the corresponding blocks are manually handled", async () => {
+  const store = useConflictsStore();
+  await store.openMerge(entry);
+  const tab = store.mergeTabs[0]!;
+  keepManual(store, tab.id, "<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n");
+  expect(pendingMergeCount(tab.mergeState)).toBe(0);
+  expect(await store.applyMergeResult(tab.id)).toBe(false);
+  expect(mocks.backend.conflictSaveResult).not.toHaveBeenCalled();
+  expect(tab.error).toBe("merge.unresolvedMarkers");
+  expect(store.mergeTabs).toHaveLength(1);
+});
+
+it("does not allow an edit outside the conflicts to bypass their pending decisions", async () => {
+  const store = useConflictsStore();
+  await store.openMerge(entry);
+  const tab = store.mergeTabs[0]!;
+  keepManual(store, tab.id, tab.resultText.replace("prefix", "manual prefix"));
+  expect(pendingMergeCount(tab.mergeState)).toBe(2);
+  expect(await store.applyMergeResult(tab.id)).toBe(false);
+  expect(mocks.backend.conflictSaveResult).not.toHaveBeenCalled();
 });
 
 it("ignores a completed save from an earlier A → B → A repository session", async () => {
