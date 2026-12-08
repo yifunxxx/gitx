@@ -214,6 +214,7 @@ impl GitRunner {
         )
         .kind(OpKind::Write)
         .git_bin(self.git_bin.clone())
+        .env("GIT_LITERAL_PATHSPECS", "1")
         .stdin(stdin.clone());
         match self.run(inv, cancel).await {
             Ok(_) => Ok(()),
@@ -231,6 +232,7 @@ impl GitRunner {
                 )
                 .kind(OpKind::Write)
                 .git_bin(self.git_bin.clone())
+                .env("GIT_LITERAL_PATHSPECS", "1")
                 .stdin(stdin);
                 self.run(inv, cancel).await?;
                 Ok(())

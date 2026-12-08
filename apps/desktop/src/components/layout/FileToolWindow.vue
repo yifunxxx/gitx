@@ -117,6 +117,11 @@ const folderChanges = computed(() =>
     : new Map<string, number>(),
 );
 
+async function refreshFiles() {
+  // The tree and its Git decorations have independent data sources.
+  await Promise.all([files.refreshExpanded(), ...(workspace.isRepo ? [changes.refresh()] : [])]);
+}
+
 function repoPath(row: FileRow) {
   const repository = owner(row);
   if (repository && repository.id !== workspace.repoId) return null;
@@ -629,7 +634,7 @@ function drop(event: DragEvent, row?: FileRow) {
           :title="t('fileTree.refresh')"
           :aria-label="t('fileTree.refresh')"
           :disabled="!workspace.folderPath || files.loading"
-          @click="files.refreshExpanded()"
+          @click="refreshFiles()"
         >
           <RefreshCw class="h-3.5 w-3.5" :class="files.loading ? 'animate-spin' : ''" />
         </button>

@@ -80,6 +80,66 @@ beforeEach(() => {
   });
 });
 afterEach(() => wrapper.unmount());
+
+it("offers Unstage for a deleted addition in changelist mode to clear existing remnants", async () => {
+  mocks.changes.snapshot = {
+    files: [{ path: "first.txt", indexStatus: "A", worktreeStatus: "D", origPath: null }],
+  };
+  mocks.changes.pathsForSection = () => ["first.txt"];
+  mocks.changes.unstage = vi.fn();
+  wrapper.findComponent(ChangesTree).vm.$emit("context", {
+    path: "first.txt",
+    section: "changelist:default",
+    x: 10,
+    y: 10,
+    header: false,
+  });
+  await flushPromises();
+  const action = wrapper.findAll("button").find((button) => button.text() === "actions.unstage");
+  expect(action).toBeDefined();
+  await action!.trigger("click");
+  expect(mocks.changes.unstage).toHaveBeenCalledWith(["first.txt"]);
+});
+
+it.each([
+  { indexStatus: "A", worktreeStatus: ".", origPath: null },
+  { indexStatus: "M", worktreeStatus: "D", origPath: null },
+  { indexStatus: "R", worktreeStatus: "D", origPath: "old.txt" },
+])("does not offer deleted-addition cleanup for %j", async (file) => {
+  mocks.changes.snapshot = { files: [{ path: "first.txt", ...file }] };
+  mocks.changes.pathsForSection = () => ["first.txt"];
+  wrapper.findComponent(ChangesTree).vm.$emit("context", {
+    path: "first.txt",
+    section: "changelist:default",
+    x: 10,
+    y: 10,
+    header: false,
+  });
+  await flushPromises();
+  expect(wrapper.findAll("button").some((button) => button.text() === "actions.unstage")).toBe(
+    false,
+  );
+});
+it("rechecks deleted additions before using an already-open Unstage menu", async () => {
+  mocks.changes.snapshot = {
+    files: [{ path: "first.txt", indexStatus: "A", worktreeStatus: "D", origPath: null }],
+  };
+  mocks.changes.pathsForSection = () => ["first.txt"];
+  mocks.changes.unstage = vi.fn();
+  wrapper.findComponent(ChangesTree).vm.$emit("context", {
+    path: "first.txt",
+    section: "changelist:default",
+    x: 10,
+    y: 10,
+    header: false,
+  });
+  await flushPromises();
+  const action = wrapper.findAll("button").find((button) => button.text() === "actions.unstage")!;
+  mocks.changes.snapshot.files[0].worktreeStatus = ".";
+  await action.trigger("click");
+  expect(mocks.changes.unstage).not.toHaveBeenCalled();
+});
+
 const clickNew = () =>
   wrapper
     .findAll("button")

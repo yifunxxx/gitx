@@ -1120,7 +1120,15 @@ export type FixupIntoReq = {
 export type FsCancelSearchReq = { sessionId: string; generation: number };
 export type FsEntry = { name: string; path: string; kind: FsEntryKind };
 export type FsEntryKind = "file" | "directory";
-export type FsMutateReq = { folderPath: string; operation: FsOperation; items: FsMutation[] };
+export type FsMutateReq = {
+  folderPath: string;
+  operation: FsOperation;
+  items: FsMutation[];
+  /**
+   * Active repository for cancelling additions deleted in changelist mode.
+   */
+  repoPath?: string | null;
+};
 export type FsMutateResult = { completed: FsMutation[]; failures: FsMutationFailure[] };
 export type FsMutation = {
   path: string;
