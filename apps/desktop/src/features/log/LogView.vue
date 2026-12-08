@@ -43,6 +43,7 @@ import {
 } from "./graphLayout";
 import { buildLogTreeRows, logTreeRowKey, type LogTreeRow } from "./buildLogTreeRows";
 import { timedSync } from "@/lib/longTaskLog";
+import { cancellableWait } from "@/lib/cancellableWait";
 
 const { t } = useI18n();
 const log = useLogStore();
@@ -84,7 +85,27 @@ const {
   ctxDrop,
   ctxExtract,
 } = useLogContextMenus();
-const captureAction = useRepositoryAction(cancelLoadMore);
+const navigationWaits = new Set<() => void>();
+function cancelNavigationWaits() {
+  for (const cancel of navigationWaits) cancel();
+  navigationWaits.clear();
+}
+const captureAction = useRepositoryAction(() => {
+  cancelLoadMore();
+  cancelNavigationWaits();
+});
+
+async function waitForNavigation(operation: Promise<string | undefined>, current: () => boolean) {
+  const wait = cancellableWait(operation);
+  navigationWaits.add(wait.cancel);
+  if (!current()) wait.cancel();
+  try {
+    const result = await wait.result;
+    return result.cancelled ? undefined : result.value;
+  } finally {
+    navigationWaits.delete(wait.cancel);
+  }
+}
 
 const ROW_H = 22;
 const textInput = ref<HTMLInputElement | null>(null);
@@ -413,6 +434,7 @@ function scheduleLoadMore(el: HTMLElement) {
   }, 180);
 }
 onUnmounted(() => {
+  cancelNavigationWaits();
   if (treeRaf) cancelAnimationFrame(treeRaf);
   treeRaf = 0;
   finishLayout();
@@ -473,7 +495,7 @@ const indexLabel = computed(() => {
   return t("log.indexed", { count: st.commitCount });
 });
 
-function visibleRefs(refs: string[], limit = log.compactRefs ? 2 : Infinity) {
+function visibleRefs(refs: string[], limit = Infinity) {
   if (log.showTagNames) return refs.length <= limit ? refs : refs.slice(0, limit);
   const names: string[] = [];
   for (const name of refs) {
@@ -483,6 +505,30 @@ function visibleRefs(refs: string[], limit = log.compactRefs ? 2 : Infinity) {
   }
   return names;
 }
+
+// Build labels once per reference snapshot, outside the virtual row render path.
+// A single bounded label also avoids one DOM element per ref when expanded.
+const referenceLabels = computed(() => {
+  const labels = new Map<string, { label: string; title: string; hidden: number }>();
+  const commits =
+    listMode.value === "flat"
+      ? graphCommits.value
+      : treeRows.value.flatMap((row) => (row.kind === "commit" ? [row.commit] : []));
+  for (const commit of commits) {
+    const refs = visibleRefs(commit.refs);
+    if (!refs.length) continue;
+    labels.set(commit.sha, {
+      label: log.compactRefs ? refs[0]! : refs.join(", "),
+      title: refs.join("\n"),
+      hidden: log.compactRefs ? refs.length - 1 : 0,
+    });
+  }
+  return labels;
+});
+const detailReferences = computed(() => {
+  if (!log.details || log.details.sha !== log.selectedSha) return [];
+  return log.commits.find((commit) => commit.sha === log.details!.sha)?.refs ?? [];
+});
 
 function commitOptionAttrs(commit: LogCommit) {
   const [firstRef, secondRef, thirdRef] = visibleRefs(commit.refs, 3);
@@ -628,9 +674,8 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
     if (!parent) return;
     event.preventDefault();
     if (!log.commits.some((commit) => commit.sha === parent)) {
-      log.goToInput = parent;
       try {
-        const selected = await log.goToHashOrRef();
+        const selected = await waitForNavigation(log.goToHashOrRef(parent), source.current);
         if (!source.current() || selected !== parent) return;
         // The navigation already selected the parent and started its details.
         await scrollToCommit(parent, undefined, true, ownsFocus);
@@ -741,7 +786,10 @@ async function clearSearch() {
 async function goToCommit(reveal = false) {
   const source = captureAction();
   try {
-    const selected = reveal ? await log.revealNavigationTarget() : await log.goToHashOrRef();
+    const selected = await waitForNavigation(
+      reveal ? log.revealNavigationTarget() : log.goToHashOrRef(),
+      source.current,
+    );
     if (!source.current() || !selected) return;
     await scrollToCommit(selected, "center");
   } catch (error) {
@@ -1168,14 +1216,25 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           aria-hidden="true"
                         />
                         <span
-                          v-for="refName in visibleRefs(c.refs)"
-                          :key="refName"
-                          class="max-w-28 shrink-0 truncate rounded-sm bg-muted px-1 text-[10px] text-foreground"
-                          :title="refName"
+                          v-if="referenceLabels.has(c.sha)"
+                          data-log-refs
+                          class="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-foreground"
+                          :title="referenceLabels.get(c.sha)?.title"
+                          aria-hidden="true"
                         >
-                          {{ refName }}
+                          <span class="min-w-0 truncate rounded-sm bg-muted px-1">{{
+                            referenceLabels.get(c.sha)?.label
+                          }}</span>
+                          <span
+                            v-if="referenceLabels.get(c.sha)?.hidden"
+                            data-log-ref-count
+                            class="shrink-0 rounded-sm bg-muted px-1"
+                            >+{{ referenceLabels.get(c.sha)?.hidden }}</span
+                          >
                         </span>
-                        <span class="truncate">{{ c.subject }}</span>
+                        <span data-log-subject class="min-w-0 flex-1 truncate" :title="c.subject">{{
+                          c.subject
+                        }}</span>
                       </span>
                       <span class="truncate pr-2 text-muted-foreground" :title="c.author">{{
                         c.author
@@ -1258,14 +1317,28 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           aria-hidden="true"
                         />
                         <span
-                          v-for="refName in visibleRefs(row.commit.refs)"
-                          :key="refName"
-                          class="max-w-28 shrink-0 truncate rounded-sm bg-muted px-1 text-[10px] text-foreground"
-                          :title="refName"
+                          v-if="referenceLabels.has(row.commit.sha)"
+                          data-log-refs
+                          class="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-foreground"
+                          :title="referenceLabels.get(row.commit.sha)?.title"
+                          aria-hidden="true"
                         >
-                          {{ refName }}
+                          <span class="min-w-0 truncate rounded-sm bg-muted px-1">{{
+                            referenceLabels.get(row.commit.sha)?.label
+                          }}</span>
+                          <span
+                            v-if="referenceLabels.get(row.commit.sha)?.hidden"
+                            data-log-ref-count
+                            class="shrink-0 rounded-sm bg-muted px-1"
+                            >+{{ referenceLabels.get(row.commit.sha)?.hidden }}</span
+                          >
                         </span>
-                        <span class="truncate">{{ row.commit.subject }}</span>
+                        <span
+                          data-log-subject
+                          class="min-w-0 flex-1 truncate"
+                          :title="row.commit.subject"
+                          >{{ row.commit.subject }}</span
+                        >
                       </span>
                       <span
                         class="truncate pr-2 text-muted-foreground"
@@ -1359,8 +1432,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       {{ t("log.retryLoadMore") }}
                     </Button>
                   </div>
-                  <div v-else-if="log.details" class="h-full overflow-auto p-2 text-[12px]">
-                    <div class="font-mono text-[11px] text-muted-foreground">
+                  <div
+                    v-else-if="log.details"
+                    data-log-details
+                    class="h-full min-w-0 overflow-auto p-2 text-[12px] [overflow-wrap:anywhere]"
+                  >
+                    <div data-log-detail-sha class="font-mono text-[11px] text-muted-foreground">
                       {{ log.details.sha }}
                     </div>
                     <div class="mt-1 font-medium">{{ log.details.subject }}</div>
@@ -1369,7 +1446,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       class="mt-1 whitespace-pre-wrap font-sans text-muted-foreground"
                       >{{ log.details.body }}</pre>
                     <dl
-                      class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
+                      class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
                     >
                       <dt>{{ t("log.author") }}</dt>
                       <dd>{{ log.details.author }} &lt;{{ log.details.authorEmail }}&gt;</dd>
@@ -1400,6 +1477,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         </button>
                         <span v-if="!parentLinks.length">—</span>
                       </dd>
+                      <template v-if="detailReferences.length">
+                        <dt>{{ t("log.references") }}</dt>
+                        <dd data-log-detail-refs class="min-w-0 break-all whitespace-pre-line">
+                          {{ detailReferences.join("\n") }}
+                        </dd>
+                      </template>
                     </dl>
                   </div>
                   <div v-else-if="!log.selectedSha" class="p-2 text-xs text-muted-foreground">
