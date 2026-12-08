@@ -7,6 +7,7 @@ import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import {
   historyKeymap,
+  isolateHistory,
   indentWithTab,
   redo,
   redoDepth,
@@ -33,7 +34,12 @@ import { formatShortcut, shortcutFor } from "@/actions/keymap";
 import { getAction } from "@/actions/registry";
 import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
-import { sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
+import { parseSource, restoreEndings, sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
+import { changedHunkAnchors, hunkActionGutter } from "@/features/diff/hunkActions";
+import { rollbackHunk } from "@/features/diff/rollbackHunk";
+import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useChangesStore } from "@/stores/changesStore";
 import { createFileEditorState, fileViewConfig } from "./fileEditorState";
 import { useI18n } from "vue-i18n";
 import { formatErrorMessage } from "@/lib/errors";
@@ -42,6 +48,8 @@ import { readClipboardText, writeClipboardText } from "@/lib/clipboard";
 
 const props = defineProps<{ tabId: string }>();
 const store = useFileViewerStore();
+const workspace = useWorkspaceStore();
+const changes = useChangesStore();
 const { t } = useI18n();
 
 const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
@@ -55,6 +63,65 @@ const highlights = new Compartment();
 const languageHighlights = new Compartment();
 let viewLanguage: EditorLanguage | null = null;
 const editability = new Compartment();
+const rollbackControls = new Compartment();
+const rollbackBusy = ref(false);
+const rollbackError = ref("");
+const rollbackDisabled = computed(() => !tab.value || tab.value.dirty || !tab.value.editable ||
+  tab.value.loading || tab.value.saving || tab.value.restorePending || tab.value.fileOperationPending ||
+  store.fileMutationPending || rollbackBusy.value || !!tab.value.loadError || !!rollbackError.value);
+
+function rollbackExtensions(state: EditorState) {
+  const current = tab.value;
+  if (!current || current.folderPath || !workspace.isRepo || !current.hunks.length) return [];
+  return hunkActionGutter(state, changedHunkAnchors(current.hunks), [{
+    action: "revert", label: t(current.dirty ? "diff.saveBeforeRollback" : "diff.restoreHeadBlock"),
+  }], !!rollbackDisabled.value, (index) => { void runRollback(index); });
+}
+
+async function runRollback(index: number) {
+  const current = tab.value;
+  if (!current || rollbackDisabled.value || !workspace.isRepo || current.folderPath || !current.hunks.some(h => h.index === index) ||
+    store.activeId !== current.id || !workspace.repoId || !workspace.repoPath) return;
+  const path = current.path, root = workspace.repoPath, repoId = workspace.repoId;
+  const navigation = workspace.navigationToken();
+  const hunks = current.hunks;
+  const belongs = () => tab.value === current && store.tabs.includes(current) && current.path === path &&
+    workspace.repoId === repoId && workspace.repoPath === root && workspace.navigationToken() === navigation;
+  rollbackBusy.value = true;
+  let applied = false;
+  try {
+    if (!(await rollbackHunk({ repoId, path: root, filePath: path, hunkIndexes: [index], revertToHead: true,
+      expectedHunks: hunks.map(h => ({ ...h, lines: [...h.lines] })) }, () => { applied = true; },
+      () => belongs() && store.activeId === current.id && current.hunks === hunks && !current.dirty))) return;
+    if (workspace.repoId !== repoId || workspace.repoPath !== root || workspace.navigationToken() !== navigation) return;
+    if (belongs() && store.activeId === current.id) view?.focus();
+    await changes.refresh();
+    if (belongs() && changes.error) throw new Error(changes.error);
+  } catch (error) {
+    if (belongs()) rollbackError.value = `${t(applied ? "diff.hunkRefreshFailed" : "diff.hunkFailed")}: ${formatErrorMessage(error)}`;
+  } finally {
+    rollbackBusy.value = false;
+  }
+}
+
+async function reviewRollback() {
+  const current = tab.value;
+  if (!current || current.dirty || rollbackBusy.value || !workspace.repoPath) return;
+  const root = workspace.repoPath, navigation = workspace.navigationToken();
+  const belongs = () => tab.value === current && workspace.repoPath === root && workspace.navigationToken() === navigation;
+  rollbackBusy.value = true;
+  let lock: ReturnType<typeof beginWorktreeRestore> | undefined;
+  try {
+    lock = beginWorktreeRestore(root, [current.path]);
+    await store.reloadAfterRollback(current, root, current.path);
+    if (!belongs()) return;
+    await changes.refresh();
+    if (changes.error) throw new Error(changes.error);
+    if (belongs()) rollbackError.value = "";
+  } catch (error) {
+    if (belongs()) rollbackError.value = `${t("diff.loadFailed")}: ${formatErrorMessage(error)}`;
+  } finally { lock?.release(); rollbackBusy.value = false; }
+}
 
 type MenuAction =
   | "undo"
@@ -315,6 +382,7 @@ function mount() {
       effects: fileViewConfig.reconfigure([
         // Update fewer offscreen syntax nodes per batch during continuous WebView scrolling.
         EditorView.viewportMargin.of(240),
+        rollbackControls.of(rollbackExtensions(state)),
         lineNumbers(),
         keymap.of([
           {
@@ -393,6 +461,23 @@ function mount() {
 }
 
 let loadRetryFocus: { tab: FileViewerTab; button: HTMLElement } | null = null;
+
+watch(() => tab.value?.diskRevision, () => {
+  if (!view || viewTab !== tab.value || !tab.value) return;
+  const source = parseSource(tab.value.text);
+  const length = source.doc.length;
+  const selection = EditorSelection.create(view.state.selection.ranges.map(range =>
+    EditorSelection.range(Math.min(range.anchor, length), Math.min(range.head, length))), view.state.selection.mainIndex);
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: source.doc }, selection,
+    effects: restoreEndings.of(source.endings), annotations: isolateHistory.of("full"), userEvent: "input.rollback" });
+  viewSource = sourceSnapshot(view.state);
+  store.setEditorDocument(tab.value.id, viewSource, true);
+}, { flush: "sync" });
+
+watch([() => tab.value?.hunks, rollbackDisabled, () => tab.value?.dirty, () => t("diff.restoreHeadBlock")], () => {
+  if (view && viewTab === tab.value) view.dispatch({ effects: rollbackControls.reconfigure(rollbackExtensions(view.state)) });
+}, { flush: "post" });
+watch(() => tab.value, () => { rollbackError.value = ""; });
 
 function retryStillOwnsFocus(button: HTMLElement) {
   return (
@@ -568,6 +653,12 @@ function menuShortcut(action: MenuAction) {
         >· {{ t("history.restoring") }}</span
       >
       <span v-if="tab.deletedOnDisk" class="text-warning">{{ t("fileOps.deletedDraft") }}</span>
+    </div>
+    <div v-if="rollbackError" role="alert" class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs">
+      <span class="min-w-0 flex-1 break-words text-destructive">{{ rollbackError }}</span>
+      <Button size="xs" variant="outline" :disabled="rollbackBusy || tab.dirty" @click="reviewRollback">
+        {{ t("diff.refreshHunks") }}
+      </Button>
     </div>
     <div
       v-if="clipboardPending"

@@ -342,6 +342,7 @@ function mountNow() {
       doc: content,
       selection: saved?.selection,
       extensions: [
+        hunkConfig.of([]),
         lineNumberExt(),
         gutter({
           class: "cm-diff-change-gutter",
@@ -363,7 +364,6 @@ function mountNow() {
         }),
         diffTheme,
         EditorView.decorations.of(deco),
-        hunkConfig.of([]),
       ],
     }),
   });

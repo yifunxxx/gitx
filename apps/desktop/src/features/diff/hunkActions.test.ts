@@ -5,7 +5,7 @@ import { EditorSelection } from "@codemirror/state";
 import type { DiffHunk } from "@/lib/backend";
 import { buildCollapsedSides } from "./collapsedDiff";
 import { expandUnifiedHunks } from "./expandedDiff";
-import { unifiedHunkAnchors, type HunkControl } from "./hunkActions";
+import { changedHunkAnchors, unifiedHunkAnchors, type HunkControl } from "./hunkActions";
 import CodeMirrorDiff from "./CodeMirrorDiff.vue";
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
@@ -44,6 +44,18 @@ const controls: HunkControl[] = [
   { action: "stage", label: "Stage block" },
   { action: "revert", label: "Roll back block" },
 ];
+
+it("anchors file and expanded diff controls on changes instead of unchanged context", () => {
+  expect(changedHunkAnchors(hunks)).toEqual([{ index: 0, line: 3 }, { index: 1, line: 14 }, { index: 2, line: 21 }]);
+  expect(changedHunkAnchors([{ ...hunks[0]!, newStart: 0, newLines: 0, lines: ["-deleted"] }])).toEqual([{ index: 0, line: 1 }]);
+});
+
+it.each([false, true])("aligns unified action buttons with actual changed rows (expanded: %s)", expanded => {
+  const right = "a\nb\none\ntwo\nc\nd\ne\nf\ng\nh\ni\nj\nk\nm\nn\no\np\nq\nr\ns\nlast";
+  const displayed = expanded ? expandUnifiedHunks(hunks, "", right) : hunks;
+  const lines = displayed.flatMap(h => [h.header, ...h.lines]);
+  expect(unifiedHunkAnchors(hunks, expanded, true).map(a => lines[a.line - 1])).toEqual(["+one", "-l", "-t"]);
+});
 
 it("anchors collapsed unified controls on each actual header, keeping original indexes", () => {
   const doc = hunks.flatMap((hunk) => [hunk.header, ...hunk.lines]);

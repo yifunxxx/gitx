@@ -1293,6 +1293,8 @@ export type HunksReq = {
    * Snapshot shown to the user; reject if the live diff has changed.
    */
   expectedHunks?: DiffHunk[] | null;
+  /** Rollback only: use HEAD instead of the index as the worktree baseline. */
+  revertToHead?: boolean;
 };
 export type IgnoreAddReq = {
   path: string;

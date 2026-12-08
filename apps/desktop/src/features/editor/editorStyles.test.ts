@@ -1,3 +1,4 @@
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { markRaw, reactive } from "vue";

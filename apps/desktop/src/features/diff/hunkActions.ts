@@ -1,6 +1,7 @@
 import { RangeSet, type EditorState } from "@codemirror/state";
 import { GutterMarker, ViewPlugin, gutter, type EditorView } from "@codemirror/view";
 import type { DiffHunk } from "@/lib/backend";
+import { hunkActionTheme } from "@/features/editor/editorThemes";
 
 export type HunkAction = "stage" | "unstage" | "revert" | "changelist";
 export type HunkAnchor = { index: number; line: number };
@@ -9,16 +10,31 @@ export type HunkControl = {
   label: string;
   labels?: Record<number, string>;
   disabled?: boolean;
+  arrow?: boolean;
 };
 
+/** Place controls beside the first changed row, after leading context. */
+export function changedHunkAnchors(hunks: DiffHunk[]): HunkAnchor[] {
+  return hunks.map((hunk) => {
+    let line = Math.max(1, hunk.newStart);
+    for (const text of hunk.lines) {
+      if (!text.startsWith(" ")) break;
+      line++;
+    }
+    return { index: hunk.index, line };
+  });
+}
+
 /** Expanded unified documents add deleted rows before later original hunks. */
-export function unifiedHunkAnchors(hunks: DiffHunk[], expanded: boolean): HunkAnchor[] {
+export function unifiedHunkAnchors(hunks: DiffHunk[], expanded: boolean, atChange = false): HunkAnchor[] {
   let row = expanded ? 2 : 1;
   let cursor = 0;
   return hunks.map((hunk) => {
     const start = Math.max(0, hunk.newStart - 1);
     if (expanded) row += Math.max(0, start - cursor);
-    const anchor = { index: hunk.index, line: row };
+    const offset = atChange ? (expanded ? 0 : 1) + Math.max(0,
+      hunk.lines.findIndex(line => line.startsWith("+") || line.startsWith("-"))) : 0;
+    const anchor = { index: hunk.index, line: row + offset };
     row += hunk.lines.length + (expanded ? 0 : 1);
     cursor = start + hunk.newLines;
     return anchor;
@@ -44,14 +60,22 @@ class Actions extends GutterMarker {
         button.className = "diff-hunk-action";
         button.dataset.hunkIndex = String(index);
         button.dataset.hunkAction = control.action;
-        button.textContent =
-          control.action === "changelist"
-            ? `${control.labels?.[index] ?? "…"} ▾`
-            : control.action === "stage"
-              ? "+"
-              : control.action === "unstage"
-                ? "−"
-                : "↶";
+        const svg = view.dom.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("width", "14");
+        svg.setAttribute("height", "14");
+        svg.setAttribute("aria-hidden", "true");
+        const path = view.dom.ownerDocument.createElementNS(svg.namespaceURI, "path");
+        path.setAttribute("d", control.action === "changelist" ? "M4 5h12M4 10h12M4 15h6m5 1 3 3 3-3" :
+          control.action === "stage" ? "M12 5v14M5 12h14" : control.action === "unstage" ? "M5 12h14" :
+          control.arrow ? "M5 12h14m-6-6 6 6-6 6" : "M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12");
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "currentColor");
+        path.setAttribute("stroke-width", "1.8");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        svg.append(path);
+        button.append(svg);
         if (control.action === "changelist") button.classList.add("diff-hunk-list");
         button.title = `${control.label}${control.labels?.[index] ? `: ${control.labels[index]}` : ""} (${index + 1})`;
         button.setAttribute("aria-label", button.title);
@@ -59,6 +83,7 @@ class Actions extends GutterMarker {
         button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
+          if (button.disabled || !view.dom.contains(button)) return;
           this.run(index, control.action);
         });
         wrap.append(button);
@@ -107,5 +132,5 @@ export function hunkActionGutter(
     ),
     true,
   );
-  return [accessibleHunks, gutter({ class: "cm-diff-hunk-gutter", markers: () => markers })];
+  return [hunkActionTheme, accessibleHunks, gutter({ class: "cm-diff-hunk-gutter", markers: () => markers })];
 }

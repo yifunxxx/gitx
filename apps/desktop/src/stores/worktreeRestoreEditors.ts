@@ -33,6 +33,14 @@ export function beginWorktreeRestore(root: string, paths: string[]) {
   }
   let released = false;
   return {
+    async refresh(path: string, removedAddition = false) {
+      if (released) return;
+      for (const tab of files.affectedByFiles(root, [path])) {
+        if (!editors.has(tab)) continue;
+        if (removedAddition) files.closeTab(tab.id);
+        else await files.reloadAfterRollback(tab, root, tab.path);
+      }
+    },
     restored(path: string) {
       if (released) return;
       // Successful disk writes invalidate only their original clean buffers.

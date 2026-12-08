@@ -10,10 +10,11 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { openDialog } from "@/composables/useDialog";
 import HunkChangelistDialog from "./HunkChangelistDialog.vue";
+import { rollbackHunk } from "./rollbackHunk";
 import { getBackend } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
 import { toast } from "@/composables/useToast";
-import { confirmDialog, promptDialog } from "@/composables/useConfirm";
+import { promptDialog } from "@/composables/useConfirm";
 import type { IgnoreWhitespace } from "@/lib/backend";
 import {
   Select,
@@ -27,7 +28,7 @@ import { buildCollapsedSides, countHunkLines } from "./collapsedDiff";
 import { normalizeEolForDisplay } from "./diffPaint";
 import { expandUnifiedHunks, unifiedLineMap } from "./expandedDiff";
 import { diffViewKey, type DiffPaneScroll } from "./diffViewState";
-import { unifiedHunkAnchors, type HunkAction, type HunkControl } from "./hunkActions";
+import { changedHunkAnchors, unifiedHunkAnchors, type HunkAction, type HunkControl } from "./hunkActions";
 
 const props = defineProps<{ tabId: string }>();
 const { t } = useI18n();
@@ -251,11 +252,8 @@ const hunkSource = computed(() => {
   if (value.left === "index" && value.right === "worktree") return "local";
   if (value.left === "head" && value.right === "index") return "staged";
   if (
-    !changes.stagingMode &&
     value.left === "head" &&
     value.right === "worktree" &&
-    (settings.settings?.git?.allowPerHunkChangelists !== false ||
-      changes.partialForPath?.(value.path)) &&
     changes.snapshot?.files.find((file) => file.path === value.path)?.kind !== "unmerged"
   )
     return "changelist";
@@ -263,7 +261,9 @@ const hunkSource = computed(() => {
 });
 const hunkControls = computed<HunkControl[]>(() => {
   if (!hunkSource.value || tab.value?.ignoreWhitespace !== "none") return [];
+  const restore: HunkControl = { action: "revert", label: t("diff.restoreBlock"), arrow: !tab.value?.unified };
   if (hunkSource.value === "changelist") {
+    if (changes.stagingMode || (settings.settings?.git?.allowPerHunkChangelists === false && !changes.partialForPath?.(tab.value!.path))) return [restore];
     const partial = tab.value && changes.partialForPath?.(tab.value.path);
     const names = new Map((changes.changelists?.lists ?? []).map((list) => [list.id, list.name]));
     const labels: Record<number, string> = {};
@@ -285,25 +285,27 @@ const hunkControls = computed<HunkControl[]>(() => {
         labels,
         disabled: settings.settings?.git?.allowPerHunkChangelists === false,
       },
+      restore,
     ];
   }
   return hunkSource.value === "local"
     ? [
         { action: "stage", label: t("diff.stageHunk") },
-        { action: "revert", label: t("diff.revertHunk") },
+        restore,
       ]
     : [{ action: "unstage", label: t("diff.unstageHunk") }];
 });
 const hunkDisabled = computed(
-  () => hunkBusy.value || stagingLines.value || !!tab.value?.loading || !!tab.value?.error,
+  () => hunkBusy.value || stagingLines.value || !!tab.value?.loading || !!tab.value?.error || !!hunkError.value,
 );
 const sideHunkAnchors = computed(
-  () =>
-    collapsed.value?.hunkStarts ??
-    visibleHunks.value.map((hunk) => ({ index: hunk.index, line: Math.max(1, hunk.newStart) })),
+  () => collapsed.value?.hunkStarts.map((anchor, i) => ({
+    ...anchor,
+    line: anchor.line + changedHunkAnchors([visibleHunks.value[i]!])[0]!.line - Math.max(1, visibleHunks.value[i]!.newStart),
+  })) ?? changedHunkAnchors(visibleHunks.value),
 );
 const unifiedAnchors = computed(() =>
-  unifiedHunkAnchors(visibleHunks.value, !tab.value?.collapseUnchanged),
+  unifiedHunkAnchors(visibleHunks.value, !tab.value?.collapseUnchanged, true),
 );
 
 async function refreshHunkView(id: string, current: () => boolean) {
@@ -355,15 +357,6 @@ async function runHunk(index: number, action: HunkAction) {
   hunkError.value = "";
   let applied = false;
   try {
-    if (
-      action === "revert" &&
-      !(await confirmDialog({
-        title: t("diff.revertHunk"),
-        message: t("diff.revertHunkConfirm", { path: source.path, block: index + 1 }),
-        destructive: true,
-      }))
-    )
-      return;
     if (!current()) return;
     if (preview !== previewGeneration) {
       hunkError.value = t("diff.hunkPreviewChanged");
@@ -395,7 +388,8 @@ async function runHunk(index: number, action: HunkAction) {
     }
     if (action === "stage") await backend.stageHunks(req);
     else if (action === "unstage") await backend.unstageHunks(req);
-    else await backend.revertHunks(req);
+    else if (!(await rollbackHunk({ ...req, ...(source.left === "head" ? { revertToHead: true } : {}) },
+      () => { applied = true; }, () => current() && preview === previewGeneration))) return;
     applied = true;
     if (!current()) return;
     await refreshHunkView(source.id, current);
