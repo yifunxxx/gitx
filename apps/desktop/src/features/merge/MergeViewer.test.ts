@@ -124,7 +124,7 @@ it("keeps 5,000 conflicts virtualized and accepts all as one undo step", async (
   expect(pendingMergeCount(mocks.store.mergeTabs[0].mergeState)).toBe(5000);
 });
 
-it("protects manual edits with an explicit keep action and allows undo", async () => {
+it("keeps hand edits as resolved without an extra confirmation and allows undo", async () => {
   const wrapper = mount(MergeViewer);
   const view = views(wrapper)[1]!;
   expect(view.state.facet(EditorState.readOnly)).toBe(false);
@@ -136,11 +136,41 @@ it("protects manual edits with an explicit keep action and allows undo", async (
       .get('[data-merge-block="0"][data-merge-side="ours"][data-merge-choice="accept"]')
       .attributes("disabled"),
   ).toBeDefined();
-  await button(wrapper, "merge.keepManual").trigger("click");
+  expect(wrapper.text()).toContain("merge.manualHint");
   expect(mocks.store.mergeTabs[0].resultText.startsWith("manual")).toBe(true);
   expect(pendingMergeCount(mocks.store.mergeTabs[0].mergeState)).toBe(1);
   undo(view);
   expect(pendingMergeCount(mocks.store.mergeTabs[0].mergeState)).toBe(2);
+});
+
+it("saves after replacing the whole middle pane and keeps both source panes read-only", async () => {
+  const wrapper = mount(MergeViewer);
+  const [left, result, right] = views(wrapper);
+  for (const side of [left!, right!]) {
+    expect(side.state.facet(EditorState.readOnly)).toBe(true);
+    expect(side.contentDOM.getAttribute("contenteditable")).toBe("false");
+  }
+  result!.dispatch({ changes: { from: 0, to: result!.state.doc.length, insert: "manual result" } });
+  await flushPromises();
+  expect(button(wrapper, "merge.saveResolved").attributes("disabled")).toBeUndefined();
+  await button(wrapper, "merge.saveResolved").trigger("click");
+  expect(mocks.store.applyMergeResult).toHaveBeenCalledWith("first");
+  expect(mocks.store.mergeTabs[0].resultText).toBe("manual result");
+  expect(left!.state.doc.toString()).toBe("left 0\nleft 1\n");
+  expect(right!.state.doc.toString()).toBe("right 0\nright 1\n");
+});
+
+it("locates an untouched conflict after manual editing and keeps saving blocked until it is handled", async () => {
+  const wrapper = mount(MergeViewer);
+  const view = views(wrapper)[1]!;
+  view.dispatch({ changes: { from: 0, to: 6, insert: "manual" } });
+  await flushPromises();
+  expect(button(wrapper, "merge.saveResolved").attributes("disabled")).toBeDefined();
+  await button(wrapper, "merge.locatePending").trigger("click");
+  expect(wrapper.text()).toContain("2/2");
+  await button(wrapper, "merge.acceptRight").trigger("click");
+  expect(mocks.store.mergeTabs[0].resultText).toBe("manual\r\nright 1\n");
+  expect(button(wrapper, "merge.saveResolved").attributes("disabled")).toBeUndefined();
 });
 
 it("keeps decisions and undo history across tab switches, and disposes editor views", async () => {
@@ -197,12 +227,16 @@ function limitScroll(pane: HTMLElement, maxTop: number, maxLeft: number) {
     scrollTop: {
       configurable: true,
       get: () => top,
-      set: (value: number) => { top = Math.max(0, Math.min(maxTop, value)); },
+      set: (value: number) => {
+        top = Math.max(0, Math.min(maxTop, value));
+      },
     },
     scrollLeft: {
       configurable: true,
       get: () => left,
-      set: (value: number) => { left = Math.max(0, Math.min(maxLeft, value)); },
+      set: (value: number) => {
+        left = Math.max(0, Math.min(maxLeft, value));
+      },
     },
   });
 }

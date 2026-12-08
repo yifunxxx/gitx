@@ -15,7 +15,6 @@ import {
   mergeViewConfig,
   decideMergeSide,
   decideAllMergeSide,
-  confirmManualRange,
   pendingMergeCount,
   sourceBlockPositions,
   rangePending,
@@ -30,7 +29,7 @@ const tab = computed(
 const ranges = computed(() => tab.value?.mergeState.field(mergeRanges) ?? []);
 const remaining = computed(() => (tab.value ? pendingMergeCount(tab.value.mergeState) : 0));
 const selected = ref<number | null>(null);
-const active = computed(() => ranges.value.find((range) => range.index === selected.value));
+const manualCount = computed(() => ranges.value.filter((range) => range.manual).length);
 const ordinal = computed(
   () => ranges.value.findIndex((range) => range.index === selected.value) + 1,
 );
@@ -197,12 +196,10 @@ function acceptAll(side: MergeSide) {
   if (spec) view.dispatch(spec);
   view.focus();
 }
-function keepManual() {
-  const view = result.value?.getView();
-  if (!view || selected.value === null || tab.value?.saving) return;
-  const spec = confirmManualRange(view.state, selected.value);
-  if (spec) view.dispatch(spec);
-  view.focus();
+function revealPending() {
+  const pending = ranges.value.filter(rangePending);
+  const target = pending.find((range) => range.index > (selected.value ?? -1)) ?? pending[0];
+  if (target) reveal(target.index);
 }
 function navigate(direction: number) {
   const index = Math.max(0, Math.min(ranges.value.length - 1, ordinal.value - 1 + direction));
@@ -238,6 +235,9 @@ function historyAction(forward: boolean) {
       <span role="status" class="text-muted-foreground">{{
         t("merge.remainingBlocks", { count: remaining })
       }}</span>
+      <Button v-if="remaining" size="xs" variant="outline" @click="revealPending">{{
+        t("merge.locatePending")
+      }}</Button>
       <div class="flex items-center gap-0.5">
         <Button
           size="xs"
@@ -307,12 +307,9 @@ function historyAction(forward: boolean) {
       class="flex flex-wrap items-center gap-2 border-b px-2 py-1 text-[11px] text-muted-foreground"
     >
       <span>{{ t("merge.inlineHint") }}</span>
-      <template v-if="active?.manual && !active.confirmed">
-        <span class="ml-auto">{{ t("merge.manualHint") }}</span>
-        <Button size="xs" variant="outline" :disabled="tab.saving" @click="keepManual">{{
-          t("merge.keepManual")
-        }}</Button>
-      </template>
+      <span v-if="manualCount" class="ml-auto" role="status">{{
+        t("merge.manualHint", { count: manualCount })
+      }}</span>
     </div>
     <div class="grid min-h-0 flex-1 grid-cols-3 gap-px bg-border">
       <div class="flex min-h-0 min-w-0 flex-col bg-background">
