@@ -38,3 +38,5 @@ Windows 独立工作树构建重试成功，耗时 3 分 14 秒，测试程序 S
 本轮新增稳定编号 0，修复既有 QA271；其原生补验、既有 10 项长期验收及七项目标继续。QA272 删除状态问题由现有独立聊天完成，证据见其报告；本轮没有重复修改。用户安装版未更新。
 
 最终提交准备时 fetch 首次 443 超时，随后普通 fetch 及 master ff-only 成功，HEAD 与远端仍为完整 SHA `6642ef7539856cdcc07410ecfc557afcd9ff6eb2`，GitHub 只读引用 API 同样确认一致。失败期间没有开始下一项优化。文档与 diff 检查通过，准备单独提交并推送本项功能。
+
+功能提交 `ebc6e7aa30abfec49b91628c7f2bcbb04c76cc4a` 已发布到远端 `codex/qa271-index-source`。四次 Git push 分别遇连接重置、443 超时、连接重置、443 超时；随后使用同一 GitHub 仓库的 Git Data API 上传四个 blob、tree 和 commit，每步核对对象 SHA，确认 commit 完整 SHA 与本地一致后才创建分支引用。独立引用 API、后续普通 fetch 与 ls-remote 均确认完整 SHA 一致；Git 跟踪分支已设置，master 仍为 6642ef7，没有更改持久网络配置或降低 TLS 校验。精确 CI `47997899867` 前端与 Rust 全部成功，包含应用库测试及构建；E2E echo 占位不计真实验收。补记前再次 fetch 及 master/交付分支 ff-only 成功，master6642ef7、交付ebc6e7a无新增。
