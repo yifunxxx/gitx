@@ -85,25 +85,25 @@ const {
   ctxDrop,
   ctxExtract,
 } = useLogContextMenus();
-const navigationWaits = new Set<() => void>();
-function cancelNavigationWaits() {
-  for (const cancel of navigationWaits) cancel();
-  navigationWaits.clear();
+const actionWaits = new Set<() => void>();
+function cancelActionWaits() {
+  for (const cancel of actionWaits) cancel();
+  actionWaits.clear();
 }
 const captureAction = useRepositoryAction(() => {
   cancelLoadMore();
-  cancelNavigationWaits();
+  cancelActionWaits();
 });
 
-async function waitForNavigation(operation: Promise<string | undefined>, current: () => boolean) {
+async function waitForAction<T>(operation: Promise<T>, current: () => boolean) {
   const wait = cancellableWait(operation);
-  navigationWaits.add(wait.cancel);
+  actionWaits.add(wait.cancel);
   if (!current()) wait.cancel();
   try {
     const result = await wait.result;
     return result.cancelled ? undefined : result.value;
   } finally {
-    navigationWaits.delete(wait.cancel);
+    actionWaits.delete(wait.cancel);
   }
 }
 
@@ -434,7 +434,7 @@ function scheduleLoadMore(el: HTMLElement) {
   }, 180);
 }
 onUnmounted(() => {
-  cancelNavigationWaits();
+  cancelActionWaits();
   if (treeRaf) cancelAnimationFrame(treeRaf);
   treeRaf = 0;
   finishLayout();
@@ -675,7 +675,7 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
     event.preventDefault();
     if (!log.commits.some((commit) => commit.sha === parent)) {
       try {
-        const selected = await waitForNavigation(log.goToHashOrRef(parent), source.current);
+        const selected = await waitForAction(log.goToHashOrRef(parent), source.current);
         if (!source.current() || selected !== parent) return;
         // The navigation already selected the parent and started its details.
         await scrollToCommit(parent, undefined, true, ownsFocus);
@@ -769,7 +769,8 @@ function retrySearch() {
 
 async function reloadFilters() {
   const source = captureAction();
-  const queryCurrent = await log.applyFilters();
+  const queryCurrent = await waitForAction(log.applyFilters(), source.current);
+  if (!queryCurrent || !source.current()) return;
   const current = () => source.current() && queryCurrent();
   await waitForLayout(current);
   if (!current()) return;
@@ -786,7 +787,7 @@ async function clearSearch() {
 async function goToCommit(reveal = false) {
   const source = captureAction();
   try {
-    const selected = await waitForNavigation(
+    const selected = await waitForAction(
       reveal ? log.revealNavigationTarget() : log.goToHashOrRef(),
       source.current,
     );

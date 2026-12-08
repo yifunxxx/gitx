@@ -557,8 +557,7 @@ it.each(
   mocks.backend.logQuery.mockResolvedValue(rows);
   const view = mountView();
   await settle();
-  const selectRow = (sha: string) =>
-    view.get(`[role="option"][data-commit-sha="${sha}"]`);
+  const selectRow = (sha: string) => view.get(`[role="option"][data-commit-sha="${sha}"]`);
   await selectRow("a").trigger("click");
   await settle();
   await selectRow(removed === "empty" ? "a" : "c").trigger("click", {
@@ -676,5 +675,40 @@ it("finishes the history task while keeping the actual details read visible", as
   ]);
   finishDetails([]);
   await settle();
+  expect(useJobsStore().count).toBe(0);
+});
+
+// Invoke actual handlers so their completion is observable independently of the backend.
+it.each(
+  ["applySearch", "clearSearch", "reloadFilters"].flatMap((action) =>
+    ["unmount", "reopen"].map((kind) => ({ action, kind })),
+  ),
+)("releases $action on $kind while the actual query remains tracked", async ({ action, kind }) => {
+  mountView();
+  await settle();
+  const pending = deferred(),
+    log = useLogStore();
+  mocks.backend.logQuery.mockReturnValue(pending.promise);
+  mocks.scroll.mockClear();
+  let finished = 0;
+  const handler = (wrapper!.vm.$ as unknown as { setupState: Record<string, () => Promise<void>> })
+    .setupState[action]!;
+  const first = handler().then(() => finished++);
+  const repeated = handler().then(() => finished++);
+  await settle();
+  const active = { finished, loading: log.loading, jobs: useJobsStore().count };
+  if (kind === "unmount") {
+    wrapper!.unmount();
+    wrapper = undefined;
+  } else mocks.ws.generation++;
+  await settle();
+  const early = { finished, loading: log.loading, jobs: useJobsStore().count };
+  pending.resolve(page("result"));
+  await Promise.all([first, repeated]);
+  await settle();
+  expect(active).toEqual({ finished: 0, loading: true, jobs: 1 });
+  expect(early).toEqual({ finished: 2, loading: kind === "unmount", jobs: 1 });
+  expect(log.commits.map((c) => c.sha)).toEqual(kind === "unmount" ? ["result"] : []);
+  expect(mocks.scroll).not.toHaveBeenCalled();
   expect(useJobsStore().count).toBe(0);
 });
