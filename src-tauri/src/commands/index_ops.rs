@@ -24,6 +24,9 @@ pub struct HunksReq {
     /// Snapshot shown to the user; reject if the live diff has changed.
     #[serde(default)]
     pub expected_hunks: Option<Vec<DiffHunk>>,
+    /// Rollback only: use HEAD instead of the index as the worktree baseline.
+    #[serde(default)]
+    pub revert_to_head: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -193,6 +196,17 @@ pub async fn revert_hunks(
         .scheduler
         .acquire_repo_write(&git, &req.path, &cancel)
         .await?;
+    if req.revert_to_head {
+        return git
+            .revert_hunks_to_head(
+                &PathBuf::from(&req.path),
+                &req.file_path,
+                &req.hunk_indexes,
+                expected,
+                &cancel,
+            )
+            .await;
+    }
     git.revert_hunks(
         PathBuf::from(&req.path).as_path(),
         &req.file_path,

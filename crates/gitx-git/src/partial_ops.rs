@@ -168,7 +168,7 @@ impl GitRunner {
         lines: &[u32],
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
-        self.revert_selection(cwd, path, PartialSelection::Lines(lines), cancel)
+        self.revert_selection(cwd, path, PartialSelection::Lines(lines), false, cancel)
             .await
     }
 
@@ -185,6 +185,26 @@ impl GitRunner {
             cwd,
             path,
             PartialSelection::Hunks(hunks, Some(expected)),
+            false,
+            cancel,
+        )
+        .await
+    }
+
+    /// Copy reviewed HEAD changes back to the worktree, retaining the index.
+    pub async fn revert_hunks_to_head(
+        &self,
+        cwd: &Path,
+        path: &str,
+        hunks: &[u32],
+        expected: &[DiffHunk],
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        self.revert_selection(
+            cwd,
+            path,
+            PartialSelection::Hunks(hunks, Some(expected)),
+            true,
             cancel,
         )
         .await
@@ -195,6 +215,7 @@ impl GitRunner {
         cwd: &Path,
         path: &str,
         selection: PartialSelection<'_>,
+        to_head: bool,
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
         if selection.is_empty() {
@@ -259,12 +280,18 @@ impl GitRunner {
             Vec::new()
         };
         let work_text = decode_partial_text(work_bytes.clone())?;
-        let base = match self.partial_index_blob(cwd, path, cancel).await? {
-            Some(blob) => Some(blob),
-            None if matches!(selection, PartialSelection::Lines(_)) => {
-                self.partial_head_blob(cwd, path, cancel).await?
+        // Read the index even for HEAD restores to reject unmerged/special entries.
+        let index = self.partial_index_blob(cwd, path, cancel).await?;
+        let base = if to_head {
+            self.partial_head_blob(cwd, path, cancel).await?
+        } else {
+            match index {
+                Some(blob) => Some(blob),
+                None if matches!(selection, PartialSelection::Lines(_)) => {
+                    self.partial_head_blob(cwd, path, cancel).await?
+                }
+                None => None,
             }
-            None => None,
         };
         let base_text = base.as_ref().map_or("", |blob| blob.text.as_str());
         let hunks = gitx_diff::compute_hunks(

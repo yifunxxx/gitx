@@ -13,6 +13,7 @@ import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 const mocks = vi.hoisted(() => ({
   diffFile: vi.fn(),
   fileWriteWorktree: vi.fn(),
+  revertHunks: vi.fn(),
   fsReadFile: vi.fn(),
   fsWriteFile: vi.fn(),
   workspace: {} as any,
@@ -71,6 +72,103 @@ function deferred() {
 const result = (text: string) => ({ rightText: text, hunks: [] });
 const editor = (wrapper: ReturnType<typeof mount>) =>
   EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)!;
+
+async function rollbackFixture() {
+  const text = "same\r\nchanged\r\nend";
+  const hunks = [{ index: 0, header: "@@ -1,3 +1,3 @@", oldStart: 1, oldLines: 3,
+    newStart: 1, newLines: 3, lines: [" same", "-original", "+changed", " end"] }];
+  mocks.fsReadFile.mockResolvedValue(text);
+  mocks.diffFile.mockResolvedValue({ rightText: text, hunks });
+  const store = useFileViewerStore();
+  await store.open("a.txt");
+  const tab = store.tabs[0]!;
+  const wrapper = mount(FileViewer, { props: { tabId: tab.id }, attachTo: document.body });
+  await flushPromises();
+  return { store, tab, wrapper, text, hunks, button: () => wrapper.get<HTMLButtonElement>('[data-hunk-action="revert"]') };
+}
+
+it("rolls back from the file gutter, keeps the editor and selection, and supports undo with exact CRLF", async () => {
+  const { tab, wrapper, text, hunks, button } = await rollbackFixture();
+  const cm = editor(wrapper);
+  cm.dispatch({ selection: { anchor: 2, head: 3 } });
+  cm.scrollDOM.scrollTop = 10;
+  const top = cm.scrollDOM.scrollTop;
+  mocks.fsReadFile.mockResolvedValue("same\r\noriginal\r\nend");
+  mocks.diffFile.mockResolvedValue({ rightText: "same\r\noriginal\r\nend", hunks: [] });
+  await button().trigger("click");
+  await flushPromises();
+  expect(mocks.revertHunks).toHaveBeenCalledExactlyOnceWith({ repoId: "repo-A", path: "repo-A",
+    filePath: "a.txt", hunkIndexes: [0], expectedHunks: hunks, revertToHead: true });
+  expect(editor(wrapper)).toBe(cm);
+  expect(tab.text).toBe("same\r\noriginal\r\nend");
+  expect(tab.dirty).toBe(false);
+  expect(cm.state.selection.main).toMatchObject({ anchor: 2, head: 3 });
+  expect(cm.scrollDOM.scrollTop).toBe(top);
+  expect(undo(cm)).toBe(true);
+  expect(tab.text).toBe(text);
+  expect(tab.dirty).toBe(true);
+});
+
+it("disables rollback for unsaved drafts and enables it again after undo", async () => {
+  const { wrapper, button } = await rollbackFixture();
+  editor(wrapper).dispatch({ changes: { from: 0, insert: "draft" } });
+  await flushPromises();
+  expect(button().element.disabled).toBe(true);
+  expect(button().attributes("title")).toContain("diff.saveBeforeRollback");
+  button().element.click();
+  expect(mocks.revertHunks).not.toHaveBeenCalled();
+  undo(editor(wrapper));
+  await flushPromises();
+  expect(button().element.disabled).toBe(false);
+});
+
+it("protects an in-flight rollback from repeated clicks and editor input", async () => {
+  const { tab, wrapper, text, button } = await rollbackFixture();
+  const pending = deferred();
+  mocks.revertHunks.mockReturnValue(pending.promise);
+  await button().trigger("click");
+  await flushPromises();
+  expect(tab.restorePending).toBe(true);
+  expect(editor(wrapper).state.readOnly).toBe(true);
+  button().element.click();
+  expect(mocks.revertHunks).toHaveBeenCalledOnce();
+  pending.reject(new Error("changed since preview"));
+  await flushPromises();
+  expect(tab.text).toBe(text);
+  expect(tab.restorePending).toBe(false);
+  expect(editor(wrapper).state.readOnly).toBe(false);
+  expect(wrapper.text()).toContain("changed since preview");
+  expect(button().element.disabled).toBe(true);
+  const review = wrapper.findAll("button").find(b => b.text() === "diff.refreshHunks")!;
+  await review.trigger("click");
+  await flushPromises();
+  expect(mocks.revertHunks).toHaveBeenCalledOnce();
+  expect(button().element.disabled).toBe(false);
+});
+
+it("reports a successful write with failed read separately and prevents saving the previous buffer", async () => {
+  const { tab, store, wrapper, button } = await rollbackFixture();
+  mocks.fsReadFile.mockRejectedValueOnce(new Error("read failed"));
+  await button().trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("diff.hunkRefreshFailed");
+  expect(tab.editable).toBe(false);
+  expect(await store.save(tab.id)).toBe(false);
+  expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();
+});
+
+it("does not replace another file opened while the original rollback finishes", async () => {
+  const { store, tab, wrapper, button } = await rollbackFixture();
+  const pending = deferred();
+  mocks.revertHunks.mockReturnValue(pending.promise);
+  await button().trigger("click");
+  store.closeTab(tab.id);
+  pending.resolve(null);
+  await flushPromises();
+  expect(store.tabs).toHaveLength(0);
+  expect(store.fileMutationPending).toBe(false);
+  expect(wrapper.text()).toBe("");
+});
 
 it("temporarily protects a restored file without losing selection or undo after failure", async () => {
   const store = useFileViewerStore();

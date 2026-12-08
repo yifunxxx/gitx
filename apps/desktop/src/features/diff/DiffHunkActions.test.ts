@@ -1,9 +1,11 @@
+vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { createPinia, disposePinia, setActivePinia, type Pinia } from "pinia";
 import { reactive } from "vue";
 import { useDiffStore, type DiffTab } from "@/stores/diffStore";
 import { useChangesStore } from "@/stores/changesStore";
+import { useFileViewerStore } from "@/stores/fileViewerStore";
 import type { DiffFileResult } from "@/lib/backend";
 import DiffViewer from "./DiffViewer.vue";
 import CodeMirrorDiff from "./CodeMirrorDiff.vue";
@@ -29,6 +31,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
+vi.mock("@/stores/conflictsStore", () => ({ useConflictsStore: () => ({ busy: false, mergeTabs: [] }) }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => mocks.layout }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock("@/composables/useDialog", () => ({
@@ -170,7 +173,7 @@ it.each(["stage", "unstage", "revert"] as const)(
       expectedHunks: expected,
     });
     expect(method.mock.calls[0]![0].expectedHunks).not.toBe(expected);
-    expect(mocks.confirm).toHaveBeenCalledTimes(action === "revert" ? 1 : 0);
+    expect(mocks.confirm).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.diffFile).toHaveBeenCalledOnce();
     expect(diffs.tabs).toHaveLength(1);
@@ -178,31 +181,44 @@ it.each(["stage", "unstage", "revert"] as const)(
   },
 );
 
-it("canceling rollback leaves all three write methods untouched", async () => {
-  mocks.confirm.mockResolvedValue(false);
+it("rolls back directly without opening the assignment or confirmation dialogs", async () => {
   await act("revert");
-  expect(mocks.revertHunks).not.toHaveBeenCalled();
-  expect(mocks.stageHunks).not.toHaveBeenCalled();
-  expect(mocks.unstageHunks).not.toHaveBeenCalled();
-  expect(mocks.refresh).not.toHaveBeenCalled();
-  expect(pane().props("hunkBusy")).toBe(false);
+  expect(mocks.revertHunks).toHaveBeenCalledOnce();
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  expect(mocks.openDialog).not.toHaveBeenCalled();
 });
 
-it("keeps the pending operation disabled through confirmation, write and refresh", async () => {
-  const confirmation = deferred<boolean>(),
-    write = deferred<void>(),
-    refresh = deferred<void>();
-  mocks.confirm.mockReturnValue(confirmation.promise);
+it("blocks diff rollback when the same file has an unsaved editor draft", async () => {
+  useFileViewerStore().tabs.push({ id: "file:file.txt", path: "file.txt", title: "file.txt",
+    text: "draft", baseline: "new\n", hunks: [], dirty: true, editable: true, loading: false, saving: false, loadGeneration: 1 });
+  await act("revert");
+  expect(mocks.revertHunks).not.toHaveBeenCalled();
+  expect(wrapper.text()).toContain("history.restoreDrafts");
+});
+
+it.each(["cancel", "navigation", "preview"])("does not delete a whole addition after %s during confirmation", async change => {
+  const decision = deferred<boolean>();
+  mocks.confirm.mockReturnValue(decision.promise);
+  patch({ result: { ...result(), leftText: "", hunks: [{ ...result().hunks[0]!, oldStart: 0, oldLines: 0, lines: ["+new"] }] } });
+  await flushPromises();
+  await act("revert");
+  expect(mocks.confirm).toHaveBeenCalledOnce();
+  if (change === "navigation") mocks.workspace.token++;
+  if (change === "preview") patch({ result: result() });
+  decision.resolve(change !== "cancel");
+  await flushPromises();
+  expect(mocks.revertHunks).not.toHaveBeenCalled();
+  expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+it("keeps the operation disabled through write and refresh", async () => {
+  const write = deferred<void>(), refresh = deferred<void>();
   mocks.revertHunks.mockReturnValue(write.promise);
   mocks.refresh.mockReturnValue(refresh.promise);
   await act("revert");
   await act("stage");
   await act("revert");
-  expect(mocks.confirm).toHaveBeenCalledOnce();
   expect(pane().props("hunkBusy")).toBe(true);
-  confirmation.resolve(true);
-  await flushPromises();
-  await act("revert");
   write.resolve();
   await flushPromises();
   expect(pane().props("hunkBusy")).toBe(true);
@@ -213,32 +229,15 @@ it("keeps the pending operation disabled through confirmation, write and refresh
   expect(mocks.stageHunks).not.toHaveBeenCalled();
 });
 
-it.each([
-  "repository",
-  "same repository reopen",
-  "tab round trip",
-  "preview",
-  "loading",
-  "whitespace",
-  "unmount",
-])("ignores a rollback confirmation after %s changes", async (change) => {
-  const pending = deferred<boolean>();
-  mocks.confirm.mockReturnValue(pending.promise);
-  await act("revert");
-  if (change === "repository") mocks.workspace.repoPath = "C:/B";
-  else if (change === "same repository reopen") mocks.workspace.token++;
-  else if (change === "tab round trip") {
-    const id = diffs.activeId;
-    diffs.activeId = "other";
-    diffs.activeId = id;
-  } else if (change === "preview") patch({ result: { ...result(), hunks: [] } });
-  else if (change === "loading") patch({ loading: true });
-  else if (change === "whitespace") patch({ ignoreWhitespace: "all" });
-  else wrapper.unmount();
-  pending.resolve(true);
+it.each([true, false])("restores HEAD previews independently of changelist assignment (setting: %s)", async enabled => {
+  mocks.settings.settings.stagingMode = false;
+  mocks.settings.settings.git.allowPerHunkChangelists = enabled;
+  patch({ left: "head" });
   await flushPromises();
-  expect(mocks.revertHunks).not.toHaveBeenCalled();
-  expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(pane().props("hunkControls")!.some(item => item.action === "revert" && !item.disabled)).toBe(true);
+  await act("revert");
+  expect(mocks.revertHunks).toHaveBeenCalledWith(expect.objectContaining({ revertToHead: true, expectedHunks: result().hunks }));
+  expect(mocks.openDialog).not.toHaveBeenCalled();
 });
 
 it.each(["repository", "same repository reopen", "tab round trip", "unmount"])(
@@ -297,14 +296,13 @@ it("allows reviewing after a backend stale-preview rejection without blindly rep
   expect(wrapper.text()).not.toContain("diff.hunkFailed");
 });
 
-it.each(["whitespace", "historical", "renamed", "binary", "tooLarge", "combined", "head-worktree"])(
+it.each(["whitespace", "historical", "renamed", "binary", "tooLarge", "combined"])(
   "does not expose block actions on %s previews",
   async (kind) => {
     if (kind === "whitespace") patch({ ignoreWhitespace: "trim" });
     else if (kind === "historical") patch({ leftRev: "abcd" });
     else if (kind === "renamed") patch({ leftPath: "before.txt" });
     else if (kind === "combined") patch({ kind: "combined" });
-    else if (kind === "head-worktree") patch({ left: "head" });
     else patch({ result: { ...result(), [kind]: true } });
     await flushPromises();
     for (const editor of wrapper.findAllComponents(CodeMirrorDiff))

@@ -36,6 +36,8 @@ export type FileViewerTab = {
   dirty: boolean;
   /** Bumped when a load finishes so the editor remounts once, not on each save. */
   loadGeneration: number;
+  /** A checked rollback replaced disk content without rebuilding the editor. */
+  diskRevision?: number;
 };
 
 type SavedGutterRequest = {
@@ -387,6 +389,36 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     return save(activeId.value);
   }
 
+  async function reloadAfterRollback(tab: FileViewerTab, root: string, path: string) {
+    const navigation = workspace.navigationToken();
+    const current = () => !disposed && tabs.value.includes(tab) && tab.path === path &&
+      (tab.folderPath ?? workspace.repoPath) === root && workspace.navigationToken() === navigation;
+    if (!current()) return;
+    invalidateGutters(tab);
+    editorSnapshots.delete(tab);
+    try {
+      const text = await getBackend().fsReadFile({ folderPath: root, filePath: path });
+      if (!current()) return;
+      tab.text = text;
+      tab.baseline = text;
+      tab.dirty = false;
+      tab.hunks = [];
+      tab.loadError = null;
+      tab.editable = true;
+      tab.diskRevision = (tab.diskRevision ?? 0) + 1;
+      if (!tab.folderPath && workspace.repoId)
+        void refreshSavedGutters(tab, { repoPath: root, repoId: workspace.repoId, path, content: text, navigation });
+    } catch (error) {
+      if (current()) {
+        // Never allow the previous buffer to overwrite a successful rollback.
+        tab.loadError = formatErrorMessage(error);
+        tab.editable = false;
+        tab.hunks = [];
+      }
+      throw error;
+    }
+  }
+
   function affectedByFiles(folder: string, paths: string[]) {
     return tabs.value.filter((tab) => {
       const root = tab.folderPath ?? workspace.repoPath;
@@ -466,6 +498,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     setEditorDocument,
     save,
     saveActive,
+    reloadAfterRollback,
     closeTab,
     affectedByFiles,
     applyFileMutation,

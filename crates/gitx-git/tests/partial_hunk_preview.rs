@@ -38,6 +38,133 @@ fn tracked(cwd: &Path, path: &str, content: &str) {
 }
 
 #[tokio::test]
+async fn head_rollback_uses_reviewed_head_and_keeps_index_other_hunks_and_eol() {
+    for ending in ["\n", "\r\n"] {
+        let repo = FixtureBuilder::new().build("clean").unwrap();
+        let cwd = repo.path();
+        let original = base().replace("\r\n", ending);
+        let path = "中文[1].txt";
+        tracked(cwd, path, &original);
+        let staged = original.replacen("line 2", "STAGED", 1);
+        fs::write(cwd.join(path), &staged).unwrap();
+        git(cwd, &["--literal-pathspecs", "add", "--", path]);
+        let work = staged.replace("line 28", "KEEP");
+        fs::write(cwd.join(path), &work).unwrap();
+        let index = fs::read(cwd.join(".git/index")).unwrap();
+        let refs = git(cwd, &["show-ref"]);
+        let expected = preview(&original, &work);
+        assert_eq!(expected.len(), 2);
+        GitRunner::new("git")
+            .revert_hunks_to_head(cwd, path, &[0], &expected, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(
+            fs::read(cwd.join(path)).unwrap(),
+            original.replace("line 28", "KEEP").as_bytes()
+        );
+        assert_eq!(fs::read(cwd.join(".git/index")).unwrap(), index);
+        assert_eq!(git(cwd, &["show-ref"]), refs);
+    }
+}
+
+#[tokio::test]
+async fn head_rollback_rejects_stale_head_worktree_and_invalid_selection() {
+    for changed in ["head", "worktree", "selection"] {
+        let repo = FixtureBuilder::new().build("clean").unwrap();
+        let cwd = repo.path();
+        tracked(cwd, "file.txt", "old\n");
+        let expected = preview("old\n", "reviewed\n");
+        fs::write(cwd.join("file.txt"), "later\n").unwrap();
+        if changed == "head" {
+            git(cwd, &["add", "file.txt"]);
+            git(cwd, &["commit", "-m", "head moved"]);
+        }
+        if changed != "worktree" {
+            fs::write(cwd.join("file.txt"), "reviewed\n").unwrap();
+        }
+        let work = fs::read(cwd.join("file.txt")).unwrap();
+        let index = fs::read(cwd.join(".git/index")).unwrap();
+        let selected = if changed == "selection" { 99 } else { 0 };
+        assert!(GitRunner::new("git")
+            .revert_hunks_to_head(
+                cwd,
+                "file.txt",
+                &[selected],
+                &expected,
+                &CancellationToken::new()
+            )
+            .await
+            .is_err());
+        assert_eq!(fs::read(cwd.join("file.txt")).unwrap(), work);
+        assert_eq!(fs::read(cwd.join(".git/index")).unwrap(), index);
+    }
+}
+
+#[tokio::test]
+async fn head_rollback_restores_deleted_lines_and_missing_file() {
+    for whole in [false, true] {
+        let repo = FixtureBuilder::new().build("clean").unwrap();
+        let cwd = repo.path();
+        let original = base();
+        let path = "nested/file.txt";
+        tracked(cwd, path, &original);
+        let work = if whole {
+            String::new()
+        } else {
+            original
+                .replace("line 2\r\n", "")
+                .replace("line 28", "KEEP")
+        };
+        if whole {
+            fs::remove_dir_all(cwd.join("nested")).unwrap();
+        } else {
+            fs::write(cwd.join(path), &work).unwrap();
+        }
+        GitRunner::new("git")
+            .revert_hunks_to_head(
+                cwd,
+                path,
+                &[0],
+                &preview(&original, &work),
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        let restored = if whole {
+            original
+        } else {
+            original.replace("line 28", "KEEP")
+        };
+        assert_eq!(fs::read(cwd.join(path)).unwrap(), restored.as_bytes());
+    }
+}
+
+#[tokio::test]
+async fn head_rollback_removes_new_file_but_retains_staged_blob() {
+    for staged in [false, true] {
+        let repo = FixtureBuilder::new().build("clean").unwrap();
+        let cwd = repo.path();
+        fs::write(cwd.join("new.txt"), "new\n").unwrap();
+        if staged {
+            git(cwd, &["add", "new.txt"]);
+        }
+        let index = fs::read(cwd.join(".git/index")).unwrap();
+        GitRunner::new("git")
+            .revert_hunks_to_head(
+                cwd,
+                "new.txt",
+                &[0],
+                &preview("", "new\n"),
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        assert!(!cwd.join("new.txt").exists());
+        assert_eq!(fs::read(cwd.join(".git/index")).unwrap(), index);
+    }
+}
+
+#[tokio::test]
 async fn unchecked_legacy_index_accepts_new_content_at_the_same_number() {
     // Controlled reproduction of the old contract; the reviewed API below must reject this.
     let repo = FixtureBuilder::new().build("clean").unwrap();

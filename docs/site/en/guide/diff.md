@@ -28,13 +28,17 @@ Each block has buttons in the right pane's gutter, or beside the block in Unifie
 | --- | --- | --- |
 | Staged → Local | **+ Stage block** | Put only this block in the index, keeping other local edits |
 | HEAD → Staged | **− Unstage block** | Remove this block from the index, leaving the working file unchanged |
-| Staged → Local | **↶ Roll back block** | Confirm to discard this block's unstaged changes, keeping other blocks and staged content |
+| Staged → Local / HEAD → Local | **→ Restore block** | Restore this block from the left with one click, keeping other blocks and the index |
 
-These actions work in both layouts with unchanged content collapsed or expanded, including pure deletions. Rolling back the only block of a new file removes that working file; rolling back a deleted file restores it. Rollback cannot be undone, so check the path and block number.
+These actions work in both layouts with unchanged content collapsed or expanded, including pure deletions. Rolling back the only block of a new file removes that working file; rolling back a deleted file restores it. Removing an entire addition asks for confirmation; ordinary blocks restore directly. The arrow changes the working file only. Staged content remains available in HEAD → Staged.
 
 Buttons stay disabled while the action runs, and the task queue shows the operation. Changes and the current Diff refresh afterward. If the write succeeds but refresh fails, the message distinguishes the two; use **Refresh and review** without repeating the write. If background or external edits change the preview, the old block is rejected. Refresh and review before retrying.
 
-Block actions are available only for normal text files in the comparisons above. Show all whitespace changes first; historical comparisons, rename comparisons, Combined Diff, binary and oversized files do not expose these actions. In Changelist mode, **HEAD → Local** offers a list-name control beside each block. See [Commits and changelists](./commit) for assignment and selection rules. The web demo cannot execute real Git block operations; use the desktop application.
+Block actions are available only for normal text files in the comparisons above. Show all whitespace changes first; historical comparisons, rename comparisons, Combined Diff, binary and oversized files do not expose these actions. In Changelist mode, **HEAD → Local** offers a separate list icon beside each block (hover to see its current owner); this assigns a changelist rather than restoring content. See [Commits and changelists](./commit) for assignment and selection rules. The web demo cannot execute real Git block operations; use the desktop application.
+
+## Roll back from the file editor
+
+Files opened through File or F4 show a **↶** icon beside each changed block. Click to restore that block to HEAD and save it to disk, retaining other blocks. A one-line change restores that line; multi-line changes restore as a block. Deletions also have a control. Save pending edits first to protect drafts. The editor keeps its position, and Ctrl+Z restores the previous content as an editable draft that you can save again.
 
 ## Stage individual lines
 
