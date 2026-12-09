@@ -72,6 +72,7 @@ beforeEach(() => {
   wrapper = shallowMount(CommitToolWindow, {
     global: {
       stubs: {
+        FileListModeButton: false,
         Button: { template: "<button><slot /></button>" },
         Tip: { template: "<div><slot /></div>" },
         ContextMenuSurface: { template: "<div><slot /></div>" },
@@ -80,6 +81,30 @@ beforeEach(() => {
   });
 });
 afterEach(() => wrapper.unmount());
+
+it("guards pending file mode changes and retries without changing the Log preference", async () => {
+  const button = wrapper.get('button[aria-label="commitTw.listModeToggleTipTree"]');
+  const save = mocks.settings.save;
+  let reject!: (error: Error) => void;
+  save.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  await button.trigger("click");
+  await button.trigger("click");
+  expect(save).toHaveBeenCalledOnce();
+  expect(button.attributes("aria-busy")).toBe("true");
+  reject(new Error("write failed"));
+  await flushPromises();
+  expect(mocks.toast).toHaveBeenCalledWith({ title: "settings.saveFailed", description: "write failed" });
+  expect(button.attributes("aria-pressed")).toBe("true");
+  expect(button.attributes("aria-busy")).toBe("false");
+  const current = { git: { changesListMode: "tree", logChangedFilesListMode: "tree" } };
+  save.mockImplementationOnce(async (edit: (value: typeof current) => typeof current) => {
+    mocks.settings.settings = edit(current);
+  });
+  await button.trigger("click");
+  await flushPromises();
+  expect(button.attributes("aria-pressed")).toBe("false");
+  expect(mocks.settings.settings.git.logChangedFilesListMode).toBe("tree");
+});
 
 it("offers Unstage for a deleted addition in changelist mode to clear existing remnants", async () => {
   mocks.changes.snapshot = {

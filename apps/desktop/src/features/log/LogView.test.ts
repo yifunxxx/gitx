@@ -74,6 +74,7 @@ const mountDetailsView = (attachTo?: HTMLElement) =>
     attachTo,
     global: {
       stubs: {
+        FileListModeButton: false,
         Splitpanes: { template: "<div><slot /></div>" },
         Pane: { template: "<div><slot /></div>" },
         Tip: { template: "<span><slot /></span>" },

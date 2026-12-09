@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { Eye, Filter, List, ListTree, LoaderCircle, Search } from "@lucide/vue";
+import { Eye, Filter, LoaderCircle, Search } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import FileListModeButton from "@/components/files/FileListModeButton.vue";
 import PathTreeList from "@/components/files/PathTreeList.vue";
 import type { ChangedFile } from "@/lib/backend";
 import BranchesPane from "@/features/branches/BranchesPane.vue";
@@ -191,13 +192,6 @@ const listMode = computed<LogListMode>(() => settings.settings?.git?.logListMode
 const changedFilesListMode = computed<ChangesListMode>(
   () => settings.settings?.git?.logChangedFilesListMode ?? "tree",
 );
-const savingChangedFilesMode = ref(false);
-const changedFilesListModeTip = computed(() => {
-  if (savingChangedFilesMode.value) return t("settings.saving");
-  return changedFilesListMode.value === "tree"
-    ? t("commitTw.listModeToggleTipTree")
-    : t("commitTw.listModeToggleTipFlat");
-});
 const graphCursor = shallowRef<GraphLayoutCursor | null>(null);
 // Publish text and positional graph rows together. A refresh can prepend or
 // reorder commits before the deferred layout runs; mixing generations draws
@@ -418,22 +412,6 @@ const graphMenuActions = computed(() => {
     .sort((a, b) => a.jump.lane - b.jump.lane)
     .map((action) => ({ ...action, ...describeGraphJump(action.jump, t) }));
 });
-
-async function toggleChangedFilesListMode() {
-  if (savingChangedFilesMode.value) return;
-  const next = changedFilesListMode.value === "tree" ? "flat" : "tree";
-  savingChangedFilesMode.value = true;
-  try {
-    await settings.save((current) => ({
-      ...current,
-      git: { ...current.git, logChangedFilesListMode: next },
-    }));
-  } catch (error) {
-    toast({ title: t("settings.saveFailed"), description: formatErrorMessage(error) });
-  } finally {
-    savingChangedFilesMode.value = false;
-  }
-}
 
 let loadMoreTimer = 0;
 function cancelLoadMore() {
@@ -1457,26 +1435,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       class="flex items-center justify-between border-b px-2 py-1 text-[11px] font-medium"
                     >
                       <span>{{ t("log.changedFiles") }}</span>
-                      <Tip :text="changedFilesListModeTip">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          class="h-6 w-6"
-                          :aria-label="changedFilesListModeTip"
-                          :aria-busy="savingChangedFilesMode"
-                          :aria-disabled="savingChangedFilesMode"
-                          :aria-pressed="changedFilesListMode === 'tree'"
-                          @click="toggleChangedFilesListMode"
-                        >
-                          <LoaderCircle
-                            v-if="savingChangedFilesMode"
-                            aria-hidden="true"
-                            class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-                          />
-                          <ListTree v-else-if="changedFilesListMode === 'tree'" class="h-3.5 w-3.5" />
-                          <List v-else class="h-3.5 w-3.5" />
-                        </Button>
-                      </Tip>
+                      <FileListModeButton preference="logChangedFilesListMode" compact />
                     </div>
                     <div
                       v-if="log.detailsLoading"
