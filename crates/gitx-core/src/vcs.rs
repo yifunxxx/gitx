@@ -238,6 +238,8 @@ pub struct CombinedDiffFile {
     pub orig_path: Option<String>,
     pub hunks: Vec<DiffHunk>,
     pub binary: bool,
+    #[serde(default)]
+    pub too_large: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

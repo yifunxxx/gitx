@@ -32,10 +32,9 @@ impl GitRunner {
                 .map_err(|error| file_read_error(error, destination, &f.path))?;
             let binary = left_bytes.as_ref().is_some_and(|b| is_probably_binary(b))
                 || right_bytes.as_ref().is_some_and(|b| is_probably_binary(b));
-            let hunks = if binary
-                || too_large(left_bytes.as_deref())
-                || too_large(right_bytes.as_deref())
-            {
+            let exceeds_limit =
+                too_large(left_bytes.as_deref()) || too_large(right_bytes.as_deref());
+            let hunks = if binary || exceeds_limit {
                 Vec::new()
             } else {
                 compute_hunks(
@@ -50,6 +49,7 @@ impl GitRunner {
                 orig_path: f.orig_path,
                 hunks,
                 binary,
+                too_large: exceeds_limit,
             });
         }
 

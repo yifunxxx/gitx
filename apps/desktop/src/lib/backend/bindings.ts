@@ -793,6 +793,7 @@ export type CombinedDiffFile = {
   origPath: string | null;
   hunks: DiffHunk[];
   binary: boolean;
+  tooLarge?: boolean;
 };
 export type CombinedDiffReq = {
   repoId: string;
