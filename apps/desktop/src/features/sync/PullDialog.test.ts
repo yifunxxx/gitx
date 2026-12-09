@@ -5,7 +5,7 @@ import PullDialog from "./PullDialog.vue";
 
 const mocks = vi.hoisted(() => ({
   ws: {} as { repoPath: string; repoId: string; isRepo: boolean; navigation: number; navigationToken(): number; branch: { head: string; upstream: string } | null },
-  branches: { refs: null as { local: { isHead: boolean; name: string; upstream: string | null }[] } | null, refresh: vi.fn(), error: null, remotes: [{ name: "origin" }] },
+  branches: { refs: null as { local: { isHead: boolean; name: string; upstream: string | null; upstreamRemote?: string; upstreamBranch?: string }[] } | null, refresh: vi.fn(), error: null, remotes: [{ name: "origin" }] },
   sync: { pull: vi.fn(), pulling: false },
   close: vi.fn(),
 }));
@@ -193,6 +193,24 @@ it.each([
   const submit = wrapper.findAll("button").find((b) => b.text() === "Pull")!;
   expect(submit.attributes("disabled")).toBeUndefined();
   await submit.trigger("click");
+  expect(mocks.sync.pull).toHaveBeenCalledWith(expect.objectContaining({ remote, branch }));
+  wrapper.unmount();
+});
+
+it.each([
+  ["team/mirror", "release"],
+  ["team", "mirror/release"],
+  [".", "local/release"],
+])("uses the configured pull source %s and branch %s when remote names overlap", async (remote, branch) => {
+  mocks.ws.branch = { head: "main", upstream: "mapped/release" };
+  mocks.branches.remotes = [{ name: "team" }, { name: "team/mirror" }];
+  mocks.branches.refs = {
+    local: [{ isHead: true, name: "main", upstream: "mapped/release", upstreamRemote: remote, upstreamBranch: branch }],
+  };
+  const wrapper = mount(PullDialog);
+  await flushPromises();
+  expect(wrapper.text()).toContain("git pull --progress --no-edit " + remote + " " + branch);
+  await wrapper.findAll("button").find((b) => b.text() === "Pull")!.trigger("click");
   expect(mocks.sync.pull).toHaveBeenCalledWith(expect.objectContaining({ remote, branch }));
   wrapper.unmount();
 });

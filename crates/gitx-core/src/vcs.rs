@@ -347,6 +347,10 @@ pub struct RefEntry {
     pub kind: RefKind,
     pub sha: String,
     pub upstream: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_remote: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_branch: Option<String>,
     pub ahead: Option<u32>,
     pub behind: Option<u32>,
     pub is_head: bool,

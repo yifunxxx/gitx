@@ -15,7 +15,7 @@ impl GitRunner {
         cancel: &CancellationToken,
     ) -> Result<RefsList, AppError> {
         // for-each-ref emits one line per ref. Separate the fields with NUL.
-        let format = "%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)%00%(HEAD)%00%(committerdate:unix)%00%(subject)%00%(*objectname)";
+        let format = "%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)%00%(HEAD)%00%(committerdate:unix)%00%(subject)%00%(*objectname)%00%(upstream:remotename)%00%(upstream:remoteref)";
         let inv = GitInvocation::new(
             cwd,
             [
@@ -38,7 +38,7 @@ impl GitRunner {
 
         for line in raw.lines() {
             let flat: Vec<&str> = line.split('\0').collect();
-            if flat.len() < 8 {
+            if flat.len() < 10 {
                 continue;
             }
             let full = flat[0];
@@ -88,6 +88,8 @@ impl GitRunner {
                             .to_string(),
                     )
                 },
+                upstream_remote: (!flat[8].is_empty()).then(|| flat[8].to_string()),
+                upstream_branch: flat[9].strip_prefix("refs/heads/").map(str::to_owned),
                 ahead,
                 behind,
                 is_head,

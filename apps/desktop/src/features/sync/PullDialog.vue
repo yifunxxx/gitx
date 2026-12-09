@@ -30,6 +30,9 @@ const remote = ref(upstreamSplit > 0 ? upstream!.slice(0, upstreamSplit) : "orig
 const branch = ref(
   upstreamSplit > 0 ? upstream!.slice(upstreamSplit + 1) : (workspace.branch?.head ?? ""),
 );
+const initialRemote = remote.value;
+const initialBranch = branch.value;
+const localUpstream = ref(false);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const repositoryChanged = computed(() => !source.current());
@@ -69,23 +72,27 @@ async function loadRemotes() {
     const refreshed = await branches.refresh();
     if (!source.current()) return;
     if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
-    if (!branch.value) {
-      const head = branches.refs?.local.find((entry) => entry.isHead);
-      if (head) {
-        const tracking = head.upstream;
-        const trackingRemote = tracking && branches.remotes
-          .map((entry) => entry.name)
-          .filter((name) => tracking.startsWith(name + "/"))
-          .sort((a, b) => b.length - a.length)[0];
-        if (tracking && trackingRemote) {
-          remote.value = trackingRemote;
-          branch.value = tracking.slice(trackingRemote.length + 1);
-        } else {
-          branch.value = head.name;
-        }
+    const head = branches.refs?.local.find((entry) => entry.isHead);
+    localUpstream.value = head?.upstreamRemote === ".";
+    if (head?.upstreamRemote && head.upstreamBranch) {
+      if (remote.value === initialRemote && branch.value === initialBranch) {
+        remote.value = head.upstreamRemote;
+        branch.value = head.upstreamBranch;
+      }
+    } else if (!branch.value && head) {
+      const tracking = head.upstream;
+      const trackingRemote = tracking && branches.remotes
+        .map((entry) => entry.name)
+        .filter((name) => tracking.startsWith(name + "/"))
+        .sort((a, b) => b.length - a.length)[0];
+      if (tracking && trackingRemote) {
+        remote.value = trackingRemote;
+        branch.value = tracking.slice(trackingRemote.length + 1);
+      } else {
+        branch.value = head.name;
       }
     }
-    if (!branches.remotes.some((r) => r.name === remote.value))
+    if (!(localUpstream.value && remote.value === ".") && !branches.remotes.some((r) => r.name === remote.value))
       remote.value = branches.remotes[0]?.name ?? "";
   } catch (e) {
     if (source.current()) error.value = formatErrorMessage(e);
@@ -149,6 +156,7 @@ async function ok() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem v-if="localUpstream" value=".">.</SelectItem>
               <SelectItem v-for="r in branches.remotes" :key="r.name" :value="r.name">
                 {{ r.name }}
               </SelectItem>

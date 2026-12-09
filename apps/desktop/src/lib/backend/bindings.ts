@@ -1626,6 +1626,8 @@ export type RefEntry = {
   kind: RefKind;
   sha: string;
   upstream: string | null;
+  upstreamRemote?: string | null;
+  upstreamBranch?: string | null;
   ahead: number | null;
   behind: number | null;
   isHead: boolean;

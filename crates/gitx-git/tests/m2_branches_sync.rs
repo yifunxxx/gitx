@@ -686,3 +686,37 @@ async fn ref_subjects_with_record_separators_preserve_tag_targets() {
     assert_ne!(tag.sha, head.sha);
     assert_eq!(tag.peeled_sha.as_deref(), Some(head.sha.as_str()));
 }
+
+#[tokio::test]
+async fn ref_upstream_keeps_configured_remote_and_branch_with_custom_fetch_mapping() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    for args in [
+        vec!["remote", "add", "team", "."],
+        vec!["remote", "add", "team/mirror", "."],
+        vec![
+            "config",
+            "--replace-all",
+            "remote.team/mirror.fetch",
+            "+refs/heads/*:refs/remotes/mapped/*",
+        ],
+        vec!["config", "branch.main.remote", "team/mirror"],
+        vec!["config", "branch.main.merge", "refs/heads/release"],
+        vec!["update-ref", "refs/remotes/mapped/release", "HEAD"],
+    ] {
+        runner
+            .run(gitx_git::GitInvocation::new(cwd, args), &cancel)
+            .await
+            .unwrap();
+    }
+    let refs = runner
+        .refs_list(cwd, &HashSet::new(), &cancel)
+        .await
+        .unwrap();
+    let head = refs.local.iter().find(|r| r.is_head).unwrap();
+    assert_eq!(head.upstream.as_deref(), Some("mapped/release"));
+    assert_eq!(head.upstream_remote.as_deref(), Some("team/mirror"));
+    assert_eq!(head.upstream_branch.as_deref(), Some("release"));
+}

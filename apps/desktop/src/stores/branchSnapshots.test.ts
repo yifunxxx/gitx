@@ -103,6 +103,8 @@ const changes = {
   kind: "tag",
   sha: "b",
   upstream: "origin/topic",
+  upstreamRemote: "origin",
+  upstreamBranch: "topic",
   ahead: 0,
   behind: 2,
   isHead: true,
