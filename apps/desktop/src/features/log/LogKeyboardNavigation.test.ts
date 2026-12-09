@@ -132,6 +132,54 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it("reuses child relationships when walking back from the last commit", async () => {
+    await create(mode);
+    const last = log().commits.at(-1)!;
+    const lastParents = last.parents;
+    const readLast = vi.fn(() => lastParents);
+    Object.defineProperty(last, "parents", { get: readLast, configurable: true });
+    key(row(1), "ArrowRight");
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    expect(readLast).not.toHaveBeenCalled();
+    key(row(0), "End");
+    await render();
+    const first = log().commits[0]!;
+    const parents = first.parents;
+    const read = vi.fn(() => parents);
+    Object.defineProperty(first, "parents", { get: read, configurable: true });
+    key(row(1999), "ArrowRight");
+    await render();
+    read.mockClear();
+    for (const index of [1998, 1997, 1996]) {
+      key(row(index), "ArrowRight", { repeat: true });
+      await render();
+      expect(log().selectedSha).toBe(`c${index - 1}`);
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("follows the first listed child including merge edges after history replacement", async () => {
+    await create(mode);
+    const merge = { ...commit(0), parents: ["c1", "c3"] };
+    const other = { ...commit(2), parents: ["c3"] };
+    const base = commit(3);
+    log().commits = [merge, other, base];
+    await render();
+    key(row(3), "ArrowRight");
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    log().commits = [other, merge, base];
+    await render();
+    key(row(3), "ArrowRight");
+    await render();
+    expect(log().selectedSha).toBe("c2");
+    key(row(2), "ArrowLeft", { shiftKey: true });
+    await render();
+    expect(log().selectedSha).toBe("c3");
+    expect(log().selectedShas).toContain("c2");
+  });
+
   it.each(["parent", "go-to"])("releases the %s view handler on unmount before the store read settles", async (kind) => {
     await create(mode);
     log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
