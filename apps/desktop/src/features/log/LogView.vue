@@ -833,6 +833,17 @@ async function reloadFilters() {
   commitListRef.value?.scrollToIndex?.(0);
 }
 
+function removeFilter(key: string, event: MouseEvent) {
+  const button = event.currentTarget;
+  if (button instanceof HTMLButtonElement && document.activeElement === button) {
+    const neighbor = button.nextElementSibling ?? button.previousElementSibling;
+    const target = neighbor instanceof HTMLButtonElement ? neighbor : textInput.value;
+    target?.focus({ preventScroll: true });
+  }
+  log.clearFilter(key);
+  void reloadFilters();
+}
+
 async function clearSearch() {
   log.clearAllFilters();
   // Reload the cleared store directly. The draft watcher runs on the next
@@ -1123,10 +1134,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
               :key="chip.key"
               type="button"
               class="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] hover:bg-accent"
-              @click="
-                log.clearFilter(chip.key);
-                reloadFilters();
-              "
+              @click="removeFilter(chip.key, $event)"
             >
               {{ chip.label }} ×
             </button>

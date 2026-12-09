@@ -67,8 +67,9 @@ const mountView = () =>
     },
   });
 
-const mountDetailsView = () =>
+const mountDetailsView = (attachTo?: HTMLElement) =>
   shallowMount(LogView, {
+    attachTo,
     global: {
       stubs: {
         Splitpanes: { template: "<div><slot /></div>" },
@@ -284,6 +285,29 @@ it("retains individual filter arguments when editing another field", async () =>
     text: "fix", authors: ["Doe, Jane"], revisions: ["main"], paths: ["docs/Release Notes.md"],
   });
   wrapper.unmount();
+});
+
+it("moves focus between filter chips and back to search after the last removal", async () => {
+  const log = useLogStore();
+  log.setTextFilter("fix");
+  log.setAuthorFilter("QA");
+  log.setPathsFilter(["README"]);
+  const wrapper = mountDetailsView(document.body);
+  try {
+    await flushPromises();
+    const chips = wrapper.findAll<HTMLButtonElement>("button").filter((b) => b.text().endsWith("×"));
+    expect(chips).toHaveLength(3);
+    const [message, author, path] = chips;
+    author!.element.focus();
+    await author!.trigger("click");
+    expect(document.activeElement).toBe(path!.element);
+    await path!.trigger("click");
+    expect(document.activeElement).toBe(message!.element);
+    await message!.trigger("click");
+    expect(document.activeElement).toBe(wrapper.get("input").element);
+  } finally {
+    wrapper.unmount();
+  }
 });
 
 it("restores filter controls on remount and reflects the selected date preset", async () => {
