@@ -356,8 +356,8 @@ function rowKey(event: KeyboardEvent, section: Section, index: number) {
         {{ t(section.empty) }}
       </div>
       <fieldset
-        v-if="section.kind === 'shelf' && selectedShelf"
-        :disabled="store.busy"
+        v-if="section.kind === 'shelf' && section.entries.length"
+        :disabled="store.busy || !selectedShelf"
         class="flex flex-wrap items-center gap-1 px-2 py-1"
       >
         <Button size="xs" variant="outline" @click="store.previewShelf(selectedShelf!.id)">{{
@@ -384,8 +384,8 @@ function rowKey(event: KeyboardEvent, section: Section, index: number) {
         }}</Button>
       </fieldset>
       <fieldset
-        v-if="section.kind === 'deleted-shelf' && selectedDeleted"
-        :disabled="store.busy"
+        v-if="section.kind === 'deleted-shelf' && section.entries.length"
+        :disabled="store.busy || !selectedDeleted"
         class="flex flex-wrap items-center gap-2 px-2 py-1"
       >
         <Button size="xs" variant="outline" @click="store.previewShelf(selectedDeleted!.id, true)">{{
