@@ -412,15 +412,18 @@ function graphRowJump(index: number) {
 const graphMenuActions = computed(() => {
   if (!target.value || log.showLongEdges || listMode.value !== "flat") return [];
   const index = commitNavigation.value.positions.get(target.value.sha)?.rowIndex;
-  return index === undefined
-    ? []
-    : [...(graphJumpActions.value[index] ?? [])].sort((a, b) => a.jump.lane - b.jump.lane);
+  if (index === undefined) return [];
+  return [...(graphJumpActions.value[index] ?? [])]
+    .sort((a, b) => a.jump.lane - b.jump.lane)
+    .map((action) => {
+      const { jump } = action;
+      const label = t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
+        sha: jump.targetLabel,
+      });
+      const subject = currentCommitsBySha.value.get(jump.targetSha)?.subject.trim() ?? "";
+      return { ...action, label, subject, title: subject ? [label, subject].join("\n") : label };
+    });
 });
-function graphJumpTitle(jump: GraphJump) {
-  return t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
-    sha: jump.targetLabel,
-  });
-}
 
 async function toggleChangedFilesListMode() {
   const next: ChangesListMode = changedFilesListMode.value === "tree" ? "flat" : "tree";
@@ -1622,9 +1625,11 @@ function onCommitContext(sha: string, e: MouseEvent) {
         type="button"
         class="block w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
         :disabled="!canRun(menu, 'any')"
+        :title="action.title"
         @click="runMenu(menu, action.run, 'any')"
       >
-        {{ graphJumpTitle(action.jump) }}
+        <span class="block truncate">{{ action.label }}</span>
+        <span v-if="action.subject" class="block truncate text-xs text-muted-foreground">{{ action.subject }}</span>
       </button>
       <button
         role="menuitem"

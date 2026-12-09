@@ -179,6 +179,24 @@ it("navigates a dense connection with Right and Enter, closing both menus", asyn
   expect(document.activeElement).toBe(row("side0").element);
 });
 
+it("identifies every connection by its own commit subject without changing its mouse target", async () => {
+  const commits = denseHistory();
+  for (const c of commits) c.subject = "Subject for " + c.sha;
+  await create(commits);
+  await row("a0").trigger("contextmenu");
+  await render();
+  document.querySelector<HTMLButtonElement>('[aria-haspopup="menu"][role="menuitem"]')!.click();
+  await render();
+  const choices = document.querySelectorAll<HTMLElement>('[role="menu"]')[1]!.querySelectorAll<HTMLButtonElement>("button");
+  const last = choices[choices.length - 1]!;
+  expect(last.textContent).toContain("Subject for side39");
+  expect(last.title).toContain("side39");
+  expect(last.title).toContain("Subject for side39");
+  last.click();
+  await render();
+  expect(log().selectedSha).toBe("side39");
+});
+
 it("returns from the connection submenu to its trigger then to the original row", async () => {
   await openDenseMenu();
   key(document.activeElement!, "ArrowDown");
@@ -242,14 +260,17 @@ it("defaults to collapsed edges and navigates both ways through the real virtual
   expect(m.backend.logQuery).not.toHaveBeenCalled();
 });
 
-it("offers the same jump in the keyboard row menu", async () => {
-  await create();
+it.each(["Merge feature into main", "  "])("offers a single keyboard jump with subject %j", async (subject) => {
+  const commits = history();
+  commits.find((commit) => commit.sha === "side")!.subject = subject;
+  await create(commits);
   await log().select("a0");
   row("a0").element.focus();
   key(row("a0").element, "F10", { shiftKey: true });
   await render();
   const item = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[1]!;
-  expect(item.textContent).toContain("log.graphJumpDown:side");
+  expect(item.title).toBe(["log.graphJumpDown:side", subject.trim()].filter(Boolean).join("\n"));
+  expect(item.children).toHaveLength(subject.trim() ? 2 : 1);
   key(document.activeElement!, "ArrowDown");
   key(document.activeElement!, "Enter");
   await render();
