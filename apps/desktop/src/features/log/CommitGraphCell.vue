@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { GraphRow } from "@/lib/backend";
 import { useI18n } from "vue-i18n";
-import type { GraphJump, LongEdgeRow } from "./longGraphEdges";
+import { describeGraphJump, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 const { t } = useI18n();
 
 const props = defineProps<{
@@ -121,11 +121,6 @@ const visibleJumps = computed(() =>
     );
   }),
 );
-function jumpTitle(jump: GraphJump) {
-  return t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
-    sha: jump.targetLabel,
-  });
-}
 function jumpPath(jump: GraphJump) {
   const x = cx(jump.lane);
   const y = jump.direction === "down" ? cy() - 2 : cy() + 2;
@@ -222,7 +217,7 @@ const hiddenParentPath = computed(() => {
       @click.stop="emit('jump', jump)"
       @dblclick.stop.prevent
     >
-      <title>{{ jumpTitle(jump) }}</title>
+      <title>{{ describeGraphJump(jump, t).title }}</title>
       <rect :x="cx(jump.lane) - 6" y="0" width="12" :height="height" fill="transparent" />
       <path
         :d="jumpPath(jump)"

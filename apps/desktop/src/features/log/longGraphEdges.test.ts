@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { layoutCommitGraph, layoutCommitGraphIncremental } from "./graphLayout";
 import { collapseLongGraphEdges } from "./longGraphEdges";
 
-const c = (sha: string, ...parents: string[]) => ({ sha, shortSha: sha, parents, refs: [] });
+const c = (sha: string, ...parents: string[]) => ({ sha, shortSha: sha, subject: sha, parents, refs: [] });
 const history = (length = 40) => [
   c("merge", "a0", "side"),
   ...Array.from({ length }, (_, index) =>
@@ -19,10 +19,10 @@ it("replaces a long uninterrupted side lane with opposing arrows without mutatin
   const rows = collapseLongGraphEdges(graph, commits);
   expect(graph).toEqual(before);
   expect(rows[1]?.jumps).toEqual([
-    { lane: 1, color: 1, direction: "down", targetSha: "side", targetLabel: "side" },
+    { lane: 1, color: 1, direction: "down", targetSha: "side", targetLabel: "side", targetSubject: "side" },
   ]);
   expect(rows[40]?.jumps).toEqual([
-    { lane: 1, color: 1, direction: "up", targetSha: "merge", targetLabel: "merge" },
+    { lane: 1, color: 1, direction: "up", targetSha: "merge", targetLabel: "merge", targetSubject: "merge" },
   ]);
   expect(rows.slice(1, 41).every((row) => row?.hiddenLanes.has(1))).toBe(true);
   expect(rows[0]).toBeUndefined();

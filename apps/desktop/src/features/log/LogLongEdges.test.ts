@@ -197,6 +197,20 @@ it("identifies every connection by its own commit subject without changing its m
   expect(log().selectedSha).toBe("side39");
 });
 
+it("names the actual destination on the collapsed arrow and its reverse arrow", async () => {
+  const commits = history();
+  commits.find((commit) => commit.sha === "side")!.subject = "Older target";
+  commits[0]!.subject = "Newer merge";
+  await create(commits);
+  const down = row("a0").get('[data-graph-target="side"]');
+  expect(down.get("title").text()).toBe("log.graphJumpDown:side\nOlder target");
+  await down.trigger("click");
+  await render();
+  expect(log().selectedSha).toBe("side");
+  const up = row("a79").get('[data-graph-target="merge"]');
+  expect(up.get("title").text()).toBe("log.graphJumpUp:merge\nNewer merge");
+});
+
 it("returns from the connection submenu to its trigger then to the original row", async () => {
   await openDenseMenu();
   key(document.activeElement!, "ArrowDown");

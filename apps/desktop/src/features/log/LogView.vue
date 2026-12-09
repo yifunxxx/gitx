@@ -35,7 +35,7 @@ import BranchesPane from "@/features/branches/BranchesPane.vue";
 import CommitGraphCell from "./CommitGraphCell.vue";
 import GraphConnectionsMenu from "./GraphConnectionsMenu.vue";
 import { useLogParentLinks } from "./useLogParentLinks";
-import { collapseLongGraphEdges, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
+import { collapseLongGraphEdges, describeGraphJump, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 import {
   layoutCommitGraphIncremental,
   type GraphLayoutCursor,
@@ -415,14 +415,7 @@ const graphMenuActions = computed(() => {
   if (index === undefined) return [];
   return [...(graphJumpActions.value[index] ?? [])]
     .sort((a, b) => a.jump.lane - b.jump.lane)
-    .map((action) => {
-      const { jump } = action;
-      const label = t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
-        sha: jump.targetLabel,
-      });
-      const subject = currentCommitsBySha.value.get(jump.targetSha)?.subject.trim() ?? "";
-      return { ...action, label, subject, title: subject ? [label, subject].join("\n") : label };
-    });
+    .map((action) => ({ ...action, ...describeGraphJump(action.jump, t) }));
 });
 
 async function toggleChangedFilesListMode() {

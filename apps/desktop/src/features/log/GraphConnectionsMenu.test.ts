@@ -19,6 +19,7 @@ const actions = ref(
       lane,
       color: lane,
       direction: "down" as const,
+      targetSubject: "",
       targetSha: `sha${lane}`,
       targetLabel: `sha${lane}`,
     },

@@ -17,6 +17,7 @@ const down: GraphJump = {
   direction: "down",
   targetSha: "older",
   targetLabel: "old",
+  targetSubject: "",
 };
 const up: GraphJump = {
   lane: 1,
@@ -24,6 +25,7 @@ const up: GraphJump = {
   direction: "up",
   targetSha: "newer",
   targetLabel: "new",
+  targetSubject: "",
 };
 function cell(jumps = [down], hidden = new Set([1])) {
   const w = mount(CommitGraphCell, {
