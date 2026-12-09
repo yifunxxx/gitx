@@ -260,6 +260,32 @@ it("discards unapplied drafts on Clear and on workspace change", async () => {
   wrapper.unmount();
 });
 
+it("retains individual filter arguments when editing another field", async () => {
+  const log = useLogStore();
+  const authors = ["Doe, Jane", "Li Wei"];
+  const revisions = ["main", "topic"];
+  const paths = ["src/core", "docs/Release Notes.md"];
+  log.filters = { ...log.filters, authors, revisions, paths };
+  const wrapper = mountView();
+  await flushPromises();
+  const fields = wrapper.findAll<HTMLInputElement>("input");
+  await fields[0]!.setValue("fix");
+  await fields[0]!.trigger("keydown.enter");
+  await flushPromises();
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: "fix", authors, revisions, paths,
+  });
+  await fields[1]!.setValue("Doe, Jane");
+  await fields[2]!.setValue("main");
+  await fields[3]!.setValue(" docs/Release Notes.md ");
+  await wrapper.findAll("button").find((b) => b.text() === "common.apply")!.trigger("click");
+  await flushPromises();
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: "fix", authors: ["Doe, Jane"], revisions: ["main"], paths: ["docs/Release Notes.md"],
+  });
+  wrapper.unmount();
+});
+
 it("restores filter controls on remount and reflects the selected date preset", async () => {
   const log = useLogStore();
   log.setTextFilter("saved filter");

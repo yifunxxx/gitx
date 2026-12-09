@@ -110,17 +110,32 @@ async function waitForAction<T>(operation: Promise<T>, current: () => boolean) {
 
 const ROW_H = 22;
 const textInput = ref<HTMLInputElement | null>(null);
-function filterDraft(applied: () => string) {
+function filterDraft(applied: () => string, write: (value: string) => void) {
   const draft = ref(applied());
   watch([applied, () => log.filterResetVersion], ([value]) => {
     draft.value = value;
   });
-  return draft;
+  function apply() {
+    // The input displays a list as text. Keep the original Git arguments until edited.
+    if (draft.value === applied()) return;
+    write(draft.value);
+    draft.value = applied();
+  }
+  return [draft, apply] as const;
 }
-const textDraft = filterDraft(() => log.filters.text ?? "");
-const authorDraft = filterDraft(() => (log.filters.authors ?? []).join(", "));
-const revDraft = filterDraft(() => (log.filters.revisions ?? []).join(" "));
-const pathDraft = filterDraft(() => (log.filters.paths ?? []).join(" "));
+const [textDraft, applyText] = filterDraft(() => log.filters.text ?? "", log.setTextFilter);
+const [authorDraft, applyAuthor] = filterDraft(
+  () => (log.filters.authors ?? []).join(", "),
+  log.setAuthorFilter,
+);
+const [revDraft, applyRevision] = filterDraft(
+  () => (log.filters.revisions ?? []).join(" "),
+  (value) => log.setRevisions(value.trim() ? [value.trim()] : []),
+);
+const [pathDraft, applyPath] = filterDraft(
+  () => (log.filters.paths ?? []).join(" "),
+  (value) => log.setPathsFilter(value.trim() ? [value.trim()] : []),
+);
 const datePreset = computed(() =>
   log.filters.since === "24.hours" ? "24h" : log.filters.since === "7.days" ? "7d" : "all",
 );
@@ -794,12 +809,10 @@ function onInputEnter(event: KeyboardEvent, action: () => Promise<void>) {
 }
 
 async function applySearch() {
-  log.setTextFilter(textDraft.value);
-  log.setAuthorFilter(authorDraft.value);
-  revDraft.value = revDraft.value.trim();
-  log.setRevisions(revDraft.value ? [revDraft.value] : []);
-  pathDraft.value = pathDraft.value.trim();
-  log.setPathsFilter(pathDraft.value ? [pathDraft.value] : []);
+  applyText();
+  applyAuthor();
+  applyRevision();
+  applyPath();
   await reloadFilters();
 }
 
