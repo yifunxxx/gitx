@@ -69,6 +69,22 @@ async function loadRemotes() {
     const refreshed = await branches.refresh();
     if (!source.current()) return;
     if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
+    if (!branch.value) {
+      const head = branches.refs?.local.find((entry) => entry.isHead);
+      if (head) {
+        const tracking = head.upstream;
+        const trackingRemote = tracking && branches.remotes
+          .map((entry) => entry.name)
+          .filter((name) => tracking.startsWith(name + "/"))
+          .sort((a, b) => b.length - a.length)[0];
+        if (tracking && trackingRemote) {
+          remote.value = trackingRemote;
+          branch.value = tracking.slice(trackingRemote.length + 1);
+        } else {
+          branch.value = head.name;
+        }
+      }
+    }
     if (!branches.remotes.some((r) => r.name === remote.value))
       remote.value = branches.remotes[0]?.name ?? "";
   } catch (e) {

@@ -4,8 +4,8 @@ import { reactive } from "vue";
 import PullDialog from "./PullDialog.vue";
 
 const mocks = vi.hoisted(() => ({
-  ws: {} as { repoPath: string; repoId: string; isRepo: boolean; navigation: number; navigationToken(): number; branch: { head: string; upstream: string } },
-  branches: { refresh: vi.fn(), error: null, remotes: [{ name: "origin" }] },
+  ws: {} as { repoPath: string; repoId: string; isRepo: boolean; navigation: number; navigationToken(): number; branch: { head: string; upstream: string } | null },
+  branches: { refs: null as { local: { isHead: boolean; name: string; upstream: string | null }[] } | null, refresh: vi.fn(), error: null, remotes: [{ name: "origin" }] },
   sync: { pull: vi.fn(), pulling: false },
   close: vi.fn(),
 }));
@@ -26,6 +26,8 @@ beforeEach(() => {
     navigationToken() { return this.navigation; },
     branch: { head: "feature/local", upstream: "origin/feature/remote" },
   });
+  mocks.branches.refs = null;
+  mocks.branches.remotes = [{ name: "origin" }];
   mocks.branches.refresh.mockResolvedValue(true);
 });
 
@@ -172,5 +174,25 @@ it("ignores a pending pull completion after same-path navigation", async () => {
   finish();
   await flushPromises();
   expect(mocks.close).not.toHaveBeenCalled();
+  wrapper.unmount();
+});
+
+it.each([
+  { upstream: "team/release/stable", remote: "team", branch: "release/stable" },
+  { upstream: null, remote: "origin", branch: "feature/local" },
+])("fills a missing branch from refreshed HEAD ($upstream)", async ({ upstream, remote, branch }) => {
+  mocks.ws.branch = null;
+  mocks.branches.remotes.push({ name: "team" });
+  mocks.branches.refresh.mockImplementationOnce(async () => {
+    mocks.branches.refs = { local: [{ isHead: true, name: "feature/local", upstream }] };
+    return true;
+  });
+  const wrapper = mount(PullDialog);
+  await flushPromises();
+  expect(wrapper.get<HTMLInputElement>('input:not([type="checkbox"])').element.value).toBe(branch);
+  const submit = wrapper.findAll("button").find((b) => b.text() === "Pull")!;
+  expect(submit.attributes("disabled")).toBeUndefined();
+  await submit.trigger("click");
+  expect(mocks.sync.pull).toHaveBeenCalledWith(expect.objectContaining({ remote, branch }));
   wrapper.unmount();
 });
