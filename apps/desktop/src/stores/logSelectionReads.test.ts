@@ -77,6 +77,26 @@ it("keeps loaded details and files visible when the focused commit is clicked ag
   expect(m.backend.logChangedFiles).toHaveBeenCalledOnce();
 });
 
+it("dispatches only the latest selection when several arrive before the native reads start", async () => {
+  const log = useLogStore();
+  await Promise.all(["a", "b", "c", "c"].map((sha) => log.select(sha)));
+  expect(m.backend.logCommitDetails).toHaveBeenCalledExactlyOnceWith({ path: "A", sha: "c" });
+  expect(m.backend.logChangedFiles).toHaveBeenCalledExactlyOnceWith({ path: "A", sha: "c" });
+  expect(log.details?.sha).toBe("c");
+  expect(useJobsStore().count).toBe(0);
+});
+
+it("skips both queued detail reads if the workspace changes before dispatch", async () => {
+  const log = useLogStore();
+  const request = log.select("a");
+  m.ws.repoPath = "B";
+  await request;
+  await vi.waitFor(() => expect(useJobsStore().count).toBe(0));
+  expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+  expect(m.backend.logChangedFiles).not.toHaveBeenCalled();
+  expect(log.details).toBeNull();
+});
+
 it("shares a pending read and one queue entry across repeated selections", async () => {
   const pending = deferred();
   m.backend.logCommitDetails.mockReturnValue(pending.promise);
@@ -197,6 +217,7 @@ it.each([false, true])(
     const old = deferred();
     if (pending) m.backend.logCommitDetails.mockReturnValueOnce(old.promise);
     const first = log.select("a");
+    await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
     if (!pending) await first;
     m.ws.generation++;
     await log.select("a");
@@ -213,6 +234,7 @@ it("starts a new read after A to B to A and ignores the earlier shared request",
   m.backend.logCommitDetails.mockReturnValueOnce(old.promise);
   const first = log.select("a");
   const repeated = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   await log.select("b");
   await log.select("a");
   old.resolve({ ...row("a"), subject: "stale" });
@@ -230,6 +252,7 @@ it("keeps a newer selection and its job when a shared old read finishes", async 
   );
   const first = log.select("a");
   const repeated = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   const second = log.select("b");
   old.reject(new Error("old error"));
   await Promise.all([first, repeated]);
@@ -250,6 +273,7 @@ it.each(["deselect", "repository", "reload", "dispose"])(
     m.backend.logCommitDetails.mockReturnValue(pending.promise);
     const first = log.select("a");
     const repeated = log.select("a");
+    await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
     if (change === "deselect") await log.select("a", true);
     else if (change === "repository") m.ws.repoPath = "B";
     else if (change === "dispose") log.$dispose();

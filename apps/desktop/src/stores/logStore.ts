@@ -720,8 +720,12 @@ export const useLogStore = defineStore("log", () => {
     // Keep the queue entry until both native reads settle, even when one fails
     // early and the panel can already report an actionable error.
     const reads = [
-      Promise.resolve().then(() => backend.logCommitDetails({ path, sha: target })),
-      Promise.resolve().then(() => backend.logChangedFiles({ path, sha: target })),
+      Promise.resolve().then(() =>
+        current() ? backend.logCommitDetails({ path, sha: target }) : null,
+      ),
+      Promise.resolve().then(() =>
+        current() ? backend.logChangedFiles({ path, sha: target }) : [],
+      ),
     ] as const;
     void Promise.allSettled(reads).then(() => jobs.finished(job));
     const operation = (async () => {

@@ -97,6 +97,7 @@ it("does not let an older A selection replace details after A → B → A", asyn
   mocks.backend.logCommitDetails.mockReturnValueOnce(pending.promise);
   const store = useLogStore();
   const first = store.select("a");
+  await vi.waitFor(() => expect(mocks.backend.logCommitDetails).toHaveBeenCalledOnce());
   await store.select("b");
   await store.select("a");
   pending.resolve({ ...row("a"), subject: "old subject" });
@@ -122,6 +123,7 @@ it("keeps an obsolete selection failure from erasing current details", async () 
   mocks.backend.logCommitDetails.mockReturnValueOnce(pending.promise);
   const store = useLogStore();
   const first = store.select("a");
+  await vi.waitFor(() => expect(mocks.backend.logCommitDetails).toHaveBeenCalledOnce());
   await store.select("b");
   await store.select("a");
   pending.reject(new Error("old failure"));
