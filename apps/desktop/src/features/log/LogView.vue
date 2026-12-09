@@ -572,6 +572,20 @@ watch(
   { deep: true, immediate: true },
 );
 
+function displayedSelectionRange(anchor: string, target: string) {
+  const { positions, shas } = commitNavigation.value;
+  const start = positions.get(anchor)?.orderIndex;
+  const end = positions.get(target)?.orderIndex;
+  const current = currentCommitsBySha.value;
+  if (start === undefined || end === undefined || !current.has(anchor)) return [target];
+  const range: string[] = [];
+  for (let index = Math.min(start, end); index <= Math.max(start, end); index++) {
+    const sha = shas[index]!;
+    if (current.has(sha)) range.push(sha);
+  }
+  return range;
+}
+
 async function selectCommit(sha: string, multi = false, range = false) {
   // A query can replace the store before the deferred graph/tree presentation.
   // Old rows must not restore removed selections or request their details.
@@ -579,8 +593,7 @@ async function selectCommit(sha: string, multi = false, range = false) {
   const source = captureAction();
   try {
     if (range) {
-      const order = commitNavigation.value.shas.filter((item) => currentCommitsBySha.value.has(item));
-      await waitForAction(log.select(sha, multi, range, order), source.current);
+      await waitForAction(log.select(sha, multi, range, displayedSelectionRange), source.current);
     } else {
       await waitForAction(log.select(sha, multi, range), source.current);
     }

@@ -261,6 +261,30 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     },
   );
 
+  it("reads only the displayed interval for a short Shift selection", async () => {
+    await create(mode);
+    const { commitNavigation } = (wrapper.vm.$ as unknown as {
+      setupState: { commitNavigation: { shas: string[] } };
+    }).setupState;
+    const readOutside = vi.fn(() => "c1000");
+    Object.defineProperty(commitNavigation.shas, 1000, { get: readOutside, configurable: true });
+    key(row(0), "ArrowDown", { shiftKey: true });
+    await render();
+    row(3).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await render();
+    expect(log().selectedShas).toEqual(["c0", "c1", "c2", "c3"]);
+    expect(readOutside).not.toHaveBeenCalled();
+  });
+
+  it("selects only the clicked commit when the displayed anchor was removed", async () => {
+    await create(mode);
+    log().commits = [commit(1), commit(2), commit(3)];
+    await nextTick();
+    row(3).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await render();
+    expect(log().selectedShas).toEqual(["c3"]);
+  });
+
   it("keeps a displayed range in display order while omitting removed commits", async () => {
     await create(mode);
     log().commits = [commit(2), commit(0), commit(3)];
