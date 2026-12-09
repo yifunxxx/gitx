@@ -17,6 +17,7 @@ vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.sync = reactive({ pull: vi.fn(), pulling: false });
   mocks.ws = reactive({
     repoPath: "A",
     branch: { head: "feature/local", upstream: "origin/feature/remote" },
@@ -111,5 +112,35 @@ it.each(["superseded", "failed"])("retries a %s remote refresh before enabling P
   expect(mocks.sync.pull).toHaveBeenCalledWith(expect.objectContaining({
     remote: "origin", branch: "feature/remote",
   }));
+  wrapper.unmount();
+});
+
+it("locks pull options until a pending request settles and keeps the chosen options for retry", async () => {
+  let fail!: () => void;
+  mocks.sync.pull.mockImplementationOnce(async () => {
+    mocks.sync.pulling = true;
+    try {
+      await new Promise<void>((_, reject) => { fail = () => reject(new Error("offline")); });
+    } finally {
+      mocks.sync.pulling = false;
+    }
+  });
+  const wrapper = mount(PullDialog);
+  await flushPromises();
+  const boxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
+  const noVerify = boxes.at(-1)!;
+  await noVerify.setValue(true);
+  const submit = wrapper.findAll("button").find((b) => b.text() === "Pull")!;
+  await submit.trigger("click");
+  expect(boxes.every((b) => b.element.closest("fieldset:disabled") !== null)).toBe(true);
+  expect(wrapper.get('[role="status"]').text()).toBe("syncUi.pulling");
+  expect(submit.attributes("disabled")).toBeDefined();
+  fail();
+  await flushPromises();
+  expect(noVerify.element.closest("fieldset:disabled")).toBeNull();
+  expect(noVerify.element.checked).toBe(true);
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  await submit.trigger("click");
+  expect(mocks.sync.pull).toHaveBeenLastCalledWith(expect.objectContaining({ noVerify: true }));
   wrapper.unmount();
 });

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import {
@@ -118,6 +119,10 @@ async function ok() {
       <p v-if="loading" role="status" class="mt-2 text-xs text-muted-foreground">
         {{ t("common.loading") }}
       </p>
+      <p v-else-if="sync.pulling" role="status" class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <LoaderCircle class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        {{ t("syncUi.pulling") }}
+      </p>
       <p v-if="error" role="alert" class="mt-2 text-xs text-destructive">{{ error }}</p>
       <Button v-if="error && !repositoryChanged" size="sm" variant="outline" @click="!loading && loadRemotes()">
         {{ t("empty.retry") }}
@@ -155,7 +160,7 @@ async function ok() {
       <div class="mt-3 text-[11px] font-medium text-muted-foreground">
         {{ t("syncUi.options") }}
       </div>
-      <div class="mt-1 grid grid-cols-2 gap-1 text-xs">
+      <fieldset :disabled="sync.pulling || repositoryChanged" class="mt-1 grid grid-cols-2 gap-1 text-xs" :aria-label="t('syncUi.options')">
         <label class="flex items-center gap-2"
           ><input v-model="rebase" type="checkbox" :disabled="ffOnly || squash" /> --rebase</label
         >
@@ -174,7 +179,7 @@ async function ok() {
         <label class="flex items-center gap-2"
           ><input v-model="noVerify" type="checkbox" /> --no-verify</label
         >
-      </div>
+      </fieldset>
       <div class="mt-3 rounded bg-muted px-2 py-1 font-mono text-[11px]">{{ preview }}</div>
       <div class="mt-4 flex justify-end gap-2">
         <Button variant="ghost" size="sm" @click="closeDialog(false)">{{

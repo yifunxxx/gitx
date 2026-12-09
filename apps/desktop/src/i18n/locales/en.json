@@ -112,6 +112,7 @@
     "expand": "Expand {name}"
   },
   "syncUi": {
+    "pulling": "Pulling changes…",
     "updateMerge": "Merge remote changes",
     "updateRebase": "Rebase onto remote branch",
     "updateReset": "Reset to remote branch",

@@ -112,6 +112,7 @@
     "expand": "展开 {name}"
   },
   "syncUi": {
+    "pulling": "正在拉取更改…",
     "updateMerge": "合并远程更改",
     "updateRebase": "变基到远程分支",
     "updateReset": "重置到远程分支",
