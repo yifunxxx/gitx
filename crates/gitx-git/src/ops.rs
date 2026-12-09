@@ -10,7 +10,7 @@ use gitx_core::{
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
-const BLOB_PREVIEW_LIMIT: usize = 5 * 1024 * 1024;
+const BLOB_PREVIEW_LIMIT: usize = gitx_diff::TOO_LARGE_BYTES;
 
 #[derive(Default)]
 struct BlobReadOptions {
@@ -63,19 +63,17 @@ fn read_worktree_blob(
     match std::fs::read(&full) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error)
-            if directories_absent
-                && (error.kind() == std::io::ErrorKind::NotADirectory
-                    || std::fs::symlink_metadata(&full)
-                        .is_ok_and(|metadata| metadata.is_dir())) =>
-        {
-            Ok(None)
-        }
+        Err(error) if directories_absent && directory_read_error(&full, &error) => Ok(None),
         Err(error) => Err(AppError::new(
             ErrorCode::FsError,
             format!("read worktree file: {error}"),
         )),
     }
+}
+
+fn directory_read_error(path: &Path, error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotADirectory
+        || std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
 }
 
 fn lookup_is_directory(output: &[u8], rev: &str, path: &str) -> bool {
@@ -996,7 +994,7 @@ impl GitRunner {
         cancel: &CancellationToken,
     ) -> Result<BlobContent, AppError> {
         let (bytes, size) = self
-            .read_preview_blob(cwd, rev, path, cancel)
+            .read_preview_blob(cwd, rev, path, false, cancel)
             .await?
             .ok_or_else(|| {
                 AppError::new(
@@ -1021,11 +1019,12 @@ impl GitRunner {
         })
     }
 
-    async fn read_preview_blob(
+    pub(crate) async fn read_preview_blob(
         &self,
         cwd: &Path,
         rev: &str,
         path: &str,
+        directories_absent: bool,
         cancel: &CancellationToken,
     ) -> Result<Option<(Vec<u8>, u64)>, AppError> {
         if rev == "EMPTY" {
@@ -1035,8 +1034,9 @@ impl GitRunner {
             return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
         }
         if rev.eq_ignore_ascii_case("WORKTREE") || rev.is_empty() {
+            let full = cwd.join(path);
             let read = async {
-                let mut file = tokio::fs::File::open(cwd.join(path)).await?;
+                let mut file = tokio::fs::File::open(&full).await?;
                 read_prefix(&mut file, BLOB_PREVIEW_LIMIT).await
             };
             return tokio::select! {
@@ -1045,6 +1045,7 @@ impl GitRunner {
                 result = read => match result {
                     Ok(blob) => Ok(Some(blob)),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(error) if directories_absent && directory_read_error(&full, &error) => Ok(None),
                     Err(error) => Err(AppError::new(ErrorCode::FsError, format!("read worktree file: {error}"))),
                 },
             };
@@ -1060,7 +1061,7 @@ impl GitRunner {
             path,
             BlobReadOptions {
                 limit: Some(BLOB_PREVIEW_LIMIT),
-                ..Default::default()
+                directories_absent,
             },
             cancel,
         )

@@ -277,3 +277,24 @@ async fn oversized_text_is_reported_in_both_comparison_directions() {
         assert!(file.hunks.is_empty());
     }
 }
+
+#[tokio::test]
+async fn binary_worktree_preview_reports_the_exact_size_boundary() {
+    let repo = changed_files();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    for extra in [0, 1] {
+        let bytes = vec![0; gitx_diff::TOO_LARGE_BYTES + extra];
+        std::fs::write(cwd.join("a.txt"), bytes).unwrap();
+        let result = runner
+            .combined_diff(cwd, "WORKTREE", "HEAD", IgnoreWhitespace::None, 50, &cancel)
+            .await
+            .unwrap();
+        assert_eq!(result.files.len(), 1);
+        let file = &result.files[0];
+        assert!(file.binary);
+        assert_eq!(file.too_large, extra > 0);
+        assert!(file.hunks.is_empty());
+    }
+}

@@ -1,6 +1,8 @@
 use crate::GitRunner;
 use gitx_core::{AppError, CombinedDiffFile, CombinedDiffResult, IgnoreWhitespace};
-use gitx_diff::{compute_hunks, decode_lossy, is_probably_binary, too_large, DiffComputeOptions};
+use gitx_diff::{
+    compute_hunks, decode_lossy, is_probably_binary, DiffComputeOptions, TOO_LARGE_BYTES,
+};
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
@@ -24,24 +26,27 @@ impl GitRunner {
         for f in files.into_iter().take(limit) {
             let left_path = f.orig_path.as_deref().unwrap_or(&f.path);
             // Name-status already identifies the absent side of additions and deletions.
-            let left_bytes = if f.status == "A" {
+            let (left_bytes, left_size) = if f.status == "A" {
                 None
             } else {
-                self.read_diff_blob_at(cwd, base, left_path, cancel)
+                self.read_preview_blob(cwd, base, left_path, true, cancel)
                     .await
                     .map_err(|error| file_read_error(error, base, left_path))?
-            };
-            let right_bytes = if f.status == "D" {
+            }
+            .unzip();
+            let (right_bytes, right_size) = if f.status == "D" {
                 None
             } else {
-                self.read_diff_blob_at(cwd, destination, &f.path, cancel)
+                self.read_preview_blob(cwd, destination, &f.path, true, cancel)
                     .await
                     .map_err(|error| file_read_error(error, destination, &f.path))?
-            };
+            }
+            .unzip();
             let binary = left_bytes.as_ref().is_some_and(|b| is_probably_binary(b))
                 || right_bytes.as_ref().is_some_and(|b| is_probably_binary(b));
-            let exceeds_limit =
-                too_large(left_bytes.as_deref()) || too_large(right_bytes.as_deref());
+            let exceeds_limit = left_size
+                .max(right_size)
+                .is_some_and(|size| size > TOO_LARGE_BYTES as u64);
             let hunks = if binary || exceeds_limit {
                 Vec::new()
             } else {
