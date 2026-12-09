@@ -49,7 +49,7 @@ beforeEach(() => {
   mocks.dialog = shallowRef({ id: 42 });
   mocks.rewrite = reactive({ busy: false, merge: vi.fn() });
   mocks.branches = reactive({
-    refresh: vi.fn().mockResolvedValue(undefined),
+    refresh: vi.fn().mockResolvedValue(true),
     refs: {
       local: [
         { name: "main", isHead: true },
@@ -61,7 +61,10 @@ beforeEach(() => {
 afterEach(() => wrapper?.unmount());
 
 it("waits for branch loading and blocks writes after loading fails", async () => {
-  mocks.branches.refresh.mockRejectedValueOnce(new Error("cannot read refs"));
+  mocks.branches.refresh.mockImplementationOnce(async () => {
+    mocks.branches.error = "cannot read refs";
+    return false;
+  });
   wrapper = mount(MergeDialog);
   expect(submit().attributes("disabled")).toBeDefined();
   await flushPromises();

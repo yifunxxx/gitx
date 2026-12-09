@@ -51,7 +51,7 @@ beforeEach(() => {
   mocks.dialog = shallowRef({ id: 42 });
   mocks.rewrite = reactive({ busy: false, rebase: vi.fn() });
   mocks.branches = reactive({
-    refresh: vi.fn().mockResolvedValue(undefined),
+    refresh: vi.fn().mockResolvedValue(true),
     refs: { local: [{ name: "main", isHead: false }], remote: [] },
   });
 });
@@ -141,7 +141,10 @@ it("does not open an interactive child after same-path navigation begins", async
 });
 
 it("requires a successful branch reload after initial loading fails", async () => {
-  mocks.branches.refresh.mockRejectedValueOnce(new Error("load failed"));
+  mocks.branches.refresh.mockImplementationOnce(async () => {
+    mocks.branches.error = "load failed";
+    return false;
+  });
   wrapper = mount(RebaseDialog);
   await flushPromises();
   await checkbox("--root").setValue(true);

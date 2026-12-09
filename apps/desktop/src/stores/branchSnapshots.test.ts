@@ -205,3 +205,15 @@ it("does not carry an equal snapshot across repositories", async () => {
   expect(store.refs).not.toBe(previous);
   expect(store.refs).toEqual(data);
 });
+
+it("reports a failed refresh even when previously loaded refs remain available", async () => {
+  const store = useBranchesStore();
+  expect(await store.refresh()).toBe(true);
+  const previous = store.refs;
+  mocks.refsList.mockRejectedValueOnce(new Error("cannot read refs"));
+  expect(await store.refresh()).toBe(false);
+  expect(store.refs).toBe(previous);
+  expect(store.error).toContain("cannot read refs");
+  expect(await store.refresh()).toBe(true);
+  expect(store.error).toBeNull();
+});

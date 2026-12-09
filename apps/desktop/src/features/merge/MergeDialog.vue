@@ -48,8 +48,9 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    await branches.refresh();
+    const refreshed = await branches.refresh();
     if (!current()) return;
+    if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
     const locals = branches.refs?.local.filter((b) => !b.isHead).map((b) => b.name) ?? [];
     if (locals[0]) selected.value = [locals[0]];
     loaded.value = true;
