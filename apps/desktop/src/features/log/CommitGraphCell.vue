@@ -218,7 +218,7 @@ const hiddenParentPath = computed(() => {
       :key="`${jump.direction}:${jump.lane}`"
       :data-graph-jump="jump.direction"
       :data-graph-target="jump.targetSha"
-      class="cursor-pointer"
+      class="graph-jump cursor-pointer"
       @click.stop="emit('jump', jump)"
       @dblclick.stop.prevent
     >
@@ -245,3 +245,15 @@ const hiddenParentPath = computed(() => {
     </circle>
   </svg>
 </template>
+
+<style scoped>
+@media (hover: hover) {
+  .graph-jump:hover rect {
+    fill: var(--color-hover-surface);
+  }
+
+  .graph-jump:hover path {
+    stroke-width: 3;
+  }
+}
+</style>
