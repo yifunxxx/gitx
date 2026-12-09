@@ -969,6 +969,7 @@
     "selectionHint": "Unselected files stay in the Shelf. Select both sides of a rename and all dependent paths together.",
     "selectionUnavailable": "This Shelf is no longer available. Close this window and refresh the list.",
     "restoringFiles": "Restoring selected files…",
+    "fileRestoreFailed": "Restore failed",
     "applySelectionFailed": "Some selected files could not be restored. Check the error and retry.",
     "rename": "Rename",
     "delete": "Delete",

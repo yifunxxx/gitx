@@ -19,7 +19,11 @@ const store = useStashShelfStore();
 const workspace = useWorkspaceStore();
 const dialogId = useDialogState().value?.id;
 const entry = computed(() => store.shelves.find((shelf) => shelf.id === props.id));
-const files = computed(() => (entry.value?.paths ?? []).map((path) => ({ path })));
+const failedPaths = ref(new Set<string>());
+const files = computed(() => (entry.value?.paths ?? []).map((path) => ({
+  path,
+  status: failedPaths.value.has(path) ? t("shelf.fileRestoreFailed") : undefined,
+})));
 const selectedPaths = ref(files.value.map((file) => file.path));
 const removeApplied = ref(props.removeApplied);
 const submitting = ref(false);
@@ -64,6 +68,7 @@ async function submit() {
   if (!paths.length) return;
   submitting.value = true;
   error.value = "";
+  failedPaths.value.clear();
   try {
     const outcome = await store.unshelveSelected(props.id, paths, removeApplied.value);
     if (!current()) return;
@@ -71,6 +76,7 @@ async function submit() {
     else {
       // A partial apply can write successfully even when the saved record is
       // kept. Remove those paths from retry selection to avoid applying twice.
+      failedPaths.value = new Set(outcome.result?.failed ?? []);
       const applied = new Set(outcome.result?.applied ?? []);
       selectedPaths.value = selectedPaths.value.filter((path) => !applied.has(path));
       error.value = store.error ?? t("shelf.applySelectionFailed");

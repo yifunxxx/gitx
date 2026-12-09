@@ -340,6 +340,7 @@ async function moveFocus(event: KeyboardEvent, index: number) {
                 :disabled="disabled"
                 :aria-label="row.file?.origPath ? `${row.file.origPath} → ${row.path}` : row.path"
                 :tabindex="treeMode && currentKey !== row.key ? -1 : 0"
+                :aria-description="row.file?.status"
                 :data-file-index="index"
                 @change="toggle(row)"
                 @keydown="moveFocus($event, index)"
