@@ -201,6 +201,77 @@ async fn binary_remainder_keeps_its_metadata_and_can_be_applied_later() {
 }
 
 #[tokio::test]
+async fn binary_conflict_preserves_the_exact_shelf_for_retry() {
+    let (repo, runner) = base().await;
+    let cwd = repo.path();
+    let cancel = CancellationToken::new();
+    let shelved = [0, 20, 21, 255];
+    let divergent = [0, 30, 31, 254];
+    fs::write(cwd.join("data.bin"), shelved).unwrap();
+    let entry = runner
+        .shelve_changes(
+            cwd,
+            "binary retry",
+            &["data.bin".into()],
+            false,
+            None,
+            false,
+            &cancel,
+        )
+        .await
+        .unwrap();
+    assert!(entry.binary);
+    let original = saved(cwd, &entry.id);
+    fs::write(cwd.join("data.bin"), divergent).unwrap();
+    git(&runner, cwd, &["add", "data.bin"]).await;
+    git(&runner, cwd, &["commit", "-m", "divergent binary"]).await;
+    fs::write(cwd.join("two.txt"), b"staged\n").unwrap();
+    git(&runner, cwd, &["add", "two.txt"]).await;
+    fs::write(cwd.join("two.txt"), b"unstaged\n").unwrap();
+
+    assert!(runner
+        .unshelve(cwd, &entry.id, true, &cancel)
+        .await
+        .is_err());
+    assert_eq!(git(&runner, cwd, &["show", ":2:data.bin"]).await, divergent);
+    assert_eq!(git(&runner, cwd, &["show", ":3:data.bin"]).await, shelved);
+    assert_eq!(saved(cwd, &entry.id), original);
+    assert!(runner
+        .shelf_list_deleted(cwd, &cancel)
+        .await
+        .unwrap()
+        .is_empty());
+
+    git(
+        &runner,
+        cwd,
+        &[
+            "restore",
+            "--source=HEAD^",
+            "--staged",
+            "--worktree",
+            "--",
+            "data.bin",
+        ],
+    )
+    .await;
+    let (applied, failed) = runner
+        .unshelve(cwd, &entry.id, true, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(applied, ["data.bin"]);
+    assert!(failed.is_empty());
+    assert_eq!(fs::read(cwd.join("data.bin")).unwrap(), shelved);
+    assert_eq!(git(&runner, cwd, &["show", ":data.bin"]).await, shelved);
+    assert_eq!(git(&runner, cwd, &["show", ":two.txt"]).await, b"staged\n");
+    assert_eq!(fs::read(cwd.join("two.txt")).unwrap(), b"unstaged\n");
+    assert!(runner.shelf_list(cwd, &cancel).await.unwrap().is_empty());
+    let deleted = runner.shelf_list_deleted(cwd, &cancel).await.unwrap();
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(deleted[0].id, entry.id);
+}
+
+#[tokio::test]
 async fn binary_selection_removes_binary_metadata_from_text_remainder() {
     let (repo, runner) = base().await;
     let cwd = repo.path();

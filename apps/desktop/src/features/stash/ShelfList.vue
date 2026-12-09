@@ -352,12 +352,12 @@ function rowKey(event: KeyboardEvent, section: Section, index: number) {
           />
         </template>
       </VirtualList>
-      <div v-if="!section.entries.length" class="px-3 py-2 text-muted-foreground">
+      <div v-if="!section.entries.length && !store.loading && !store.error" class="px-3 py-2 text-muted-foreground">
         {{ t(section.empty) }}
       </div>
       <fieldset
-        v-if="section.kind === 'shelf' && selectedShelf"
-        :disabled="store.busy"
+        v-if="section.kind === 'shelf' && section.entries.length"
+        :disabled="store.busy || !selectedShelf"
         class="flex flex-wrap items-center gap-1 px-2 py-1"
       >
         <Button size="xs" variant="outline" @click="store.previewShelf(selectedShelf!.id)">{{
@@ -384,8 +384,8 @@ function rowKey(event: KeyboardEvent, section: Section, index: number) {
         }}</Button>
       </fieldset>
       <fieldset
-        v-if="section.kind === 'deleted-shelf' && selectedDeleted"
-        :disabled="store.busy"
+        v-if="section.kind === 'deleted-shelf' && section.entries.length"
+        :disabled="store.busy || !selectedDeleted"
         class="flex flex-wrap items-center gap-2 px-2 py-1"
       >
         <Button size="xs" variant="outline" @click="store.previewShelf(selectedDeleted!.id, true)">{{

@@ -969,6 +969,7 @@
     "selectionHint": "未选文件会保留在 Shelf 中。重命名两端和相互依赖的路径需要一起选择。",
     "selectionUnavailable": "此 Shelf 已不可用，请关闭窗口并刷新列表。",
     "restoringFiles": "正在恢复所选文件…",
+    "fileRestoreFailed": "恢复失败",
     "applySelectionFailed": "所选文件未能全部恢复，请检查错误后重试。",
     "rename": "重命名",
     "delete": "删除",
@@ -1009,6 +1010,7 @@
     "previewHint": "已保存的补丁 · 只读统一视图 · + 新增 / − 删除",
     "previewTruncated": "补丁较大，当前仅预览前 2 MiB。",
     "previewLossy": "补丁含非 UTF-8 字节，部分字符以替代符显示；已保存的补丁保持原样。",
+    "binaryFlagOutsidePreview": "该 Shelf 标记为含二进制更改，当前预览中未见二进制补丁记录。",
     "previewBinary": "包含二进制更改，以下显示其补丁记录。",
     "retentionHint": "删除后保留 30 天，到期后在刷新 Shelf 时自动清理。系统备份长期保留。",
     "systemBackup": "系统备份"
@@ -1060,6 +1062,7 @@
     "comparisonTabTitle": "比较 {left} → {right}",
     "showCombined": "显示合并差异",
     "loadingCombined": "正在加载合并差异…",
+    "combinedPreviewLimit": "组合 Diff 显示 {total} 个变更文件中的前 {shown} 个。可从文件列表打开其余文件。",
     "noFileDifferences": "没有文件差异",
     "showHistory": "显示历史",
     "compare": "比较",

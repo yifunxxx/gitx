@@ -428,6 +428,13 @@ async fn cancelling_a_running_smart_rebase_restores_changes_if_no_sequence_start
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
+        // Exercise recovery with both an empty stash and unrelated saved work.
+        if interactive {
+            std::fs::write(cwd.join("a.txt"), "previously stashed work\n").unwrap();
+            git(cwd, &["stash", "push", "-m", "existing user stash"]);
+        }
+        let stash_before = git(cwd, &["stash", "list", "--format=%H"]);
+        let branch_before = git(cwd, &["symbolic-ref", "HEAD"]);
         local_changes(cwd);
         let before = git(cwd, &["status", "--porcelain"]);
         let head = git(cwd, &["rev-parse", "HEAD"]);
@@ -492,11 +499,10 @@ async fn cancelling_a_running_smart_rebase_restores_changes_if_no_sequence_start
         assert_eq!(git(cwd, &["rev-parse", "HEAD"]), head);
         assert_eq!(git(cwd, &["status", "--porcelain"]), before);
         assert_local_changes(cwd);
-        assert!(runner
-            .stash_list(cwd, &CancellationToken::new())
-            .await
-            .unwrap()
-            .is_empty());
+        assert_eq!(git(cwd, &["symbolic-ref", "HEAD"]), branch_before);
+        assert_eq!(git(cwd, &["stash", "list", "--format=%H"]), stash_before);
+        assert!(!cwd.join(".git/rebase-apply").exists());
+        assert!(!cwd.join(".git/rebase-merge").exists());
         assert!(!cwd.join(".git/gitx/smart-stash.json").exists());
     }
 }

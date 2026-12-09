@@ -67,8 +67,9 @@ const mountView = () =>
     },
   });
 
-const mountDetailsView = () =>
+const mountDetailsView = (attachTo?: HTMLElement) =>
   shallowMount(LogView, {
+    attachTo,
     global: {
       stubs: {
         Splitpanes: { template: "<div><slot /></div>" },
@@ -204,6 +205,109 @@ it("clears applied filters and stale drafts in the query sent by the Clear butto
     expect(input.element.value).toBe("");
   }
   wrapper.unmount();
+});
+
+it("keeps other filter drafts when removing a chip and only sends them on Apply", async () => {
+  const log = useLogStore();
+  log.setAuthorFilter("applied author");
+  const wrapper = mountDetailsView();
+  await flushPromises();
+  const fields = wrapper.findAll<HTMLInputElement>("input");
+  await fields[0]!.setValue("new message");
+  await fields[2]!.setValue("feature");
+  await fields[3]!.setValue("path with spaces");
+  await wrapper
+    .findAll("button")
+    .find((b) => b.text().includes("log.chipUser"))!
+    .trigger("click");
+  await flushPromises();
+  expect(fields.slice(0, 4).map((field) => field.element.value)).toEqual([
+    "new message",
+    "",
+    "feature",
+    "path with spaces",
+  ]);
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: null,
+    authors: [],
+    revisions: [],
+    paths: [],
+  });
+  await fields[0]!.trigger("keydown.enter");
+  await flushPromises();
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: "new message",
+    authors: [],
+    revisions: ["feature"],
+    paths: ["path with spaces"],
+  });
+  wrapper.unmount();
+});
+
+it("discards unapplied drafts on Clear and on workspace change", async () => {
+  const wrapper = mountView();
+  await flushPromises();
+  const fields = wrapper.findAll<HTMLInputElement>("input").slice(0, 4);
+  for (const field of fields) await field.setValue("unapplied");
+  await wrapper
+    .findAll("button")
+    .find((b) => b.text() === "log.clear")!
+    .trigger("click");
+  expect(fields.map((field) => field.element.value)).toEqual(["", "", "", ""]);
+  for (const field of fields) await field.setValue("repository A");
+  mocks.ws.repoPath = "B";
+  await flushPromises();
+  expect(fields.map((field) => field.element.value)).toEqual(["", "", "", ""]);
+  wrapper.unmount();
+});
+
+it("retains individual filter arguments when editing another field", async () => {
+  const log = useLogStore();
+  const authors = ["Doe, Jane", "Li Wei"];
+  const revisions = ["main", "topic"];
+  const paths = ["src/core", "docs/Release Notes.md"];
+  log.filters = { ...log.filters, authors, revisions, paths };
+  const wrapper = mountView();
+  await flushPromises();
+  const fields = wrapper.findAll<HTMLInputElement>("input");
+  await fields[0]!.setValue("fix");
+  await fields[0]!.trigger("keydown.enter");
+  await flushPromises();
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: "fix", authors, revisions, paths,
+  });
+  await fields[1]!.setValue("Doe, Jane");
+  await fields[2]!.setValue("main");
+  await fields[3]!.setValue(" docs/Release Notes.md ");
+  await wrapper.findAll("button").find((b) => b.text() === "common.apply")!.trigger("click");
+  await flushPromises();
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: "fix", authors: ["Doe, Jane"], revisions: ["main"], paths: ["docs/Release Notes.md"],
+  });
+  wrapper.unmount();
+});
+
+it("moves focus between filter chips and back to search after the last removal", async () => {
+  const log = useLogStore();
+  log.setTextFilter("fix");
+  log.setAuthorFilter("QA");
+  log.setPathsFilter(["README"]);
+  const wrapper = mountDetailsView(document.body);
+  try {
+    await flushPromises();
+    const chips = wrapper.findAll<HTMLButtonElement>("button").filter((b) => b.text().endsWith("×"));
+    expect(chips).toHaveLength(3);
+    const [message, author, path] = chips;
+    author!.element.focus();
+    await author!.trigger("click");
+    expect(document.activeElement).toBe(path!.element);
+    await path!.trigger("click");
+    expect(document.activeElement).toBe(message!.element);
+    await message!.trigger("click");
+    expect(document.activeElement).toBe(wrapper.get("input").element);
+  } finally {
+    wrapper.unmount();
+  }
 });
 
 it("restores filter controls on remount and reflects the selected date preset", async () => {

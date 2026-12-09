@@ -806,7 +806,12 @@ export type CombinedDiffReq = {
   ignoreWhitespace?: IgnoreWhitespace;
   limit?: number;
 };
-export type CombinedDiffResult = { left: string; right: string; files: CombinedDiffFile[] };
+export type CombinedDiffResult = {
+  left: string;
+  right: string;
+  totalFiles: number;
+  files: CombinedDiffFile[];
+};
 export type CommitCreateReq = {
   repoId: string;
   path: string;

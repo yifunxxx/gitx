@@ -56,6 +56,60 @@ afterEach(() => {
 });
 const create = () => mount(StashShelfView, { props: { mode: "stash" }, attachTo: document.body });
 
+it("refreshes once when a same-path open publishes, including enabling Git", async () => {
+  const session = reactive({ navigation: 0, applied: 0 });
+  mocks.workspace.navigationToken = () => session.navigation;
+  mocks.workspace.appliedOpenToken = () => session.applied;
+  create();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(1);
+  session.navigation++;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(1);
+  session.applied = session.navigation;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(2);
+  mocks.workspace.isRepo = false;
+  session.applied++;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(2);
+  mocks.workspace.isRepo = true;
+  session.applied++;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(3);
+});
+
+it("shows empty sections only after refresh succeeds, including recently deleted", async () => {
+  mocks.store.stashes = [];
+  mocks.store.showDeleted = true;
+  mocks.store.loading = true;
+  const wrapper = mount(StashShelfView, { props: { mode: "combined" } });
+  const emptyKeys = ["stash.empty", "shelf.empty", "shelf.deletedEmpty"];
+  const refresh = wrapper.findAll("button").find(b => b.text().includes("actions.refreshStatus"))!;
+  expect(refresh.element.disabled).toBe(true);
+  expect(wrapper.get('[role="status"]').text()).toContain("common.loading");
+  for (const key of emptyKeys) expect(wrapper.text()).not.toContain(key);
+  mocks.store.loading = false;
+  mocks.store.error = "Read failed";
+  await flushPromises();
+  expect(wrapper.get('[role="alert"]').text()).toBe("Read failed");
+  for (const key of emptyKeys) expect(wrapper.text()).not.toContain(key);
+  mocks.store.refresh.mockClear();
+  await refresh.trigger("click");
+  expect(mocks.store.refresh).toHaveBeenCalledOnce();
+  mocks.store.error = null;
+  await flushPromises();
+  for (const key of emptyKeys) expect(wrapper.text()).toContain(key);
+});
+
+it("reports a refresh while keeping cached stash rows mounted", async () => {
+  const wrapper = create();
+  const row = wrapper.get('[data-stash-sha="second"]').element;
+  mocks.store.loading = true;
+  await flushPromises();
+  expect(wrapper.get('[role="status"]').text()).toContain("common.loading");
+  expect(wrapper.get('[data-stash-sha="second"]').element).toBe(row);
+});
+
 it("keeps thousands of stashes bounded and focuses offscreen End/Home targets", async () => {
   mocks.store.stashes = Array.from({ length: 5000 }, (_, index) => ({
     sha: `stash-${index}`,

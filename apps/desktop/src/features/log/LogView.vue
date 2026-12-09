@@ -55,6 +55,7 @@ const {
   fileCtx,
   target,
   fileTarget,
+  currentCommitsBySha,
   selectedFile,
   fileList,
   selectFile,
@@ -109,15 +110,37 @@ async function waitForAction<T>(operation: Promise<T>, current: () => boolean) {
 
 const ROW_H = 22;
 const textInput = ref<HTMLInputElement | null>(null);
-const textDraft = ref("");
-const authorDraft = ref("");
-const revDraft = ref("");
-const pathDraft = ref("");
+function filterDraft(applied: () => string, write: (value: string) => void) {
+  const draft = ref(applied());
+  watch([applied, () => log.filterResetVersion], ([value]) => {
+    draft.value = value;
+  });
+  function apply() {
+    // The input displays a list as text. Keep the original Git arguments until edited.
+    if (draft.value === applied()) return;
+    write(draft.value);
+    draft.value = applied();
+  }
+  return [draft, apply] as const;
+}
+const [textDraft, applyText] = filterDraft(() => log.filters.text ?? "", log.setTextFilter);
+const [authorDraft, applyAuthor] = filterDraft(
+  () => (log.filters.authors ?? []).join(", "),
+  log.setAuthorFilter,
+);
+const [revDraft, applyRevision] = filterDraft(
+  () => (log.filters.revisions ?? []).join(" "),
+  (value) => log.setRevisions(value.trim() ? [value.trim()] : []),
+);
+const [pathDraft, applyPath] = filterDraft(
+  () => (log.filters.paths ?? []).join(" "),
+  (value) => log.setPathsFilter(value.trim() ? [value.trim()] : []),
+);
 const datePreset = computed(() =>
   log.filters.since === "24.hours" ? "24h" : log.filters.since === "7.days" ? "7d" : "all",
 );
 const selectedSet = computed(() => new Set(log.selectedShas));
-const currentCommitShas = computed(() => new Set(log.commits.map((commit) => commit.sha)));
+
 const { parents: parentLinks, pendingParent } = useLogParentLinks(selectCommit, (sha, ownsFocus) =>
   scrollToCommit(sha, "center", true, ownsFocus),
 );
@@ -336,7 +359,7 @@ const graphJumpActions = computed(() => {
   const presentation = graphPresentation.value;
   const source = captureAction();
   const options = presentation.optionsKey;
-  return presentation.collapsed.map((row) =>
+  return presentation.collapsed.map((row, index) =>
     (row?.jumps ?? []).map((jump) => ({
       jump,
       run: async () => {
@@ -347,11 +370,14 @@ const graphJumpActions = computed(() => {
           graphPresentation.value !== presentation ||
           log.commits !== presentation.commits ||
           JSON.stringify(log.filters) !== options ||
-          !currentCommitShas.value.has(jump.targetSha)
+          !currentCommitsBySha.value.has(jump.targetSha)
         )
           return;
         const origin = document.activeElement;
         const port = commitListRef.value?.el;
+        const menuOpenerSha = origin?.closest('[role="menu"]')
+          ? presentation.commits[index]?.sha
+          : undefined;
         closeMenus();
         void selectCommit(jump.targetSha);
         await scrollToCommit(
@@ -361,7 +387,10 @@ const graphJumpActions = computed(() => {
           () =>
             document.activeElement === origin ||
             document.activeElement === port ||
-            (!!port && port.contains(document.activeElement)),
+            (menuOpenerSha !== undefined &&
+              document.activeElement instanceof HTMLElement &&
+              port?.contains(document.activeElement) === true &&
+              document.activeElement.dataset.commitSha === menuOpenerSha),
         );
       },
     })),
@@ -527,7 +556,7 @@ const referenceLabels = computed(() => {
 });
 const detailReferences = computed(() => {
   if (!log.details || log.details.sha !== log.selectedSha) return [];
-  return log.commits.find((commit) => commit.sha === log.details!.sha)?.refs ?? [];
+  return currentCommitsBySha.value.get(log.details.sha)?.refs ?? [];
 });
 
 function commitOptionAttrs(commit: LogCommit) {
@@ -551,26 +580,28 @@ function commitOptionAttrs(commit: LogCommit) {
   };
 }
 
-watch(
-  () => log.filters,
-  (filters) => {
-    textDraft.value = filters.text ?? "";
-    authorDraft.value = (filters.authors ?? []).join(", ");
-    revDraft.value = (filters.revisions ?? []).join(" ");
-    pathDraft.value = (filters.paths ?? []).join(" ");
-  },
-  { deep: true, immediate: true },
-);
+function displayedSelectionRange(anchor: string, target: string) {
+  const { positions, shas } = commitNavigation.value;
+  const start = positions.get(anchor)?.orderIndex;
+  const end = positions.get(target)?.orderIndex;
+  const current = currentCommitsBySha.value;
+  if (start === undefined || end === undefined || !current.has(anchor)) return [target];
+  const range: string[] = [];
+  for (let index = Math.min(start, end); index <= Math.max(start, end); index++) {
+    const sha = shas[index]!;
+    if (current.has(sha)) range.push(sha);
+  }
+  return range;
+}
 
 async function selectCommit(sha: string, multi = false, range = false) {
   // A query can replace the store before the deferred graph/tree presentation.
   // Old rows must not restore removed selections or request their details.
-  if (!currentCommitShas.value.has(sha)) return;
+  if (!currentCommitsBySha.value.has(sha)) return;
   const source = captureAction();
   try {
     if (range) {
-      const order = commitNavigation.value.shas.filter((item) => currentCommitShas.value.has(item));
-      await waitForAction(log.select(sha, multi, range, order), source.current);
+      await waitForAction(log.select(sha, multi, range, displayedSelectionRange), source.current);
     } else {
       await waitForAction(log.select(sha, multi, range), source.current);
     }
@@ -602,6 +633,24 @@ function pageCommitIndex(sha: string, direction: 1 | -1) {
   // Group headings take up space but cannot be selected. Move past a heading
   // in the direction of travel, then let normal boundary clamping apply.
   return direction < 0 && positions.get(shas[low] ?? "")?.rowIndex !== boundary ? low - 1 : low;
+}
+
+// Index only as far as a child lookup needs. Immutable page snapshots can be
+// collected as soon as the store and the deferred layout release them.
+const childIndexes = new WeakMap<LogCommit[], { next: number; children: Map<string, string> }>();
+function firstListedChild(commits: LogCommit[], parent: string) {
+  let index = childIndexes.get(commits);
+  if (!index) {
+    index = { next: 0, children: new Map() };
+    childIndexes.set(commits, index);
+  }
+  while (!index.children.has(parent) && index.next < commits.length) {
+    const commit = commits[index.next++]!;
+    for (const sha of commit.parents) {
+      if (!index.children.has(sha)) index.children.set(sha, commit.sha);
+    }
+  }
+  return index.children.get(parent);
 }
 
 function ignoresCommitKey(event: KeyboardEvent) {
@@ -641,7 +690,7 @@ function onSelectAllKey(event: KeyboardEvent, focusSha = log.selectedSha) {
 }
 
 async function onCommitKeydown(sha: string, event: KeyboardEvent) {
-  if (!currentCommitShas.value.has(sha)) return;
+  if (!currentCommitsBySha.value.has(sha)) return;
   if (onSelectAllKey(event, sha)) return;
   if (ignoresCommitKey(event)) return;
   const source = captureAction();
@@ -654,7 +703,7 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
     event.stopPropagation();
     if (!event.repeat && event.currentTarget instanceof HTMLElement) {
       const rect = event.currentTarget.getBoundingClientRect();
-      if (!log.selectedShas.includes(sha)) void selectCommit(sha);
+      if (!selectedSet.value.has(sha)) void selectCommit(sha);
       openContext(sha, rect.left + 8, rect.bottom);
     }
     return;
@@ -673,10 +722,12 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
   else if (event.key === "PageDown") targetIndex = pageCommitIndex(sha, 1);
   else if (event.key === "PageUp") targetIndex = pageCommitIndex(sha, -1);
   else if (event.key === "ArrowLeft") {
-    const parent = displayedCommits.find((commit) => commit.sha === sha)?.parents[0];
+    const commit =
+      listMode.value === "flat" ? displayedCommits[position.rowIndex] : currentCommitsBySha.value.get(sha);
+    const parent = commit?.parents[0];
     if (!parent) return;
     event.preventDefault();
-    if (!log.commits.some((commit) => commit.sha === parent)) {
+    if (!currentCommitsBySha.value.has(parent)) {
       try {
         const selected = await waitForAction(log.goToHashOrRef(parent), source.current);
         if (!source.current() || selected !== parent) return;
@@ -692,7 +743,7 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
     targetSha = parent;
   } else if (event.key === "ArrowRight") {
     event.preventDefault();
-    targetSha = displayedCommits.find((commit) => commit.parents.includes(sha))?.sha;
+    targetSha = firstListedChild(displayedCommits, sha);
     if (!targetSha) return;
   } else if (event.key === "Enter") {
     event.preventDefault();
@@ -717,6 +768,8 @@ async function scrollToCommit(
   if (!source.current() || log.selectedSha !== sha) return;
   const position = commitNavigation.value.positions.get(sha);
   if (!position) return;
+  // Scrolling can recycle the newly focused row before the post-render focus check.
+  if (focus && commitListRef.value?.el?.contains(document.activeElement) && !ownsFocus()) return;
   if (align) commitListRef.value?.scrollToIndex?.(position.rowIndex, align);
   else commitListRef.value?.scrollToIndex?.(position.rowIndex);
   if (focus) {
@@ -756,10 +809,10 @@ function onInputEnter(event: KeyboardEvent, action: () => Promise<void>) {
 }
 
 async function applySearch() {
-  log.setTextFilter(textDraft.value);
-  log.setAuthorFilter(authorDraft.value);
-  log.setRevisions(revDraft.value.trim() ? [revDraft.value.trim()] : []);
-  log.setPathsFilter(pathDraft.value.trim() ? [pathDraft.value.trim()] : []);
+  applyText();
+  applyAuthor();
+  applyRevision();
+  applyPath();
   await reloadFilters();
 }
 
@@ -778,6 +831,17 @@ async function reloadFilters() {
   await waitForLayout(current);
   if (!current()) return;
   commitListRef.value?.scrollToIndex?.(0);
+}
+
+function removeFilter(key: string, event: MouseEvent) {
+  const button = event.currentTarget;
+  if (button instanceof HTMLButtonElement && document.activeElement === button) {
+    const neighbor = button.nextElementSibling ?? button.previousElementSibling;
+    const target = neighbor instanceof HTMLButtonElement ? neighbor : textInput.value;
+    target?.focus({ preventScroll: true });
+  }
+  log.clearFilter(key);
+  void reloadFilters();
 }
 
 async function clearSearch() {
@@ -876,7 +940,7 @@ function onCommitClick(sha: string, e: MouseEvent) {
 
 function onCommitContext(sha: string, e: MouseEvent) {
   markContextHandled(e);
-  if (!log.selectedShas.includes(sha)) void selectCommit(sha);
+  if (!selectedSet.value.has(sha)) void selectCommit(sha);
   openContext(sha, e.clientX, e.clientY);
 }
 </script>
@@ -1070,10 +1134,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
               :key="chip.key"
               type="button"
               class="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] hover:bg-accent"
-              @click="
-                log.clearFilter(chip.key);
-                reloadFilters();
-              "
+              @click="removeFilter(chip.key, $event)"
             >
               {{ chip.label }} ×
             </button>

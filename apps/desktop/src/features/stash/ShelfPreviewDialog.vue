@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { closeDialog, useDialogState } from "@/composables/useDialog";
@@ -19,6 +19,13 @@ const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const dialogId = useDialogState().value?.id;
 const result = shallowRef<ShelfPreview | null>(null);
+const binaryNotice = computed(() => {
+  const preview = result.value;
+  if (!preview?.entry.binary) return null;
+  // Older Shelves may be flagged from a text hunk that mentions the marker.
+  if (/(?:^|\n)GIT binary patch\r?(?:\n|$)/.test(preview.patch)) return "shelf.previewBinary";
+  return preview.truncated ? "shelf.binaryFlagOutsidePreview" : null;
+});
 const loading = ref(false);
 const error = ref<string | null>(null);
 let alive = true;
@@ -96,8 +103,8 @@ onMounted(() => void load());
         <p v-if="result.lossy" role="status" class="px-4 pb-2 text-xs text-warning">
           {{ t("shelf.previewLossy") }}
         </p>
-        <p v-if="result.entry.binary" class="px-4 pb-2 text-xs text-muted-foreground">
-          {{ t("shelf.previewBinary") }}
+        <p v-if="binaryNotice" class="px-4 pb-2 text-xs text-muted-foreground">
+          {{ t(binaryNotice) }}
         </p>
         <ShelfPatchView
           v-if="result.patch"

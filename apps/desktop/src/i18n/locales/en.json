@@ -969,6 +969,7 @@
     "selectionHint": "Unselected files stay in the Shelf. Select both sides of a rename and all dependent paths together.",
     "selectionUnavailable": "This Shelf is no longer available. Close this window and refresh the list.",
     "restoringFiles": "Restoring selected files…",
+    "fileRestoreFailed": "Restore failed",
     "applySelectionFailed": "Some selected files could not be restored. Check the error and retry.",
     "rename": "Rename",
     "delete": "Delete",
@@ -1009,6 +1010,7 @@
     "previewHint": "Saved patch · Read-only unified view · + added / − removed",
     "previewTruncated": "Showing only the first 2 MiB of this large patch.",
     "previewLossy": "This patch contains non-UTF-8 bytes; some characters use replacement symbols. The saved patch is unchanged.",
+    "binaryFlagOutsidePreview": "This Shelf is marked as binary. No binary patch record is visible in this preview.",
     "previewBinary": "Includes binary changes, shown below as patch records.",
     "retentionHint": "Deleted shelves are kept for 30 days, then cleaned up when Shelf is refreshed. System backups are kept indefinitely.",
     "systemBackup": "System backup"
@@ -1060,6 +1062,7 @@
     "comparisonTabTitle": "Compare {left} → {right}",
     "showCombined": "Show Combined Diff",
     "loadingCombined": "Loading combined diff…",
+    "combinedPreviewLimit": "Showing the first {shown} of {total} changed files. Open other files from the file list.",
     "noFileDifferences": "No file differences",
     "showHistory": "Show History",
     "compare": "Compare",

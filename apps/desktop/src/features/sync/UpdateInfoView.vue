@@ -11,7 +11,8 @@ const sync = useSyncStore();
 const { t } = useI18n();
 
 function mapStatus(s: string): FileChangeKind {
-  switch (s) {
+  // Git appends a similarity score to rename and copy status letters.
+  switch (s.charAt(0)) {
     case "A":
       return "added";
     case "D":

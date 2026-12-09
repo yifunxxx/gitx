@@ -53,6 +53,7 @@ it("disables combined read until the comparison revisions are loaded", async () 
   const store = useCompareStore();
   const pending = store.compareVersions("a", "b");
   const wrapper = view(store.tabs[0]!.id);
+  expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t("common.loading"));
   const button = () => wrapper.findAll("button").find((b) => b.text().includes("Combined Diff"))!;
   expect(button().attributes("disabled")).toBeDefined();
   await button().trigger("click");
@@ -78,7 +79,7 @@ it("shows combined progress, blocks repeated clicks and recovers after an error"
   expect(wrapper.get('[role="status"]').text()).toBe("Loading combined diff…");
   response.reject(new Error("file unavailable"));
   await flushPromises();
-  expect(wrapper.text()).toContain("file unavailable");
+  expect(wrapper.get('[role="alert"]').text()).toBe("file unavailable");
   expect(button().attributes("disabled")).toBeUndefined();
   expect(button().attributes("aria-busy")).toBe("false");
   expect(wrapper.find('[role="status"]').exists()).toBe(false);
@@ -114,4 +115,77 @@ it("explains skipped oversized text without treating a rename as oversized", asy
   const rows = wrapper.get("[data-diff-scrollport]").element.children;
   expect(rows[0]?.textContent).toContain(i18n.global.t("diff.tooLarge"));
   expect(rows[1]?.textContent).not.toContain(i18n.global.t("diff.tooLarge"));
+});
+
+it.each([50, 51])(
+  "indicates when the combined preview omits files from a %i-file change",
+  async (total) => {
+    const store = useCompareStore();
+    const files = Array.from({ length: total }, (_, i) => ({
+      path: `file-${i}.txt`,
+      status: "A",
+      origPath: null,
+    }));
+    m.diffRefs.mockResolvedValueOnce({ left: "a", right: "b", files });
+    const tab = (await store.compareVersions("a", "b"))!;
+    const wrapper = view(tab.id);
+    m.diffCombined.mockResolvedValueOnce({
+      left: "b",
+      right: "a",
+      totalFiles: total,
+      files: files.slice(0, 50).map((file) => ({ ...file, hunks: [], binary: false })),
+    });
+    await store.showCombined(tab);
+    await flushPromises();
+    const notice = wrapper.find('[data-diff-scrollport] [role="status"]');
+    expect(notice.exists()).toBe(total > 50);
+    if (total > 50) expect(notice.text()).toContain("50 of 51");
+    expect(tab.files).toHaveLength(total);
+  },
+);
+
+it("requires a successful file-list retry after a failed swap before opening combined diff", async () => {
+  const store = useCompareStore();
+  m.diffRefs.mockResolvedValueOnce({
+    left: "a",
+    right: "b",
+    files: [{ path: "old.txt", status: "A", origPath: null }],
+  });
+  const tab = (await store.compareVersions("a", "b"))!;
+  const wrapper = view(tab.id);
+  const button = (label: string) =>
+    wrapper.findAll("button").find((b) => b.text().includes(label))!;
+  m.diffRefs.mockRejectedValueOnce(new Error("file list unavailable"));
+  await button("Swap").trigger("click");
+  await flushPromises();
+  expect(wrapper.get('[role="alert"]').text()).toBe("file list unavailable");
+  expect(button("Combined Diff").attributes("disabled")).toBeDefined();
+  await store.showCombined(tab);
+  expect(m.diffCombined).not.toHaveBeenCalled();
+  expect(wrapper.get('[role="alert"]').text()).toBe("file list unavailable");
+
+  m.diffRefs.mockResolvedValueOnce({
+    left: "b",
+    right: "a",
+    files: [{ path: "current.txt", status: "D", origPath: null }],
+  });
+  await button("Refresh").trigger("click");
+  await flushPromises();
+  expect(tab.files.map((file) => file.path)).toEqual(["current.txt"]);
+  expect(button("Combined Diff").attributes("disabled")).toBeUndefined();
+  m.diffCombined.mockResolvedValueOnce({
+    left: "a",
+    right: "b",
+    totalFiles: 0,
+    files: [],
+  });
+  await button("Combined Diff").trigger("click");
+  await flushPromises();
+  expect(m.diffCombined).toHaveBeenCalledExactlyOnceWith({
+    repoId: "repo",
+    path: "repo",
+    left: "a",
+    right: "b",
+    limit: 50,
+  });
 });

@@ -54,12 +54,13 @@ it.each([false, true])(
     expect(mocks.preview).toHaveBeenCalledExactlyOnceWith({ path: "A", id: "s1", deleted });
     read.resolve({
       ...result,
+      patch: "GIT binary patch\r\nliteral 4\r\n",
       lossy: true,
       truncated: true,
       entry: { message: "saved", binary: true },
     });
     await flushPromises();
-    expect(wrapper.get("[data-patch]").text()).toBe(result.patch);
+    expect(wrapper.get("[data-patch]").text()).toContain("literal 4");
     expect(wrapper.text()).toContain("shelf.previewTruncated");
     expect(wrapper.text()).toContain("shelf.previewLossy");
     expect(wrapper.text()).toContain("shelf.previewBinary");
@@ -121,4 +122,26 @@ it("shows an empty snapshot without inventing working changes", async () => {
   await flushPromises();
   expect(wrapper.text()).toContain("shelf.noPatchChanges");
   expect(wrapper.find("[data-patch]").exists()).toBe(false);
+});
+
+it.each([false, true])("uses the displayed patch for a legacy binary flag (deleted=%s)", async (deleted) => {
+  const patch = "@@ -1 +1 @@\n-GIT binary patch\n+Documentation: GIT binary patch\n";
+  mocks.preview.mockResolvedValue({ ...result, patch, entry: { ...result.entry, binary: true } });
+  const wrapper = create(deleted);
+  await flushPromises();
+  expect(wrapper.get("[data-patch]").text()).toContain("+Documentation: GIT binary patch");
+  expect(wrapper.text()).not.toContain("shelf.previewBinary");
+});
+
+it("distinguishes a truncated preview with no visible binary record from a confirmed record", async () => {
+  mocks.preview.mockResolvedValue({
+    ...result,
+    entry: { ...result.entry, binary: true },
+    truncated: true,
+  });
+  const wrapper = create();
+  await flushPromises();
+  expect(wrapper.text()).toContain("shelf.previewTruncated");
+  expect(wrapper.text()).toContain("shelf.binaryFlagOutsidePreview");
+  expect(wrapper.text()).not.toContain("shelf.previewBinary");
 });

@@ -150,6 +150,31 @@ it("retains failures in the dialog and retries without applying successful paths
   expect(mocks.close).toHaveBeenCalledExactlyOnceWith(true, 42);
 });
 
+it("identifies failed files in both list modes and clears stale status on retry", async () => {
+  mocks.store.unshelveSelected.mockResolvedValueOnce({
+    ok: false,
+    result: { applied: ["src/a.txt"], failed: ["src/b.txt"] },
+  });
+  const wrapper = create();
+  await wrapper.get('input[aria-label="other.txt"]').setValue(false);
+  await wrapper.get("form").trigger("submit");
+  await flushPromises();
+  for (const tree of [false, true]) {
+    if (tree) await wrapper.get("[data-list-mode]").trigger("click");
+    expect(wrapper.get('[data-path="src/b.txt"]').text()).toContain("shelf.fileRestoreFailed");
+    expect(wrapper.get('input[aria-label="src/b.txt"]').attributes("aria-description")).toBe("shelf.fileRestoreFailed");
+    for (const path of ["src/a.txt", "other.txt"]) {
+      expect(wrapper.get(`[data-path="${path}"]`).text()).not.toContain("shelf.fileRestoreFailed");
+    }
+  }
+  mocks.store.unshelveSelected.mockRejectedValueOnce(new Error("index locked"));
+  await wrapper.get("form").trigger("submit");
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("shelf.fileRestoreFailed");
+  expect(wrapper.get('[role="alert"]').text()).toBe("index locked");
+  expect(mocks.store.unshelveSelected).toHaveBeenLastCalledWith("saved", ["src/b.txt"], true);
+});
+
 it("retains selection on an invocation error and permits retry", async () => {
   mocks.store.unshelveSelected.mockRejectedValueOnce(new Error("index locked"));
   const wrapper = create();

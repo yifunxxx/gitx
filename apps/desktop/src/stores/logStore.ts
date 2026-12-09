@@ -19,6 +19,8 @@ import { sameWorkspacePath, workspacePathKey } from "@/lib/workspacePath";
 import { useJobsStore } from "./jobsStore";
 import { cancellableWait } from "@/lib/cancellableWait";
 
+type SelectionOrder = readonly string[] | ((anchor: string, target: string) => string[]);
+
 function sameCommitMetadata(left: LogCommit, right: LogCommit): boolean {
   if (
     left.sha !== right.sha ||
@@ -116,6 +118,7 @@ export const useLogStore = defineStore("log", () => {
     detailsFailure.value?.current() ? detailsFailure.value.message : null,
   );
   const filters = ref<LogFilters>(emptyFilters());
+  const filterResetVersion = ref(0);
   const showGraphOptions = ref(false);
   const compactRefs = ref(true);
   const showTagNames = ref(true);
@@ -243,7 +246,7 @@ export const useLogStore = defineStore("log", () => {
       locating.value = false;
       error.value = null;
       indexStatus.value = null;
-      filters.value = emptyFilters();
+      clearAllFilters();
     },
     { flush: "sync" },
   );
@@ -596,7 +599,7 @@ export const useLogStore = defineStore("log", () => {
     sha: string,
     multi = false,
     range = false,
-    selectionOrder?: readonly string[],
+    selectionOrder?: SelectionOrder,
   ) {
     if (disposed) return;
     ++selectionIntentGen;
@@ -607,7 +610,7 @@ export const useLogStore = defineStore("log", () => {
     sha: string,
     multi = false,
     range = false,
-    selectionOrder?: readonly string[],
+    selectionOrder?: SelectionOrder,
   ) {
     if (disposed) return;
     // Every selection gesture supersedes an earlier go-to, even if its focus
@@ -615,13 +618,17 @@ export const useLogStore = defineStore("log", () => {
     cancelNavigation();
     ++selectGen;
     if (range && selectionAnchor) {
-      const order = selectionOrder ?? commits.value.map((commit) => commit.sha);
-      const start = order.indexOf(selectionAnchor);
-      const end = order.indexOf(sha);
-      selectedShas.value =
-        start >= 0 && end >= 0
-          ? order.slice(Math.min(start, end), Math.max(start, end) + 1)
-          : [sha];
+      if (typeof selectionOrder === "function") {
+        selectedShas.value = selectionOrder(selectionAnchor, sha);
+      } else {
+        const order = selectionOrder ?? commits.value.map((commit) => commit.sha);
+        const start = order.indexOf(selectionAnchor);
+        const end = order.indexOf(sha);
+        selectedShas.value =
+          start >= 0 && end >= 0
+            ? order.slice(Math.min(start, end), Math.max(start, end) + 1)
+            : [sha];
+      }
       selectedSha.value = sha;
     } else if (multi) {
       if (selectedShas.value.includes(sha)) {
@@ -884,6 +891,7 @@ export const useLogStore = defineStore("log", () => {
 
   function clearAllFilters() {
     filters.value = emptyFilters();
+    filterResetVersion.value++;
   }
 
   async function applyFilters() {
@@ -1102,6 +1110,7 @@ export const useLogStore = defineStore("log", () => {
     detailsLoading,
     detailsError,
     filters,
+    filterResetVersion,
     showGraphOptions,
     compactRefs,
     showTagNames,

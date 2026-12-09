@@ -19,7 +19,8 @@ export type CompareTab = {
   files: ChangedFile[];
   leftOnly: LogCommit[];
   rightOnly: LogCommit[];
-  loading: boolean;
+  fileListState: "loading" | "ready" | "failed";
+  readonly loading: boolean;
   combinedLoading: boolean;
   error: string | null;
   combined: CombinedDiffResult | null;
@@ -78,7 +79,10 @@ export const useCompareStore = defineStore("compare", () => {
         files: [],
         leftOnly: [],
         rightOnly: [],
-        loading: true,
+        fileListState: "loading",
+        get loading() {
+          return this.fileListState === "loading";
+        },
         combinedLoading: false,
         error: null,
         combined: null,
@@ -131,7 +135,7 @@ export const useCompareStore = defineStore("compare", () => {
 
   async function loadComparison(tab: CompareTab, source: NonNullable<ReturnType<typeof begin>>) {
     const { left, right } = tab;
-    tab.loading = true;
+    tab.fileListState = "loading";
     tab.error = null;
     tab.combined = null;
     try {
@@ -166,11 +170,13 @@ export const useCompareStore = defineStore("compare", () => {
       tab.files = files.files;
       tab.left = files.left;
       tab.right = files.right;
+      tab.fileListState = "ready";
       return tab;
     } catch (e) {
-      if (source.current()) tab.error = formatErrorMessage(e);
-    } finally {
-      if (source.current()) tab.loading = false;
+      if (source.current()) {
+        tab.error = formatErrorMessage(e);
+        tab.fileListState = "failed";
+      }
     }
   }
 
@@ -200,7 +206,7 @@ export const useCompareStore = defineStore("compare", () => {
       !source.path ||
       !source.repoId ||
       !live(tab) ||
-      tab.loading ||
+      tab.fileListState !== "ready" ||
       tab.combinedLoading
     )
       return;

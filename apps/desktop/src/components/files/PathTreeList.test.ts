@@ -138,3 +138,23 @@ it("keeps replacement files selectable and openable when their same-name folder 
     wrapper.unmount();
   }
 });
+
+it.each(["tree", "flat"] as const)("identifies both paths of a move in %s mode", async (mode) => {
+  const move = { path: "new/settings.json", origPath: "old/settings.json" };
+  const rename = { path: "dir/new.txt", origPath: "dir/old.txt" };
+  const wrapper = mount(PathTreeList, { props: { mode, files: [move, rename] } });
+  try {
+    const row = wrapper.get('[data-path-tree-file="new/settings.json"]');
+    const paths = "old/settings.json → new/settings.json";
+    expect(row.text()).toBe(paths);
+    expect(row.attributes("aria-label")).toBe(paths);
+    expect(row.get("[title]").attributes("title")).toBe(paths);
+    await row.trigger("dblclick");
+    expect(wrapper.emitted("open")?.at(-1)).toMatchObject([move]);
+    const sameDir = wrapper.get('[data-path-tree-file="dir/new.txt"]');
+    expect(sameDir.text()).toBe(mode === "tree" ? "old.txt → new.txt" : "dir/old.txt → dir/new.txt");
+    expect(sameDir.get("[title]").attributes("title")).toBe("dir/old.txt → dir/new.txt");
+  } finally {
+    wrapper.unmount();
+  }
+});

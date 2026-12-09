@@ -153,11 +153,11 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
         <Button
           size="xs"
           variant="outline"
-          :disabled="tab.loading || tab.combinedLoading"
+          :disabled="tab.fileListState !== 'ready' || tab.combinedLoading"
           :aria-busy="tab.combinedLoading"
           @click="compare.showCombined(tab)"
         >
-          <Loader2 v-if="tab.combinedLoading" class="h-3 w-3 animate-spin" aria-hidden="true" />
+          <Loader2 v-if="tab.combinedLoading" class="h-3 w-3 motion-safe:animate-spin" aria-hidden="true" />
           {{ t("history.showCombined") }}
         </Button>
         <Button size="xs" variant="ghost" @click="compare.reload(tab)">{{
@@ -170,13 +170,13 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
         >{{ tab.left }} → {{ tab.right }}</span
       >
     </div>
-    <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">
+    <div v-if="tab.loading" role="status" class="p-4 text-xs text-muted-foreground">
       {{ t("common.loading") }}
     </div>
     <div v-else-if="tab.combinedLoading" role="status" class="p-4 text-xs text-muted-foreground">
       {{ t("history.loadingCombined") }}
     </div>
-    <div v-else-if="tab.error" class="p-4 text-xs text-destructive">{{ tab.error }}</div>
+    <div v-else-if="tab.error" role="alert" class="p-4 text-xs text-destructive">{{ tab.error }}</div>
     <Splitpanes v-else class="min-h-0 flex-1">
       <Pane v-if="tab.mode === 'refs'" :size="36" min-size="20">
         <div class="flex h-full min-h-0 flex-col text-[12px]">
@@ -246,6 +246,18 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
       </Pane>
       <Pane v-if="tab.combined" :size="tab.mode === 'refs' ? 36 : 60">
         <div data-diff-scrollport class="h-full overflow-auto">
+          <p
+            v-if="tab.combined.totalFiles > tab.combined.files.length"
+            role="status"
+            class="border-b px-2 py-2 text-xs text-muted-foreground"
+          >
+            {{
+              t("history.combinedPreviewLimit", {
+                shown: tab.combined.files.length,
+                total: tab.combined.totalFiles,
+              })
+            }}
+          </p>
           <div v-for="f in tab.combined.files" :key="f.path" class="border-b">
             <div class="sticky top-0 bg-muted/80 px-2 py-1 text-[11px] font-medium">
               {{ f.path }}

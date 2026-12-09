@@ -66,6 +66,19 @@ it("keeps selection exclusive and double click does not apply or restore", async
   expect(mocks.store.selectedShelfId).toBe("second");
 });
 
+it("keeps both action bars in place while selection moves between sections", async () => {
+  const wrapper = create();
+  const bars = wrapper.findAll("fieldset");
+  expect(bars).toHaveLength(2);
+  expect(bars.map(bar => bar.element.disabled)).toEqual([true, true]);
+  for (const [index, section] of ["shelf", "deleted-shelf"].entries()) {
+    await wrapper.get(`[data-entry="${section}"]`).trigger("click");
+    const current = wrapper.findAll("fieldset");
+    expect(current.map(bar => bar.element)).toEqual(bars.map(bar => bar.element));
+    expect(current.map(bar => bar.element.disabled)).toEqual([index !== 0, index !== 1]);
+  }
+});
+
 it.each(["shelf", "deleted-shelf"])("navigates %s with arrows, Home and End", async (section) => {
   const wrapper = create();
   const rows = wrapper.findAll(`[data-entry="${section}"]`);
@@ -408,7 +421,7 @@ it.each(['shelf', 'deleted-shelf'] as const)('previews %s using a stable menu ta
   const id = section === 'shelf' ? 'first' : 'deleted';
   const deleted = section !== 'shelf';
   await row.trigger('click');
-  await wrapper.findAll('button').find(b => b.text() === 'shelf.preview')!.trigger('click');
+  await wrapper.get('fieldset:not(:disabled)').findAll('button').find(b => b.text() === 'shelf.preview')!.trigger('click');
   expect(mocks.store.previewShelf).toHaveBeenLastCalledWith(...(deleted ? [id, true] : [id]));
   await row.trigger('dblclick');
   await row.trigger('keydown', { key: 'F4' });

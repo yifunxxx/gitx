@@ -79,3 +79,34 @@ it("keeps the parent result visible alongside a top-level submodule error", () =
   expect(wrapper.text()).toContain("parent-after new pointer");
   wrapper.unmount();
 });
+
+it("uses the rename color for scored Git renames and copies in the update file tree", () => {
+  mocks.sync.lastUpdate!.updatedFiles = [
+    { path: "new.txt", origPath: "old.txt", status: "R100" },
+    { path: "copy.txt", origPath: "source.txt", status: "C087" },
+    { path: "edited.txt", origPath: null, status: "M" },
+  ];
+  const wrapper = mount(UpdateInfoView, {
+    global: {
+      stubs: {
+        VirtualList: true,
+        PathTreeList: {
+          props: ["files", "statusClass"],
+          template: '<div><span v-for="file in files" :class="statusClass(file)">{{ file.path }}</span></div>',
+        },
+      },
+    },
+  });
+  try {
+    for (const [path, token] of [
+      ["new.txt", "renamed"],
+      ["copy.txt", "renamed"],
+      ["edited.txt", "modified"],
+    ]) {
+      const row = wrapper.findAll("span").find((item) => item.text() === path);
+      expect(row?.classes()).toContain(`text-[rgb(var(--vcs-${token}))]`);
+    }
+  } finally {
+    wrapper.unmount();
+  }
+});
