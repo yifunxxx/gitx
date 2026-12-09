@@ -146,6 +146,38 @@ it("submits only once while the first clone is pending", async () => {
   expect(mocks.close).toHaveBeenCalledWith("C:/qa/clone", 23);
 });
 
+it("drops a scheduled URL probe when the user starts cloning immediately", async () => {
+  const pending = deferred<{ path: string }>();
+  mocks.cloneRun.mockReturnValue(pending.promise);
+  const wrapper = await start();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(mocks.cloneCheckUrl).not.toHaveBeenCalled();
+  expect(wrapper.text()).toContain("clone.running");
+  pending.resolve({ path: "C:/qa/clone" });
+  await flushPromises();
+});
+
+it("ignores a probe that finishes after submission but checks a newly edited URL", async () => {
+  const check = deferred<boolean>();
+  const clone = deferred<{ path: string }>();
+  mocks.cloneCheckUrl.mockReturnValueOnce(check.promise).mockResolvedValueOnce(true);
+  mocks.cloneRun.mockReturnValue(clone.promise);
+  const wrapper = mount(CloneDialog);
+  await wrapper.get("#clone-url").setValue("https://example.test/one");
+  await wrapper.get("#clone-directory").setValue("C:/qa");
+  await vi.advanceTimersByTimeAsync(600);
+  await submit(wrapper);
+  clone.reject(new Error("clone error"));
+  await flushPromises();
+  check.resolve(false);
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("clone.checkFailed");
+  expect(wrapper.get('[role="alert"]').text()).toContain("clone error");
+  await wrapper.get("#clone-url").setValue("https://example.test/two");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(wrapper.text()).toContain("clone.found");
+});
+
 it("ignores stale URL checks and clears a scheduled check on unmount", async () => {
   const older = deferred<boolean>();
   const newer = deferred<boolean>();

@@ -35,12 +35,19 @@ const invalidDepth = computed(() => shallow.value && (
 const canSubmit = computed(() => !busy.value && !!url.value.trim() && !!destination.value && !invalidDepth.value);
 const openAfter = ref(true);
 const urlOk = ref<boolean | null>(null);
-let timer: ReturnType<typeof setTimeout> | null = null;
+let urlCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let cancelTimer: ReturnType<typeof setTimeout> | null = null;
 const activeJobId = ref<string | null>(null);
 const jobs = useJobsStore();
 const activeJob = computed(() => jobs.running.find((job) => job.id === activeJobId.value));
 let cancelRetryDelay = 50;
+
+function invalidateUrlCheck() {
+  ++generation;
+  if (urlCheckTimer !== null) clearTimeout(urlCheckTimer);
+  urlCheckTimer = null;
+  urlOk.value = null;
+}
 
 function suggestDirectory() {
   if (folderName.value && folderName.value !== suggested) return;
@@ -63,8 +70,7 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener("keydown", onEscape);
   alive = false;
-  ++generation;
-  if (timer) clearTimeout(timer);
+  invalidateUrlCheck();
   if (busy.value && activeJobId.value && !cancelling.value) {
     cancelling.value = true;
     void requestCancellation(activeJobId.value);
@@ -72,12 +78,12 @@ onUnmounted(() => {
 });
 
 watch(url, (v) => {
-  const gen = ++generation;
-  urlOk.value = null;
-  if (timer) clearTimeout(timer);
+  invalidateUrlCheck();
   suggestDirectory();
-  if (!v.trim()) return;
-  timer = setTimeout(async () => {
+  if (busy.value || !v.trim()) return;
+  const gen = generation;
+  urlCheckTimer = setTimeout(async () => {
+    urlCheckTimer = null;
     try {
       const found = await getBackend().cloneCheckUrl({ url: v.trim() });
       if (alive && gen === generation) urlOk.value = found;
@@ -154,6 +160,7 @@ async function requestCancellation(jobId: string) {
 
 async function ok() {
   if (!canSubmit.value) return;
+  invalidateUrlCheck();
   busy.value = true;
   error.value = null;
   cancelling.value = false;
