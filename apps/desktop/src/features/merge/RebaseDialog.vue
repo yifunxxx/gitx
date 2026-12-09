@@ -57,9 +57,14 @@ async function load() {
     const refreshed = await branches.refresh();
     if (!current()) return;
     if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
-    const locals = branches.refs?.local.filter((b) => !b.isHead).map((b) => b.name) ?? [];
-    const remotes = branches.refs?.remote.map((b) => b.name) ?? [];
-    if (!upstream.value) upstream.value = remotes[0] ?? locals[0] ?? "main";
+    if (!upstream.value) {
+      const refs = branches.refs;
+      upstream.value =
+        refs?.local.find((branch) => branch.isHead)?.upstream ??
+        refs?.remote[0]?.name ??
+        refs?.local.find((branch) => !branch.isHead)?.name ??
+        "main";
+    }
     loaded.value = true;
   } catch (e) {
     showError(e);

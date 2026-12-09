@@ -211,3 +211,17 @@ it("discards the deferred initial load when the dialog unmounts", async () => {
   await flushPromises();
   expect(mocks.branches.refresh).not.toHaveBeenCalled();
 });
+
+it.each(["origin/release", "refs/heads/main"])(
+  "prefills the configured upstream %s and uses it for the preview and submission",
+  async (upstream) => {
+    mocks.branches.refs.local.push({ name: "feature", isHead: true, upstream });
+    mocks.branches.refs.remote = [{ name: "origin/archive" }, { name: "origin/release" }];
+    wrapper = mount(RebaseDialog);
+    await flushPromises();
+    expect((wrapper.get("fieldset input").element as HTMLInputElement).value).toBe(upstream);
+    expect(wrapper.text()).toContain("git rebase " + upstream);
+    await submit().trigger("click");
+    expect(mocks.rewrite.rebase).toHaveBeenCalledWith(expect.objectContaining({ upstream }));
+  },
+);
