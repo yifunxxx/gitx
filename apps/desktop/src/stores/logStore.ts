@@ -713,21 +713,24 @@ export const useLogStore = defineStore("log", () => {
     detailsRequest.value = request;
     const backend = getBackend();
     const jobs = useJobsStore();
-    const job = jobs.begin(
-      String(i18n.global.t("log.loadingDetails", { sha: target.slice(0, 7) })),
-      path,
-    );
-    // Keep the queue entry until both native reads settle, even when one fails
-    // early and the panel can already report an actionable error.
+    let job: string | undefined;
     const reads = [
-      Promise.resolve().then(() =>
-        current() ? backend.logCommitDetails({ path, sha: target }) : null,
-      ),
+      Promise.resolve().then(() => {
+        if (!current()) return null;
+        job = jobs.begin(
+          String(i18n.global.t("log.loadingDetails", { sha: target.slice(0, 7) })),
+          path,
+        );
+        return backend.logCommitDetails({ path, sha: target });
+      }),
       Promise.resolve().then(() =>
         current() ? backend.logChangedFiles({ path, sha: target }) : [],
       ),
     ] as const;
-    void Promise.allSettled(reads).then(() => jobs.finished(job));
+    // A dispatched pair stays in the queue until both reads settle, even on an early failure.
+    void Promise.allSettled(reads).then(() => {
+      if (job !== undefined) jobs.finished(job);
+    });
     const operation = (async () => {
       try {
         const [d, files] = await Promise.all(reads);

@@ -79,21 +79,25 @@ it("keeps loaded details and files visible when the focused commit is clicked ag
 
 it("dispatches only the latest selection when several arrive before the native reads start", async () => {
   const log = useLogStore();
+  const begin = vi.spyOn(useJobsStore(), "begin");
   await Promise.all(["a", "b", "c", "c"].map((sha) => log.select(sha)));
   expect(m.backend.logCommitDetails).toHaveBeenCalledExactlyOnceWith({ path: "A", sha: "c" });
   expect(m.backend.logChangedFiles).toHaveBeenCalledExactlyOnceWith({ path: "A", sha: "c" });
+  expect(begin).toHaveBeenCalledOnce();
   expect(log.details?.sha).toBe("c");
   expect(useJobsStore().count).toBe(0);
 });
 
 it("skips both queued detail reads if the workspace changes before dispatch", async () => {
   const log = useLogStore();
+  const begin = vi.spyOn(useJobsStore(), "begin");
   const request = log.select("a");
   m.ws.repoPath = "B";
   await request;
   await vi.waitFor(() => expect(useJobsStore().count).toBe(0));
   expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
   expect(m.backend.logChangedFiles).not.toHaveBeenCalled();
+  expect(begin).not.toHaveBeenCalled();
   expect(log.details).toBeNull();
 });
 
