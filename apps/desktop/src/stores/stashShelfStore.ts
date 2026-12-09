@@ -39,7 +39,7 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
   const busy = computed(() => pendingPaths.value.has(workspace.repoPath ?? ""));
   const selectedStash = computed(() => stashes.value.find((s) => s.sha === selectedStashSha.value));
   watch(
-    () => workspace.repoPath,
+    [() => workspace.repoPath, () => workspace.isRepo, () => workspace.appliedOpenToken?.()],
     () => {
       ++refreshGeneration;
       ++repositoryGeneration;

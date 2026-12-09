@@ -77,6 +77,35 @@ beforeEach(() => {
   mocks.backend.shelfListDeleted.mockResolvedValue([]);
   mocks.refresh.mockResolvedValue(undefined);
 });
+it("invalidates lists, selections and a read started during a same-path open when it publishes", async () => {
+  const session = reactive({ navigation: 0, applied: 0 });
+  Object.assign(mocks.workspace, {
+    navigationToken: () => session.navigation,
+    appliedOpenToken: () => session.applied,
+  });
+  const store = useStashShelfStore();
+  store.stashes = [entry("old", 0)];
+  store.shelves = [shelf("old-shelf")];
+  store.deletedShelves = [shelf("deleted")];
+  store.selectedStashSha = "old";
+  store.selectedShelfId = "old-shelf";
+  session.navigation++;
+  const delayed = deferred();
+  mocks.backend.stashList.mockReturnValueOnce(delayed.promise);
+  const pending = store.refresh();
+  expect(store.stashes).toHaveLength(1);
+  session.applied = session.navigation;
+  expect(store.stashes).toEqual([]);
+  expect(store.shelves).toEqual([]);
+  expect(store.deletedShelves).toEqual([]);
+  expect(store.selectedStashSha).toBeNull();
+  expect(store.selectedShelfId).toBeNull();
+  expect(store.loading).toBe(false);
+  delayed.resolve([entry("stale", 0)]);
+  await pending;
+  expect(store.stashes).toEqual([]);
+});
+
 it("opens one selection dialog with a fixed repository and never applies on cancellation", async () => {
   const store = useStashShelfStore(); store.shelves = [shelf('saved')];
   const pending = deferred(); mocks.dialog.mockReturnValue(pending.promise);

@@ -56,6 +56,28 @@ afterEach(() => {
 });
 const create = () => mount(StashShelfView, { props: { mode: "stash" }, attachTo: document.body });
 
+it("refreshes once when a same-path open publishes, including enabling Git", async () => {
+  const session = reactive({ navigation: 0, applied: 0 });
+  mocks.workspace.navigationToken = () => session.navigation;
+  mocks.workspace.appliedOpenToken = () => session.applied;
+  create();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(1);
+  session.navigation++;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(1);
+  session.applied = session.navigation;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(2);
+  mocks.workspace.isRepo = false;
+  session.applied++;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(2);
+  mocks.workspace.isRepo = true;
+  session.applied++;
+  await flushPromises();
+  expect(mocks.store.refresh).toHaveBeenCalledTimes(3);
+});
+
 it("shows empty sections only after refresh succeeds, including recently deleted", async () => {
   mocks.store.stashes = [];
   mocks.store.showDeleted = true;

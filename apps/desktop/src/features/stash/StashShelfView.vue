@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -131,15 +131,12 @@ function stashKey(event: KeyboardEvent, index: number) {
 const showStashes = computed(() => props.mode === "combined" || props.mode === "stash");
 const showShelves = computed(() => props.mode === "combined" || props.mode === "shelf");
 
-onMounted(() => {
-  if (workspace.isRepo) void store.refresh();
-});
-
 watch(
-  () => workspace.repoPath,
+  [() => workspace.repoPath, () => workspace.isRepo, () => workspace.appliedOpenToken?.()],
   () => {
     if (workspace.isRepo) void store.refresh();
   },
+  { immediate: true },
 );
 
 async function newStash() {
