@@ -24,6 +24,7 @@ let alive = true;
 let suggested = "";
 const url = ref("");
 const dir = ref("");
+const parentFieldFocused = ref(false);
 const folderName = ref("");
 const destination = computed(() => cloneDestination(dir.value, folderName.value));
 const shallow = ref(false);
@@ -61,7 +62,7 @@ onMounted(async () => {
     try {
       const { homeDir } = await import("@tauri-apps/api/path");
       const home = await homeDir();
-      if (alive && !dir.value) dir.value = home;
+      if (alive && !parentFieldFocused.value && !dir.value) dir.value = home;
     } catch {
       // The destination remains editable if the home directory is unavailable.
     }
@@ -262,6 +263,7 @@ async function ok() {
         <input
           id="clone-directory"
           v-model="dir"
+          @focus="parentFieldFocused = true"
           :disabled="busy"
           class="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm font-mono"
         />

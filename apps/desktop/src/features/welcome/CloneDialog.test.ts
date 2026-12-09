@@ -334,6 +334,23 @@ it("never submits an invalid child name that could escape the parent directory",
   expect(mocks.cloneRun).not.toHaveBeenCalled();
 });
 
+it.each(["untouched", "focused", "cleared"])("respects a %s parent field when the default arrives", async (state) => {
+  mocks.native.mockReturnValue(true);
+  const home = deferred<string>();
+  mocks.home.mockReturnValue(home.promise);
+  const wrapper = mount(CloneDialog);
+  const parent = wrapper.get<HTMLInputElement>("#clone-directory");
+  if (state !== "untouched") await parent.trigger("focus");
+  if (state === "cleared") {
+    await parent.setValue("C:/edited");
+    await parent.setValue("");
+    await parent.trigger("blur");
+  }
+  home.resolve("C:/default");
+  await flushPromises();
+  expect(parent.element.value).toBe(state === "untouched" ? "C:/default" : "");
+});
+
 it("treats the native directory picker as the parent and ignores a late home lookup", async () => {
   mocks.native.mockReturnValue(true);
   const home = deferred<string>();
