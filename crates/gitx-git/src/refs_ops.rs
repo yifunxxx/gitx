@@ -14,8 +14,8 @@ impl GitRunner {
         favorites: &HashSet<String>,
         cancel: &CancellationToken,
     ) -> Result<RefsList, AppError> {
-        // Field separator RS (\x1e); one ref per line. Avoid NUL ambiguity with -z+%00.
-        let format = "%(refname)%1e%(objectname)%1e%(upstream)%1e%(upstream:track,nobracket)%1e%(HEAD)%1e%(committerdate:unix)%1e%(subject)%1e%(*objectname)";
+        // for-each-ref emits one line per ref. Separate the fields with NUL.
+        let format = "%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)%00%(HEAD)%00%(committerdate:unix)%00%(subject)%00%(*objectname)";
         let inv = GitInvocation::new(
             cwd,
             [
@@ -37,7 +37,7 @@ impl GitRunner {
         let mut detached = false;
 
         for line in raw.lines() {
-            let flat: Vec<&str> = line.split('\u{001e}').collect();
+            let flat: Vec<&str> = line.split('\0').collect();
             if flat.len() < 8 {
                 continue;
             }

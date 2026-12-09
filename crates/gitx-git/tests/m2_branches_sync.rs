@@ -651,3 +651,38 @@ async fn clone_from_bare_and_shallow() {
         .await
         .expect("shallow"));
 }
+
+#[tokio::test]
+async fn ref_subjects_with_record_separators_preserve_tag_targets() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let subject = "release\u{1e}notes";
+    let annotation = "annotated\u{1e}release";
+    for args in [
+        vec!["commit", "--allow-empty", "-m", subject],
+        vec!["tag", "light"],
+        vec!["tag", "-a", "annotated", "-m", annotation],
+    ] {
+        runner
+            .run(gitx_git::GitInvocation::new(cwd, args), &cancel)
+            .await
+            .unwrap();
+    }
+    let refs = runner
+        .refs_list(cwd, &HashSet::new(), &cancel)
+        .await
+        .unwrap();
+    let head = refs.local.iter().find(|r| r.is_head).unwrap();
+    assert_eq!(head.subject.as_deref(), Some(subject));
+    assert!(head.peeled_sha.is_none());
+    let light = refs.tags.iter().find(|r| r.name == "light").unwrap();
+    assert_eq!(light.subject.as_deref(), Some(subject));
+    assert_eq!(light.sha, head.sha);
+    assert!(light.peeled_sha.is_none());
+    let tag = refs.tags.iter().find(|r| r.name == "annotated").unwrap();
+    assert_eq!(tag.subject.as_deref(), Some(annotation));
+    assert_ne!(tag.sha, head.sha);
+    assert_eq!(tag.peeled_sha.as_deref(), Some(head.sha.as_str()));
+}
