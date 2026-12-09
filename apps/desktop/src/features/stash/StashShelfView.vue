@@ -159,7 +159,9 @@ async function newStash() {
               : t("toolWindows.shelf")
         }}
       </span>
-      <div class="flex-1" />
+      <span role="status" class="ml-auto text-muted-foreground">
+        {{ store.loading ? t("common.loading") : "" }}
+      </span>
       <Button
         v-if="showStashes"
         size="xs"
@@ -181,20 +183,13 @@ async function newStash() {
       <Button
         size="xs"
         variant="ghost"
-        :disabled="store.busy || store.loading"
+        :disabled="!workspace.isRepo || store.busy || store.loading"
         @click="store.refresh()"
         >{{ t("actions.refreshStatus") }}</Button
       >
     </div>
 
     <div v-if="store.error" role="alert" class="px-2 py-1 text-destructive">{{ store.error }}</div>
-    <div
-      v-else-if="store.loading && !store.stashes.length && !store.shelves.length"
-      class="p-2 text-muted-foreground"
-    >
-      {{ t("common.loading") }}
-    </div>
-
     <div ref="stashRows" class="min-h-0 flex-1 overflow-auto">
       <template v-if="showStashes">
         <div class="px-2 py-1 font-medium text-muted-foreground">{{ t("stash.section") }}</div>
@@ -231,7 +226,7 @@ async function newStash() {
             </button>
           </template>
         </VirtualList>
-        <div v-if="!store.stashes.length" class="px-3 py-2 text-muted-foreground">
+        <div v-if="!store.stashes.length && !store.loading && !store.error" class="px-3 py-2 text-muted-foreground">
           {{ t("stash.empty") }}
         </div>
         <fieldset

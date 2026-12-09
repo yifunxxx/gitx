@@ -352,7 +352,7 @@ function rowKey(event: KeyboardEvent, section: Section, index: number) {
           />
         </template>
       </VirtualList>
-      <div v-if="!section.entries.length" class="px-3 py-2 text-muted-foreground">
+      <div v-if="!section.entries.length && !store.loading && !store.error" class="px-3 py-2 text-muted-foreground">
         {{ t(section.empty) }}
       </div>
       <fieldset
