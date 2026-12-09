@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ const branches = useBranchesStore();
 const rewrite = useRewriteStore();
 const workspace = useWorkspaceStore();
 const { t } = useI18n();
-const { busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const { busy, error, current, loadWhenReady, dismiss, onEscape, showError, submit } = useRewriteDialog();
 const loading = ref(true);
 const loaded = ref(false);
 
@@ -60,7 +60,7 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+loadWhenReady(load);
 const valid = computed(
   () =>
     loaded.value && selected.value.length > 0 && (!customMessage.value || !!message.value.trim()),

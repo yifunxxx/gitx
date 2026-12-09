@@ -191,3 +191,18 @@ it("can retry a failed plan load without changing its original source", async ()
   expect(mocks.rewrite.loadInteractivePlan).toHaveBeenLastCalledWith("1111111", false);
   expect(wrapper.findAll("tbody tr")).toHaveLength(2);
 });
+
+it("loads once after a rewrite already in progress finishes", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(InteractiveRebaseEditor, { props: { fromSha: "1111111" } });
+  await flushPromises();
+  expect(mocks.rewrite.loadInteractivePlan).not.toHaveBeenCalled();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.rewrite.loadInteractivePlan).toHaveBeenCalledOnce();
+  mocks.rewrite.busy = true;
+  await flushPromises();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.rewrite.loadInteractivePlan).toHaveBeenCalledOnce();
+});

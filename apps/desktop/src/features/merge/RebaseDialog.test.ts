@@ -186,3 +186,28 @@ it("distinguishes loading branches from starting a rebase and restores the form 
   expect(submit().attributes("disabled")).toBeUndefined();
   expect((upstream.element as HTMLInputElement).value).toBe("feature/topic");
 });
+
+it("loads once after a rewrite already in progress finishes", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(RebaseDialog);
+  await flushPromises();
+  expect(mocks.branches.refresh).not.toHaveBeenCalled();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+  mocks.rewrite.busy = true;
+  await flushPromises();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+});
+
+it("discards the deferred initial load when the dialog unmounts", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(RebaseDialog);
+  wrapper.unmount();
+  wrapper = undefined;
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).not.toHaveBeenCalled();
+});

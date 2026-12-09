@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LoaderCircle } from "@lucide/vue";
-import { onMounted, ref } from "vue";
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +26,7 @@ const props = defineProps<{
 }>();
 const rewrite = useRewriteStore();
 const { t } = useI18n();
-const { busy, submitting, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const { busy, submitting, error, current, loadWhenReady, dismiss, onEscape, showError, submit } = useRewriteDialog();
 const rootMode = props.root;
 const seed = rootMode ? "" : (props.upstream ?? props.fromSha);
 const upstream = !rootMode && !!props.upstream;
@@ -63,7 +63,7 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+loadWhenReady(load);
 
 function move(delta: number) {
   if (!plan.value || busy.value || plan.value.rebaseMerges || plan.value.autosquash) return;

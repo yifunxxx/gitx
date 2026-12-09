@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LoaderCircle } from "@lucide/vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { closeDialog, openDialog, useDialogState } from "@/composables/useDialog";
@@ -16,7 +16,7 @@ const workspace = useWorkspaceStore();
 const { t } = useI18n();
 const dialog = useDialogState();
 const dialogId = dialog.value?.id;
-const { busy, submitting, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const { busy, submitting, error, current, loadWhenReady, dismiss, onEscape, showError, submit } = useRewriteDialog();
 
 const upstream = ref("");
 const onto = ref("");
@@ -67,7 +67,7 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+loadWhenReady(load);
 
 async function ok() {
   if (!loaded.value || !valid.value || loading.value || busy.value || !current()) return;

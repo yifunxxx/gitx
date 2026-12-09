@@ -157,3 +157,18 @@ it("can be dismissed after a navigation starts but cannot submit to the old repo
   await wrapper.get('[role="dialog"]').trigger("keydown", { key: "Escape" });
   expect(mocks.close).toHaveBeenCalledWith(false, 42);
 });
+
+it("loads once after a rewrite already in progress finishes", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(MergeDialog);
+  await flushPromises();
+  expect(mocks.branches.refresh).not.toHaveBeenCalled();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+  mocks.rewrite.busy = true;
+  await flushPromises();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+});
