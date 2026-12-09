@@ -204,6 +204,34 @@ it("backs off pending cancellation and stops retries after an unmounted clone se
   expect(mocks.close).not.toHaveBeenCalled();
 });
 
+it("explains invalid shallow depths and re-enables a valid or full clone", async () => {
+  const wrapper = mount(CloneDialog);
+  await wrapper.get("#clone-url").setValue("https://host/repo.git");
+  await wrapper.get("#clone-directory").setValue("C:/qa");
+  const shallow = wrapper.get('input[type="checkbox"]');
+  const field = wrapper.get('input[type="number"]');
+  const startButton = wrapper.get<HTMLButtonElement>('button[type="submit"]');
+  await shallow.setValue(true);
+  for (const value of ["", "0", "1.5", "2147483648", "4294967296"]) {
+    await field.setValue(value);
+    expect(startButton.element.disabled).toBe(true);
+    expect(field.attributes("aria-invalid")).toBe("true");
+    expect(wrapper.get("#clone-depth-error").text()).toBe("clone.invalidDepth");
+    await submit(wrapper);
+    expect(mocks.cloneRun).not.toHaveBeenCalled();
+  }
+  await field.setValue("2147483647");
+  expect(startButton.element.disabled).toBe(false);
+  expect(wrapper.find("#clone-depth-error").exists()).toBe(false);
+  await field.setValue("");
+  await shallow.setValue(false);
+  expect(startButton.element.disabled).toBe(false);
+  expect(wrapper.find("#clone-depth-error").exists()).toBe(false);
+  mocks.cloneRun.mockResolvedValue({ path: "C:/qa/repo" });
+  await submit(wrapper);
+  expect(mocks.cloneRun).toHaveBeenCalledWith(expect.objectContaining({ depth: null }));
+});
+
 it("honors the open-after checkbox and validates whole positive depths", async () => {
   mocks.cloneRun.mockResolvedValue({ path: "C:/qa/clone" });
   const wrapper = mount(CloneDialog);

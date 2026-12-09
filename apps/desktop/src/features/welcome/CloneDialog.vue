@@ -28,6 +28,11 @@ const folderName = ref("");
 const destination = computed(() => cloneDestination(dir.value, folderName.value));
 const shallow = ref(false);
 const depth = ref(1);
+const maxCloneDepth = 2_147_483_647;
+const invalidDepth = computed(() => shallow.value && (
+  !Number.isInteger(depth.value) || depth.value < 1 || depth.value > maxCloneDepth
+));
+const canSubmit = computed(() => !busy.value && !!url.value.trim() && !!destination.value && !invalidDepth.value);
 const openAfter = ref(true);
 const urlOk = ref<boolean | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -148,13 +153,7 @@ async function requestCancellation(jobId: string) {
 }
 
 async function ok() {
-  if (
-    busy.value ||
-    !url.value.trim() ||
-    !destination.value ||
-    (shallow.value && (!Number.isInteger(depth.value) || depth.value < 1))
-  )
-    return;
+  if (!canSubmit.value) return;
   busy.value = true;
   error.value = null;
   cancelling.value = false;
@@ -278,17 +277,26 @@ async function ok() {
         <template v-if="destination">{{ t("clone.destination", { path: destination }) }}</template>
         <template v-else-if="folderName && !validCloneFolderName(folderName)">{{ t("clone.invalidFolderName") }}</template>
       </p>
-      <label class="mt-3 flex items-center gap-2 text-xs">
-        <input v-model="shallow" type="checkbox" :disabled="busy" /> {{ t("clone.shallow") }}
+      <div class="mt-3 flex items-center gap-2 text-xs">
+        <label class="flex items-center gap-2">
+          <input v-model="shallow" type="checkbox" :disabled="busy" /> {{ t("clone.shallow") }}
+        </label>
         <input
           v-model.number="depth"
           type="number"
           min="1"
-          class="h-6 w-16 rounded border bg-background px-1"
+          :max="maxCloneDepth"
+          :required="shallow"
+          class="h-6 w-28 rounded border bg-background px-1"
           :disabled="!shallow || busy"
           :aria-label="t('clone.depth')"
+          :aria-invalid="invalidDepth"
+          :aria-describedby="invalidDepth ? 'clone-depth-error' : undefined"
         />
-      </label>
+      </div>
+      <p v-if="invalidDepth" id="clone-depth-error" class="mt-1 text-xs text-destructive">
+        {{ t("clone.invalidDepth") }}
+      </p>
       <label class="mt-1 flex items-center gap-2 text-xs">
         <input v-model="openAfter" type="checkbox" :disabled="busy" /> {{ t("clone.openAfter") }}
       </label>
@@ -321,7 +329,7 @@ async function ok() {
           @click="cancel"
           >{{ t("clone.cancel") }}</Button
         >
-        <Button type="submit" size="sm" :disabled="busy || !url.trim() || !destination">{{
+        <Button type="submit" size="sm" :disabled="!canSubmit">{{
           t("clone.start")
         }}</Button>
       </div>

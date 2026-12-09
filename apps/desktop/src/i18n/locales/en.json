@@ -1244,6 +1244,7 @@
     "invalidFolderName": "Enter a single folder name without path separators or reserved characters.",
     "browse": "Browse…",
     "shallow": "Shallow clone, depth",
+    "invalidDepth": "Enter a whole number from 1 to 2,147,483,647.",
     "depth": "Clone depth",
     "openAfter": "Open repository after cloning",
     "found": "Repository found",

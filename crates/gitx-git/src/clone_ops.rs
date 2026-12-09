@@ -58,6 +58,12 @@ impl GitRunner {
         if cancel.is_cancelled() {
             return Err(AppError::new(ErrorCode::Cancelled, "clone cancelled"));
         }
+        if depth.is_some_and(|d| d == 0 || d > i32::MAX as u32) {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "clone depth must be between 1 and 2147483647",
+            ));
+        }
         if dir.exists() {
             let is_empty = std::fs::read_dir(dir)
                 .map(|mut d| d.next().is_none())

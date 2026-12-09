@@ -4,6 +4,26 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
+async fn invalid_depth_does_not_create_parent_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let destination = temp.path().join("not-created").join("clone");
+    for depth in [0, i32::MAX as u32 + 1, u32::MAX] {
+        let error = GitRunner::new("git")
+            .clone_run(
+                "unused",
+                &destination,
+                Some(depth),
+                None,
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidArgument);
+        assert!(!destination.parent().unwrap().exists());
+    }
+}
+
+#[tokio::test]
 async fn cancelled_clone_does_not_create_parent_directories() {
     let temp = tempfile::tempdir().unwrap();
     let destination = temp.path().join("not-created").join("clone");
