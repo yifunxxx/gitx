@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LoaderCircle } from "@lucide/vue";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { closeDialog } from "@/composables/useDialog";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useSyncStore } from "@/stores/syncStore";
@@ -21,7 +22,8 @@ const sync = useSyncStore();
 const workspace = useWorkspaceStore();
 const { t } = useI18n();
 
-const path = workspace.repoPath;
+const capture = useRepositoryAction();
+const source = capture();
 const upstream = workspace.branch?.upstream;
 const upstreamSplit = upstream?.indexOf("/") ?? -1;
 const remote = ref(upstreamSplit > 0 ? upstream!.slice(0, upstreamSplit) : "origin");
@@ -30,18 +32,7 @@ const branch = ref(
 );
 const loading = ref(true);
 const error = ref<string | null>(null);
-const repositoryChanged = ref(false);
-let alive = true;
-watch(
-  () => workspace.repoPath,
-  () => {
-    repositoryChanged.value = true;
-  },
-  { flush: "sync" },
-);
-onUnmounted(() => {
-  alive = false;
-});
+const repositoryChanged = computed(() => !source.current());
 const canPull = computed(
   () =>
     !loading.value &&
@@ -71,19 +62,19 @@ const preview = computed(() => {
 });
 
 async function loadRemotes() {
-  if (!alive || repositoryChanged.value) return;
+  if (!source.current()) return;
   loading.value = true;
   error.value = null;
   try {
     const refreshed = await branches.refresh();
-    if (!alive || repositoryChanged.value || workspace.repoPath !== path) return;
+    if (!source.current()) return;
     if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
     if (!branches.remotes.some((r) => r.name === remote.value))
       remote.value = branches.remotes[0]?.name ?? "";
   } catch (e) {
-    if (alive) error.value = formatErrorMessage(e);
+    if (source.current()) error.value = formatErrorMessage(e);
   } finally {
-    if (alive) loading.value = false;
+    loading.value = false;
   }
 }
 onMounted(loadRemotes);
@@ -101,7 +92,7 @@ async function ok() {
       noCommit: noCommit.value,
       noVerify: noVerify.value,
     });
-    if (alive) closeDialog(true);
+    if (source.current()) closeDialog(true);
   } catch {
     // Error toast from syncStore; keep dialog open.
   }

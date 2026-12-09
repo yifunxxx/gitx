@@ -4,7 +4,7 @@ import { reactive } from "vue";
 import PullDialog from "./PullDialog.vue";
 
 const mocks = vi.hoisted(() => ({
-  ws: {} as { repoPath: string; branch: { head: string; upstream: string } },
+  ws: {} as { repoPath: string; repoId: string; isRepo: boolean; navigation: number; navigationToken(): number; branch: { head: string; upstream: string } },
   branches: { refresh: vi.fn(), error: null, remotes: [{ name: "origin" }] },
   sync: { pull: vi.fn(), pulling: false },
   close: vi.fn(),
@@ -20,6 +20,10 @@ beforeEach(() => {
   mocks.sync = reactive({ pull: vi.fn(), pulling: false });
   mocks.ws = reactive({
     repoPath: "A",
+    repoId: "repo-A",
+    isRepo: true,
+    navigation: 1,
+    navigationToken() { return this.navigation; },
     branch: { head: "feature/local", upstream: "origin/feature/remote" },
   });
   mocks.branches.refresh.mockResolvedValue(true);
@@ -142,5 +146,31 @@ it("locks pull options until a pending request settles and keeps the chosen opti
   expect(wrapper.find('[role="status"]').exists()).toBe(false);
   await submit.trigger("click");
   expect(mocks.sync.pull).toHaveBeenLastCalledWith(expect.objectContaining({ noVerify: true }));
+  wrapper.unmount();
+});
+
+it("invalidates a ready pull dialog when navigation restarts at the same path", async () => {
+  const wrapper = mount(PullDialog);
+  await flushPromises();
+  ++mocks.ws.navigation;
+  await flushPromises();
+  const submit = wrapper.findAll("button").find((button) => button.text() === "Pull")!;
+  expect(submit.attributes("disabled")).toBeDefined();
+  await submit.trigger("click");
+  expect(mocks.sync.pull).not.toHaveBeenCalled();
+  expect(wrapper.get('[role="alert"]').text()).toBe("syncUi.repositoryChanged");
+  wrapper.unmount();
+});
+
+it("ignores a pending pull completion after same-path navigation", async () => {
+  let finish!: () => void;
+  mocks.sync.pull.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+  const wrapper = mount(PullDialog);
+  await flushPromises();
+  await wrapper.findAll("button").find((button) => button.text() === "Pull")!.trigger("click");
+  ++mocks.ws.navigation;
+  finish();
+  await flushPromises();
+  expect(mocks.close).not.toHaveBeenCalled();
   wrapper.unmount();
 });
