@@ -56,6 +56,7 @@ beforeEach(() => {
     error: null,
     selectedPaths: ["first.txt"],
     checkedPaths: [],
+    unstaged: [],
     unversioned: [],
     changelists: { lists: [] },
     refresh: vi.fn(),
@@ -81,6 +82,40 @@ beforeEach(() => {
   });
 });
 afterEach(() => wrapper.unmount());
+
+it("shares the toolbar write guard with Stage All and retries its exact paths after failure", async () => {
+  mocks.changes.stagingMode = true;
+  mocks.changes.selectedSection = "unstaged";
+  mocks.changes.pathsForSection = () => ["first.txt"];
+  mocks.changes.unstaged = [{ path: "first.txt" }];
+  mocks.changes.unversioned = [{ path: "new.txt" }];
+  let reject!: (error: Error) => void;
+  const write = vi.fn().mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  mocks.changes.stage = write;
+  await flushPromises();
+  const all = wrapper.findAll("button").find(b => b.text() === "commitTw.stageAll")!;
+  const stage = wrapper.get('button[aria-label="actions.stage"]');
+  await all.trigger("click");
+  await all.trigger("click");
+  await stage.trigger("click");
+  expect(write).toHaveBeenCalledExactlyOnceWith(["first.txt", "new.txt"]);
+  expect(all.attributes("aria-busy")).toBe("true");
+  reject(new Error("index busy"));
+  await flushPromises();
+  expect(mocks.toast).toHaveBeenCalledWith({ title: "index busy" });
+  await all.trigger("click");
+  expect(write).toHaveBeenCalledTimes(2);
+  const single = deferred<void>();
+  write.mockReturnValueOnce(single.promise);
+  await stage.trigger("click");
+  await all.trigger("click");
+  expect(write).toHaveBeenCalledTimes(3);
+  single.resolve();
+  mocks.changes.unstaged = [];
+  mocks.changes.unversioned = [];
+  await flushPromises();
+  expect(all.attributes("disabled")).toBeDefined();
+});
 
 it("only stages a live unstaged selection and suppresses repeated toolbar writes", async () => {
   mocks.changes.stagingMode = true;

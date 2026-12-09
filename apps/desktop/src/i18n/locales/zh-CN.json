@@ -875,7 +875,7 @@
     "float": "浮动",
     "toggleControls": "切换提交控件",
     "viewAs": "显示为",
-    "stageAll": "全部 Stage",
+    "stageAll": "全部暂存",
     "ignored": "已忽略",
     "untrackTitle": "停止跟踪",
     "untrackAlsoIgnore": "同时写入 .gitignore？",

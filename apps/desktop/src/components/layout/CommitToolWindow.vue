@@ -217,10 +217,11 @@ async function unstageSelected(target = captureSelection()) {
 }
 
 const indexActions = ["stage", "unstage"] as const;
-type IndexAction = (typeof indexActions)[number];
+type SelectionIndexAction = (typeof indexActions)[number];
+type IndexAction = SelectionIndexAction | "stageAll";
 const pendingIndexAction = shallowRef<{ action: IndexAction; current: () => boolean } | null>(null);
 const busyIndexAction = computed(() => pendingIndexAction.value?.current() ? pendingIndexAction.value.action : null);
-const selectionIndexAction = computed<IndexAction | null>(() => {
+const selectionIndexAction = computed<SelectionIndexAction | null>(() => {
   const section = changes.selectedSection;
   if (!workspace.isRepo || !changes.stagingMode || !changes.selectedPaths.length) return null;
   if (section !== "staged" && section !== "unstaged" && section !== "unversioned") return null;
@@ -229,29 +230,31 @@ const selectionIndexAction = computed<IndexAction | null>(() => {
   return section === "staged" ? "unstage" : "stage";
 });
 
+const canStageAll = computed(() =>
+  workspace.isRepo && changes.stagingMode && (changes.unstaged.length > 0 || changes.unversioned.length > 0),
+);
+
 async function runToolbarIndexAction(action: IndexAction) {
-  if (busyIndexAction.value || selectionIndexAction.value !== action) return;
-  const target = captureSelection();
+  if (busyIndexAction.value) return;
+  if (action === "stageAll" ? !canStageAll.value : selectionIndexAction.value !== action) return;
+  const target = action === "stageAll"
+    ? captureSelection([...changes.unstaged, ...changes.unversioned].map(file => file.path))
+    : captureSelection();
+  if (!target.current()) return;
   const pending = { action, current: target.current };
   pendingIndexAction.value = pending;
   try {
     if (action === "stage") await stageSelected(target);
-    else await unstageSelected(target);
+    else if (action === "unstage") await unstageSelected(target);
+    else {
+      await changes.stage(target.paths);
+      if (target.current()) toast({ title: t("commitTw.stageAll") });
+    }
   } catch (error) {
     if (target.current()) toast({ title: formatErrorMessage(error) });
   } finally {
     if (pendingIndexAction.value === pending) pendingIndexAction.value = null;
   }
-}
-
-async function stageAll() {
-  const target = captureSelection([
-    ...changes.unstaged.map((f) => f.path),
-    ...changes.unversioned.map((f) => f.path),
-  ]);
-  if (!target.current() || !target.paths.length) return;
-  await changes.stage(target.paths);
-  if (target.current()) toast({ title: t("commitTw.stageAll") });
 }
 
 async function newChangelist(target = captureSelection()) {
@@ -661,9 +664,17 @@ async function runCtx(action: string) {
             </Button>
           </Tip>
           <Tip :text="t('commitTw.stageAll')">
-            <Button variant="ghost" size="xs" @click="stageAll">{{
-              t("commitTw.stageAll")
-            }}</Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              :disabled="!canStageAll && busyIndexAction !== 'stageAll'"
+              :aria-disabled="!!busyIndexAction || !canStageAll"
+              :aria-busy="busyIndexAction === 'stageAll'"
+              @click="runToolbarIndexAction('stageAll')"
+            >
+              <LoaderCircle v-if="busyIndexAction === 'stageAll'" aria-hidden="true" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+              {{ t("commitTw.stageAll") }}
+            </Button>
           </Tip>
         </template>
         <template v-else>
