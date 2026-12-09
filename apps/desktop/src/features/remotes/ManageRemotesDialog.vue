@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from "vue-i18n";
 import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { toast } from "@/composables/useToast";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import { formatErrorMessage } from "@/lib/errors";
 
+const { t } = useI18n();
 const remotes = ref<RemoteInfo[]>([]);
 const name = ref("");
 const url = ref("");
@@ -87,8 +89,11 @@ async function load() {
   } catch (reason) {
     if (alive()) {
       error.value = afterWrite
-        ? `Remote changes were applied, but refresh failed: ${formatErrorMessage(reason)}`
-        : `Could not load remotes: ${formatErrorMessage(reason)}`;
+        ? t("remoteManager.refreshFailed", {
+            success: t("remoteManager.changesApplied"),
+            error: formatErrorMessage(reason),
+          })
+        : t("remoteManager.loadFailed", { error: formatErrorMessage(reason) });
     }
   } finally {
     phase.value = null;
@@ -102,7 +107,7 @@ async function refreshAfterWrite(success: string) {
   } catch (reason) {
     if (!alive()) return;
     refreshFailed.value = true;
-    error.value = `${success}, but refresh failed: ${formatErrorMessage(reason)}`;
+    error.value = t("remoteManager.refreshFailed", { success, error: formatErrorMessage(reason) });
   }
 }
 
@@ -136,7 +141,7 @@ async function add() {
   };
   await write(
     () => getBackend().remoteAdd(args),
-    `Remote ${args.name} added`,
+    t("remoteManager.added", { name: args.name }),
     (fetchError) => {
       if (fetchError) fetchFailures.value.set(args.name, fetchError);
       name.value = "";
@@ -158,7 +163,7 @@ async function retryFetch(remote: RemoteInfo) {
     });
     if (!alive()) return;
     fetchFailures.value.delete(remote.name);
-    await refreshAfterWrite(`Fetched ${remote.name}`);
+    await refreshAfterWrite(t("remoteManager.fetched", { name: remote.name }));
   } catch (reason) {
     if (alive()) fetchFailures.value.set(remote.name, formatErrorMessage(reason));
   } finally {
@@ -184,7 +189,7 @@ async function saveEdit() {
   };
   await write(
     () => getBackend().remoteEdit(args),
-    `Remote ${args.newName} saved`,
+    t("remoteManager.saved", { name: args.newName }),
     () => {
       const failure = fetchFailures.value.get(args.name);
       if (failure !== undefined && args.name !== args.newName) {
@@ -206,9 +211,9 @@ async function remove(remote: RemoteInfo) {
     if (!current()) return;
     phase.value = "confirm";
     const answer = openDialog<boolean>(ConfirmDialog, {
-      title: `Remove remote '${args.name}'?`,
-      message: `This will remove ${preview.trackingCount} remote-tracking branch(es).`,
-      confirmLabel: "Remove",
+      title: t("remoteManager.removeTitle", { name: args.name }),
+      message: t("remoteManager.removeMessage", { count: preview.trackingCount }),
+      confirmLabel: t("remoteManager.remove"),
       destructive: true,
     });
     confirmationId = dialog.value?.id;
@@ -216,7 +221,10 @@ async function remove(remote: RemoteInfo) {
     confirmationId = undefined;
     if (!ok || !current()) return;
     phase.value = null;
-    await write(() => getBackend().remoteRemove(args), `Removed ${args.name}`);
+    await write(
+      () => getBackend().remoteRemove(args),
+      t("remoteManager.removed", { name: args.name }),
+    );
   } catch (reason) {
     if (alive()) error.value = formatErrorMessage(reason);
   } finally {
@@ -241,26 +249,28 @@ onMounted(load);
       class="flex max-h-[80vh] w-full max-w-xl flex-col rounded-lg border bg-popover p-4 shadow-lg"
     >
       <div class="flex items-center">
-        <h2 :id="titleId" class="text-sm font-semibold">Manage Remotes</h2>
+        <h2 :id="titleId" class="text-sm font-semibold">{{ t("remoteManager.title") }}</h2>
         <div class="flex-1" />
         <Button
           size="xs"
           variant="ghost"
           :disabled="phase === 'write' || phase === 'fetch'"
           @click="dismiss()"
-          >Close</Button
+          >{{ t("common.close") }}</Button
         >
       </div>
 
       <p v-if="busy" role="status" class="mt-2 text-xs text-muted-foreground">
         {{
           phase === "load"
-            ? "Loading remotes…"
+            ? t("remoteManager.loading")
             : phase === "fetch"
-              ? "Fetching remote…"
+              ? t("remoteManager.fetching")
               : phase === "write"
-                ? "Saving remote…"
-                : "Checking remote removal…"
+                ? t("remoteManager.saving")
+                : phase === "confirm"
+                  ? t("remoteManager.confirming")
+                  : t("remoteManager.checking")
         }}
       </p>
       <div v-if="error" role="alert" class="mt-2 text-xs text-destructive">
@@ -271,18 +281,18 @@ onMounted(load);
           variant="outline"
           :disabled="busy"
           @click="load"
-          >Retry</Button
+          >{{ t("common.retry") }}</Button
         >
       </div>
       <p v-if="ready && !remotes.length" class="mt-3 text-xs text-muted-foreground">
-        No remotes configured.
+        {{ t("remoteManager.empty") }}
       </p>
 
       <div class="mt-3 min-h-0 flex-1 overflow-auto">
         <table class="w-full text-left text-xs">
           <thead class="text-muted-foreground">
             <tr>
-              <th class="py-1 font-medium">Name</th>
+              <th class="py-1 font-medium">{{ t("remoteManager.name") }}</th>
               <th class="py-1 font-medium">URL</th>
               <th class="py-1" />
             </tr>
@@ -293,7 +303,7 @@ onMounted(load);
                 <input
                   v-if="editing?.originalName === r.name"
                   v-model="editing.name"
-                  aria-label="Remote name"
+                  :aria-label="t('remoteManager.remoteName')"
                   :disabled="busy"
                   class="h-7 w-24 rounded border bg-background px-1"
                 />
@@ -303,28 +313,35 @@ onMounted(load);
                 <input
                   v-if="editing?.originalName === r.name"
                   v-model="editing.fetchUrl"
-                  aria-label="Remote URL"
+                  :aria-label="t('remoteManager.remoteUrl')"
                   :disabled="busy"
                   class="h-7 w-full rounded border bg-background px-1 font-mono"
                 />
                 <span v-else class="font-mono break-all">{{ r.fetchUrl }}</span>
                 <div v-if="fetchFailures.has(r.name)" role="alert" class="mt-1 text-destructive">
-                  Remote {{ r.name }} added, but fetch failed: {{ fetchFailures.get(r.name) }}
+                  {{
+                    t("remoteManager.initialFetchError", {
+                      name: r.name,
+                      error: fetchFailures.get(r.name),
+                    })
+                  }}
                   <Button
                     size="xs"
                     variant="outline"
                     :disabled="!canMutate || !!editing"
                     @click="retryFetch(r)"
-                    >Retry Fetch</Button
+                    >{{ t("remoteManager.retryFetch") }}</Button
                   >
                 </div>
               </td>
               <td class="py-1.5 whitespace-nowrap text-right">
                 <template v-if="editing?.originalName === r.name">
-                  <Button size="xs" :disabled="!canSave" @click="saveEdit">Save</Button>
-                  <Button size="xs" variant="ghost" :disabled="busy" @click="editing = null"
-                    >Cancel</Button
-                  >
+                  <Button size="xs" :disabled="!canSave" @click="saveEdit">{{
+                    t("remoteManager.save")
+                  }}</Button>
+                  <Button size="xs" variant="ghost" :disabled="busy" @click="editing = null">{{
+                    t("common.cancel")
+                  }}</Button>
                 </template>
                 <Button
                   v-else
@@ -332,13 +349,13 @@ onMounted(load);
                   variant="ghost"
                   :disabled="!canMutate || !!editing"
                   @click="startEdit(r)"
-                  >Edit</Button
+                  >{{ t("remoteManager.edit") }}</Button
                 >
                 <Button
                   size="xs"
                   variant="ghost"
                   class="text-destructive"
-                  :aria-label="`Remove remote ${r.name}`"
+                  :aria-label="t('remoteManager.removeLabel', { name: r.name })"
                   :disabled="!canMutate || !!editing"
                   @click="remove(r)"
                   >−</Button
@@ -350,27 +367,35 @@ onMounted(load);
       </div>
 
       <div class="mt-3 border-t pt-3">
-        <div class="text-[11px] font-medium text-muted-foreground">Add Remote</div>
+        <div class="text-[11px] font-medium text-muted-foreground">
+          {{ t("remoteManager.add") }}
+        </div>
         <div class="mt-2 flex gap-2">
           <input
             v-model="name"
             :disabled="busy || !!editing || !ready"
-            aria-label="New remote name"
+            :aria-label="t('remoteManager.newName')"
             class="h-8 w-28 rounded-md border bg-background px-2 text-sm"
             placeholder="origin"
           />
           <input
             v-model="url"
             :disabled="busy || !!editing || !ready"
-            aria-label="New remote URL"
+            :aria-label="t('remoteManager.newUrl')"
             class="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm font-mono"
             placeholder="https://…"
           />
-          <Button size="sm" :disabled="!canAdd" aria-label="Add remote" @click="add">+</Button>
+          <Button
+            size="sm"
+            :disabled="!canAdd"
+            :aria-label="t('remoteManager.addLabel')"
+            @click="add"
+            >+</Button
+          >
         </div>
         <label class="mt-2 flex items-center gap-2 text-xs">
           <input v-model="fetchAfter" :disabled="busy || !!editing || !ready" type="checkbox" />
-          Fetch remote after adding
+          {{ t("remoteManager.fetchAfter") }}
         </label>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { reactive } from "vue";
 import ManageRemotesDialog from "./ManageRemotesDialog.vue";
+import i18n from "@/i18n";
 import DialogHost from "@/components/common/DialogHost.vue";
 import { closeDialog, openDialog, useDialogStack, useDialogState } from "@/composables/useDialog";
 
@@ -23,7 +24,6 @@ vi.mock("@/stores/settingsStore", () => ({
   useSettingsStore: () => ({ settings: { git: { fetchOnAddRemote: false } } }),
 }));
 vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 enableAutoUnmount(afterEach);
 const releases: Array<() => void> = [];
@@ -47,7 +47,7 @@ const button = (host: ReturnType<typeof mount>, label: string) =>
 async function open() {
   void openDialog(ManageRemotesDialog);
   const id = useDialogState().value!.id;
-  const host = mount(ManageRemotesDialog);
+  const host = mount(ManageRemotesDialog, { global: { plugins: [i18n] } });
   await flushPromises();
   return { host, id };
 }
@@ -57,6 +57,7 @@ async function fillAdd(host: ReturnType<typeof mount>) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  i18n.global.locale.value = "en";
   m.workspace = reactive({
     repoPath: "A",
     repoId: "A",
@@ -348,7 +349,7 @@ it("allows closing an initial read and ignores its late error", async () => {
 });
 
 it("cancels a nested removal confirmation with Escape without dismissing its parent", async () => {
-  const host = mount(DialogHost, { attachTo: document.body });
+  const host = mount(DialogHost, { attachTo: document.body, global: { plugins: [i18n] } });
   void openDialog(ManageRemotesDialog);
   const parentId = useDialogState().value!.id;
   await flushPromises();
@@ -455,3 +456,23 @@ it.each(["success", "failure"])(
     expect(reopened.host.find('[role="alert"]').exists()).toBe(false);
   },
 );
+
+it("localizes the busy state, fetch error and retry action in Chinese", async () => {
+  i18n.global.locale.value = "zh-CN";
+  const read = deferred<ReturnType<typeof remote>[]>();
+  m.remoteList.mockReturnValueOnce(read.promise).mockResolvedValue([remote("backup")]);
+  const { host } = await open();
+  expect(host.get("h2").text()).toBe("管理 Remote");
+  expect(host.get('[role="status"]').text()).toBe("正在加载 Remote…");
+  read.resolve([]);
+  await flushPromises();
+  await fillAdd(host);
+  await host.get('input[type="checkbox"]').setValue(true);
+  m.remoteAdd.mockResolvedValueOnce("network offline");
+  await host.get('button[aria-label="添加 Remote"]').trigger("click");
+  await flushPromises();
+  expect(host.get('[role="alert"]').text()).toContain(
+    "已添加 Remote backup，但 Fetch 失败：network offline",
+  );
+  expect(button(host, "重试 Fetch")).toBeDefined();
+});
