@@ -42,5 +42,5 @@ export function useRewriteDialog() {
       working.value = false;
     }
   }
-  return { path: source.path, busy, error, current, dismiss, onEscape, showError, submit };
+  return { path: source.path, submitting: working, busy, error, current, dismiss, onEscape, showError, submit };
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ const props = defineProps<{
 }>();
 const rewrite = useRewriteStore();
 const { t } = useI18n();
-const { busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const { busy, submitting, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
 const rootMode = props.root;
 const seed = rootMode ? "" : (props.upstream ?? props.fromSha);
 const upstream = !rootMode && !!props.upstream;
@@ -118,7 +119,8 @@ async function start() {
       <Button v-if="error && !plan" size="sm" variant="outline" :disabled="loading" @click="load">{{
         t("empty.retry")
       }}</Button>
-      <div v-if="!plan && !error" class="mt-4 text-xs text-muted-foreground">
+      <div v-if="loading" role="status" class="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+        <LoaderCircle class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         {{ t("merge.loadingCommits") }}
       </div>
       <template v-if="plan">
@@ -202,9 +204,10 @@ async function start() {
         <Button variant="ghost" size="sm" :disabled="busy" @click="dismiss">{{
           t("common.cancel")
         }}</Button>
-        <Button size="sm" :disabled="!plan?.items.length || busy" @click="start">{{
-          t("merge.startRebasing")
-        }}</Button>
+        <Button size="sm" :disabled="!plan?.items.length || busy" @click="start">
+          <LoaderCircle v-if="submitting" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          {{ t(submitting ? "merge.startingRebase" : "merge.startRebasing") }}
+        </Button>
       </div>
     </div>
   </div>

@@ -349,6 +349,7 @@
     "editPlan": "Edit plan…",
     "interactiveOptionsHint": "Edit commits on the current branch. Switching branches, keep-empty and update-refs are available in ordinary rebase only.",
     "generatedOrderHint": "Git determines the order to preserve merges or apply autosquash. Manual movement is unavailable in this mode.",
+    "startingRebase": "Starting rebase…",
     "startRebasing": "Start Rebasing",
     "rebasePlanHint": "Choose commit actions, select a row, and use the arrows to reorder commits.",
     "loadingCommits": "Loading commits…",

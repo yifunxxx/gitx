@@ -349,6 +349,7 @@
     "editPlan": "编辑计划…",
     "interactiveOptionsHint": "编辑当前分支的提交。切换分支、keep-empty 和 update-refs 选项仅适用于普通变基。",
     "generatedOrderHint": "此模式由 Git 确定顺序，以保留合并结构或自动合并 fixup/squash 提交，暂不支持手动移动。",
+    "startingRebase": "正在启动变基…",
     "startRebasing": "开始变基",
     "rebasePlanHint": "设置提交操作，选中一行后使用上下箭头调整提交顺序。",
     "loadingCommits": "正在加载提交…",
