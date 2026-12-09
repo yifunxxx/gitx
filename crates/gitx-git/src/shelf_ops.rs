@@ -235,9 +235,7 @@ impl GitRunner {
             self.check_shelf_untracked(cwd, &changed_paths, cancel)
                 .await?;
         }
-        let binary = patch
-            .windows(b"GIT binary patch".len())
-            .any(|w| w == b"GIT binary patch");
+        let binary = contains_binary_patch(&patch);
         // Keep the base reachable before publishing the patch. Failures here
         // must not allow working files or staged content to be removed.
         let keepalive = format!("refs/gitx/shelf-base-{base_sha}");
@@ -462,9 +460,7 @@ impl GitRunner {
         if remove_applied && !applied.is_empty() {
             remaining.sort_by_key(|section| section.start);
             let rest = patch_sections(&patch, &remaining);
-            let binary = rest
-                .split(|&b| b == b'\n')
-                .any(|line| line.strip_suffix(b"\r").unwrap_or(line) == b"GIT binary patch");
+            let binary = contains_binary_patch(&rest);
             gitx_meta::consume_shelf_patch(
                 &common,
                 shelf_id,
@@ -582,9 +578,7 @@ impl GitRunner {
                 "binary patch data is missing; export the patch with git diff --binary",
             ));
         }
-        let binary = patch
-            .split(|&b| b == b'\n')
-            .any(|line| line.strip_suffix(b"\r").unwrap_or(line) == b"GIT binary patch");
+        let binary = contains_binary_patch(&patch);
         let base_sha = self.shelf_base(cwd, cancel).await?;
         // Import validates syntax, not applicability to today's working files.
         // Keep both the current base and available patch preimages. The latter
@@ -721,6 +715,12 @@ impl GitRunner {
 struct ShelfPatchGroup {
     sections: Vec<Range<usize>>,
     paths: BTreeSet<String>,
+}
+
+fn contains_binary_patch(patch: &[u8]) -> bool {
+    patch
+        .split(|&byte| byte == b'\n')
+        .any(|line| line.strip_suffix(b"\r").unwrap_or(line) == b"GIT binary patch")
 }
 
 fn patch_sections(patch: &[u8], sections: &[Range<usize>]) -> Vec<u8> {

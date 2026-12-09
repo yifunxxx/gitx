@@ -375,3 +375,17 @@ async fn binary_additions_deletions_and_unicode_paths_roundtrip() {
     assert!(!cwd.join("README.md").exists());
     assert_eq!(std::fs::read(cwd.join(path)).unwrap(), [0, 1, 2, 9, 0, 3]);
 }
+
+#[tokio::test]
+async fn binary_marker_in_text_content_is_not_binary_shelf_metadata() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    std::fs::write(cwd.join("README.md"), "GIT binary patch\n").unwrap();
+    let entry = shelve(&runner, cwd, &["README.md"], false).await.unwrap();
+    assert!(!entry.binary);
+    let stored = runner.shelf_list(cwd, &cancel).await.unwrap();
+    assert_eq!(stored[0].id, entry.id);
+    assert!(!stored[0].binary);
+}
