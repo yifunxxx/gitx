@@ -1009,6 +1009,7 @@
     "previewHint": "已保存的补丁 · 只读统一视图 · + 新增 / − 删除",
     "previewTruncated": "补丁较大，当前仅预览前 2 MiB。",
     "previewLossy": "补丁含非 UTF-8 字节，部分字符以替代符显示；已保存的补丁保持原样。",
+    "binaryFlagOutsidePreview": "该 Shelf 标记为含二进制更改，当前预览中未见二进制补丁记录。",
     "previewBinary": "包含二进制更改，以下显示其补丁记录。",
     "retentionHint": "删除后保留 30 天，到期后在刷新 Shelf 时自动清理。系统备份长期保留。",
     "systemBackup": "系统备份"
