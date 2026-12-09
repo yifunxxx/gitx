@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount, type VueWrapper } from "@vue/test-utils";
-import { createPinia, setActivePinia } from "pinia";
+import { createPinia, disposePinia, setActivePinia, type Pinia } from "pinia";
 import { nextTick, reactive, ref } from "vue";
 import { useLogStore } from "@/stores/logStore";
 import VirtualList from "@/components/common/VirtualList.vue";
@@ -43,11 +43,12 @@ const commit = (index: number, grouped = false) => ({
   authorTime: 1,
   graph: { lane: 0, color: 0, edges: [] },
 });
+let pinia: Pinia;
 let wrapper: VueWrapper;
 let port: HTMLElement;
 let frames: Map<number, FrameRequestCallback>;
 let frameId = 0;
-const log = () => useLogStore();
+const log = () => useLogStore(pinia);
 const row = (index: number) =>
   wrapper.get<HTMLElement>(`[role="option"][aria-label="Commit ${index} (c${index})"]`).element;
 function key(target: Element, name: string, options: KeyboardEventInit = {}) {
@@ -92,7 +93,8 @@ async function create(mode: "flat" | "tree", grouped = false) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  setActivePinia(createPinia());
+  pinia = createPinia();
+  setActivePinia(pinia);
   frames = new Map();
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     frames.set(++frameId, callback);
@@ -127,6 +129,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   wrapper?.unmount();
+  disposePinia(pinia);
   document.body.replaceChildren();
   vi.unstubAllGlobals();
 });

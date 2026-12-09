@@ -143,6 +143,8 @@ export const useLogStore = defineStore("log", () => {
   let selectGen = 0;
   let selectionIntentGen = 0;
   let emptySelectionIntent: (() => boolean) | null = null;
+  let activeDetailReads = 0;
+  let lastDetailSelection = -Infinity;
   let detailsGen = 0;
   let detailsReady: (() => boolean) | null = null;
   let selectionAnchor: string | null = null;
@@ -714,22 +716,43 @@ export const useLogStore = defineStore("log", () => {
     const backend = getBackend();
     const jobs = useJobsStore();
     let job: string | undefined;
+    // Give rapid selections a short quiet period once two native read pairs
+    // overlap. A slow obsolete Git process must not block the latest selection.
+    let dispatch = Promise.resolve();
+    let cancelDelay: (() => void) | undefined;
+    const burstWindowMs = 40;
+    const now = performance.now();
+    const rapidSelection = now - lastDetailSelection < burstWindowMs;
+    lastDetailSelection = now;
+    if (activeDetailReads >= 2 && rapidSelection) {
+      dispatch = new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, burstWindowMs);
+        cancelDelay = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    }
     const reads = [
-      Promise.resolve().then(() => {
+      dispatch.then(() => {
         if (!current()) return null;
         job = jobs.begin(
           String(i18n.global.t("log.loadingDetails", { sha: target.slice(0, 7) })),
           path,
         );
+        activeDetailReads++;
         return backend.logCommitDetails({ path, sha: target });
       }),
-      Promise.resolve().then(() =>
+      dispatch.then(() =>
         current() ? backend.logChangedFiles({ path, sha: target }) : [],
       ),
     ] as const;
     // A dispatched pair stays in the queue until both reads settle, even on an early failure.
     void Promise.allSettled(reads).then(() => {
-      if (job !== undefined) jobs.finished(job);
+      if (job !== undefined) {
+        activeDetailReads--;
+        jobs.finished(job);
+      }
     });
     const operation = (async () => {
       try {
@@ -749,7 +772,10 @@ export const useLogStore = defineStore("log", () => {
       }
     })();
     const wait = cancellableWait(operation);
-    request.cancel = wait.cancel;
+    request.cancel = () => {
+      cancelDelay?.();
+      wait.cancel();
+    };
     request.promise = wait.result.then(() => {});
     await request.promise;
   }

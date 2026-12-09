@@ -88,6 +88,42 @@ it("dispatches only the latest selection when several arrive before the native r
   expect(useJobsStore().count).toBe(0);
 });
 
+it("skips intermediate selections during a burst without blocking the final read on old jobs", async () => {
+  vi.useFakeTimers();
+  try {
+    const first = deferred();
+    const second = deferred();
+    m.backend.logChangedFiles.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const log = useLogStore();
+    const a = log.select("a");
+    await Promise.resolve();
+    const b = log.select("b");
+    await Promise.resolve();
+    expect(useJobsStore().count).toBe(2);
+    const skipped = log.select("c");
+    await vi.advanceTimersByTimeAsync(10);
+    const latest = log.select("a");
+    expect(log.selectedSha).toBe("a");
+    expect(log.detailsLoading).toBe(true);
+    await vi.runAllTimersAsync();
+    await latest;
+    expect(m.backend.logCommitDetails.mock.calls.map(([req]) => req.sha)).toEqual(["a", "b", "a"]);
+    expect(m.backend.logChangedFiles.mock.calls.map(([req]) => req.sha)).toEqual(["a", "b", "a"]);
+    expect(log.details?.sha).toBe("a");
+    // A deliberate click dispatches immediately even while the first two jobs are slow.
+    await vi.advanceTimersByTimeAsync(100);
+    await log.select("c");
+    expect(log.details?.sha).toBe("c");
+    first.resolve([]);
+    second.resolve([]);
+    await Promise.all([a, b, skipped]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useJobsStore().count).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("skips both queued detail reads if the workspace changes before dispatch", async () => {
   const log = useLogStore();
   const begin = vi.spyOn(useJobsStore(), "begin");
