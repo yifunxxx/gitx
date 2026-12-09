@@ -1134,6 +1134,8 @@ function onCommitContext(sha: string, e: MouseEvent) {
               :key="chip.key"
               type="button"
               class="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] hover:bg-accent"
+              :aria-label="t('log.removeFilter', { filter: chip.label })"
+              :title="t('log.removeFilter', { filter: chip.label })"
               @click="removeFilter(chip.key, $event)"
             >
               {{ chip.label }} ×

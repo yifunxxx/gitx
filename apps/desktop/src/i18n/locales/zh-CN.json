@@ -302,6 +302,7 @@
     "retryLoadMore": "重试",
     "moreRefs": "还有其他引用",
     "loadingHistory": "正在加载提交历史…",
+    "removeFilter": "移除筛选条件：{filter}",
     "chipText": "文本：{value}",
     "chipUser": "作者：{value}",
     "chipSince": "起始：{value}",

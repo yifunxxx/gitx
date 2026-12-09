@@ -302,6 +302,7 @@
     "retryLoadMore": "Retry",
     "moreRefs": "and more references",
     "loadingHistory": "Loading commit history…",
+    "removeFilter": "Remove filter: {filter}",
     "chipText": "Text: {value}",
     "chipUser": "User: {value}",
     "chipSince": "Since: {value}",
