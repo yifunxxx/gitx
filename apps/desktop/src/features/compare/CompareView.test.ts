@@ -53,6 +53,7 @@ it("disables combined read until the comparison revisions are loaded", async () 
   const store = useCompareStore();
   const pending = store.compareVersions("a", "b");
   const wrapper = view(store.tabs[0]!.id);
+  expect(wrapper.get('[role="status"]').text()).toBe(i18n.global.t("common.loading"));
   const button = () => wrapper.findAll("button").find((b) => b.text().includes("Combined Diff"))!;
   expect(button().attributes("disabled")).toBeDefined();
   await button().trigger("click");
@@ -78,7 +79,7 @@ it("shows combined progress, blocks repeated clicks and recovers after an error"
   expect(wrapper.get('[role="status"]').text()).toBe("Loading combined diff…");
   response.reject(new Error("file unavailable"));
   await flushPromises();
-  expect(wrapper.text()).toContain("file unavailable");
+  expect(wrapper.get('[role="alert"]').text()).toBe("file unavailable");
   expect(button().attributes("disabled")).toBeUndefined();
   expect(button().attributes("aria-busy")).toBe("false");
   expect(wrapper.find('[role="status"]').exists()).toBe(false);
@@ -157,11 +158,11 @@ it("requires a successful file-list retry after a failed swap before opening com
   m.diffRefs.mockRejectedValueOnce(new Error("file list unavailable"));
   await button("Swap").trigger("click");
   await flushPromises();
-  expect(wrapper.text()).toContain("file list unavailable");
+  expect(wrapper.get('[role="alert"]').text()).toBe("file list unavailable");
   expect(button("Combined Diff").attributes("disabled")).toBeDefined();
   await store.showCombined(tab);
   expect(m.diffCombined).not.toHaveBeenCalled();
-  expect(wrapper.text()).toContain("file list unavailable");
+  expect(wrapper.get('[role="alert"]').text()).toBe("file list unavailable");
 
   m.diffRefs.mockResolvedValueOnce({
     left: "b",

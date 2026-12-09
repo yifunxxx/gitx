@@ -157,7 +157,7 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
           :aria-busy="tab.combinedLoading"
           @click="compare.showCombined(tab)"
         >
-          <Loader2 v-if="tab.combinedLoading" class="h-3 w-3 animate-spin" aria-hidden="true" />
+          <Loader2 v-if="tab.combinedLoading" class="h-3 w-3 motion-safe:animate-spin" aria-hidden="true" />
           {{ t("history.showCombined") }}
         </Button>
         <Button size="xs" variant="ghost" @click="compare.reload(tab)">{{
@@ -170,13 +170,13 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
         >{{ tab.left }} → {{ tab.right }}</span
       >
     </div>
-    <div v-if="tab.loading" class="p-4 text-xs text-muted-foreground">
+    <div v-if="tab.loading" role="status" class="p-4 text-xs text-muted-foreground">
       {{ t("common.loading") }}
     </div>
     <div v-else-if="tab.combinedLoading" role="status" class="p-4 text-xs text-muted-foreground">
       {{ t("history.loadingCombined") }}
     </div>
-    <div v-else-if="tab.error" class="p-4 text-xs text-destructive">{{ tab.error }}</div>
+    <div v-else-if="tab.error" role="alert" class="p-4 text-xs text-destructive">{{ tab.error }}</div>
     <Splitpanes v-else class="min-h-0 flex-1">
       <Pane v-if="tab.mode === 'refs'" :size="36" min-size="20">
         <div class="flex h-full min-h-0 flex-col text-[12px]">
