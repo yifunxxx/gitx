@@ -1261,7 +1261,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           : 'hover:bg-hover-surface'
                       "
                       @click="onCommitClick(c.sha, $event)"
-                      @dblclick="openCommitChanges(c.sha)"
+                      @dblclick.left.exact="openCommitChanges(c.sha)"
                       @contextmenu="onCommitContext(c.sha, $event)"
                     >
                       <span class="flex h-full min-w-0 items-center justify-start overflow-hidden">
@@ -1380,7 +1380,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           : 'hover:bg-hover-surface'
                       "
                       @click="onCommitClick(row.commit.sha, $event)"
-                      @dblclick="openCommitChanges(row.commit.sha)"
+                      @dblclick.left.exact="openCommitChanges(row.commit.sha)"
                       @contextmenu="onCommitContext(row.commit.sha, $event)"
                     >
                       <span class="flex min-w-0 items-center gap-1 truncate">
