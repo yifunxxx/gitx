@@ -121,7 +121,9 @@ function layoutRange(
       lanes[target] = parentLane;
       row.graph.edges.push({ fromLane: lane, toLane: target });
       row.edgeColors.push(parentLane.color);
-      row.laneLabels[target] ??= parentLane.label;
+      // A later parent can take over the node's lane below this row.
+      // The node and its incoming stroke keep their separate nodeLabel.
+      row.laneLabels[target] = parentLane.label;
       maxLane = Math.max(maxLane, target);
     });
     maxLane = Math.max(maxLane, lane);
