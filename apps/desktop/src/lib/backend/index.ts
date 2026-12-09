@@ -277,7 +277,7 @@ export type Backend = {
   tagDelete(req: TagDeleteReq): Promise<TagDeleteRes>;
   tagPush(req: TagPushReq): Promise<null>;
   remoteList(req: RemoteListReq): Promise<RemoteInfo[]>;
-  remoteAdd(req: RemoteAddReq): Promise<null>;
+  remoteAdd(req: RemoteAddReq): Promise<string | null>;
   remoteEdit(req: RemoteEditReq): Promise<null>;
   remoteRemovePreview(req: RemoteRemoveReq): Promise<RemoteRemovePreview>;
   remoteRemove(req: RemoteRemoveReq): Promise<null>;

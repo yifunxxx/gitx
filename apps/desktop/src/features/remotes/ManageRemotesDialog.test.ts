@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { reactive } from "vue";
 import ManageRemotesDialog from "./ManageRemotesDialog.vue";
+import i18n from "@/i18n";
 import DialogHost from "@/components/common/DialogHost.vue";
 import { closeDialog, openDialog, useDialogStack, useDialogState } from "@/composables/useDialog";
 
@@ -10,6 +11,7 @@ const m = vi.hoisted(() => ({
   branches: {} as any,
   remoteList: vi.fn(),
   remoteAdd: vi.fn(),
+  fetchRun: vi.fn(),
   remoteEdit: vi.fn(),
   remoteRemovePreview: vi.fn(),
   remoteRemove: vi.fn(),
@@ -22,7 +24,6 @@ vi.mock("@/stores/settingsStore", () => ({
   useSettingsStore: () => ({ settings: { git: { fetchOnAddRemote: false } } }),
 }));
 vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 enableAutoUnmount(afterEach);
 const releases: Array<() => void> = [];
@@ -46,7 +47,7 @@ const button = (host: ReturnType<typeof mount>, label: string) =>
 async function open() {
   void openDialog(ManageRemotesDialog);
   const id = useDialogState().value!.id;
-  const host = mount(ManageRemotesDialog);
+  const host = mount(ManageRemotesDialog, { global: { plugins: [i18n] } });
   await flushPromises();
   return { host, id };
 }
@@ -56,6 +57,7 @@ async function fillAdd(host: ReturnType<typeof mount>) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  i18n.global.locale.value = "en";
   m.workspace = reactive({
     repoPath: "A",
     repoId: "A",
@@ -347,7 +349,7 @@ it("allows closing an initial read and ignores its late error", async () => {
 });
 
 it("cancels a nested removal confirmation with Escape without dismissing its parent", async () => {
-  const host = mount(DialogHost, { attachTo: document.body });
+  const host = mount(DialogHost, { attachTo: document.body, global: { plugins: [i18n] } });
   void openDialog(ManageRemotesDialog);
   const parentId = useDialogState().value!.id;
   await flushPromises();
@@ -367,4 +369,110 @@ it("cancels a nested removal confirmation with Escape without dismissing its par
   await host.get('[role="dialog"]').trigger("keydown", { key: "Escape" });
   await flushPromises();
   expect(useDialogStack().value).toHaveLength(0);
+});
+
+it("shows the saved remote after an initial fetch failure and retries only fetch", async () => {
+  const { host } = await open();
+  m.remoteAdd.mockResolvedValueOnce("network offline");
+  m.remoteList.mockResolvedValue([remote(), remote("backup")]);
+  await fillAdd(host);
+  await host.get('input[type="checkbox"]').setValue(true);
+  await button(host, "+").trigger("click");
+  await flushPromises();
+
+  expect(host.get("tbody").text()).toContain("backup");
+  expect(host.get('[role="alert"]').text()).toContain("network offline");
+  expect((host.get('input[placeholder="origin"]').element as HTMLInputElement).value).toBe("");
+  const fetch = deferred<any>();
+  m.fetchRun.mockReturnValueOnce(fetch.promise);
+  await button(host, "Retry Fetch").trigger("click");
+  await button(host, "Retry Fetch").trigger("click");
+  expect(host.get('[role="status"]').text()).toContain("Fetching");
+  expect(m.fetchRun).toHaveBeenCalledExactlyOnceWith({
+    path: "A",
+    remote: "backup",
+    prune: true,
+    background: false,
+  });
+  fetch.reject(new Error("still offline"));
+  await flushPromises();
+  expect(host.get('[role="alert"]').text()).toContain("still offline");
+  await button(host, "Retry Fetch").trigger("click");
+  await flushPromises();
+  expect(host.find('[role="alert"]').exists()).toBe(false);
+  expect(m.remoteAdd).toHaveBeenCalledOnce();
+  expect(m.branches.refresh).toHaveBeenCalledTimes(2);
+});
+
+async function openWithFailedFetch() {
+  m.remoteAdd.mockResolvedValueOnce("network offline");
+  m.remoteList.mockResolvedValueOnce([]).mockResolvedValue([remote("backup")]);
+  const opened = await open();
+  await fillAdd(opened.host);
+  await opened.host.get('input[type="checkbox"]').setValue(true);
+  await button(opened.host, "+").trigger("click");
+  await flushPromises();
+  return opened;
+}
+
+it("retries the renamed remote after its initial fetch failed", async () => {
+  const { host } = await openWithFailedFetch();
+  await button(host, "Edit").trigger("click");
+  await host.get('input[aria-label="Remote name"]').setValue("mirror");
+  m.remoteList.mockResolvedValue([remote("mirror")]);
+  await button(host, "Save").trigger("click");
+  await flushPromises();
+  expect(host.get('[role="alert"]').text()).toContain("network offline");
+  await button(host, "Retry Fetch").trigger("click");
+  await flushPromises();
+  expect(m.fetchRun).toHaveBeenCalledExactlyOnceWith({
+    path: "A",
+    remote: "mirror",
+    prune: true,
+    background: false,
+  });
+  expect(host.find('[role="alert"]').exists()).toBe(false);
+});
+
+it.each(["success", "failure"])(
+  "ignores late retry %s after switching repository and reopening",
+  async (outcome) => {
+    const { host } = await openWithFailedFetch();
+    const retry = deferred<void>();
+    m.fetchRun.mockReturnValueOnce(retry.promise);
+    await button(host, "Retry Fetch").trigger("click");
+    m.workspace.repoPath = "B";
+    m.workspace.repoId = "B";
+    await flushPromises();
+    const reopened = await open();
+    const reads = m.remoteList.mock.calls.length;
+    const refreshes = m.branches.refresh.mock.calls.length;
+    if (outcome === "success") retry.resolve();
+    else retry.reject(new Error("old failure"));
+    await flushPromises();
+    expect(useDialogState().value?.id).toBe(reopened.id);
+    expect(m.remoteList).toHaveBeenCalledTimes(reads);
+    expect(m.branches.refresh).toHaveBeenCalledTimes(refreshes);
+    expect(reopened.host.find('[role="alert"]').exists()).toBe(false);
+  },
+);
+
+it("localizes the busy state, fetch error and retry action in Chinese", async () => {
+  i18n.global.locale.value = "zh-CN";
+  const read = deferred<ReturnType<typeof remote>[]>();
+  m.remoteList.mockReturnValueOnce(read.promise).mockResolvedValue([remote("backup")]);
+  const { host } = await open();
+  expect(host.get("h2").text()).toBe("管理 Remote");
+  expect(host.get('[role="status"]').text()).toBe("正在加载 Remote…");
+  read.resolve([]);
+  await flushPromises();
+  await fillAdd(host);
+  await host.get('input[type="checkbox"]').setValue(true);
+  m.remoteAdd.mockResolvedValueOnce("network offline");
+  await host.get('button[aria-label="添加 Remote"]').trigger("click");
+  await flushPromises();
+  expect(host.get('[role="alert"]').text()).toContain(
+    "已添加 Remote backup，但 Fetch 失败：network offline",
+  );
+  expect(button(host, "重试 Fetch")).toBeDefined();
 });

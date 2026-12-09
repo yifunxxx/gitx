@@ -253,6 +253,9 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
             <div v-if="f.binary" class="px-2 py-1 text-[11px] text-muted-foreground">
               {{ t("history.binaryDiff") }}
             </div>
+            <div v-else-if="f.tooLarge" class="px-2 py-1 text-[11px] text-muted-foreground">
+              {{ t("diff.tooLarge") }}
+            </div>
             <ViewportDiff v-else-if="f.hunks.length" :hunks="f.hunks" />
           </div>
         </div>

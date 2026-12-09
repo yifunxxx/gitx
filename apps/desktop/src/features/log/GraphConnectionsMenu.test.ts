@@ -266,3 +266,34 @@ it("places long submenus within the viewport, flipping left near the right edge"
     maxHeight: 580,
   });
 });
+
+it("keeps the focused connection available when the pointer leaves", async () => {
+  await fixture();
+  await expand();
+  vi.useFakeTimers();
+  pointer(menus()[1]!, "pointerleave");
+  key("End");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(menus()).toHaveLength(2);
+  expect(document.activeElement?.textContent).toContain("sha39");
+  key("Escape");
+  await flushPromises();
+  expect(document.activeElement).toBe(trigger());
+});
+
+it("closes after the mouse focuses a connection and leaves the submenu", async () => {
+  await fixture();
+  vi.useFakeTimers();
+  pointer(trigger(), "pointerenter");
+  await vi.advanceTimersByTimeAsync(150);
+  await flushPromises();
+  const child = menus()[1]!;
+  const item = child.querySelector("button")!;
+  // Model a separate pointer event after Vue has attached the new panel listeners.
+  await vi.advanceTimersByTimeAsync(1);
+  item.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+  expect(document.activeElement).toBe(item);
+  pointer(child, "pointerleave");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(menus()).toHaveLength(1);
+});

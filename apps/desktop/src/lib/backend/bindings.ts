@@ -267,7 +267,7 @@ export const commands = {
   async remoteList(req: RemoteListReq): Promise<RemoteInfo[]> {
     return await TAURI_INVOKE("remote_list", { req });
   },
-  async remoteAdd(req: RemoteAddReq): Promise<null> {
+  async remoteAdd(req: RemoteAddReq): Promise<string | null> {
     return await TAURI_INVOKE("remote_add", { req });
   },
   async remoteEdit(req: RemoteEditReq): Promise<null> {
@@ -793,6 +793,7 @@ export type CombinedDiffFile = {
   origPath: string | null;
   hunks: DiffHunk[];
   binary: boolean;
+  tooLarge?: boolean;
 };
 export type CombinedDiffReq = {
   repoId: string;

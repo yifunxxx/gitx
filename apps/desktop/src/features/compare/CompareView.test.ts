@@ -89,3 +89,29 @@ it("shows combined progress, blocks repeated clicks and recovers after an error"
   expect(m.diffCombined).toHaveBeenCalledTimes(2);
   expect(button().attributes("disabled")).toBeUndefined();
 });
+
+it("explains skipped oversized text without treating a rename as oversized", async () => {
+  const store = useCompareStore();
+  const tab = (await store.compareVersions("a", "b"))!;
+  const wrapper = view(tab.id);
+  m.diffCombined.mockResolvedValueOnce({
+    left: "b",
+    right: "a",
+    files: [
+      { path: "large.txt", status: "M", origPath: null, binary: false, tooLarge: true, hunks: [] },
+      {
+        path: "renamed.txt",
+        status: "R",
+        origPath: "old.txt",
+        binary: false,
+        tooLarge: false,
+        hunks: [],
+      },
+    ],
+  });
+  await store.showCombined(tab);
+  await flushPromises();
+  const rows = wrapper.get("[data-diff-scrollport]").element.children;
+  expect(rows[0]?.textContent).toContain(i18n.global.t("diff.tooLarge"));
+  expect(rows[1]?.textContent).not.toContain(i18n.global.t("diff.tooLarge"));
+});

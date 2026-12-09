@@ -248,3 +248,31 @@ async fn empty_base_limits_and_cancelled_or_invalid_requests_keep_their_contract
         ErrorCode::Cancelled
     );
 }
+
+#[tokio::test]
+async fn oversized_text_is_reported_in_both_comparison_directions() {
+    let repo = changed_files();
+    let cwd = repo.path();
+    std::fs::write(cwd.join("a.txt"), vec![b'a'; 5 * 1024 * 1024 + 1]).unwrap();
+    git(cwd, &["add", "a.txt"]);
+    git(cwd, &["commit", "-m", "large text"]);
+    let runner = GitRunner::new("git");
+    for (destination, base) in [("HEAD", "HEAD~1"), ("HEAD~1", "HEAD")] {
+        let result = runner
+            .combined_diff(
+                cwd,
+                destination,
+                base,
+                IgnoreWhitespace::None,
+                50,
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.files.len(), 1);
+        let file = &result.files[0];
+        assert!(file.too_large);
+        assert!(!file.binary);
+        assert!(file.hunks.is_empty());
+    }
+}

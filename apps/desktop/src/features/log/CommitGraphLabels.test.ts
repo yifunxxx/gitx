@@ -118,3 +118,28 @@ it("retains labels and existing rows across incremental history loading", () => 
   const wrapper = cell(1, { ...next.layout.rows[1]!, maxLane: next.layout.maxLane });
   expect(title(wrapper, 'path[d="M 30 0 L 30 22"]')).toBe("side-sh");
 });
+
+it.each([
+  { parents: ["shared", "side"], filtered: false, lowerTitle: "side" },
+  { parents: ["missing", "side", "shared"], filtered: true, lowerTitle: "side" },
+  { parents: ["side", "shared"], filtered: false, lowerTitle: "feature/topic" },
+])("labels each stroke when a merge's parents are $parents", ({ parents, filtered, lowerTitle }) => {
+  const graph = layoutCommitGraph(
+    [
+      commit("top", ["mainline", "merge"], ["main"]),
+      commit("mainline", ["shared"]),
+      commit("merge", parents, ["feature/topic"]),
+      commit("side"),
+      commit("shared"),
+    ],
+    { filtered },
+  );
+  const wrapper = cell(0, { ...graph.rows[2]!, maxLane: graph.maxLane });
+
+  expect(title(wrapper, "circle")).toBe(
+    filtered ? "feature/topic — log.hiddenParents:missing" : "feature/topic",
+  );
+  expect(title(wrapper, 'path[d="M 30 0 L 30 11"]')).toBe("feature/topic");
+  expect(title(wrapper, 'path[d="M 30 11 C 30 16.5, 14 16.5, 14 22"]')).toBe("main");
+  expect(title(wrapper, 'path[d="M 30 11 L 30 22"]')).toBe(lowerTitle);
+});
