@@ -501,17 +501,16 @@ watch(graphPanel, (element, _, onCleanup) => {
   observer.observe(element);
   onCleanup(() => observer.disconnect());
 });
-watch(
-  [() => log.selectedSha, selectedNodeX, graphColumnWidth, graphMaxOffset],
-  ([, node, width, maximum]) => {
-    let offset = graphOffset.value;
-    if (node !== null) {
-      if (node < offset + 8) offset = node - 8;
-      else if (node > offset + width - 8) offset = node - width + 8;
-    }
-    graphOffset.value = Math.max(0, Math.min(maximum, offset));
-  },
-);
+function revealSelectedGraphNode() {
+  const node = selectedNodeX.value;
+  let offset = graphOffset.value;
+  if (node !== null) {
+    if (node < offset + 8) offset = node - 8;
+    else if (node > offset + graphColumnWidth.value - 8) offset = node - graphColumnWidth.value + 8;
+  }
+  graphOffset.value = Math.max(0, Math.min(graphMaxOffset.value, offset));
+}
+watch([() => log.selectedSha, selectedNodeX, graphColumnWidth, graphMaxOffset], revealSelectedGraphNode);
 const gridColumns = computed(() =>
   showGraphColumn.value
     ? `${graphColumnWidth.value}px minmax(140px, 1fr) 90px 126px`
@@ -940,6 +939,9 @@ function onListScroll(e: Event) {
 }
 
 function onCommitClick(sha: string, e: MouseEvent) {
+  if (showGraphColumn.value && sha === log.selectedSha && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+    revealSelectedGraphNode();
+  }
   void selectCommit(sha, e.metaKey || e.ctrlKey, e.shiftKey);
 }
 

@@ -241,6 +241,10 @@ it("keeps a wide graph separate from text and reveals a selected node after manu
       stubs: {
         Splitpanes: { template: "<div><slot /></div>" },
         Pane: { template: "<div><slot /></div>" },
+        VirtualList: {
+          props: ["items"],
+          template: '<div><slot :item="items[0]" :index="0" v-if="items.length" /></div>',
+        },
         Tip: { template: "<span><slot /></span>" },
       },
     },
@@ -250,6 +254,10 @@ it("keeps a wide graph separate from text and reveals a selected node after manu
   expect(Number(slider.attributes("max"))).toBeGreaterThan(200);
   await slider.setValue("250");
   expect(slider.element.value).toBe("250");
+  await wrapper.get('[data-commit-sha="branch-0"]').trigger("click");
+  await flushPromises();
+  expect(slider.element.value).toBe("5");
+  await slider.setValue("250");
   // Both commits have the same lane. Changing the selected SHA must still
   // restore that node after the user panned the graph away from it.
   log.selectedSha = "root-0";
