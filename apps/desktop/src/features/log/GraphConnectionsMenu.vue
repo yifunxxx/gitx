@@ -16,6 +16,7 @@ const focusOnOpen = ref(true);
 let openTimer: ReturnType<typeof setTimeout> | undefined;
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
 let disposed = false;
+let keyboardNavigation = false;
 
 function clearTimers() {
   clearTimeout(openTimer);
@@ -29,6 +30,7 @@ function close() {
 async function show(keyboard = true) {
   clearTimers();
   if (disposed || props.disabled || !trigger.value?.isConnected) return;
+  keyboardNavigation = keyboard;
   focusOnOpen.value = keyboard;
   open.value = true;
   await nextTick();
@@ -44,8 +46,11 @@ function leave(event: PointerEvent) {
   clearTimers();
   // The gap between the two panels must not close a submenu in transit.
   closeTimer = setTimeout(() => {
-    if (!surface.value?.el?.contains(document.activeElement)) close();
+    if (!keyboardNavigation || !surface.value?.el?.contains(document.activeElement)) close();
   }, 200);
+}
+function trackPointer(event: PointerEvent) {
+  if (event.pointerType !== "touch") keyboardNavigation = false;
 }
 function enter(event: PointerEvent) {
   if (event.pointerType !== "touch") clearTimers();
@@ -128,6 +133,8 @@ function title(jump: GraphJump) {
       :disabled="disabled"
       :title="title(action.jump)"
       class="block w-full truncate rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+      @keydown.capture="keyboardNavigation = true"
+      @pointermove="trackPointer"
       @click="emit('select', action)"
     >
       {{ title(action.jump) }}
