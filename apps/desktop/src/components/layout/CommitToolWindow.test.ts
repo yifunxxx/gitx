@@ -82,6 +82,33 @@ beforeEach(() => {
 });
 afterEach(() => wrapper.unmount());
 
+it("only stages a live unstaged selection and suppresses repeated toolbar writes", async () => {
+  mocks.changes.stagingMode = true;
+  mocks.changes.selectedSection = "staged";
+  mocks.changes.pathsForSection = () => ["first.txt"];
+  const pending = deferred<void>();
+  mocks.changes.stage = vi.fn().mockReturnValue(pending.promise);
+  await flushPromises();
+  const stage = wrapper.get<HTMLButtonElement>('button[aria-label="actions.stage"]').element;
+  stage.click();
+  expect(mocks.changes.stage).not.toHaveBeenCalled();
+  expect(stage.disabled).toBe(true);
+  mocks.changes.selectedSection = "unstaged";
+  await flushPromises();
+  stage.click();
+  stage.click();
+  await flushPromises();
+  expect(mocks.changes.stage).toHaveBeenCalledExactlyOnceWith(["first.txt"]);
+  expect(stage.getAttribute("aria-busy")).toBe("true");
+  pending.resolve();
+  await flushPromises();
+  for (const selection of [[], ["vanished.txt"], ["first.txt", "vanished.txt"]]) {
+    mocks.changes.selectedPaths = selection;
+    await flushPromises();
+    expect(stage.disabled).toBe(true);
+  }
+});
+
 it("guards manual status refresh while loading and when there is no repository", async () => {
   const button = wrapper.get('button[aria-label="actions.refreshStatus"]');
   const refresh = mocks.changes.refresh;

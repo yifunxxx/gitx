@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Plus, Minus, RefreshCw, ListPlus, LoaderCircle } from "@lucide/vue";
 import EmptyState from "@/components/common/EmptyState.vue";
@@ -214,6 +214,34 @@ async function unstageSelected(target = captureSelection()) {
   await changes.unstage(target.paths);
   if (target.current())
     toast({ title: t("actions.unstage"), description: `${target.paths.length}` });
+}
+
+const indexActions = ["stage", "unstage"] as const;
+type IndexAction = (typeof indexActions)[number];
+const pendingIndexAction = shallowRef<{ action: IndexAction; current: () => boolean } | null>(null);
+const busyIndexAction = computed(() => pendingIndexAction.value?.current() ? pendingIndexAction.value.action : null);
+const selectionIndexAction = computed<IndexAction | null>(() => {
+  const section = changes.selectedSection;
+  if (!workspace.isRepo || !changes.stagingMode || !changes.selectedPaths.length) return null;
+  if (section !== "staged" && section !== "unstaged" && section !== "unversioned") return null;
+  const available = new Set(changes.pathsForSection(section));
+  if (!changes.selectedPaths.every(path => available.has(path))) return null;
+  return section === "staged" ? "unstage" : "stage";
+});
+
+async function runToolbarIndexAction(action: IndexAction) {
+  if (busyIndexAction.value || selectionIndexAction.value !== action) return;
+  const target = captureSelection();
+  const pending = { action, current: target.current };
+  pendingIndexAction.value = pending;
+  try {
+    if (action === "stage") await stageSelected(target);
+    else await unstageSelected(target);
+  } catch (error) {
+    if (target.current()) toast({ title: formatErrorMessage(error) });
+  } finally {
+    if (pendingIndexAction.value === pending) pendingIndexAction.value = null;
+  }
 }
 
 async function stageAll() {
@@ -617,14 +645,19 @@ async function runCtx(action: string) {
         <FileListModeButton preference="changesListMode" />
         <!-- Show Diff removed (GIT-38): left-click already opens Diff. -->
         <template v-if="changes.stagingMode">
-          <Tip :text="t('actions.stage')">
-            <Button variant="ghost" size="icon" @click="stageSelected()">
-              <Plus class="h-3.5 w-3.5" />
-            </Button>
-          </Tip>
-          <Tip :text="t('actions.unstage')">
-            <Button variant="ghost" size="icon" @click="unstageSelected()">
-              <Minus class="h-3.5 w-3.5" />
+          <Tip v-for="action in indexActions" :key="action" :text="t(`actions.${action}`)">
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="t(`actions.${action}`)"
+              :aria-busy="busyIndexAction === action"
+              :aria-disabled="!!busyIndexAction || selectionIndexAction !== action"
+              :disabled="selectionIndexAction !== action && busyIndexAction !== action"
+              @click="runToolbarIndexAction(action)"
+            >
+              <LoaderCircle v-if="busyIndexAction === action" aria-hidden="true" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+              <Plus v-else-if="action === 'stage'" aria-hidden="true" class="h-3.5 w-3.5" />
+              <Minus v-else aria-hidden="true" class="h-3.5 w-3.5" />
             </Button>
           </Tip>
           <Tip :text="t('commitTw.stageAll')">
