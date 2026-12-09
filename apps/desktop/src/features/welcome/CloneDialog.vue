@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { handleAuthFailure } from "@/composables/useCredentials";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,8 @@ const dialog = useDialogState();
 const dialogId = dialog.value?.id;
 const form = ref<HTMLFormElement | null>(null);
 const busy = ref(false);
+const choosingDirectory = ref(false);
+const directoryError = ref("");
 const cancelling = ref(false);
 const error = ref<string | null>(null);
 let generation = 0;
@@ -33,7 +36,7 @@ const maxCloneDepth = 2_147_483_647;
 const invalidDepth = computed(() => shallow.value && (
   !Number.isInteger(depth.value) || depth.value < 1 || depth.value > maxCloneDepth
 ));
-const canSubmit = computed(() => !busy.value && !!url.value.trim() && !!destination.value && !invalidDepth.value);
+const canSubmit = computed(() => !busy.value && !choosingDirectory.value && !!url.value.trim() && !!destination.value && !invalidDepth.value);
 const openAfter = ref(true);
 const urlOk = ref<boolean | null>(null);
 let urlCheckTimer: ReturnType<typeof setTimeout> | null = null;
@@ -95,17 +98,22 @@ watch(url, (v) => {
 });
 
 async function browse() {
-  if (isTauri()) {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const selected = await open({ directory: true, multiple: false });
-    if (alive && !busy.value && typeof selected === "string") dir.value = selected;
-  } else {
-    const p = await promptDialog({
-      title: t("clone.directory"),
-      defaultValue: dir.value,
-      allowEmpty: false,
-    });
-    if (alive && !busy.value && p) dir.value = p;
+  if (busy.value || choosingDirectory.value) return;
+  choosingDirectory.value = true;
+  directoryError.value = "";
+  try {
+    const selected = isTauri()
+      ? await (await import("@tauri-apps/plugin-dialog")).open({ directory: true, multiple: false })
+      : await promptDialog({
+          title: t("clone.directory"),
+          defaultValue: dir.value,
+          allowEmpty: false,
+        });
+    if (alive && typeof selected === "string" && selected) dir.value = selected;
+  } catch (err) {
+    if (alive) directoryError.value = formatErrorMessage(err);
+  } finally {
+    choosingDirectory.value = false;
   }
 }
 
@@ -162,6 +170,7 @@ async function requestCancellation(jobId: string) {
 async function ok() {
   if (!canSubmit.value) return;
   invalidateUrlCheck();
+  directoryError.value = "";
   busy.value = true;
   error.value = null;
   cancelling.value = false;
@@ -264,13 +273,27 @@ async function ok() {
           id="clone-directory"
           v-model="dir"
           @focus="parentFieldFocused = true"
-          :disabled="busy"
+          @input="directoryError = ''"
+          :disabled="busy || choosingDirectory"
+          :aria-describedby="directoryError ? 'clone-directory-error' : undefined"
           class="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm font-mono"
         />
-        <Button type="button" size="sm" variant="outline" :disabled="busy" @click="browse">{{
-          t("clone.browse")
-        }}</Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          :disabled="busy"
+          :aria-disabled="busy || choosingDirectory"
+          :aria-busy="choosingDirectory"
+          @click="browse"
+        >
+          <LoaderCircle v-if="choosingDirectory" aria-hidden="true" class="h-3 w-3 animate-spin motion-reduce:animate-none" />
+          {{ t("clone.browse") }}
+        </Button>
       </div>
+      <p v-if="directoryError" id="clone-directory-error" role="alert" class="mt-1 break-words text-xs text-destructive">
+        {{ directoryError }}
+      </p>
       <label for="clone-folder-name" class="mt-3 block text-[11px] text-muted-foreground">{{
         t("clone.folderName")
       }}</label>

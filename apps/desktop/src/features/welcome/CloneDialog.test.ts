@@ -351,6 +351,39 @@ it.each(["untouched", "focused", "cleared"])("respects a %s parent field when th
   expect(parent.element.value).toBe(state === "untouched" ? "C:/default" : "");
 });
 
+it.each([true, false])("handles a pending or failed directory picker and permits retry (native=%s)", async (native) => {
+  mocks.native.mockReturnValue(native);
+  const picker = native ? mocks.directoryPicker : mocks.prompt;
+  const first = deferred<string | null>();
+  picker.mockReturnValueOnce(first.promise).mockResolvedValueOnce(null).mockResolvedValueOnce("C:/chosen");
+  const wrapper = mount(CloneDialog);
+  await wrapper.get("#clone-url").setValue("https://host/project.git");
+  const parent = wrapper.get<HTMLInputElement>("#clone-directory");
+  await parent.setValue("C:/original");
+  const browse = wrapper.findAll("button").find((b) => b.text() === "clone.browse")!;
+  const submitButton = wrapper.get<HTMLButtonElement>('button[type="submit"]');
+  await browse.trigger("click");
+  await browse.trigger("click");
+  await flushPromises();
+  expect(picker).toHaveBeenCalledTimes(1);
+  expect(browse.attributes("aria-busy")).toBe("true");
+  expect(submitButton.element.disabled).toBe(true);
+  await submit(wrapper);
+  expect(mocks.cloneRun).not.toHaveBeenCalled();
+  first.reject(new Error("Directory picker unavailable"));
+  await flushPromises();
+  expect(wrapper.get('[role="alert"]').text()).toContain("Directory picker unavailable");
+  expect(parent.element.value).toBe("C:/original");
+  expect(submitButton.element.disabled).toBe(false);
+  await browse.trigger("click");
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(parent.element.value).toBe("C:/original");
+  await browse.trigger("click");
+  await flushPromises();
+  expect(parent.element.value).toBe("C:/chosen");
+});
+
 it("treats the native directory picker as the parent and ignores a late home lookup", async () => {
   mocks.native.mockReturnValue(true);
   const home = deferred<string>();
