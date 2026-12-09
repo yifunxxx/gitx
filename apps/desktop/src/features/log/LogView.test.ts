@@ -370,9 +370,14 @@ it("keeps a wide graph separate from text and reveals a selected node after manu
   expect(slider.element.value).toBe("250");
   // Both commits have the same lane. Changing the selected SHA must still
   // restore that node after the user panned the graph away from it.
+  const unrelated = log.commits[20]!;
+  const originalSha = unrelated.sha;
+  const readSha = vi.fn(() => originalSha);
+  Object.defineProperty(unrelated, "sha", { configurable: true, get: readSha });
   log.selectedSha = "root-0";
   await flushPromises();
   expect(slider.element.value).toBe("5");
+  expect(readSha).not.toHaveBeenCalled();
   wrapper.unmount();
 });
 

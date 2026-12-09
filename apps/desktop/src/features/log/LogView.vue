@@ -487,8 +487,9 @@ const graphMaxOffset = computed(() =>
   Math.max(0, graphLayout.value.colPx - graphColumnWidth.value),
 );
 const selectedNodeX = computed(() => {
-  const index = graphCommits.value.findIndex((c) => c.sha === log.selectedSha);
-  return index < 0 ? null : 13 + (graphLayout.value.rows[index]?.graph.lane ?? 0) * 14;
+  if (!showGraphColumn.value || !log.selectedSha) return null;
+  const position = commitNavigation.value.positions.get(log.selectedSha);
+  return position ? 13 + (graphLayout.value.rows[position.rowIndex]?.graph.lane ?? 0) * 14 : null;
 });
 watch(graphPanel, (element, _, onCleanup) => {
   if (!element || typeof ResizeObserver === "undefined") return;
