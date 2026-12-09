@@ -335,12 +335,17 @@ function onContext(node: PathTreeNode<T>, e: MouseEvent) {
   emit("context", { file: node.file, x: e.clientX, y: e.clientY });
 }
 
-function labelFor(node: PathTreeNode<T>) {
-  if (node.file?.origPath) {
-    const from = node.file.origPath.replace(/\\/g, "/").split("/").pop();
-    return `${from} → ${node.name}`;
+function labelFor(node: PathTreeNode<T>, fullPaths = false) {
+  const file = node.file;
+  if (!file?.origPath) return node.name;
+  const from = file.origPath.replace(/\\/g, "/");
+  const to = file.path.replace(/\\/g, "/");
+  const fromBase = from.lastIndexOf("/") + 1;
+  const toBase = to.lastIndexOf("/") + 1;
+  if (fullPaths || props.mode === "flat" || from.slice(0, fromBase) !== to.slice(0, toBase)) {
+    return `${from} → ${to}`;
   }
-  return node.name;
+  return `${from.slice(fromBase)} → ${node.name}`;
 }
 </script>
 
@@ -424,6 +429,7 @@ function labelFor(node: PathTreeNode<T>) {
           <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" />
           <span
             class="min-w-0 truncate"
+            :title="row.node.file?.origPath ? labelFor(row.node, true) : undefined"
             :class="row.node.file ? statusClass(row.node.file) : 'text-foreground'"
           >
             {{ labelFor(row.node) }}
