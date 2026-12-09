@@ -66,7 +66,10 @@ pub async fn remote_list(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn remote_add(state: State<'_, AppState>, req: RemoteAddReq) -> Result<(), AppError> {
+pub async fn remote_add(
+    state: State<'_, AppState>,
+    req: RemoteAddReq,
+) -> Result<Option<String>, AppError> {
     let path = PathBuf::from(&req.path);
     let git = state.git.read().await;
     let cancel = CancellationToken::new();
@@ -79,11 +82,15 @@ pub async fn remote_add(state: State<'_, AppState>, req: RemoteAddReq) -> Result
         let settings = state.settings.read().await;
         let tags = settings.git.fetch_tags;
         drop(settings);
-        let _ = git
+        // The remote is already configured. Report a fetch failure without
+        // making callers repeat the successful add.
+        return Ok(git
             .fetch_run(&path, Some(&req.name), true, tags, &cancel)
-            .await;
+            .await
+            .err()
+            .map(|error| error.message));
     }
-    Ok(())
+    Ok(None)
 }
 
 #[tauri::command]

@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   branches: {} as any,
   remoteList: vi.fn(),
   remoteAdd: vi.fn(),
+  fetchRun: vi.fn(),
   remoteEdit: vi.fn(),
   remoteRemovePreview: vi.fn(),
   remoteRemove: vi.fn(),
@@ -367,4 +368,37 @@ it("cancels a nested removal confirmation with Escape without dismissing its par
   await host.get('[role="dialog"]').trigger("keydown", { key: "Escape" });
   await flushPromises();
   expect(useDialogStack().value).toHaveLength(0);
+});
+
+it("shows the saved remote after an initial fetch failure and retries only fetch", async () => {
+  const { host } = await open();
+  m.remoteAdd.mockResolvedValueOnce("network offline");
+  m.remoteList.mockResolvedValue([remote(), remote("backup")]);
+  await fillAdd(host);
+  await host.get('input[type="checkbox"]').setValue(true);
+  await button(host, "+").trigger("click");
+  await flushPromises();
+
+  expect(host.get("tbody").text()).toContain("backup");
+  expect(host.get('[role="alert"]').text()).toContain("network offline");
+  expect((host.get('input[placeholder="origin"]').element as HTMLInputElement).value).toBe("");
+  const fetch = deferred<any>();
+  m.fetchRun.mockReturnValueOnce(fetch.promise);
+  await button(host, "Retry Fetch").trigger("click");
+  await button(host, "Retry Fetch").trigger("click");
+  expect(host.get('[role="status"]').text()).toContain("Fetching");
+  expect(m.fetchRun).toHaveBeenCalledExactlyOnceWith({
+    path: "A",
+    remote: "backup",
+    prune: true,
+    background: false,
+  });
+  fetch.reject(new Error("still offline"));
+  await flushPromises();
+  expect(host.get('[role="alert"]').text()).toContain("still offline");
+  await button(host, "Retry Fetch").trigger("click");
+  await flushPromises();
+  expect(host.find('[role="alert"]').exists()).toBe(false);
+  expect(m.remoteAdd).toHaveBeenCalledOnce();
+  expect(m.branches.refresh).toHaveBeenCalledTimes(2);
 });
