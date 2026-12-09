@@ -173,6 +173,7 @@
     "openInNewWindow": "New window"
   },
   "actions": {
+    "refreshingStatus": "Refreshing status…",
     "refreshStatus": "Refresh Status",
     "findAction": "Find Action",
     "noActions": "No actions",

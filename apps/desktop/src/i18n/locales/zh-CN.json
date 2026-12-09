@@ -173,6 +173,7 @@
     "openInNewWindow": "开新窗口"
   },
   "actions": {
+    "refreshingStatus": "正在刷新状态…",
     "refreshStatus": "刷新状态",
     "findAction": "查找操作",
     "noActions": "无匹配操作",

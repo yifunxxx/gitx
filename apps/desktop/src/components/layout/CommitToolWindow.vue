@@ -148,6 +148,13 @@ const ctxShowMoveChangelist = computed(
     (!ctxMenu.value.header || ctxMenu.value.target.paths.length > 0),
 );
 
+const refreshStatusLabel = computed(() =>
+  t(changes.loading ? "actions.refreshingStatus" : "actions.refreshStatus"),
+);
+function refreshStatus() {
+  if (workspace.isRepo && !changes.loading) return changes.refresh();
+}
+
 onMounted(() => {
   if (workspace.isRepo) {
     if (!ownsWorkspaceInitialReads(workspace)) void changes.refresh();
@@ -569,7 +576,7 @@ async function runCtx(action: string) {
         await copyPath(target, true);
         break;
       case "refresh":
-        await changes.refresh();
+        await refreshStatus();
         break;
     }
   } catch (error) {
@@ -590,9 +597,21 @@ async function runCtx(action: string) {
     <div class="flex h-8 items-center justify-between border-b px-2 text-xs font-medium">
       <span>{{ t("toolWindows.commit") }}</span>
       <div class="flex items-center gap-0.5">
-        <Tip :text="t('actions.refreshStatus')">
-          <Button variant="ghost" size="icon" @click="changes.refresh()">
-            <RefreshCw class="h-3.5 w-3.5" />
+        <Tip :text="refreshStatusLabel">
+          <Button
+            variant="ghost"
+            size="icon"
+            :aria-label="refreshStatusLabel"
+            :aria-busy="changes.loading"
+            :aria-disabled="changes.loading || !workspace.isRepo"
+            :disabled="!workspace.isRepo"
+            @click="refreshStatus"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              class="h-3.5 w-3.5"
+              :class="{ 'animate-spin motion-reduce:animate-none': changes.loading }"
+            />
           </Button>
         </Tip>
         <FileListModeButton preference="changesListMode" />
@@ -651,7 +670,7 @@ async function runCtx(action: string) {
       </Button>
     </EmptyState>
     <ErrorState v-else-if="changes.error" :message="t('empty.statusFailed')" :title="changes.error">
-      <Button size="sm" variant="outline" @click="changes.refresh()">{{ t("empty.retry") }}</Button>
+      <Button size="sm" variant="outline" @click="refreshStatus">{{ t("empty.retry") }}</Button>
     </ErrorState>
     <template v-else>
       <RepoStateBanner />
@@ -891,6 +910,7 @@ async function runCtx(action: string) {
         role="menuitem"
         type="button"
         class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+        :disabled="changes.loading || !workspace.isRepo"
         @click="runCtx('refresh')"
       >
         {{ t("actions.refreshStatus") }}

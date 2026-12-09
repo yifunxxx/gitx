@@ -82,6 +82,28 @@ beforeEach(() => {
 });
 afterEach(() => wrapper.unmount());
 
+it("guards manual status refresh while loading and when there is no repository", async () => {
+  const button = wrapper.get('button[aria-label="actions.refreshStatus"]');
+  const refresh = mocks.changes.refresh;
+  refresh.mockClear().mockImplementation(() => { mocks.changes.loading = true; });
+  await button.trigger("click");
+  await button.trigger("click");
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(button.attributes("aria-busy")).toBe("true");
+  expect(button.attributes("aria-disabled")).toBe("true");
+  mocks.changes.loading = false;
+  await flushPromises();
+  expect(button.attributes("aria-label")).toBe("actions.refreshStatus");
+  await button.trigger("click");
+  expect(refresh).toHaveBeenCalledTimes(2);
+  mocks.changes.loading = false;
+  mocks.ws.isRepo = false;
+  await flushPromises();
+  await button.trigger("click");
+  expect(button.attributes("disabled")).toBeDefined();
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
 it("guards pending file mode changes and retries without changing the Log preference", async () => {
   const button = wrapper.get('button[aria-label="commitTw.listModeToggleTipTree"]');
   const save = mocks.settings.save;
