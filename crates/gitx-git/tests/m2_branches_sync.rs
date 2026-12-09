@@ -636,10 +636,14 @@ async fn clone_from_bare_and_shallow() {
     let url = &remotes[0].fetch_url;
 
     let clone_dir = src.path().parent().unwrap().join("cloned-shallow");
+    let mut progress = Vec::new();
     let result = runner
-        .clone_run(url, &clone_dir, Some(1), None, &cancel)
+        .clone_run_with_progress(url, &clone_dir, Some(1), None, &cancel, |phase, percent| {
+            progress.push((phase, percent));
+        })
         .await
         .expect("clone");
+    assert!(progress.contains(&("receiving", 100)), "{progress:?}");
     assert!(result.shallow);
     assert!(clone_dir.join("README.md").exists());
     assert!(runner

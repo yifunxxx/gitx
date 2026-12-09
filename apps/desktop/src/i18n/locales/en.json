@@ -1228,6 +1228,14 @@
     "openSettings": "Open Settings"
   },
   "clone": {
+    "phases": {
+      "counting": "Counting objects",
+      "compressing": "Compressing objects",
+      "receiving": "Receiving objects",
+      "resolving": "Resolving deltas",
+      "checkout": "Updating files",
+      "filtering": "Filtering content"
+    },
     "title": "Clone Repository",
     "url": "Repository URL",
     "directory": "Parent directory",

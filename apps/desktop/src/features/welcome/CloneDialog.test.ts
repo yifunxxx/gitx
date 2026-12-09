@@ -1,3 +1,4 @@
+import { useJobsStore } from "@/stores/jobsStore";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import CloneDialog from "./CloneDialog.vue";
@@ -14,6 +15,11 @@ const mocks = vi.hoisted(() => ({
   directoryPicker: vi.fn(),
   home: vi.fn(),
 }));
+vi.mock("@/stores/jobsStore", async () => {
+  const { reactive } = await import("vue");
+  const store = reactive({ running: [] as Array<{ id: string; percent?: number; message?: string }> });
+  return { useJobsStore: () => store };
+});
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks }));
 vi.mock("@/lib/utils", async (original) => ({ ...(await original<any>()), isTauri: mocks.native }));
@@ -37,6 +43,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 beforeEach(() => {
+  useJobsStore().running.length = 0;
   vi.resetAllMocks();
   vi.useFakeTimers();
   mocks.jobCancel.mockResolvedValue(true);
@@ -282,4 +289,23 @@ it("treats the native directory picker as the parent and ignores a late home loo
   expect(wrapper.get<HTMLInputElement>("#clone-directory").element.value).toBe("E:\\IDEAproject");
   await submit(wrapper);
   expect(mocks.cloneRun).toHaveBeenCalledWith(expect.objectContaining({ dir: "E:\\IDEAproject\\diss" }));
+});
+
+it("shows the current attempt's phase progress and gives cancelling priority", async () => {
+  const pending = deferred<{ path: string }>();
+  mocks.cloneRun.mockReturnValue(pending.promise);
+  const wrapper = await start();
+  const id = mocks.cloneRun.mock.calls[0]![0].jobId;
+  const jobs = useJobsStore();
+  jobs.running.push({ id: "other", title: "Clone", startedAt: 0, percent: 100 });
+  await flushPromises();
+  expect(wrapper.find("progress").exists()).toBe(false);
+  jobs.running.push({ id, title: "Clone", startedAt: 0, message: "Receiving objects", percent: 0 });
+  await flushPromises();
+  expect(wrapper.get("progress").attributes("value")).toBe("0");
+  expect(wrapper.text()).toContain("Receiving objects 0%");
+  await cancelButton(wrapper).trigger("click");
+  expect(wrapper.find("progress").exists()).toBe(false);
+  pending.reject({ code: "cancelled" });
+  await flushPromises();
 });

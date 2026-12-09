@@ -156,8 +156,17 @@ impl GitRunner {
 
     pub async fn run(
         &self,
+        inv: GitInvocation,
+        cancel: &CancellationToken,
+    ) -> Result<GitOutput, AppError> {
+        self.run_with_stderr(inv, cancel, None).await
+    }
+
+    pub(crate) async fn run_with_stderr(
+        &self,
         mut inv: GitInvocation,
         cancel: &CancellationToken,
+        on_line: Option<&mut (dyn FnMut(&[u8]) + Send)>,
     ) -> Result<GitOutput, AppError> {
         if cancel.is_cancelled() {
             return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
@@ -250,6 +259,8 @@ impl GitRunner {
         });
         // Drain stdout/stderr while writing stdin. A hook or helper may fill its
         // output pipe before consuming a large patch; writing first deadlocks.
+        let observed_stderr =
+            on_line.map(|observer| (child.stderr.take().expect("piped stderr"), observer));
         let output_future = async move {
             let write_input = async move {
                 use tokio::io::AsyncWriteExt;
@@ -265,8 +276,23 @@ impl GitRunner {
                     None => Ok(None),
                 }
             };
-            let (_, mut output, prefix) =
-                tokio::try_join!(write_input, child.wait_with_output(), read_stdout)?;
+            let read_stderr = async move {
+                match observed_stderr {
+                    Some((mut stderr, observer)) => {
+                        read_stderr_lines(&mut stderr, observer).await.map(Some)
+                    }
+                    None => Ok(None),
+                }
+            };
+            let (_, mut output, prefix, stderr) = tokio::try_join!(
+                write_input,
+                child.wait_with_output(),
+                read_stdout,
+                read_stderr
+            )?;
+            if let Some(stderr) = stderr {
+                output.stderr = stderr;
+            }
             let stdout_bytes = if let Some((bytes, total)) = prefix {
                 output.stdout = bytes;
                 total
@@ -364,6 +390,36 @@ impl GitRunner {
         .kind(OpKind::Read)
         .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await
+    }
+}
+
+async fn read_stderr_lines(
+    reader: &mut (impl tokio::io::AsyncRead + Unpin),
+    observer: &mut (dyn FnMut(&[u8]) + Send),
+) -> std::io::Result<Vec<u8>> {
+    use tokio::io::AsyncReadExt;
+    let mut stderr = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let mut start = 0;
+    loop {
+        let count = reader.read(&mut chunk).await?;
+        if count == 0 {
+            if start < stderr.len() {
+                observer(&stderr[start..]);
+            }
+            return Ok(stderr);
+        }
+        let offset = stderr.len();
+        stderr.extend_from_slice(&chunk[..count]);
+        for (i, &byte) in chunk[..count].iter().enumerate() {
+            if matches!(byte, b'\r' | b'\n') {
+                let end = offset + i;
+                if end > start {
+                    observer(&stderr[start..end]);
+                }
+                start = end + 1;
+            }
+        }
     }
 }
 

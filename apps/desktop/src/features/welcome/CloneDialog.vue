@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { handleAuthFailure } from "@/composables/useCredentials";
 import { Button } from "@/components/ui/button";
 import { closeDialog, useDialogState } from "@/composables/useDialog";
+import { useJobsStore } from "@/stores/jobsStore";
 import { getBackend } from "@/lib/backend";
 import { isTauri } from "@/lib/utils";
 import { toast } from "@/composables/useToast";
@@ -31,7 +32,9 @@ const openAfter = ref(true);
 const urlOk = ref<boolean | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let cancelTimer: ReturnType<typeof setTimeout> | null = null;
-let activeJobId: string | null = null;
+const activeJobId = ref<string | null>(null);
+const jobs = useJobsStore();
+const activeJob = computed(() => jobs.running.find((job) => job.id === activeJobId.value));
 let cancelRetryDelay = 50;
 
 function suggestDirectory() {
@@ -57,9 +60,9 @@ onUnmounted(() => {
   alive = false;
   ++generation;
   if (timer) clearTimeout(timer);
-  if (busy.value && activeJobId && !cancelling.value) {
+  if (busy.value && activeJobId.value && !cancelling.value) {
     cancelling.value = true;
-    void requestCancellation(activeJobId);
+    void requestCancellation(activeJobId.value);
   }
 });
 
@@ -103,7 +106,7 @@ async function cancel() {
   error.value = null;
   cancelRetryDelay = 50;
   cancelling.value = true;
-  if (activeJobId) await requestCancellation(activeJobId);
+  if (activeJobId.value) await requestCancellation(activeJobId.value);
 }
 
 function onEscape(event: KeyboardEvent) {
@@ -124,16 +127,16 @@ function onEscape(event: KeyboardEvent) {
 }
 
 async function requestCancellation(jobId: string) {
-  if (activeJobId !== jobId || !cancelling.value) return;
+  if (activeJobId.value !== jobId || !cancelling.value) return;
   const retry = () => {
-    if (activeJobId !== jobId || !cancelling.value) return;
+    if (activeJobId.value !== jobId || !cancelling.value) return;
     cancelTimer = setTimeout(() => void requestCancellation(jobId), cancelRetryDelay);
     cancelRetryDelay = Math.min(cancelRetryDelay * 2, 1000);
   };
   try {
     if (!(await getBackend().jobCancel(jobId))) retry();
   } catch (err) {
-    if (activeJobId !== jobId) return;
+    if (activeJobId.value !== jobId) return;
     // The cancel IPC can reach Rust before clone_run registers its job. Keep
     // the user's cancellation intent until registration or clone completion.
     if ((err as { code?: string })?.code === "notFound") retry();
@@ -171,11 +174,11 @@ async function ok() {
   const run = async () => {
     const jobId = crypto.randomUUID();
     cancelRetryDelay = 50;
-    activeJobId = jobId;
+    activeJobId.value = jobId;
     try {
       return await getBackend().cloneRun({ ...request, jobId });
     } finally {
-      if (activeJobId === jobId) activeJobId = null;
+      if (activeJobId.value === jobId) activeJobId.value = null;
       if (cancelTimer) clearTimeout(cancelTimer);
       cancelTimer = null;
     }
@@ -299,6 +302,15 @@ async function ok() {
       <p v-if="busy" role="status" class="mt-3 text-xs text-muted-foreground">
         {{ t(cancelling ? "clone.cancelling" : "clone.running") }}
       </p>
+      <div v-if="busy && !cancelling && activeJob?.percent != null" class="mt-1 text-xs">
+        <span>{{ activeJob.message }} {{ activeJob.percent }}%</span>
+        <progress
+          class="block h-1.5 w-full accent-primary"
+          :value="activeJob.percent"
+          max="100"
+          :aria-label="activeJob.message || t('clone.running')"
+        />
+      </div>
       <div class="mt-4 flex justify-end gap-2">
         <Button
           data-clone-cancel

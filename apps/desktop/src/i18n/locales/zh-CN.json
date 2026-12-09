@@ -1228,6 +1228,14 @@
     "openSettings": "打开设置"
   },
   "clone": {
+    "phases": {
+      "counting": "正在统计对象",
+      "compressing": "正在压缩对象",
+      "receiving": "正在接收对象",
+      "resolving": "正在解析差异",
+      "checkout": "正在更新文件",
+      "filtering": "正在筛选内容"
+    },
     "title": "克隆仓库",
     "url": "仓库地址",
     "directory": "父目录",

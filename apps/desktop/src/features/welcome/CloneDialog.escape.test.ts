@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   toast: vi.fn(),
 }));
+vi.mock("@/stores/jobsStore", () => ({ useJobsStore: () => ({ running: [] }) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks }));
 vi.mock("@/lib/utils", async (original) => ({ ...(await original<any>()), isTauri: () => false }));

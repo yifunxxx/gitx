@@ -42,6 +42,19 @@ impl GitRunner {
         branch: Option<&str>,
         cancel: &CancellationToken,
     ) -> Result<CloneResult, AppError> {
+        self.clone_run_with_progress(url, dir, depth, branch, cancel, |_, _| {})
+            .await
+    }
+
+    pub async fn clone_run_with_progress(
+        &self,
+        url: &str,
+        dir: &Path,
+        depth: Option<u32>,
+        branch: Option<&str>,
+        cancel: &CancellationToken,
+        mut progress: impl FnMut(&'static str, u8) + Send,
+    ) -> Result<CloneResult, AppError> {
         if cancel.is_cancelled() {
             return Err(AppError::new(ErrorCode::Cancelled, "clone cancelled"));
         }
@@ -90,7 +103,23 @@ impl GitRunner {
 
         // Another writer can create content in the target while Git is running.
         // Leave rollback to Git; never recursively delete the destination here.
-        self.run(inv, cancel).await?;
+        let mut last: Option<(&str, u8, std::time::Instant)> = None;
+        let mut observe = |line: &[u8]| {
+            if let Some(update) = clone_progress(line) {
+                let (phase, percent) = update;
+                if last.is_some_and(|(prev_phase, prev_percent, emitted)| {
+                    prev_phase == phase
+                        && (prev_percent == percent
+                            || (percent < 100 && emitted.elapsed() < Duration::from_millis(100)))
+                }) {
+                    return;
+                }
+                last = Some((phase, percent, std::time::Instant::now()));
+                progress(phase, percent);
+            }
+        };
+        self.run_with_stderr(inv, cancel, Some(&mut observe))
+            .await?;
         Ok(CloneResult {
             path: dir.display().to_string(),
             shallow: depth.is_some(),
@@ -130,4 +159,25 @@ impl GitRunner {
         let out = self.run(inv, cancel).await?;
         Ok(String::from_utf8_lossy(&out.stdout).trim() == "true")
     }
+}
+
+/// Only forward recognized Git progress counters. Other stderr may contain URLs or diagnostics.
+fn clone_progress(line: &[u8]) -> Option<(&'static str, u8)> {
+    let line = std::str::from_utf8(&line[..line.len().min(96)])
+        .ok()?
+        .trim_start();
+    let line = line.strip_prefix("remote: ").unwrap_or(line);
+    let (label, value) = line.split_once(':')?;
+    let phase = match label {
+        "Counting objects" => "counting",
+        "Compressing objects" => "compressing",
+        "Receiving objects" => "receiving",
+        "Resolving deltas" => "resolving",
+        "Updating files" => "checkout",
+        "Filtering content" => "filtering",
+        _ => return None,
+    };
+    let (number, _) = value.trim_start().split_once('%')?;
+    let percent = number.parse::<u8>().ok()?;
+    (percent <= 100).then_some((phase, percent))
 }
