@@ -18,7 +18,6 @@ import type { ChangesListMode, FileChangeKind, LogCommit, LogListMode } from "@/
 import { toast } from "@/composables/useToast";
 import { markContextHandled } from "@/lib/contextMenu";
 import { formatErrorMessage } from "@/lib/errors";
-import { cloneJson } from "@/lib/clone";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
 import { useLogContextMenus, type LogMenuTarget } from "./useLogContextMenus";
@@ -192,11 +191,13 @@ const listMode = computed<LogListMode>(() => settings.settings?.git?.logListMode
 const changedFilesListMode = computed<ChangesListMode>(
   () => settings.settings?.git?.logChangedFilesListMode ?? "tree",
 );
-const changedFilesListModeTip = computed(() =>
-  changedFilesListMode.value === "tree"
+const savingChangedFilesMode = ref(false);
+const changedFilesListModeTip = computed(() => {
+  if (savingChangedFilesMode.value) return t("settings.saving");
+  return changedFilesListMode.value === "tree"
     ? t("commitTw.listModeToggleTipTree")
-    : t("commitTw.listModeToggleTipFlat"),
-);
+    : t("commitTw.listModeToggleTipFlat");
+});
 const graphCursor = shallowRef<GraphLayoutCursor | null>(null);
 // Publish text and positional graph rows together. A refresh can prepend or
 // reorder commits before the deferred layout runs; mixing generations draws
@@ -419,12 +420,19 @@ const graphMenuActions = computed(() => {
 });
 
 async function toggleChangedFilesListMode() {
-  const next: ChangesListMode = changedFilesListMode.value === "tree" ? "flat" : "tree";
-  const base = cloneJson(settings.settings ?? settings.emptySettings());
-  await settings.save({
-    ...base,
-    git: { ...base.git, logChangedFilesListMode: next },
-  });
+  if (savingChangedFilesMode.value) return;
+  const next = changedFilesListMode.value === "tree" ? "flat" : "tree";
+  savingChangedFilesMode.value = true;
+  try {
+    await settings.save((current) => ({
+      ...current,
+      git: { ...current.git, logChangedFilesListMode: next },
+    }));
+  } catch (error) {
+    toast({ title: t("settings.saveFailed"), description: formatErrorMessage(error) });
+  } finally {
+    savingChangedFilesMode.value = false;
+  }
 }
 
 let loadMoreTimer = 0;
@@ -1455,10 +1463,17 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           size="icon"
                           class="h-6 w-6"
                           :aria-label="changedFilesListModeTip"
+                          :aria-busy="savingChangedFilesMode"
+                          :aria-disabled="savingChangedFilesMode"
                           :aria-pressed="changedFilesListMode === 'tree'"
                           @click="toggleChangedFilesListMode"
                         >
-                          <ListTree v-if="changedFilesListMode === 'tree'" class="h-3.5 w-3.5" />
+                          <LoaderCircle
+                            v-if="savingChangedFilesMode"
+                            aria-hidden="true"
+                            class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                          />
+                          <ListTree v-else-if="changedFilesListMode === 'tree'" class="h-3.5 w-3.5" />
                           <List v-else class="h-3.5 w-3.5" />
                         </Button>
                       </Tip>
