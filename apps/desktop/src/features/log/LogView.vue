@@ -1133,12 +1133,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
               v-for="chip in log.activeFilterChips"
               :key="chip.key"
               type="button"
-              class="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] hover:bg-accent"
+              class="inline-flex max-w-full items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[10px] hover:bg-accent"
               :aria-label="t('log.removeFilter', { filter: chip.label })"
               :title="t('log.removeFilter', { filter: chip.label })"
               @click="removeFilter(chip.key, $event)"
             >
-              {{ chip.label }} ×
+              <span class="truncate">{{ chip.label }}</span> <span aria-hidden="true" class="shrink-0">×</span>
             </button>
           </div>
 
