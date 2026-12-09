@@ -142,3 +142,49 @@ it.each([50, 51])(
     expect(tab.files).toHaveLength(total);
   },
 );
+
+it("requires a successful file-list retry after a failed swap before opening combined diff", async () => {
+  const store = useCompareStore();
+  m.diffRefs.mockResolvedValueOnce({
+    left: "a",
+    right: "b",
+    files: [{ path: "old.txt", status: "A", origPath: null }],
+  });
+  const tab = (await store.compareVersions("a", "b"))!;
+  const wrapper = view(tab.id);
+  const button = (label: string) =>
+    wrapper.findAll("button").find((b) => b.text().includes(label))!;
+  m.diffRefs.mockRejectedValueOnce(new Error("file list unavailable"));
+  await button("Swap").trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("file list unavailable");
+  expect(button("Combined Diff").attributes("disabled")).toBeDefined();
+  await store.showCombined(tab);
+  expect(m.diffCombined).not.toHaveBeenCalled();
+  expect(wrapper.text()).toContain("file list unavailable");
+
+  m.diffRefs.mockResolvedValueOnce({
+    left: "b",
+    right: "a",
+    files: [{ path: "current.txt", status: "D", origPath: null }],
+  });
+  await button("Refresh").trigger("click");
+  await flushPromises();
+  expect(tab.files.map((file) => file.path)).toEqual(["current.txt"]);
+  expect(button("Combined Diff").attributes("disabled")).toBeUndefined();
+  m.diffCombined.mockResolvedValueOnce({
+    left: "a",
+    right: "b",
+    totalFiles: 0,
+    files: [],
+  });
+  await button("Combined Diff").trigger("click");
+  await flushPromises();
+  expect(m.diffCombined).toHaveBeenCalledExactlyOnceWith({
+    repoId: "repo",
+    path: "repo",
+    left: "a",
+    right: "b",
+    limit: 50,
+  });
+});

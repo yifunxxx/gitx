@@ -153,7 +153,7 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
         <Button
           size="xs"
           variant="outline"
-          :disabled="tab.loading || tab.combinedLoading"
+          :disabled="tab.fileListState !== 'ready' || tab.combinedLoading"
           :aria-busy="tab.combinedLoading"
           @click="compare.showCombined(tab)"
         >
