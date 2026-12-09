@@ -185,6 +185,7 @@ impl GitRunner {
         )
         .kind(OpKind::Write)
         .git_bin(self.git_bin.clone())
+        .env("GIT_LITERAL_PATHSPECS", "1")
         .stdin(stdin);
         self.run(inv, cancel).await?;
         Ok(())
@@ -258,6 +259,7 @@ impl GitRunner {
         let inv = GitInvocation::new(cwd, args)
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone())
+            .env("GIT_LITERAL_PATHSPECS", "1")
             .stdin(stdin);
         self.run(inv, cancel).await?;
         Ok(())
