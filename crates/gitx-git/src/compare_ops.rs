@@ -23,14 +23,21 @@ impl GitRunner {
         let mut out_files = Vec::new();
         for f in files.into_iter().take(limit) {
             let left_path = f.orig_path.as_deref().unwrap_or(&f.path);
-            let left_bytes = self
-                .read_diff_blob_at(cwd, base, left_path, cancel)
-                .await
-                .map_err(|error| file_read_error(error, base, left_path))?;
-            let right_bytes = self
-                .read_diff_blob_at(cwd, destination, &f.path, cancel)
-                .await
-                .map_err(|error| file_read_error(error, destination, &f.path))?;
+            // Name-status already identifies the absent side of additions and deletions.
+            let left_bytes = if f.status == "A" {
+                None
+            } else {
+                self.read_diff_blob_at(cwd, base, left_path, cancel)
+                    .await
+                    .map_err(|error| file_read_error(error, base, left_path))?
+            };
+            let right_bytes = if f.status == "D" {
+                None
+            } else {
+                self.read_diff_blob_at(cwd, destination, &f.path, cancel)
+                    .await
+                    .map_err(|error| file_read_error(error, destination, &f.path))?
+            };
             let binary = left_bytes.as_ref().is_some_and(|b| is_probably_binary(b))
                 || right_bytes.as_ref().is_some_and(|b| is_probably_binary(b));
             let exceeds_limit =
