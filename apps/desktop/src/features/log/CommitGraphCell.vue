@@ -214,7 +214,7 @@ const hiddenParentPath = computed(() => {
       :data-graph-jump="jump.direction"
       :data-graph-target="jump.targetSha"
       class="graph-jump cursor-pointer"
-      @click.stop="emit('jump', jump)"
+      @click.left.exact.stop="emit('jump', jump)"
       @dblclick.stop.prevent
     >
       <title>{{ describeGraphJump(jump, t).title }}</title>

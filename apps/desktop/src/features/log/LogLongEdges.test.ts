@@ -211,6 +211,15 @@ it("names the actual destination on the collapsed arrow and its reverse arrow", 
   expect(up.get("title").text()).toBe("log.graphJumpUp:merge\nNewer merge");
 });
 
+it.each(["ctrlKey", "metaKey", "shiftKey"])("selects the owning row on %s-click over a connection", async (modifier) => {
+  await create();
+  await row("a0").get('[data-graph-target="side"] rect').trigger("click", { [modifier]: true });
+  await render();
+  expect(log().selectedSha).toBe("a0");
+  expect(log().selectedShas).toEqual(["merge", "a0"]);
+  expect(m.backend.logCommitDetails.mock.calls.some(([request]) => request.sha === "side")).toBe(false);
+});
+
 it("returns from the connection submenu to its trigger then to the original row", async () => {
   await openDenseMenu();
   key(document.activeElement!, "ArrowDown");
