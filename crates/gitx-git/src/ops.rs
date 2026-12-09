@@ -1191,17 +1191,28 @@ impl GitRunner {
         sha: &str,
         cancel: &CancellationToken,
     ) -> Result<Vec<ChangedFile>, AppError> {
-        let commit = self.log_commit_details(cwd, sha, cancel).await?;
-        // Match the Log's file diff: merges compare against their first parent,
-        // and root commits compare against the empty tree. Plain diff-tree omits
-        // both kinds; -m would instead duplicate files across all merge parents.
-        let base = commit
-            .parents
-            .first()
-            .map(String::as_str)
-            .unwrap_or("EMPTY");
-        self.diff_refs_name_status(cwd, base, &commit.sha, cancel)
-            .await
+        // Ask Git for the first-parent diff directly, including additions at a root.
+        let revision = format!("{sha}^{{commit}}");
+        let inv = GitInvocation::new(
+            cwd,
+            [
+                "diff-tree",
+                "--root",
+                "--diff-merges=first-parent",
+                "--no-commit-id",
+                "-r",
+                "--name-status",
+                "-z",
+                "-M",
+                "--end-of-options",
+                &revision,
+                "--",
+            ],
+        )
+        .kind(OpKind::Read)
+        .git_bin(self.git_bin.clone());
+        let out = self.run(inv, cancel).await?;
+        Ok(parse_name_status_z(&out.stdout))
     }
 
     pub async fn head_message(
