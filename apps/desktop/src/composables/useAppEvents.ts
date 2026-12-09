@@ -52,15 +52,17 @@ export function useAppEvents() {
           .catch(report),
         listen<{
           id: string;
-          percent?: number;
-          message?: string;
-          phase?: string;
-        }>("job://progress", (e) => {
-          if (!disposed)
-            jobs.progress(e.payload.id, {
-              percent: e.payload.percent,
-              message: e.payload.message ?? e.payload.phase,
-            });
+          percent?: number | null;
+          message?: string | null;
+          phase?: string | null;
+        }>("job://progress", ({ payload }) => {
+          if (disposed) return;
+          const patch: { percent?: number; message?: string } = {};
+          if (payload.percent !== undefined) patch.percent = payload.percent ?? undefined;
+          if (payload.message !== undefined || payload.phase !== undefined) {
+            patch.message = payload.message ?? payload.phase ?? undefined;
+          }
+          if ("percent" in patch || "message" in patch) jobs.progress(payload.id, patch);
         })
           .then(keep)
           .catch(report),
