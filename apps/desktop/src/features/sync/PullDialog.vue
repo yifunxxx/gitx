@@ -69,11 +69,14 @@ const preview = computed(() => {
   return `git ${opts.join(" ")}`;
 });
 
-onMounted(async () => {
+async function loadRemotes() {
+  if (!alive || repositoryChanged.value) return;
+  loading.value = true;
+  error.value = null;
   try {
-    await branches.refresh();
+    const refreshed = await branches.refresh();
     if (!alive || repositoryChanged.value || workspace.repoPath !== path) return;
-    if (branches.error) throw new Error(branches.error);
+    if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
     if (!branches.remotes.some((r) => r.name === remote.value))
       remote.value = branches.remotes[0]?.name ?? "";
   } catch (e) {
@@ -81,7 +84,8 @@ onMounted(async () => {
   } finally {
     if (alive) loading.value = false;
   }
-});
+}
+onMounted(loadRemotes);
 
 async function ok() {
   if (!canPull.value) return;
@@ -115,6 +119,9 @@ async function ok() {
         {{ t("common.loading") }}
       </p>
       <p v-if="error" role="alert" class="mt-2 text-xs text-destructive">{{ error }}</p>
+      <Button v-if="error && !repositoryChanged" size="sm" variant="outline" @click="!loading && loadRemotes()">
+        {{ t("empty.retry") }}
+      </Button>
       <p v-if="repositoryChanged" role="alert" class="mt-2 text-xs text-destructive">
         {{ t("syncUi.repositoryChanged") }}
       </p>

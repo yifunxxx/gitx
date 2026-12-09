@@ -21,13 +21,13 @@ beforeEach(() => {
     repoPath: "A",
     branch: { head: "feature/local", upstream: "origin/feature/remote" },
   });
-  mocks.branches.refresh.mockResolvedValue(undefined);
+  mocks.branches.refresh.mockResolvedValue(true);
 });
 
 it("uses the tracking branch immediately and prevents Pull while remotes load", async () => {
-  let ready!: () => void;
+  let ready!: (value: boolean) => void;
   mocks.branches.refresh.mockReturnValue(
-    new Promise<void>((resolve) => {
+    new Promise<boolean>((resolve) => {
       ready = resolve;
     }),
   );
@@ -39,7 +39,7 @@ it("uses the tracking branch immediately and prevents Pull while remotes load", 
   expect(submit.attributes("disabled")).toBeDefined();
   await submit.trigger("click");
   expect(mocks.sync.pull).not.toHaveBeenCalled();
-  ready();
+  ready(true);
   await flushPromises();
   expect(submit.attributes("disabled")).toBeUndefined();
   await submit.trigger("click");
@@ -89,5 +89,27 @@ it("prevents combining squash with a forced merge commit", async () => {
   await boxes[3]!.setValue(false);
   await boxes[2]!.setValue(true);
   expect(boxes[3]!.attributes("disabled")).toBeDefined();
+  wrapper.unmount();
+});
+
+it.each(["superseded", "failed"])("retries a %s remote refresh before enabling Pull", async (mode) => {
+  if (mode === "superseded") mocks.branches.refresh.mockResolvedValueOnce(false);
+  else mocks.branches.refresh.mockRejectedValueOnce(new Error("cannot read remotes"));
+  const wrapper = mount(PullDialog);
+  await flushPromises();
+  const submit = wrapper.findAll("button").find((button) => button.text() === "Pull")!;
+  expect(submit.attributes("disabled")).toBeDefined();
+  expect(wrapper.get('[role="alert"]').text()).toBe(
+    mode === "superseded" ? "merge.branchLoadFailed" : "cannot read remotes",
+  );
+  await submit.trigger("click");
+  expect(mocks.sync.pull).not.toHaveBeenCalled();
+  await wrapper.findAll("button").find((button) => button.text() === "empty.retry")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  await submit.trigger("click");
+  expect(mocks.sync.pull).toHaveBeenCalledWith(expect.objectContaining({
+    remote: "origin", branch: "feature/remote",
+  }));
   wrapper.unmount();
 });
