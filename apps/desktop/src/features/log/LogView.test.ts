@@ -206,6 +206,60 @@ it("clears applied filters and stale drafts in the query sent by the Clear butto
   wrapper.unmount();
 });
 
+it("keeps other filter drafts when removing a chip and only sends them on Apply", async () => {
+  const log = useLogStore();
+  log.setAuthorFilter("applied author");
+  const wrapper = mountDetailsView();
+  await flushPromises();
+  const fields = wrapper.findAll<HTMLInputElement>("input");
+  await fields[0]!.setValue("new message");
+  await fields[2]!.setValue("feature");
+  await fields[3]!.setValue("path with spaces");
+  await wrapper
+    .findAll("button")
+    .find((b) => b.text().includes("log.chipUser"))!
+    .trigger("click");
+  await flushPromises();
+  expect(fields.slice(0, 4).map((field) => field.element.value)).toEqual([
+    "new message",
+    "",
+    "feature",
+    "path with spaces",
+  ]);
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: null,
+    authors: [],
+    revisions: [],
+    paths: [],
+  });
+  await fields[0]!.trigger("keydown.enter");
+  await flushPromises();
+  expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
+    text: "new message",
+    authors: [],
+    revisions: ["feature"],
+    paths: ["path with spaces"],
+  });
+  wrapper.unmount();
+});
+
+it("discards unapplied drafts on Clear and on workspace change", async () => {
+  const wrapper = mountView();
+  await flushPromises();
+  const fields = wrapper.findAll<HTMLInputElement>("input").slice(0, 4);
+  for (const field of fields) await field.setValue("unapplied");
+  await wrapper
+    .findAll("button")
+    .find((b) => b.text() === "log.clear")!
+    .trigger("click");
+  expect(fields.map((field) => field.element.value)).toEqual(["", "", "", ""]);
+  for (const field of fields) await field.setValue("repository A");
+  mocks.ws.repoPath = "B";
+  await flushPromises();
+  expect(fields.map((field) => field.element.value)).toEqual(["", "", "", ""]);
+  wrapper.unmount();
+});
+
 it("restores filter controls on remount and reflects the selected date preset", async () => {
   const log = useLogStore();
   log.setTextFilter("saved filter");

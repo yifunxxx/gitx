@@ -110,10 +110,17 @@ async function waitForAction<T>(operation: Promise<T>, current: () => boolean) {
 
 const ROW_H = 22;
 const textInput = ref<HTMLInputElement | null>(null);
-const textDraft = ref("");
-const authorDraft = ref("");
-const revDraft = ref("");
-const pathDraft = ref("");
+function filterDraft(applied: () => string) {
+  const draft = ref(applied());
+  watch([applied, () => log.filterResetVersion], ([value]) => {
+    draft.value = value;
+  });
+  return draft;
+}
+const textDraft = filterDraft(() => log.filters.text ?? "");
+const authorDraft = filterDraft(() => (log.filters.authors ?? []).join(", "));
+const revDraft = filterDraft(() => (log.filters.revisions ?? []).join(" "));
+const pathDraft = filterDraft(() => (log.filters.paths ?? []).join(" "));
 const datePreset = computed(() =>
   log.filters.since === "24.hours" ? "24h" : log.filters.since === "7.days" ? "7d" : "all",
 );
@@ -558,17 +565,6 @@ function commitOptionAttrs(commit: LogCommit) {
   };
 }
 
-watch(
-  () => log.filters,
-  (filters) => {
-    textDraft.value = filters.text ?? "";
-    authorDraft.value = (filters.authors ?? []).join(", ");
-    revDraft.value = (filters.revisions ?? []).join(" ");
-    pathDraft.value = (filters.paths ?? []).join(" ");
-  },
-  { deep: true, immediate: true },
-);
-
 function displayedSelectionRange(anchor: string, target: string) {
   const { positions, shas } = commitNavigation.value;
   const start = positions.get(anchor)?.orderIndex;
@@ -800,8 +796,10 @@ function onInputEnter(event: KeyboardEvent, action: () => Promise<void>) {
 async function applySearch() {
   log.setTextFilter(textDraft.value);
   log.setAuthorFilter(authorDraft.value);
-  log.setRevisions(revDraft.value.trim() ? [revDraft.value.trim()] : []);
-  log.setPathsFilter(pathDraft.value.trim() ? [pathDraft.value.trim()] : []);
+  revDraft.value = revDraft.value.trim();
+  log.setRevisions(revDraft.value ? [revDraft.value] : []);
+  pathDraft.value = pathDraft.value.trim();
+  log.setPathsFilter(pathDraft.value ? [pathDraft.value] : []);
   await reloadFilters();
 }
 

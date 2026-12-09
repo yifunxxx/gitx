@@ -118,6 +118,7 @@ export const useLogStore = defineStore("log", () => {
     detailsFailure.value?.current() ? detailsFailure.value.message : null,
   );
   const filters = ref<LogFilters>(emptyFilters());
+  const filterResetVersion = ref(0);
   const showGraphOptions = ref(false);
   const compactRefs = ref(true);
   const showTagNames = ref(true);
@@ -245,7 +246,7 @@ export const useLogStore = defineStore("log", () => {
       locating.value = false;
       error.value = null;
       indexStatus.value = null;
-      filters.value = emptyFilters();
+      clearAllFilters();
     },
     { flush: "sync" },
   );
@@ -890,6 +891,7 @@ export const useLogStore = defineStore("log", () => {
 
   function clearAllFilters() {
     filters.value = emptyFilters();
+    filterResetVersion.value++;
   }
 
   async function applyFilters() {
@@ -1108,6 +1110,7 @@ export const useLogStore = defineStore("log", () => {
     detailsLoading,
     detailsError,
     filters,
+    filterResetVersion,
     showGraphOptions,
     compactRefs,
     showTagNames,
