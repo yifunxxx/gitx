@@ -402,3 +402,56 @@ it("shows the saved remote after an initial fetch failure and retries only fetch
   expect(m.remoteAdd).toHaveBeenCalledOnce();
   expect(m.branches.refresh).toHaveBeenCalledTimes(2);
 });
+
+async function openWithFailedFetch() {
+  m.remoteAdd.mockResolvedValueOnce("network offline");
+  m.remoteList.mockResolvedValueOnce([]).mockResolvedValue([remote("backup")]);
+  const opened = await open();
+  await fillAdd(opened.host);
+  await opened.host.get('input[type="checkbox"]').setValue(true);
+  await button(opened.host, "+").trigger("click");
+  await flushPromises();
+  return opened;
+}
+
+it("retries the renamed remote after its initial fetch failed", async () => {
+  const { host } = await openWithFailedFetch();
+  await button(host, "Edit").trigger("click");
+  await host.get('input[aria-label="Remote name"]').setValue("mirror");
+  m.remoteList.mockResolvedValue([remote("mirror")]);
+  await button(host, "Save").trigger("click");
+  await flushPromises();
+  expect(host.get('[role="alert"]').text()).toContain("network offline");
+  await button(host, "Retry Fetch").trigger("click");
+  await flushPromises();
+  expect(m.fetchRun).toHaveBeenCalledExactlyOnceWith({
+    path: "A",
+    remote: "mirror",
+    prune: true,
+    background: false,
+  });
+  expect(host.find('[role="alert"]').exists()).toBe(false);
+});
+
+it.each(["success", "failure"])(
+  "ignores late retry %s after switching repository and reopening",
+  async (outcome) => {
+    const { host } = await openWithFailedFetch();
+    const retry = deferred<void>();
+    m.fetchRun.mockReturnValueOnce(retry.promise);
+    await button(host, "Retry Fetch").trigger("click");
+    m.workspace.repoPath = "B";
+    m.workspace.repoId = "B";
+    await flushPromises();
+    const reopened = await open();
+    const reads = m.remoteList.mock.calls.length;
+    const refreshes = m.branches.refresh.mock.calls.length;
+    if (outcome === "success") retry.resolve();
+    else retry.reject(new Error("old failure"));
+    await flushPromises();
+    expect(useDialogState().value?.id).toBe(reopened.id);
+    expect(m.remoteList).toHaveBeenCalledTimes(reads);
+    expect(m.branches.refresh).toHaveBeenCalledTimes(refreshes);
+    expect(reopened.host.find('[role="alert"]').exists()).toBe(false);
+  },
+);

@@ -186,6 +186,11 @@ async function saveEdit() {
     () => getBackend().remoteEdit(args),
     `Remote ${args.newName} saved`,
     () => {
+      const failure = fetchFailures.value.get(args.name);
+      if (failure !== undefined && args.name !== args.newName) {
+        fetchFailures.value.delete(args.name);
+        fetchFailures.value.set(args.newName, failure);
+      }
       editing.value = null;
     },
   );
