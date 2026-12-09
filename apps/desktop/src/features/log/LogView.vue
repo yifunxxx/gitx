@@ -336,7 +336,7 @@ const graphJumpActions = computed(() => {
   const presentation = graphPresentation.value;
   const source = captureAction();
   const options = presentation.optionsKey;
-  return presentation.collapsed.map((row) =>
+  return presentation.collapsed.map((row, index) =>
     (row?.jumps ?? []).map((jump) => ({
       jump,
       run: async () => {
@@ -352,6 +352,9 @@ const graphJumpActions = computed(() => {
           return;
         const origin = document.activeElement;
         const port = commitListRef.value?.el;
+        const menuOpenerSha = origin?.closest('[role="menu"]')
+          ? presentation.commits[index]?.sha
+          : undefined;
         closeMenus();
         void selectCommit(jump.targetSha);
         await scrollToCommit(
@@ -361,7 +364,10 @@ const graphJumpActions = computed(() => {
           () =>
             document.activeElement === origin ||
             document.activeElement === port ||
-            (!!port && port.contains(document.activeElement)),
+            (menuOpenerSha !== undefined &&
+              document.activeElement instanceof HTMLElement &&
+              port?.contains(document.activeElement) === true &&
+              document.activeElement.dataset.commitSha === menuOpenerSha),
         );
       },
     })),
@@ -717,6 +723,8 @@ async function scrollToCommit(
   if (!source.current() || log.selectedSha !== sha) return;
   const position = commitNavigation.value.positions.get(sha);
   if (!position) return;
+  // Scrolling can recycle the newly focused row before the post-render focus check.
+  if (focus && commitListRef.value?.el?.contains(document.activeElement) && !ownsFocus()) return;
   if (align) commitListRef.value?.scrollToIndex?.(position.rowIndex, align);
   else commitListRef.value?.scrollToIndex?.(position.rowIndex);
   if (focus) {

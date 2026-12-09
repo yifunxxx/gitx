@@ -316,6 +316,17 @@ it("does not steal focus when input focus changes before the jump scroll finishe
   expect(log().selectedSha).toBe("side");
 });
 
+it("keeps a newly focused commit visible when a previous arrow jump finishes", async () => {
+  await create();
+  const other = row("a1").element;
+  capturedArrow()();
+  other.focus();
+  await render();
+  expect(log().selectedSha).toBe("side");
+  expect(port.scrollTop).toBe(0);
+  expect(document.activeElement).toBe(other);
+});
+
 it("does not wait for details before showing the target and preserves a newer selection", async () => {
   await create();
   let resolve!: (v: any) => void;
