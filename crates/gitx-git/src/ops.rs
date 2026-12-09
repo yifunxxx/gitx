@@ -641,7 +641,8 @@ impl GitRunner {
             "log".into(),
             format!("--skip={skip}"),
             format!("--max-count={max}"),
-            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%D%x1e".into(),
+            "-z".into(),
+            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%D".into(),
             "--decorate-refs-exclude=refs/gitx/*".into(),
             "--decorate-refs-exclude=refs/stash".into(),
             "--decorate=short".into(),
@@ -670,16 +671,11 @@ impl GitRunner {
         };
 
         let text = String::from_utf8_lossy(&out.stdout);
+        // Git -z terminates each seven-field record with another NUL, including
+        // records whose final decoration field is empty.
+        let fields: Vec<_> = text.split_terminator('\0').collect();
         let mut commits = Vec::new();
-        for record in text.split('\x1e') {
-            let record = record.trim_matches('\n');
-            if record.is_empty() {
-                continue;
-            }
-            let fields: Vec<&str> = record.split('\0').collect();
-            if fields.len() < 6 {
-                continue;
-            }
+        for fields in fields.chunks_exact(7) {
             let sha = fields[0].to_string();
             let parents = if fields[1].is_empty() {
                 Vec::new()
@@ -689,7 +685,7 @@ impl GitRunner {
                     .map(|s| s.to_string())
                     .collect()
             };
-            let refs = if fields.len() > 6 && !fields[6].is_empty() {
+            let refs = if !fields[6].is_empty() {
                 fields[6]
                     .split(", ")
                     .map(|s| s.trim().to_string())

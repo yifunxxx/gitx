@@ -231,3 +231,37 @@ async fn distinguishes_empty_history_from_invalid_revisions_and_hex_message_sear
             .is_err());
     }
 }
+
+#[tokio::test]
+async fn log_page_preserves_record_separator_in_subject_and_attached_refs() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let subject = "import legacy\u{001e}report";
+    runner
+        .run(
+            GitInvocation::new(cwd, ["commit", "--allow-empty", "-m", subject]),
+            &cancel,
+        )
+        .await
+        .unwrap();
+    runner
+        .run(GitInvocation::new(cwd, ["tag", "legacy-report"]), &cancel)
+        .await
+        .unwrap();
+    let details = runner
+        .log_commit_details(cwd, "HEAD", &cancel)
+        .await
+        .unwrap();
+    let filters = LogFilters::default();
+    let (page, more) = runner.log_page(cwd, 0, 1, &filters, &cancel).await.unwrap();
+    assert!(more);
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].sha, details.sha);
+    assert_eq!(page[0].subject, subject);
+    assert_eq!(page[0].refs, details.refs);
+    assert!(page[0].refs.iter().any(|r| r.contains("legacy-report")));
+    let (next, _) = runner.log_page(cwd, 1, 1, &filters, &cancel).await.unwrap();
+    assert_eq!(page[0].parents, vec![next[0].sha.clone()]);
+}
