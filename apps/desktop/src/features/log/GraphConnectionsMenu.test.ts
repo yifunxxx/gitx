@@ -266,3 +266,17 @@ it("places long submenus within the viewport, flipping left near the right edge"
     maxHeight: 580,
   });
 });
+
+it("keeps the focused connection available when the pointer leaves", async () => {
+  await fixture();
+  await expand();
+  vi.useFakeTimers();
+  pointer(menus()[1]!, "pointerleave");
+  key("End");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(menus()).toHaveLength(2);
+  expect(document.activeElement?.textContent).toContain("sha39");
+  key("Escape");
+  await flushPromises();
+  expect(document.activeElement).toBe(trigger());
+});

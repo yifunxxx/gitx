@@ -43,7 +43,9 @@ function leave(event: PointerEvent) {
   if (event.pointerType === "touch") return;
   clearTimers();
   // The gap between the two panels must not close a submenu in transit.
-  closeTimer = setTimeout(close, 200);
+  closeTimer = setTimeout(() => {
+    if (!surface.value?.el?.contains(document.activeElement)) close();
+  }, 200);
 }
 function enter(event: PointerEvent) {
   if (event.pointerType !== "touch") clearTimers();
