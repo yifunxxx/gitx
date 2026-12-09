@@ -1078,6 +1078,7 @@ impl GitRunner {
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
         let inv = GitInvocation::new(cwd, ["checkout", rev, "--", path])
+            .env("GIT_LITERAL_PATHSPECS", "1")
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
