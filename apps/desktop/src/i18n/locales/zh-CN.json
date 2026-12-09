@@ -283,6 +283,7 @@
     "changedFiles": "更改的文件",
     "loadingDetails": "正在读取提交 {sha} 及文件…",
     "openingChanges": "正在打开提交更改…",
+    "commitDetails": "提交详情",
     "detailsFailed": "无法读取此提交",
     "noChangedFiles": "此提交没有文件变更",
     "selectCommitHint": "选择提交以查看详情",

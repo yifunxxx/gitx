@@ -610,7 +610,11 @@ async function selectCommit(sha: string, multi = false, range = false) {
   }
 }
 
-async function retryCommitDetails() {
+async function retryCommitDetails(event: MouseEvent) {
+  const button = event.currentTarget;
+  if (button instanceof HTMLElement && document.activeElement === button) {
+    button.closest<HTMLElement>("[data-log-details-pane]")?.focus({ preventScroll: true });
+  }
   const source = captureAction();
   try {
     await waitForAction(log.retryDetails(), source.current);
@@ -1485,7 +1489,14 @@ function onCommitContext(sha: string, e: MouseEvent) {
                     />
                   </div>
                 </Pane>
-                <Pane :size="55">
+                <Pane
+                  :size="55"
+                  data-log-details-pane
+                  tabindex="-1"
+                  role="region"
+                  :aria-label="t('log.commitDetails')"
+                  :aria-busy="log.detailsLoading"
+                >
                   <div
                     v-if="log.detailsError"
                     role="alert"

@@ -118,7 +118,7 @@ it("distinguishes pending details from a successful commit with no changed files
 });
 
 it("keeps a readable error and retries without changing the selected range", async () => {
-  const wrapper = mountDetailsView();
+  const wrapper = mountDetailsView(document.body);
   await flushPromises();
   const log = useLogStore();
   log.commits = ["a", "b"].map((sha) => ({
@@ -134,8 +134,19 @@ it("keeps a readable error and retries without changing the selected range", asy
   expect(wrapper.get('[role="alert"]').text()).toContain("missing Git object");
   expect(wrapper.text()).not.toContain("Commit a");
   expect(wrapper.text()).not.toContain("log.noChangedFiles");
-  await wrapper.get('[role="alert"] button').trigger("click");
+  let finish!: (value: ReturnType<typeof commitDetails>) => void;
+  mocks.backend.logCommitDetails.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const retry = wrapper.get<HTMLButtonElement>('[role="alert"] button');
+  retry.element.focus();
+  await retry.trigger("click");
   await flushPromises();
+  expect(log.detailsLoading).toBe(true);
+  expect(document.activeElement?.hasAttribute("data-log-details-pane")).toBe(true);
+  const search = wrapper.get<HTMLInputElement>("input").element;
+  search.focus();
+  finish(commitDetails("b"));
+  await flushPromises();
+  expect(document.activeElement).toBe(search);
   expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   expect(wrapper.text()).toContain("Commit b");
   expect(log.selectedShas).toEqual(["a", "b"]);
