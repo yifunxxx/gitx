@@ -158,3 +158,31 @@ it("requires a successful branch reload after initial loading fails", async () =
   await submit().trigger("click");
   expect(mocks.rewrite.rebase).toHaveBeenCalledOnce();
 });
+
+it("distinguishes loading branches from starting a rebase and restores the form after failure", async () => {
+  const read = deferred<boolean>();
+  mocks.branches.refresh.mockReturnValue(read.promise);
+  wrapper = mount(RebaseDialog);
+  expect(wrapper.get('[role="status"]').text()).toBe("merge.loadingBranches");
+  expect(submit().attributes("disabled")).toBeDefined();
+  read.resolve(true);
+  await flushPromises();
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+  const result = deferred<void>();
+  mocks.rewrite.rebase.mockImplementation(async () => {
+    await result.promise;
+    throw new Error("index locked");
+  });
+  const upstream = wrapper.get("fieldset input");
+  await upstream.setValue("feature/topic");
+  await submit().trigger("click");
+  expect(submit().text()).toBe("merge.startingRebase");
+  expect(submit().attributes("disabled")).toBeDefined();
+  result.resolve();
+  await flushPromises();
+  expect(wrapper.get('[role="alert"]').text()).toContain("index locked");
+  expect(submit().text()).toBe("merge.rebaseTitle");
+  expect(submit().attributes("disabled")).toBeUndefined();
+  expect((upstream.element as HTMLInputElement).value).toBe("feature/topic");
+});

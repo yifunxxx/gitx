@@ -353,6 +353,7 @@
     "startRebasing": "开始变基",
     "rebasePlanHint": "设置提交操作，选中一行后使用上下箭头调整提交顺序。",
     "loadingCommits": "正在加载提交…",
+    "loadingBranches": "正在加载分支…",
     "branchLoadFailed": "未能加载分支列表，请重试。",
     "planLoadFailed": "无法加载变基计划",
     "moveCommitUp": "向上移动选中提交",

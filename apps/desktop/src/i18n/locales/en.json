@@ -353,6 +353,7 @@
     "startRebasing": "Start Rebasing",
     "rebasePlanHint": "Choose commit actions, select a row, and use the arrows to reorder commits.",
     "loadingCommits": "Loading commits…",
+    "loadingBranches": "Loading branches…",
     "branchLoadFailed": "Could not load the branch list. Please retry.",
     "planLoadFailed": "Failed to load the rebase plan",
     "moveCommitUp": "Move selected commit up",

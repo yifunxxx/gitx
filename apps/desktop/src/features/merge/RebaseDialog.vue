@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ const workspace = useWorkspaceStore();
 const { t } = useI18n();
 const dialog = useDialogState();
 const dialogId = dialog.value?.id;
-const { busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const { busy, submitting, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
 
 const upstream = ref("");
 const onto = ref("");
@@ -113,6 +114,10 @@ async function ok() {
       <p class="mt-1 text-xs text-muted-foreground">
         {{ t("merge.currentBranch", { branch: head }) }}
       </p>
+      <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <LoaderCircle class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        {{ t("merge.loadingBranches") }}
+      </p>
       <p v-if="error" role="alert" class="mt-2 text-xs text-destructive">{{ error }}</p>
       <Button
         v-if="error && !loaded"
@@ -187,9 +192,14 @@ async function ok() {
         <Button variant="ghost" size="sm" :disabled="busy" @click="dismiss">{{
           t("common.cancel")
         }}</Button>
-        <Button size="sm" :disabled="!loaded || !valid || loading || busy" @click="ok">{{
-          interactive ? t("merge.editPlan") : t("merge.rebaseTitle")
-        }}</Button>
+        <Button size="sm" :disabled="!loaded || !valid || loading || busy" @click="ok">
+          <LoaderCircle
+            v-if="submitting"
+            class="size-3.5 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t(submitting ? "merge.startingRebase" : interactive ? "merge.editPlan" : "merge.rebaseTitle") }}
+        </Button>
       </div>
     </div>
   </div>
