@@ -94,3 +94,26 @@ it("ignores snapshots returned after the owner was disposed and recovers from er
   mocks.list.mockResolvedValueOnce([]);
   await expect(jobs.refresh()).resolves.toBeUndefined();
 });
+
+it("preserves active rows when notifications arrive for a finished job", async () => {
+  const jobs = useJobsStore();
+  jobs.started({ id: "completed", title: "Finished" }, "native");
+  jobs.started({ id: "active", title: "Active" }, "native");
+  jobs.finished("completed");
+  const activeRows = jobs.running;
+  jobs.progress("completed", { percent: 100 });
+  expect(jobs.running).toBe(activeRows);
+
+  let resolve!: (value: unknown[]) => void;
+  mocks.list.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  const pending = jobs.refresh();
+  jobs.finished("completed");
+  expect(jobs.running).toBe(activeRows);
+  resolve([{ id: "completed", title: "Old snapshot", startedAt: 0 }]);
+  await pending;
+  expect(jobs.running).toBe(activeRows);
+
+  jobs.progress("active", { percent: 75 });
+  expect(jobs.running[0]?.percent).toBe(75);
+  expect(activeRows[0]?.percent).toBeUndefined();
+});
