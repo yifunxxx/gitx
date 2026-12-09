@@ -18,6 +18,7 @@ impl GitRunner {
         let files = self
             .diff_refs_name_status(cwd, base, destination, cancel)
             .await?;
+        let total_files = files.len();
         let limit = limit.clamp(1, 200) as usize;
         let mut out_files = Vec::new();
         for f in files.into_iter().take(limit) {
@@ -56,6 +57,7 @@ impl GitRunner {
         Ok(CombinedDiffResult {
             left: destination.to_owned(),
             right: base.to_owned(),
+            total_files,
             files: out_files,
         })
     }

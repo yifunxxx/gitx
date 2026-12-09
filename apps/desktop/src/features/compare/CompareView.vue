@@ -246,6 +246,18 @@ async function runFileMenu(menu: FileMenu, action: "diff" | "history" | "copy") 
       </Pane>
       <Pane v-if="tab.combined" :size="tab.mode === 'refs' ? 36 : 60">
         <div data-diff-scrollport class="h-full overflow-auto">
+          <p
+            v-if="tab.combined.totalFiles > tab.combined.files.length"
+            role="status"
+            class="border-b px-2 py-2 text-xs text-muted-foreground"
+          >
+            {{
+              t("history.combinedPreviewLimit", {
+                shown: tab.combined.files.length,
+                total: tab.combined.totalFiles,
+              })
+            }}
+          </p>
           <div v-for="f in tab.combined.files" :key="f.path" class="border-b">
             <div class="sticky top-0 bg-muted/80 px-2 py-1 text-[11px] font-medium">
               {{ f.path }}

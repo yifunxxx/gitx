@@ -115,3 +115,30 @@ it("explains skipped oversized text without treating a rename as oversized", asy
   expect(rows[0]?.textContent).toContain(i18n.global.t("diff.tooLarge"));
   expect(rows[1]?.textContent).not.toContain(i18n.global.t("diff.tooLarge"));
 });
+
+it.each([50, 51])(
+  "indicates when the combined preview omits files from a %i-file change",
+  async (total) => {
+    const store = useCompareStore();
+    const files = Array.from({ length: total }, (_, i) => ({
+      path: `file-${i}.txt`,
+      status: "A",
+      origPath: null,
+    }));
+    m.diffRefs.mockResolvedValueOnce({ left: "a", right: "b", files });
+    const tab = (await store.compareVersions("a", "b"))!;
+    const wrapper = view(tab.id);
+    m.diffCombined.mockResolvedValueOnce({
+      left: "b",
+      right: "a",
+      totalFiles: total,
+      files: files.slice(0, 50).map((file) => ({ ...file, hunks: [], binary: false })),
+    });
+    await store.showCombined(tab);
+    await flushPromises();
+    const notice = wrapper.find('[data-diff-scrollport] [role="status"]');
+    expect(notice.exists()).toBe(total > 50);
+    if (total > 50) expect(notice.text()).toContain("50 of 51");
+    expect(tab.files).toHaveLength(total);
+  },
+);

@@ -1060,6 +1060,7 @@
     "comparisonTabTitle": "比较 {left} → {right}",
     "showCombined": "显示合并差异",
     "loadingCombined": "正在加载合并差异…",
+    "combinedPreviewLimit": "组合 Diff 显示 {total} 个变更文件中的前 {shown} 个。可从文件列表打开其余文件。",
     "noFileDifferences": "没有文件差异",
     "showHistory": "显示历史",
     "compare": "比较",

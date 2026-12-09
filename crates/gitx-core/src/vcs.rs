@@ -247,6 +247,7 @@ pub struct CombinedDiffFile {
 pub struct CombinedDiffResult {
     pub left: String,
     pub right: String,
+    pub total_files: usize,
     pub files: Vec<CombinedDiffFile>,
 }
 

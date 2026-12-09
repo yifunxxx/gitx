@@ -1060,6 +1060,7 @@
     "comparisonTabTitle": "Compare {left} → {right}",
     "showCombined": "Show Combined Diff",
     "loadingCombined": "Loading combined diff…",
+    "combinedPreviewLimit": "Showing the first {shown} of {total} changed files. Open other files from the file list.",
     "noFileDifferences": "No file differences",
     "showHistory": "Show History",
     "compare": "Compare",

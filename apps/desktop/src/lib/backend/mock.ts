@@ -1236,6 +1236,7 @@ export const mockBackend: Backend = {
   },
   async diffCombined(req) {
     return {
+      totalFiles: 1,
       left: req.left,
       right: req.right ?? `${req.left}^`,
       files: [

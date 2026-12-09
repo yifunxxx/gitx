@@ -227,6 +227,7 @@ async fn empty_base_limits_and_cancelled_or_invalid_requests_keep_their_contract
         .await
         .unwrap();
     assert_eq!(limited.files.len(), 1);
+    assert_eq!(limited.total_files, 2);
     assert!(runner
         .combined_diff(
             cwd,
