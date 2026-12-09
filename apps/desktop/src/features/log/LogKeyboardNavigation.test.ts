@@ -132,6 +132,27 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it("opens the last selected commit menu without revisiting unrelated commits", async () => {
+    await create(mode);
+    key(row(0), "End");
+    await render();
+    key(row(1999), "a", { ctrlKey: true });
+    await render();
+    const first = log().commits[0]!;
+    const sha = first.sha;
+    const read = vi.fn(() => sha);
+    Object.defineProperty(first, "sha", { configurable: true, get: read });
+    row(1999).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await render();
+    expect(read).not.toHaveBeenCalled();
+    expect(log().selectedShas).toHaveLength(2000);
+    const copy = document.querySelector<HTMLElement>('[role="menuitem"]')!;
+    expect(copy.textContent).toContain("log.copyRevision");
+    copy.click();
+    await render();
+    expect(m.copy).toHaveBeenCalledExactlyOnceWith("c1999");
+  });
+
   it("reuses child relationships when walking back from the last commit", async () => {
     await create(mode);
     const last = log().commits.at(-1)!;

@@ -55,6 +55,7 @@ const {
   fileCtx,
   target,
   fileTarget,
+  currentCommitsBySha,
   selectedFile,
   fileList,
   selectFile,
@@ -117,11 +118,7 @@ const datePreset = computed(() =>
   log.filters.since === "24.hours" ? "24h" : log.filters.since === "7.days" ? "7d" : "all",
 );
 const selectedSet = computed(() => new Set(log.selectedShas));
-const currentCommitsBySha = computed(() => {
-  const bySha = new Map<string, LogCommit>();
-  for (const commit of log.commits) bySha.set(commit.sha, commit);
-  return bySha;
-});
+
 const { parents: parentLinks, pendingParent } = useLogParentLinks(selectCommit, (sha, ownsFocus) =>
   scrollToCommit(sha, "center", true, ownsFocus),
 );
@@ -537,7 +534,7 @@ const referenceLabels = computed(() => {
 });
 const detailReferences = computed(() => {
   if (!log.details || log.details.sha !== log.selectedSha) return [];
-  return log.commits.find((commit) => commit.sha === log.details!.sha)?.refs ?? [];
+  return currentCommitsBySha.value.get(log.details.sha)?.refs ?? [];
 });
 
 function commitOptionAttrs(commit: LogCommit) {
@@ -695,7 +692,7 @@ async function onCommitKeydown(sha: string, event: KeyboardEvent) {
     event.stopPropagation();
     if (!event.repeat && event.currentTarget instanceof HTMLElement) {
       const rect = event.currentTarget.getBoundingClientRect();
-      if (!log.selectedShas.includes(sha)) void selectCommit(sha);
+      if (!selectedSet.value.has(sha)) void selectCommit(sha);
       openContext(sha, rect.left + 8, rect.bottom);
     }
     return;
@@ -921,7 +918,7 @@ function onCommitClick(sha: string, e: MouseEvent) {
 
 function onCommitContext(sha: string, e: MouseEvent) {
   markContextHandled(e);
-  if (!log.selectedShas.includes(sha)) void selectCommit(sha);
+  if (!selectedSet.value.has(sha)) void selectCommit(sha);
   openContext(sha, e.clientX, e.clientY);
 }
 </script>

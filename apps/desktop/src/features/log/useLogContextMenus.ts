@@ -36,6 +36,11 @@ type FileListSource = { id: number; sha: string; files: ChangedFile[]; current: 
 export function useLogContextMenus(partialChanges?: PartialChanges) {
   const { t } = useI18n();
   const log = useLogStore();
+  const currentCommitsBySha = computed(() => {
+    const bySha = new Map<string, LogCommit>();
+    for (const commit of log.commits) bySha.set(commit.sha, commit);
+    return bySha;
+  });
   const compare = useCompareStore();
   const history = useHistoryStore();
   const repoAtRev = useRepoAtRevStore();
@@ -115,7 +120,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
   }
   function snapshot(sha: string): LogMenuTarget | null {
     const source = capture();
-    const commit = log.commits.find((c) => c.sha === sha);
+    const commit = currentCommitsBySha.value.get(sha);
     if (!source.current() || !commit) return null;
     return {
       id: ++serial,
@@ -170,11 +175,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     if (
       rule === "uncommit" &&
       (!menu.isHead ||
-        !log.commits.some(
-          (commit) =>
-            commit.sha === menu.sha &&
-            commit.refs.some((ref) => ref === "HEAD" || ref.startsWith("HEAD -> ")),
-        ))
+        !currentCommitsBySha.value.get(menu.sha)?.refs.some((ref) => ref === "HEAD" || ref.startsWith("HEAD -> ")))
     )
       return false;
     if (
@@ -315,6 +316,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     fileCtx,
     target,
     fileTarget,
+    currentCommitsBySha,
     selectedFile,
     fileList,
     selectFile,
