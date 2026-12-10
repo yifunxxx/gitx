@@ -1120,6 +1120,7 @@
     "useCredentialHelper": "Save with credential helper",
     "storeFailedTitle": "Credentials were not saved",
     "storeFailedBody": "The current operation can retry with this session, but Git may ask again next time. Check your credential helper settings.",
+    "sessionOnlyHint": "The credential helper is disabled in Settings. GitX will use these credentials for this session.",
     "storeHint": "After saving, later fetch / pull / push / Update Project can reuse them without prompting again.",
     "saveAndRetry": "Save and Retry",
     "enterCredentials": "Enter credentials…"

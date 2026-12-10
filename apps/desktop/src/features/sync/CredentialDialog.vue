@@ -36,7 +36,9 @@ const settings = useSettingsStore();
 
 const username = ref(props.username ?? "");
 const password = ref("");
-const storeHelper = ref(settings.settings?.git?.useCredentialHelper ?? true);
+const helperEnabled = computed(() => settings.settings?.git?.useCredentialHelper ?? true);
+const storeHelper = ref(true);
+const persist = computed(() => helperEnabled.value && storeHelper.value);
 const userEl = ref<HTMLInputElement | null>(null);
 const passEl = ref<HTMLInputElement | null>(null);
 const canSubmit = computed(() => !!username.value.trim() && !!password.value);
@@ -61,7 +63,7 @@ function submit(retry: boolean) {
   closeDialog({
     username: username.value.trim(),
     password: password.value,
-    storeHelper: storeHelper.value,
+    storeHelper: persist.value,
     retry,
   } satisfies NonNullable<CredentialDialogResult>);
 }
@@ -145,7 +147,7 @@ function onEscape(event: KeyboardEvent) {
         />
       </label>
 
-      <label class="mt-3 flex items-start gap-2 text-xs">
+      <label v-if="helperEnabled" class="mt-3 flex items-start gap-2 text-xs">
         <input v-model="storeHelper" type="checkbox" class="mt-0.5" />
         <span>
           <span class="font-medium">{{ t("auth.useCredentialHelper") }}</span>
@@ -155,10 +157,12 @@ function onEscape(event: KeyboardEvent) {
         </span>
       </label>
 
+      <p v-else class="mt-3 text-xs text-muted-foreground">{{ t("auth.sessionOnlyHint") }}</p>
+
       <div class="mt-4 flex justify-end gap-2">
         <Button variant="ghost" size="sm" @click="cancel">{{ t("common.cancel") }}</Button>
         <Button size="sm" :disabled="!canSubmit" @click="submit(true)">
-          {{ t("auth.saveAndRetry") }}
+          {{ t(persist ? "auth.saveAndRetry" : "empty.retry") }}
         </Button>
       </div>
     </div>

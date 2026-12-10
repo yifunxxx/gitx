@@ -8,10 +8,11 @@ import { openDialog, useDialogState } from "@/composables/useDialog";
 import { promptCredentials } from "@/composables/useCredentials";
 
 const persistence = vi.hoisted(() => ({
+  helperEnabled: true,
   set: vi.fn(async (_args: unknown) => ({ storedHelper: true })),
 }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => ({ settings: null }) }));
+vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => ({ settings: { git: { useCredentialHelper: persistence.helperEnabled } } }) }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => ({ credentialSessionSet: persistence.set }) }));
 vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => ({ repoPath: "C:/qa-synthetic-repo" }),
@@ -238,6 +239,23 @@ describe("credential persistence boundary with a stub backend", () => {
       expect(persistence.set).not.toHaveBeenCalled();
     },
   );
+
+  it("offers session-only retry when the credential helper is disabled in Settings", async () => {
+    persistence.helperEnabled = false;
+    try {
+      const request = promptCredentials({ url: "https://example.invalid/repo.git" });
+      await flushPromises();
+      expect(host.find('input[type="checkbox"]').exists()).toBe(false);
+      expect(host.text()).toContain("auth.sessionOnlyHint");
+      await host.get('input[type="text"]').setValue("qa-user");
+      await host.get('input[type="password"]').setValue("fake");
+      enter(host.get('input[type="password"]').element);
+      expect(await request).toBe(true);
+      expect(persistence.set).toHaveBeenCalledWith(expect.objectContaining({ storeHelper: false }));
+    } finally {
+      persistence.helperEnabled = true;
+    }
+  });
 
   it("saves once and requests retry after ordinary password Enter", async () => {
     const request = promptCredentials({ url: "https://example.invalid/repo.git" });
