@@ -219,3 +219,19 @@ it("reports a failed refresh even when previously loaded refs remain available",
   expect(await store.refresh()).toBe(true);
   expect(store.error).toBeNull();
 });
+
+it("recognizes only the latest successful refresh even when cached data is identical", async () => {
+  const store = useBranchesStore();
+  await store.refresh();
+  expect(store.hasFreshRefs()).toBe(true);
+  const cached = store.refs;
+  const pending = store.refresh();
+  expect(store.hasFreshRefs()).toBe(false);
+  await pending;
+  expect(store.refs).toBe(cached);
+  expect(store.hasFreshRefs()).toBe(true);
+  mocks.refsList.mockRejectedValueOnce(new Error("read failed"));
+  await store.refresh();
+  expect(store.hasFreshRefs()).toBe(false);
+  expect(store.refs).toBe(cached);
+});

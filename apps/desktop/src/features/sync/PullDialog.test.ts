@@ -5,7 +5,7 @@ import PullDialog from "./PullDialog.vue";
 
 const mocks = vi.hoisted(() => ({
   ws: {} as { repoPath: string; repoId: string; isRepo: boolean; navigation: number; navigationToken(): number; branch: { head: string; upstream: string } | null },
-  branches: { refs: null as { local: { isHead: boolean; name: string; upstream: string | null; upstreamRemote?: string; upstreamBranch?: string }[] } | null, refresh: vi.fn(), error: null, remotes: [{ name: "origin" }] },
+  branches: { loading: false, hasFreshRefs: vi.fn(), refs: null as { local: { isHead: boolean; name: string; upstream: string | null; upstreamRemote?: string; upstreamBranch?: string }[] } | null, refresh: vi.fn(), error: null, remotes: [{ name: "origin" }] },
   sync: { pull: vi.fn(), pulling: false },
   close: vi.fn(),
 }));
@@ -26,7 +26,7 @@ beforeEach(() => {
     navigationToken() { return this.navigation; },
     branch: { head: "feature/local", upstream: "origin/feature/remote" },
   });
-  mocks.branches.refs = null;
+  mocks.branches = reactive({ ...mocks.branches, loading: false, refs: null });
   mocks.branches.remotes = [{ name: "origin" }];
   mocks.branches.refresh.mockResolvedValue(true);
 });
@@ -212,5 +212,23 @@ it.each([
   expect(wrapper.text()).toContain("git pull --progress --no-edit " + remote + " " + branch);
   await wrapper.findAll("button").find((b) => b.text() === "Pull")!.trigger("click");
   expect(mocks.sync.pull).toHaveBeenCalledWith(expect.objectContaining({ remote, branch }));
+  wrapper.unmount();
+});
+
+it.each([true, false])("waits for the replacement refresh to settle (success=%s)", async (success) => {
+  mocks.branches.refresh.mockImplementationOnce(async () => {
+    mocks.branches.loading = true;
+    return false;
+  });
+  const wrapper = mount(PullDialog);
+  await flushPromises();
+  const submit = wrapper.findAll("button").find((button) => button.text() === "Pull")!;
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(submit.attributes("disabled")).toBeDefined();
+  mocks.branches.hasFreshRefs.mockReturnValue(success);
+  mocks.branches.loading = false;
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(!success);
+  expect(submit.attributes("disabled") === undefined).toBe(success);
   wrapper.unmount();
 });

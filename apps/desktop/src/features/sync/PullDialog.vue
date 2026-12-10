@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LoaderCircle } from "@lucide/vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -64,40 +64,54 @@ const preview = computed(() => {
   return `git ${opts.join(" ")}`;
 });
 
+function finishLoad(refreshed: boolean) {
+  if (!source.current() || !loading.value) return;
+  loading.value = false;
+  if (!refreshed) {
+    error.value = branches.error || t("merge.branchLoadFailed");
+    return;
+  }
+  const head = branches.refs?.local.find((entry) => entry.isHead);
+  localUpstream.value = head?.upstreamRemote === ".";
+  if (head?.upstreamRemote && head.upstreamBranch) {
+    if (remote.value === initialRemote && branch.value === initialBranch) {
+      remote.value = head.upstreamRemote;
+      branch.value = head.upstreamBranch;
+    }
+  } else if (!branch.value && head) {
+    const tracking = head.upstream;
+    const trackingRemote = tracking && branches.remotes
+      .map((entry) => entry.name)
+      .filter((name) => tracking.startsWith(name + "/"))
+      .sort((a, b) => b.length - a.length)[0];
+    if (tracking && trackingRemote) {
+      remote.value = trackingRemote;
+      branch.value = tracking.slice(trackingRemote.length + 1);
+    } else {
+      branch.value = head.name;
+    }
+  }
+  if (!(localUpstream.value && remote.value === ".") && !branches.remotes.some((r) => r.name === remote.value))
+    remote.value = branches.remotes[0]?.name ?? "";
+}
+
+// A repository notification can replace the dialog's read before it finishes.
+watch(() => branches.loading, (pending) => {
+  if (!pending) finishLoad(branches.hasFreshRefs());
+}, { flush: "sync" });
+
 async function loadRemotes() {
   if (!source.current()) return;
   loading.value = true;
   error.value = null;
   try {
     const refreshed = await branches.refresh();
-    if (!source.current()) return;
-    if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
-    const head = branches.refs?.local.find((entry) => entry.isHead);
-    localUpstream.value = head?.upstreamRemote === ".";
-    if (head?.upstreamRemote && head.upstreamBranch) {
-      if (remote.value === initialRemote && branch.value === initialBranch) {
-        remote.value = head.upstreamRemote;
-        branch.value = head.upstreamBranch;
-      }
-    } else if (!branch.value && head) {
-      const tracking = head.upstream;
-      const trackingRemote = tracking && branches.remotes
-        .map((entry) => entry.name)
-        .filter((name) => tracking.startsWith(name + "/"))
-        .sort((a, b) => b.length - a.length)[0];
-      if (tracking && trackingRemote) {
-        remote.value = trackingRemote;
-        branch.value = tracking.slice(trackingRemote.length + 1);
-      } else {
-        branch.value = head.name;
-      }
-    }
-    if (!(localUpstream.value && remote.value === ".") && !branches.remotes.some((r) => r.name === remote.value))
-      remote.value = branches.remotes[0]?.name ?? "";
+    if (!branches.loading) finishLoad(refreshed);
   } catch (e) {
-    if (source.current()) error.value = formatErrorMessage(e);
-  } finally {
-    loading.value = false;
+    if (source.current() && loading.value) {
+      error.value = formatErrorMessage(e);
+      loading.value = false;
+    }
   }
 }
 onMounted(loadRemotes);
@@ -130,7 +144,7 @@ async function ok() {
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
     >
       <h2 id="pull-title" class="text-sm font-semibold">Pull</h2>
-      <p v-if="loading" role="status" class="mt-2 text-xs text-muted-foreground">
+      <p v-if="loading && !repositoryChanged" role="status" class="mt-2 text-xs text-muted-foreground">
         {{ t("common.loading") }}
       </p>
       <p v-else-if="sync.pulling" role="status" class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
