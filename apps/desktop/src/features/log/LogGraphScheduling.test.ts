@@ -619,6 +619,32 @@ it.each(["unmount", "repository", "selection"])(
   },
 );
 
+it.each(["flat", "tree"] as const)("releases obsolete %s navigation before a paused layout frame runs", async (mode) => {
+  mocks.ws.generation = 0;
+  mocks.ws.navigationToken = () => mocks.ws.generation;
+  await mountView(mode);
+  const log = useLogStore();
+  log.selectedSha = "tip";
+  const { scrollToCommit } = (wrapper!.vm.$ as unknown as {
+    setupState: { scrollToCommit: (sha: string, align: "center") => Promise<void> };
+  }).setupState;
+  const released = vi.fn();
+  const stale = scrollToCommit("tip", "center").then(released);
+  await flushPromises();
+  expect(frames.size).toBeGreaterThan(0);
+  expect(released).not.toHaveBeenCalled();
+  ++mocks.ws.generation;
+  await flushPromises();
+  expect(released).toHaveBeenCalledOnce();
+  expect(mocks.scroll).not.toHaveBeenCalled();
+
+  log.selectedSha = "tip";
+  const current = scrollToCommit("tip", "center");
+  await renderFrame();
+  await Promise.all([stale, current]);
+  expect(mocks.scroll).toHaveBeenCalledOnce();
+});
+
 it("never carries the previous repository presentation into a newly populated repository", async () => {
   await mountView("flat");
   await renderFrame();
