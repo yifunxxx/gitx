@@ -117,6 +117,7 @@ impl GitRunner {
             {
                 // Accept deletion.
                 let inv = GitInvocation::new(cwd, ["rm", "-f", "--", path])
+                    .env("GIT_LITERAL_PATHSPECS", "1")
                     .kind(OpKind::Write)
                     .git_bin(self.git_bin.clone());
                 self.run(inv, cancel).await?;
@@ -128,6 +129,7 @@ impl GitRunner {
                 ConflictSide::Theirs => "--theirs",
             };
             let inv = GitInvocation::new(cwd, ["checkout", flag, "--", path])
+                .env("GIT_LITERAL_PATHSPECS", "1")
                 .kind(OpKind::Write)
                 .git_bin(self.git_bin.clone());
             match self.run(inv, cancel).await {
@@ -135,12 +137,14 @@ impl GitRunner {
                 Err(e) => {
                     // delete-modify where accepted side is the surviving file may need checkout -f
                     let inv2 = GitInvocation::new(cwd, ["checkout", flag, "-f", "--", path])
+                        .env("GIT_LITERAL_PATHSPECS", "1")
                         .kind(OpKind::Write)
                         .git_bin(self.git_bin.clone());
                     self.run(inv2, cancel).await.map_err(|_| e)?;
                 }
             }
             let inv = GitInvocation::new(cwd, ["add", "--", path])
+                .env("GIT_LITERAL_PATHSPECS", "1")
                 .kind(OpKind::Write)
                 .git_bin(self.git_bin.clone());
             self.run(inv, cancel).await?;
@@ -230,6 +234,7 @@ impl GitRunner {
         std::fs::write(&full, content.as_bytes())
             .map_err(|e| AppError::new(ErrorCode::FsError, format!("write {path}: {e}")))?;
         let inv = GitInvocation::new(cwd, ["add", "--", path])
+            .env("GIT_LITERAL_PATHSPECS", "1")
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
@@ -245,6 +250,7 @@ impl GitRunner {
         let mut args = vec!["add".to_string(), "--".into()];
         args.extend(paths.iter().cloned());
         let inv = GitInvocation::new(cwd, args)
+            .env("GIT_LITERAL_PATHSPECS", "1")
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;

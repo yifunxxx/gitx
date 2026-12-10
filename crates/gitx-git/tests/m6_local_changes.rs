@@ -662,6 +662,45 @@ async fn rm_cached_stop_tracking() {
 }
 
 #[tokio::test]
+async fn rm_cached_treats_selected_files_and_directories_literally() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let paths = [
+        "file[1].txt",
+        "file1.txt",
+        "dir[1]/nested/child",
+        "dir1/nested/child",
+    ];
+    for path in paths {
+        let file = cwd.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, path).unwrap();
+    }
+    git_text(&runner, cwd, &["add", "--", "."]).await;
+    git_text(&runner, cwd, &["commit", "-qm", "Tracked path pairs"]).await;
+    runner
+        .rm_cached(cwd, &["file[1].txt".into(), "dir[1]".into()], &cancel)
+        .await
+        .unwrap();
+
+    let removed = git_text(
+        &runner,
+        cwd,
+        &["diff", "--cached", "--diff-filter=D", "--name-only"],
+    )
+    .await;
+    assert_eq!(
+        removed.lines().collect::<Vec<_>>(),
+        ["dir[1]/nested/child", "file[1].txt"]
+    );
+    for path in paths {
+        assert_eq!(std::fs::read_to_string(cwd.join(path)).unwrap(), path);
+    }
+}
+
+#[tokio::test]
 async fn pathspec_commit_only_selected_file() {
     let repo = FixtureBuilder::new().build("clean").expect("fixture");
     let runner = GitRunner::new("git");

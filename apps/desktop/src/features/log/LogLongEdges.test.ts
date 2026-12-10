@@ -179,6 +179,47 @@ it("navigates a dense connection with Right and Enter, closing both menus", asyn
   expect(document.activeElement).toBe(row("side0").element);
 });
 
+it("identifies every connection by its own commit subject without changing its mouse target", async () => {
+  const commits = denseHistory();
+  for (const c of commits) c.subject = "Subject for " + c.sha;
+  await create(commits);
+  await row("a0").trigger("contextmenu");
+  await render();
+  document.querySelector<HTMLButtonElement>('[aria-haspopup="menu"][role="menuitem"]')!.click();
+  await render();
+  const choices = document.querySelectorAll<HTMLElement>('[role="menu"]')[1]!.querySelectorAll<HTMLButtonElement>("button");
+  const last = choices[choices.length - 1]!;
+  expect(last.textContent).toContain("Subject for side39");
+  expect(last.title).toContain("side39");
+  expect(last.title).toContain("Subject for side39");
+  last.click();
+  await render();
+  expect(log().selectedSha).toBe("side39");
+});
+
+it("names the actual destination on the collapsed arrow and its reverse arrow", async () => {
+  const commits = history();
+  commits.find((commit) => commit.sha === "side")!.subject = "Older target";
+  commits[0]!.subject = "Newer merge";
+  await create(commits);
+  const down = row("a0").get('[data-graph-target="side"]');
+  expect(down.get("title").text()).toBe("log.graphJumpDown:side\nOlder target");
+  await down.trigger("click");
+  await render();
+  expect(log().selectedSha).toBe("side");
+  const up = row("a79").get('[data-graph-target="merge"]');
+  expect(up.get("title").text()).toBe("log.graphJumpUp:merge\nNewer merge");
+});
+
+it.each(["ctrlKey", "metaKey", "shiftKey"])("selects the owning row on %s-click over a connection", async (modifier) => {
+  await create();
+  await row("a0").get('[data-graph-target="side"] rect').trigger("click", { [modifier]: true });
+  await render();
+  expect(log().selectedSha).toBe("a0");
+  expect(log().selectedShas).toEqual(["merge", "a0"]);
+  expect(m.backend.logCommitDetails.mock.calls.some(([request]) => request.sha === "side")).toBe(false);
+});
+
 it("returns from the connection submenu to its trigger then to the original row", async () => {
   await openDenseMenu();
   key(document.activeElement!, "ArrowDown");
@@ -242,14 +283,17 @@ it("defaults to collapsed edges and navigates both ways through the real virtual
   expect(m.backend.logQuery).not.toHaveBeenCalled();
 });
 
-it("offers the same jump in the keyboard row menu", async () => {
-  await create();
+it.each(["Merge feature into main", "  "])("offers a single keyboard jump with subject %j", async (subject) => {
+  const commits = history();
+  commits.find((commit) => commit.sha === "side")!.subject = subject;
+  await create(commits);
   await log().select("a0");
   row("a0").element.focus();
   key(row("a0").element, "F10", { shiftKey: true });
   await render();
   const item = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[1]!;
-  expect(item.textContent).toContain("log.graphJumpDown:side");
+  expect(item.title).toBe(["log.graphJumpDown:side", subject.trim()].filter(Boolean).join("\n"));
+  expect(item.children).toHaveLength(subject.trim() ? 2 : 1);
   key(document.activeElement!, "ArrowDown");
   key(document.activeElement!, "Enter");
   await render();
@@ -390,4 +434,17 @@ it("shows a readable detail failure after the arrow has reached its target and a
   await render();
   expect(log().details?.sha).toBe("side");
   expect(log().detailsError).toBeNull();
+});
+
+it("binds jump handlers only to arrow rows and reuses them across selection changes", async () => {
+  await create();
+  const listener = (sha: string) => row(sha).findComponent(CommitGraphCell).vm.$.vnode.props!.onJump;
+  expect(listener("a1")).toBeUndefined();
+  const arrow = listener("a0");
+  expect(typeof arrow).toBe("function");
+  await row("a1").trigger("contextmenu");
+  await render();
+  expect(log().selectedSha).toBe("a1");
+  expect(listener("a0")).toBe(arrow);
+  expect(listener("a1")).toBeUndefined();
 });

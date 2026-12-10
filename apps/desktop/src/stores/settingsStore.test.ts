@@ -143,3 +143,16 @@ it("restores applied glass after previewing standard appearance or a failed save
   expect(store.appearanceDark).toBe(true);
   expect(document.documentElement.dataset.cornerStyle).toBe("small");
 });
+
+it("applies a queued file mode edit to the preceding saved preferences", async () => {
+  const previous = store.save({ ...store.emptySettings(), locale: "zh-CN" });
+  const edit = store.save((current) => ({
+    ...current,
+    git: { ...current.git, logChangedFilesListMode: "flat" },
+  }));
+  await Promise.all([previous, edit]);
+  expect(backend.settingsSet.mock.calls[1]![0]).toMatchObject({
+    locale: "zh-CN",
+    git: { logChangedFilesListMode: "flat" },
+  });
+});

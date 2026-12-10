@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { handleAuthFailure } from "@/composables/useCredentials";
 import { Button } from "@/components/ui/button";
 import { closeDialog, useDialogState } from "@/composables/useDialog";
+import { useJobsStore } from "@/stores/jobsStore";
 import { getBackend } from "@/lib/backend";
 import { isTauri } from "@/lib/utils";
 import { toast } from "@/composables/useToast";
@@ -16,6 +18,8 @@ const dialog = useDialogState();
 const dialogId = dialog.value?.id;
 const form = ref<HTMLFormElement | null>(null);
 const busy = ref(false);
+const choosingDirectory = ref(false);
+const directoryError = ref("");
 const cancelling = ref(false);
 const error = ref<string | null>(null);
 let generation = 0;
@@ -23,16 +27,31 @@ let alive = true;
 let suggested = "";
 const url = ref("");
 const dir = ref("");
+const parentFieldFocused = ref(false);
 const folderName = ref("");
 const destination = computed(() => cloneDestination(dir.value, folderName.value));
 const shallow = ref(false);
 const depth = ref(1);
+const maxCloneDepth = 2_147_483_647;
+const invalidDepth = computed(() => shallow.value && (
+  !Number.isInteger(depth.value) || depth.value < 1 || depth.value > maxCloneDepth
+));
+const canSubmit = computed(() => !busy.value && !choosingDirectory.value && !!url.value.trim() && !!destination.value && !invalidDepth.value);
 const openAfter = ref(true);
 const urlOk = ref<boolean | null>(null);
-let timer: ReturnType<typeof setTimeout> | null = null;
+let urlCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let cancelTimer: ReturnType<typeof setTimeout> | null = null;
-let activeJobId: string | null = null;
+const activeJobId = ref<string | null>(null);
+const jobs = useJobsStore();
+const activeJob = computed(() => jobs.running.find((job) => job.id === activeJobId.value));
 let cancelRetryDelay = 50;
+
+function invalidateUrlCheck() {
+  ++generation;
+  if (urlCheckTimer !== null) clearTimeout(urlCheckTimer);
+  urlCheckTimer = null;
+  urlOk.value = null;
+}
 
 function suggestDirectory() {
   if (folderName.value && folderName.value !== suggested) return;
@@ -46,7 +65,7 @@ onMounted(async () => {
     try {
       const { homeDir } = await import("@tauri-apps/api/path");
       const home = await homeDir();
-      if (alive && !dir.value) dir.value = home;
+      if (alive && !parentFieldFocused.value && !dir.value) dir.value = home;
     } catch {
       // The destination remains editable if the home directory is unavailable.
     }
@@ -55,21 +74,20 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener("keydown", onEscape);
   alive = false;
-  ++generation;
-  if (timer) clearTimeout(timer);
-  if (busy.value && activeJobId && !cancelling.value) {
+  invalidateUrlCheck();
+  if (busy.value && activeJobId.value && !cancelling.value) {
     cancelling.value = true;
-    void requestCancellation(activeJobId);
+    void requestCancellation(activeJobId.value);
   }
 });
 
 watch(url, (v) => {
-  const gen = ++generation;
-  urlOk.value = null;
-  if (timer) clearTimeout(timer);
+  invalidateUrlCheck();
   suggestDirectory();
-  if (!v.trim()) return;
-  timer = setTimeout(async () => {
+  if (busy.value || !v.trim()) return;
+  const gen = generation;
+  urlCheckTimer = setTimeout(async () => {
+    urlCheckTimer = null;
     try {
       const found = await getBackend().cloneCheckUrl({ url: v.trim() });
       if (alive && gen === generation) urlOk.value = found;
@@ -80,17 +98,22 @@ watch(url, (v) => {
 });
 
 async function browse() {
-  if (isTauri()) {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const selected = await open({ directory: true, multiple: false });
-    if (alive && !busy.value && typeof selected === "string") dir.value = selected;
-  } else {
-    const p = await promptDialog({
-      title: t("clone.directory"),
-      defaultValue: dir.value,
-      allowEmpty: false,
-    });
-    if (alive && !busy.value && p) dir.value = p;
+  if (busy.value || choosingDirectory.value) return;
+  choosingDirectory.value = true;
+  directoryError.value = "";
+  try {
+    const selected = isTauri()
+      ? await (await import("@tauri-apps/plugin-dialog")).open({ directory: true, multiple: false })
+      : await promptDialog({
+          title: t("clone.directory"),
+          defaultValue: dir.value,
+          allowEmpty: false,
+        });
+    if (alive && typeof selected === "string" && selected) dir.value = selected;
+  } catch (err) {
+    if (alive) directoryError.value = formatErrorMessage(err);
+  } finally {
+    choosingDirectory.value = false;
   }
 }
 
@@ -103,7 +126,7 @@ async function cancel() {
   error.value = null;
   cancelRetryDelay = 50;
   cancelling.value = true;
-  if (activeJobId) await requestCancellation(activeJobId);
+  if (activeJobId.value) await requestCancellation(activeJobId.value);
 }
 
 function onEscape(event: KeyboardEvent) {
@@ -124,16 +147,16 @@ function onEscape(event: KeyboardEvent) {
 }
 
 async function requestCancellation(jobId: string) {
-  if (activeJobId !== jobId || !cancelling.value) return;
+  if (activeJobId.value !== jobId || !cancelling.value) return;
   const retry = () => {
-    if (activeJobId !== jobId || !cancelling.value) return;
+    if (activeJobId.value !== jobId || !cancelling.value) return;
     cancelTimer = setTimeout(() => void requestCancellation(jobId), cancelRetryDelay);
     cancelRetryDelay = Math.min(cancelRetryDelay * 2, 1000);
   };
   try {
     if (!(await getBackend().jobCancel(jobId))) retry();
   } catch (err) {
-    if (activeJobId !== jobId) return;
+    if (activeJobId.value !== jobId) return;
     // The cancel IPC can reach Rust before clone_run registers its job. Keep
     // the user's cancellation intent until registration or clone completion.
     if ((err as { code?: string })?.code === "notFound") retry();
@@ -145,13 +168,9 @@ async function requestCancellation(jobId: string) {
 }
 
 async function ok() {
-  if (
-    busy.value ||
-    !url.value.trim() ||
-    !destination.value ||
-    (shallow.value && (!Number.isInteger(depth.value) || depth.value < 1))
-  )
-    return;
+  if (!canSubmit.value) return;
+  invalidateUrlCheck();
+  directoryError.value = "";
   busy.value = true;
   error.value = null;
   cancelling.value = false;
@@ -171,11 +190,11 @@ async function ok() {
   const run = async () => {
     const jobId = crypto.randomUUID();
     cancelRetryDelay = 50;
-    activeJobId = jobId;
+    activeJobId.value = jobId;
     try {
       return await getBackend().cloneRun({ ...request, jobId });
     } finally {
-      if (activeJobId === jobId) activeJobId = null;
+      if (activeJobId.value === jobId) activeJobId.value = null;
       if (cancelTimer) clearTimeout(cancelTimer);
       cancelTimer = null;
     }
@@ -253,13 +272,28 @@ async function ok() {
         <input
           id="clone-directory"
           v-model="dir"
-          :disabled="busy"
+          @focus="parentFieldFocused = true"
+          @input="directoryError = ''"
+          :disabled="busy || choosingDirectory"
+          :aria-describedby="directoryError ? 'clone-directory-error' : undefined"
           class="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm font-mono"
         />
-        <Button type="button" size="sm" variant="outline" :disabled="busy" @click="browse">{{
-          t("clone.browse")
-        }}</Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          :disabled="busy"
+          :aria-disabled="busy || choosingDirectory"
+          :aria-busy="choosingDirectory"
+          @click="browse"
+        >
+          <LoaderCircle v-if="choosingDirectory" aria-hidden="true" class="h-3 w-3 animate-spin motion-reduce:animate-none" />
+          {{ t("clone.browse") }}
+        </Button>
       </div>
+      <p v-if="directoryError" id="clone-directory-error" role="alert" class="mt-1 break-words text-xs text-destructive">
+        {{ directoryError }}
+      </p>
       <label for="clone-folder-name" class="mt-3 block text-[11px] text-muted-foreground">{{
         t("clone.folderName")
       }}</label>
@@ -275,17 +309,26 @@ async function ok() {
         <template v-if="destination">{{ t("clone.destination", { path: destination }) }}</template>
         <template v-else-if="folderName && !validCloneFolderName(folderName)">{{ t("clone.invalidFolderName") }}</template>
       </p>
-      <label class="mt-3 flex items-center gap-2 text-xs">
-        <input v-model="shallow" type="checkbox" :disabled="busy" /> {{ t("clone.shallow") }}
+      <div class="mt-3 flex items-center gap-2 text-xs">
+        <label class="flex items-center gap-2">
+          <input v-model="shallow" type="checkbox" :disabled="busy" /> {{ t("clone.shallow") }}
+        </label>
         <input
           v-model.number="depth"
           type="number"
           min="1"
-          class="h-6 w-16 rounded border bg-background px-1"
+          :max="maxCloneDepth"
+          :required="shallow"
+          class="h-6 w-28 rounded border bg-background px-1"
           :disabled="!shallow || busy"
           :aria-label="t('clone.depth')"
+          :aria-invalid="invalidDepth"
+          :aria-describedby="invalidDepth ? 'clone-depth-error' : undefined"
         />
-      </label>
+      </div>
+      <p v-if="invalidDepth" id="clone-depth-error" class="mt-1 text-xs text-destructive">
+        {{ t("clone.invalidDepth") }}
+      </p>
       <label class="mt-1 flex items-center gap-2 text-xs">
         <input v-model="openAfter" type="checkbox" :disabled="busy" /> {{ t("clone.openAfter") }}
       </label>
@@ -299,6 +342,15 @@ async function ok() {
       <p v-if="busy" role="status" class="mt-3 text-xs text-muted-foreground">
         {{ t(cancelling ? "clone.cancelling" : "clone.running") }}
       </p>
+      <div v-if="busy && !cancelling && activeJob?.percent != null" class="mt-1 text-xs">
+        <span>{{ activeJob.message }} {{ activeJob.percent }}%</span>
+        <progress
+          class="block h-1.5 w-full accent-primary"
+          :value="activeJob.percent"
+          max="100"
+          :aria-label="activeJob.message || t('clone.running')"
+        />
+      </div>
       <div class="mt-4 flex justify-end gap-2">
         <Button
           data-clone-cancel
@@ -309,7 +361,7 @@ async function ok() {
           @click="cancel"
           >{{ t("clone.cancel") }}</Button
         >
-        <Button type="submit" size="sm" :disabled="busy || !url.trim() || !destination">{{
+        <Button type="submit" size="sm" :disabled="!canSubmit">{{
           t("clone.start")
         }}</Button>
       </div>

@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   prompt: vi.fn(),
   open: vi.fn(),
+  saveSettings: vi.fn(),
+  toast: vi.fn(),
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
@@ -32,7 +34,7 @@ vi.mock("@/stores/settingsStore", () => ({
   useSettingsStore: () => ({
     settings: { git: { logListMode: "flat" } },
     emptySettings: () => ({ git: { logListMode: "flat" } }),
-    save: vi.fn(),
+    save: mocks.saveSettings,
   }),
 }));
 vi.mock("@/composables/useConfirm", () => ({
@@ -42,7 +44,7 @@ vi.mock("@/composables/useConfirm", () => ({
 vi.mock("@/composables/useDialog", () => ({ openDialog: mocks.open }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref("en") }) }));
-vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
+vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -72,6 +74,7 @@ const mountDetailsView = (attachTo?: HTMLElement) =>
     attachTo,
     global: {
       stubs: {
+        FileListModeButton: false,
         Splitpanes: { template: "<div><slot /></div>" },
         Pane: { template: "<div><slot /></div>" },
         Tip: { template: "<span><slot /></span>" },
@@ -80,6 +83,34 @@ const mountDetailsView = (attachTo?: HTMLElement) =>
       },
     },
   });
+it("keeps the file mode toggle busy for one save and allows retry after failure", async () => {
+  const wrapper = mountDetailsView();
+  try {
+    await flushPromises();
+    useLogStore().commits = [
+      { ...commitDetails("a"), shortSha: "a", graph: { lane: 0, color: 0, edges: [] } },
+    ];
+    await flushPromises();
+    const button = wrapper.get('button[aria-label="commitTw.listModeToggleTipTree"]');
+    let reject!: (error: Error) => void;
+    mocks.saveSettings.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await button.trigger("click");
+    await button.trigger("click");
+    expect(mocks.saveSettings).toHaveBeenCalledOnce();
+    expect(button.attributes("aria-busy")).toBe("true");
+    expect(button.attributes("aria-pressed")).toBe("true");
+    reject(new Error("disk full"));
+    await flushPromises();
+    expect(mocks.toast).toHaveBeenCalledWith({ title: "settings.saveFailed", description: "disk full" });
+    expect(button.attributes("aria-busy")).toBe("false");
+    await button.trigger("click");
+    await flushPromises();
+    expect(mocks.saveSettings).toHaveBeenCalledTimes(2);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 const commitDetails = (sha: string) => ({
   sha,
   subject: `Commit ${sha}`,
@@ -118,7 +149,7 @@ it("distinguishes pending details from a successful commit with no changed files
 });
 
 it("keeps a readable error and retries without changing the selected range", async () => {
-  const wrapper = mountDetailsView();
+  const wrapper = mountDetailsView(document.body);
   await flushPromises();
   const log = useLogStore();
   log.commits = ["a", "b"].map((sha) => ({
@@ -134,8 +165,19 @@ it("keeps a readable error and retries without changing the selected range", asy
   expect(wrapper.get('[role="alert"]').text()).toContain("missing Git object");
   expect(wrapper.text()).not.toContain("Commit a");
   expect(wrapper.text()).not.toContain("log.noChangedFiles");
-  await wrapper.get('[role="alert"] button').trigger("click");
+  let finish!: (value: ReturnType<typeof commitDetails>) => void;
+  mocks.backend.logCommitDetails.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const retry = wrapper.get<HTMLButtonElement>('[role="alert"] button');
+  retry.element.focus();
+  await retry.trigger("click");
   await flushPromises();
+  expect(log.detailsLoading).toBe(true);
+  expect(document.activeElement?.hasAttribute("data-log-details-pane")).toBe(true);
+  const search = wrapper.get<HTMLInputElement>("input").element;
+  search.focus();
+  finish(commitDetails("b"));
+  await flushPromises();
+  expect(document.activeElement).toBe(search);
   expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   expect(wrapper.text()).toContain("Commit b");
   expect(log.selectedShas).toEqual(["a", "b"]);
@@ -359,9 +401,14 @@ it("keeps a wide graph separate from text and reveals a selected node after manu
   expect(slider.element.value).toBe("250");
   // Both commits have the same lane. Changing the selected SHA must still
   // restore that node after the user panned the graph away from it.
+  const unrelated = log.commits[20]!;
+  const originalSha = unrelated.sha;
+  const readSha = vi.fn(() => originalSha);
+  Object.defineProperty(unrelated, "sha", { configurable: true, get: readSha });
   log.selectedSha = "root-0";
   await flushPromises();
   expect(slider.element.value).toBe("5");
+  expect(readSha).not.toHaveBeenCalled();
   wrapper.unmount();
 });
 

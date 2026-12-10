@@ -112,6 +112,7 @@
     "expand": "展开 {name}"
   },
   "syncUi": {
+    "pulling": "正在拉取更改…",
     "updateMerge": "合并远程更改",
     "updateRebase": "变基到远程分支",
     "updateReset": "重置到远程分支",
@@ -173,6 +174,7 @@
     "openInNewWindow": "开新窗口"
   },
   "actions": {
+    "refreshingStatus": "正在刷新状态…",
     "refreshStatus": "刷新状态",
     "findAction": "查找操作",
     "noActions": "无匹配操作",
@@ -283,6 +285,7 @@
     "changedFiles": "更改的文件",
     "loadingDetails": "正在读取提交 {sha} 及文件…",
     "openingChanges": "正在打开提交更改…",
+    "commitDetails": "提交详情",
     "detailsFailed": "无法读取此提交",
     "noChangedFiles": "此提交没有文件变更",
     "selectCommitHint": "选择提交以查看详情",
@@ -347,9 +350,13 @@
     "editPlan": "编辑计划…",
     "interactiveOptionsHint": "编辑当前分支的提交。切换分支、keep-empty 和 update-refs 选项仅适用于普通变基。",
     "generatedOrderHint": "此模式由 Git 确定顺序，以保留合并结构或自动合并 fixup/squash 提交，暂不支持手动移动。",
+    "startingRebase": "正在启动变基…",
     "startRebasing": "开始变基",
     "rebasePlanHint": "设置提交操作，选中一行后使用上下箭头调整提交顺序。",
     "loadingCommits": "正在加载提交…",
+    "waitingForOperation": "正在等待当前 Git 操作完成…",
+    "loadingBranches": "正在加载分支…",
+    "branchLoadFailed": "未能加载分支列表，请重试。",
     "planLoadFailed": "无法加载变基计划",
     "moveCommitUp": "向上移动选中提交",
     "moveCommitDown": "向下移动选中提交",
@@ -873,7 +880,7 @@
     "float": "浮动",
     "toggleControls": "切换提交控件",
     "viewAs": "显示为",
-    "stageAll": "全部 Stage",
+    "stageAll": "全部暂存",
     "ignored": "已忽略",
     "untrackTitle": "停止跟踪",
     "untrackAlsoIgnore": "同时写入 .gitignore？",
@@ -1113,6 +1120,7 @@
     "useCredentialHelper": "使用 credential helper 保存",
     "storeFailedTitle": "凭据未能保存",
     "storeFailedBody": "本次操作仍会使用当前会话重试，但下次可能再次询问。请检查 credential helper 设置。",
+    "sessionOnlyHint": "设置中已关闭凭据助手，GitX 将仅在本次会话中使用这些凭据。",
     "storeHint": "保存后，后续 fetch / pull / push / 更新项目可自动使用，无需再次输入。",
     "saveAndRetry": "保存并重试",
     "enterCredentials": "输入凭据…"
@@ -1227,6 +1235,14 @@
     "openSettings": "打开设置"
   },
   "clone": {
+    "phases": {
+      "counting": "正在统计对象",
+      "compressing": "正在压缩对象",
+      "receiving": "正在接收对象",
+      "resolving": "正在解析差异",
+      "checkout": "正在更新文件",
+      "filtering": "正在筛选内容"
+    },
     "title": "克隆仓库",
     "url": "仓库地址",
     "directory": "父目录",
@@ -1235,6 +1251,7 @@
     "invalidFolderName": "请输入单个文件夹名称，不要包含路径分隔符或保留字符。",
     "browse": "浏览…",
     "shallow": "浅克隆，深度",
+    "invalidDepth": "请输入 1 至 2,147,483,647 之间的整数。",
     "depth": "克隆深度",
     "openAfter": "克隆后打开仓库",
     "found": "已找到仓库",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Plus, Minus, RefreshCw, ListPlus, List, ListTree, LoaderCircle } from "@lucide/vue";
+import { Plus, Minus, RefreshCw, ListPlus, LoaderCircle } from "@lucide/vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
 import Skeleton from "@/components/common/Skeleton.vue";
@@ -13,7 +13,7 @@ import CommitMessageEditor from "@/features/commit/CommitMessageEditor.vue";
 import RepoStateBanner from "@/features/merge/RepoStateBanner.vue";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useChangesStore, type ChangesSection } from "@/stores/changesStore";
-import { useSettingsStore } from "@/stores/settingsStore";
+import FileListModeButton from "@/components/files/FileListModeButton.vue";
 import { openChangeDiff } from "@/features/commit/openChangeDiff";
 import { focusCommitUi } from "@/features/commit/focusCommitUi";
 import { useLayoutStore } from "@/stores/layoutStore";
@@ -25,7 +25,7 @@ import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 import { useHistoryStore } from "@/stores/historyStore";
 import { toast } from "@/composables/useToast";
 import { confirmDialog, promptDialog } from "@/composables/useConfirm";
-import { getBackend, type ChangesListMode } from "@/lib/backend";
+import { getBackend } from "@/lib/backend";
 import { runAction } from "@/actions";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useWorkspaceOpen } from "@/composables/useWorkspaceOpen";
@@ -36,7 +36,6 @@ import RollbackChangesDialog from "@/features/commit/RollbackChangesDialog.vue";
 import CommitFilesDialog from "@/features/commit/CommitFilesDialog.vue";
 import MoveToChangelistDialog from "@/features/commit/MoveToChangelistDialog.vue";
 import { formatErrorMessage } from "@/lib/errors";
-import { cloneJson } from "@/lib/clone";
 import { commands } from "@/lib/backend/bindings";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isTauri } from "@/lib/utils";
@@ -48,31 +47,12 @@ import { addToVcsPaths } from "@/features/commit/addToVcsPaths";
 const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const changes = useChangesStore();
-const settings = useSettingsStore();
 const layout = useLayoutStore();
 const rewrite = useRewriteStore();
 const stashShelf = useStashShelfStore();
 const files = useFileViewerStore();
 const history = useHistoryStore();
 const { pending: openingWorkspace, enableVcs } = useWorkspaceOpen();
-
-const changesListMode = computed<ChangesListMode>(
-  () => settings.settings?.git?.changesListMode ?? "tree",
-);
-const changesListModeTip = computed(() =>
-  changesListMode.value === "tree"
-    ? t("commitTw.listModeToggleTipTree")
-    : t("commitTw.listModeToggleTipFlat"),
-);
-
-async function toggleChangesListMode() {
-  const next: ChangesListMode = changesListMode.value === "tree" ? "flat" : "tree";
-  const base = cloneJson(settings.settings ?? settings.emptySettings());
-  await settings.save({
-    ...base,
-    git: { ...base.git, changesListMode: next },
-  });
-}
 
 const ctxMenu = ref<{
   open: boolean;
@@ -168,6 +148,13 @@ const ctxShowMoveChangelist = computed(
     (!ctxMenu.value.header || ctxMenu.value.target.paths.length > 0),
 );
 
+const refreshStatusLabel = computed(() =>
+  t(changes.loading ? "actions.refreshingStatus" : "actions.refreshStatus"),
+);
+function refreshStatus() {
+  if (workspace.isRepo && !changes.loading) return changes.refresh();
+}
+
 onMounted(() => {
   if (workspace.isRepo) {
     if (!ownsWorkspaceInitialReads(workspace)) void changes.refresh();
@@ -229,14 +216,45 @@ async function unstageSelected(target = captureSelection()) {
     toast({ title: t("actions.unstage"), description: `${target.paths.length}` });
 }
 
-async function stageAll() {
-  const target = captureSelection([
-    ...changes.unstaged.map((f) => f.path),
-    ...changes.unversioned.map((f) => f.path),
-  ]);
-  if (!target.current() || !target.paths.length) return;
-  await changes.stage(target.paths);
-  if (target.current()) toast({ title: t("commitTw.stageAll") });
+const indexActions = ["stage", "unstage"] as const;
+type SelectionIndexAction = (typeof indexActions)[number];
+type IndexAction = SelectionIndexAction | "stageAll";
+const pendingIndexAction = shallowRef<{ action: IndexAction; current: () => boolean } | null>(null);
+const busyIndexAction = computed(() => pendingIndexAction.value?.current() ? pendingIndexAction.value.action : null);
+const selectionIndexAction = computed<SelectionIndexAction | null>(() => {
+  const section = changes.selectedSection;
+  if (!workspace.isRepo || !changes.stagingMode || !changes.selectedPaths.length) return null;
+  if (section !== "staged" && section !== "unstaged" && section !== "unversioned") return null;
+  const available = new Set(changes.pathsForSection(section));
+  if (!changes.selectedPaths.every(path => available.has(path))) return null;
+  return section === "staged" ? "unstage" : "stage";
+});
+
+const canStageAll = computed(() =>
+  workspace.isRepo && changes.stagingMode && (changes.unstaged.length > 0 || changes.unversioned.length > 0),
+);
+
+async function runToolbarIndexAction(action: IndexAction) {
+  if (busyIndexAction.value) return;
+  if (action === "stageAll" ? !canStageAll.value : selectionIndexAction.value !== action) return;
+  const target = action === "stageAll"
+    ? captureSelection([...changes.unstaged, ...changes.unversioned].map(file => file.path))
+    : captureSelection();
+  if (!target.current()) return;
+  const pending = { action, current: target.current };
+  pendingIndexAction.value = pending;
+  try {
+    if (action === "stage") await stageSelected(target);
+    else if (action === "unstage") await unstageSelected(target);
+    else {
+      await changes.stage(target.paths);
+      if (target.current()) toast({ title: t("commitTw.stageAll") });
+    }
+  } catch (error) {
+    if (target.current()) toast({ title: formatErrorMessage(error) });
+  } finally {
+    if (pendingIndexAction.value === pending) pendingIndexAction.value = null;
+  }
 }
 
 async function newChangelist(target = captureSelection()) {
@@ -589,7 +607,7 @@ async function runCtx(action: string) {
         await copyPath(target, true);
         break;
       case "refresh":
-        await changes.refresh();
+        await refreshStatus();
         break;
     }
   } catch (error) {
@@ -610,39 +628,53 @@ async function runCtx(action: string) {
     <div class="flex h-8 items-center justify-between border-b px-2 text-xs font-medium">
       <span>{{ t("toolWindows.commit") }}</span>
       <div class="flex items-center gap-0.5">
-        <Tip :text="t('actions.refreshStatus')">
-          <Button variant="ghost" size="icon" @click="changes.refresh()">
-            <RefreshCw class="h-3.5 w-3.5" />
-          </Button>
-        </Tip>
-        <Tip :text="changesListModeTip">
+        <Tip :text="refreshStatusLabel">
           <Button
             variant="ghost"
             size="icon"
-            :aria-label="changesListModeTip"
-            :aria-pressed="changesListMode === 'tree'"
-            @click="toggleChangesListMode"
+            :aria-label="refreshStatusLabel"
+            :aria-busy="changes.loading"
+            :aria-disabled="changes.loading || !workspace.isRepo"
+            :disabled="!workspace.isRepo"
+            @click="refreshStatus"
           >
-            <ListTree v-if="changesListMode === 'tree'" class="h-3.5 w-3.5" />
-            <List v-else class="h-3.5 w-3.5" />
+            <RefreshCw
+              aria-hidden="true"
+              class="h-3.5 w-3.5"
+              :class="{ 'animate-spin motion-reduce:animate-none': changes.loading }"
+            />
           </Button>
         </Tip>
+        <FileListModeButton preference="changesListMode" />
         <!-- Show Diff removed (GIT-38): left-click already opens Diff. -->
         <template v-if="changes.stagingMode">
-          <Tip :text="t('actions.stage')">
-            <Button variant="ghost" size="icon" @click="stageSelected()">
-              <Plus class="h-3.5 w-3.5" />
-            </Button>
-          </Tip>
-          <Tip :text="t('actions.unstage')">
-            <Button variant="ghost" size="icon" @click="unstageSelected()">
-              <Minus class="h-3.5 w-3.5" />
+          <Tip v-for="action in indexActions" :key="action" :text="t(`actions.${action}`)">
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="t(`actions.${action}`)"
+              :aria-busy="busyIndexAction === action"
+              :aria-disabled="!!busyIndexAction || selectionIndexAction !== action"
+              :disabled="selectionIndexAction !== action && busyIndexAction !== action"
+              @click="runToolbarIndexAction(action)"
+            >
+              <LoaderCircle v-if="busyIndexAction === action" aria-hidden="true" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+              <Plus v-else-if="action === 'stage'" aria-hidden="true" class="h-3.5 w-3.5" />
+              <Minus v-else aria-hidden="true" class="h-3.5 w-3.5" />
             </Button>
           </Tip>
           <Tip :text="t('commitTw.stageAll')">
-            <Button variant="ghost" size="xs" @click="stageAll">{{
-              t("commitTw.stageAll")
-            }}</Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              :disabled="!canStageAll && busyIndexAction !== 'stageAll'"
+              :aria-disabled="!!busyIndexAction || !canStageAll"
+              :aria-busy="busyIndexAction === 'stageAll'"
+              @click="runToolbarIndexAction('stageAll')"
+            >
+              <LoaderCircle v-if="busyIndexAction === 'stageAll'" aria-hidden="true" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+              {{ t("commitTw.stageAll") }}
+            </Button>
           </Tip>
         </template>
         <template v-else>
@@ -682,7 +714,7 @@ async function runCtx(action: string) {
       </Button>
     </EmptyState>
     <ErrorState v-else-if="changes.error" :message="t('empty.statusFailed')" :title="changes.error">
-      <Button size="sm" variant="outline" @click="changes.refresh()">{{ t("empty.retry") }}</Button>
+      <Button size="sm" variant="outline" @click="refreshStatus">{{ t("empty.retry") }}</Button>
     </ErrorState>
     <template v-else>
       <RepoStateBanner />
@@ -922,6 +954,7 @@ async function runCtx(action: string) {
         role="menuitem"
         type="button"
         class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+        :disabled="changes.loading || !workspace.isRepo"
         @click="runCtx('refresh')"
       >
         {{ t("actions.refreshStatus") }}

@@ -14,7 +14,7 @@ vi.mock("@/lib/utils", async (original) => ({
   isTauri: () => true,
 }));
 vi.mock("@/stores/consoleStore", () => ({ useConsoleStore: () => ({ append: vi.fn() }) }));
-vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
+vi.mock("@/i18n", () => ({ i18n: { global: { te: (key: string) => key === "clone.phases.receiving", t: (key: string) => key } } }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 const Host = defineComponent({
@@ -163,4 +163,31 @@ it("does not inherit cancelled progress after a completed id is reused", async (
   expect(jobs.running[0]?.percent).toBeUndefined();
   expect(jobs.running[0]?.message).toBeUndefined();
   expect(jobs.running[0]?.cancelling).toBeUndefined();
+});
+
+it("keeps omitted progress fields and honors explicit resets in the popup", async () => {
+  const jobs = await open();
+  emit("started", native);
+  emit("progress", { id: "clone", percent: 42, message: "Receiving objects" });
+  emit("progress", { id: "clone", phase: "Resolving deltas" });
+  await nextTick();
+  expect(document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("42");
+  expect(jobs.running[0]?.message).toBe("Resolving deltas");
+
+  emit("progress", { id: "clone", percent: 0 });
+  await nextTick();
+  expect(document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("0");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Resolving deltas");
+
+  emit("progress", { id: "clone", percent: null, message: "" });
+  await nextTick();
+  expect(document.querySelector('[role="progressbar"]')).toBeNull();
+  expect(jobs.running[0]?.message).toBe("");
+});
+
+it("maps a native clone phase to the localized job detail", async () => {
+  const jobs = await open();
+  emit("started", native);
+  emit("progress", { id: "clone", clonePhase: "receiving", percent: 12 });
+  expect(jobs.running[0]).toMatchObject({ percent: 12, message: "clone.phases.receiving" });
 });

@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { closeDialog, useDialogStack, useDialogState } from "@/composables/useDialog";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useRewriteStore } from "@/stores/rewriteStore";
@@ -17,6 +17,13 @@ export function useRewriteDialog() {
   const busy = computed(() => working.value || rewrite.busy);
   const error = ref<string | null>(null);
   const current = () => source.current() && dialog.value?.id === dialogId;
+  function loadWhenReady(load: () => Promise<void>) {
+    onMounted(() => {
+      const ready = () => current() && !busy.value;
+      if (ready()) void load();
+      else watch(ready, () => void load(), { once: true });
+    });
+  }
   function dismiss() {
     if (current() && !busy.value) closeDialog(false, dialogId);
   }
@@ -42,5 +49,5 @@ export function useRewriteDialog() {
       working.value = false;
     }
   }
-  return { path: source.path, busy, error, current, dismiss, onEscape, showError, submit };
+  return { path: source.path, submitting: working, busy, error, current, loadWhenReady, dismiss, onEscape, showError, submit };
 }

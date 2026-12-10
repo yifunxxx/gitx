@@ -89,10 +89,16 @@ export const useSettingsStore = defineStore("settings", () => {
     watchSystemTheme();
   }
 
-  function save(next: AppSettings) {
-    const plain = cloneJson(next);
+  function save(next: AppSettings | ((current: AppSettings) => AppSettings)) {
+    // Snapshot full drafts immediately. Apply partial edits to the last successful
+    // save when they reach the front of the queue.
+    const draft = typeof next === "function" ? next : cloneJson(next);
     const result = saveQueue.then(async () => {
-      settings.value = await getBackend().settingsSet(plain);
+      const backend = getBackend();
+      const plain = typeof draft === "function"
+        ? draft(cloneJson(settings.value ?? await backend.settingsGet()))
+        : draft;
+      settings.value = await backend.settingsSet(plain);
       renderAppearance();
       return settings.value;
     });

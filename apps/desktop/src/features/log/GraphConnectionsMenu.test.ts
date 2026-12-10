@@ -19,9 +19,13 @@ const actions = ref(
       lane,
       color: lane,
       direction: "down" as const,
+      targetSubject: "",
       targetSha: `sha${lane}`,
       targetLabel: `sha${lane}`,
     },
+    label: `log.graphJumpDown:sha${lane}`,
+    title: `log.graphJumpDown:sha${lane}`,
+    subject: "",
     run: vi.fn(async () => {}),
   })),
 );

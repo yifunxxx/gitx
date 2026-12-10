@@ -77,6 +77,66 @@ it("keeps loaded details and files visible when the focused commit is clicked ag
   expect(m.backend.logChangedFiles).toHaveBeenCalledOnce();
 });
 
+it("dispatches only the latest selection when several arrive before the native reads start", async () => {
+  const log = useLogStore();
+  const begin = vi.spyOn(useJobsStore(), "begin");
+  await Promise.all(["a", "b", "c", "c"].map((sha) => log.select(sha)));
+  expect(m.backend.logCommitDetails).toHaveBeenCalledExactlyOnceWith({ path: "A", sha: "c" });
+  expect(m.backend.logChangedFiles).toHaveBeenCalledExactlyOnceWith({ path: "A", sha: "c" });
+  expect(begin).toHaveBeenCalledOnce();
+  expect(log.details?.sha).toBe("c");
+  expect(useJobsStore().count).toBe(0);
+});
+
+it("skips intermediate selections during a burst without blocking the final read on old jobs", async () => {
+  vi.useFakeTimers();
+  try {
+    const first = deferred();
+    const second = deferred();
+    m.backend.logChangedFiles.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const log = useLogStore();
+    const a = log.select("a");
+    await Promise.resolve();
+    const b = log.select("b");
+    await Promise.resolve();
+    expect(useJobsStore().count).toBe(2);
+    const skipped = log.select("c");
+    await vi.advanceTimersByTimeAsync(10);
+    const latest = log.select("a");
+    expect(log.selectedSha).toBe("a");
+    expect(log.detailsLoading).toBe(true);
+    await vi.runAllTimersAsync();
+    await latest;
+    expect(m.backend.logCommitDetails.mock.calls.map(([req]) => req.sha)).toEqual(["a", "b", "a"]);
+    expect(m.backend.logChangedFiles.mock.calls.map(([req]) => req.sha)).toEqual(["a", "b", "a"]);
+    expect(log.details?.sha).toBe("a");
+    // A deliberate click dispatches immediately even while the first two jobs are slow.
+    await vi.advanceTimersByTimeAsync(100);
+    await log.select("c");
+    expect(log.details?.sha).toBe("c");
+    first.resolve([]);
+    second.resolve([]);
+    await Promise.all([a, b, skipped]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useJobsStore().count).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("skips both queued detail reads if the workspace changes before dispatch", async () => {
+  const log = useLogStore();
+  const begin = vi.spyOn(useJobsStore(), "begin");
+  const request = log.select("a");
+  m.ws.repoPath = "B";
+  await request;
+  await vi.waitFor(() => expect(useJobsStore().count).toBe(0));
+  expect(m.backend.logCommitDetails).not.toHaveBeenCalled();
+  expect(m.backend.logChangedFiles).not.toHaveBeenCalled();
+  expect(begin).not.toHaveBeenCalled();
+  expect(log.details).toBeNull();
+});
+
 it("shares a pending read and one queue entry across repeated selections", async () => {
   const pending = deferred();
   m.backend.logCommitDetails.mockReturnValue(pending.promise);
@@ -197,6 +257,7 @@ it.each([false, true])(
     const old = deferred();
     if (pending) m.backend.logCommitDetails.mockReturnValueOnce(old.promise);
     const first = log.select("a");
+    await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
     if (!pending) await first;
     m.ws.generation++;
     await log.select("a");
@@ -213,6 +274,7 @@ it("starts a new read after A to B to A and ignores the earlier shared request",
   m.backend.logCommitDetails.mockReturnValueOnce(old.promise);
   const first = log.select("a");
   const repeated = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   await log.select("b");
   await log.select("a");
   old.resolve({ ...row("a"), subject: "stale" });
@@ -230,6 +292,7 @@ it("keeps a newer selection and its job when a shared old read finishes", async 
   );
   const first = log.select("a");
   const repeated = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   const second = log.select("b");
   old.reject(new Error("old error"));
   await Promise.all([first, repeated]);
@@ -250,6 +313,7 @@ it.each(["deselect", "repository", "reload", "dispose"])(
     m.backend.logCommitDetails.mockReturnValue(pending.promise);
     const first = log.select("a");
     const repeated = log.select("a");
+    await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
     if (change === "deselect") await log.select("a", true);
     else if (change === "repository") m.ws.repoPath = "B";
     else if (change === "dispose") log.$dispose();

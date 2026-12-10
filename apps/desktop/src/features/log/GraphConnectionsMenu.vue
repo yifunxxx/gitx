@@ -4,7 +4,13 @@ import { useI18n } from "vue-i18n";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import type { GraphJump } from "./longGraphEdges";
 
-type ConnectionAction = { jump: GraphJump; run: () => Promise<void> };
+type ConnectionAction = {
+  jump: GraphJump;
+  run: () => Promise<void>;
+  label: string;
+  subject: string;
+  title: string;
+};
 const props = defineProps<{ actions: ConnectionAction[]; disabled: boolean }>();
 const emit = defineEmits<{ select: [action: ConnectionAction] }>();
 const { t } = useI18n();
@@ -82,11 +88,6 @@ onBeforeUnmount(() => {
   clearTimers();
   document.removeEventListener("focusin", onFocus);
 });
-function title(jump: GraphJump) {
-  return t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
-    sha: jump.targetLabel,
-  });
-}
 </script>
 
 <template>
@@ -116,7 +117,7 @@ function title(jump: GraphJump) {
     :anchor-x="0"
     :anchor-y="0"
     :width="280"
-    :estimated-height="actions.length * 32 + 8"
+    :estimated-height="actions.reduce((height, action) => height + (action.subject ? 48 : 32), 8)"
     min-width-class="min-w-0"
     :label="t('log.graphFollowConnections', { count: actions.length })"
     :panel-id="id"
@@ -131,13 +132,14 @@ function title(jump: GraphJump) {
       type="button"
       role="menuitem"
       :disabled="disabled"
-      :title="title(action.jump)"
+      :title="action.title"
       class="block w-full truncate rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
       @keydown.capture="keyboardNavigation = true"
       @pointermove="trackPointer"
       @click="emit('select', action)"
     >
-      {{ title(action.jump) }}
+      <span class="block truncate">{{ action.label }}</span>
+      <span v-if="action.subject" class="block truncate text-xs text-muted-foreground">{{ action.subject }}</span>
     </button>
   </ContextMenuSurface>
 </template>

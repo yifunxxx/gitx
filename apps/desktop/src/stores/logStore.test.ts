@@ -106,6 +106,7 @@ describe("log request lifetime and selection", () => {
     mocks.backend.logCommitDetails.mockReturnValueOnce(pending.promise);
     const log = useLogStore();
     const first = log.select("A");
+    await vi.waitFor(() => expect(mocks.backend.logCommitDetails).toHaveBeenCalledOnce());
     await log.select("B");
     await log.select("A");
     pending.resolve(details("A", "stale"));

@@ -112,6 +112,7 @@
     "expand": "Expand {name}"
   },
   "syncUi": {
+    "pulling": "Pulling changes…",
     "updateMerge": "Merge remote changes",
     "updateRebase": "Rebase onto remote branch",
     "updateReset": "Reset to remote branch",
@@ -173,6 +174,7 @@
     "openInNewWindow": "New window"
   },
   "actions": {
+    "refreshingStatus": "Refreshing status…",
     "refreshStatus": "Refresh Status",
     "findAction": "Find Action",
     "noActions": "No actions",
@@ -283,6 +285,7 @@
     "changedFiles": "Changed Files",
     "loadingDetails": "Reading commit {sha} and files…",
     "openingChanges": "Opening commit changes…",
+    "commitDetails": "Commit details",
     "detailsFailed": "Could not read this commit",
     "noChangedFiles": "This commit has no changed files",
     "selectCommitHint": "Select a commit to view its details",
@@ -347,9 +350,13 @@
     "editPlan": "Edit plan…",
     "interactiveOptionsHint": "Edit commits on the current branch. Switching branches, keep-empty and update-refs are available in ordinary rebase only.",
     "generatedOrderHint": "Git determines the order to preserve merges or apply autosquash. Manual movement is unavailable in this mode.",
+    "startingRebase": "Starting rebase…",
     "startRebasing": "Start Rebasing",
     "rebasePlanHint": "Choose commit actions, select a row, and use the arrows to reorder commits.",
     "loadingCommits": "Loading commits…",
+    "waitingForOperation": "Waiting for the current Git operation to finish…",
+    "loadingBranches": "Loading branches…",
+    "branchLoadFailed": "Could not load the branch list. Please retry.",
     "planLoadFailed": "Failed to load the rebase plan",
     "moveCommitUp": "Move selected commit up",
     "moveCommitDown": "Move selected commit down",
@@ -1113,6 +1120,7 @@
     "useCredentialHelper": "Save with credential helper",
     "storeFailedTitle": "Credentials were not saved",
     "storeFailedBody": "The current operation can retry with this session, but Git may ask again next time. Check your credential helper settings.",
+    "sessionOnlyHint": "The credential helper is disabled in Settings. GitX will use these credentials for this session.",
     "storeHint": "After saving, later fetch / pull / push / Update Project can reuse them without prompting again.",
     "saveAndRetry": "Save and Retry",
     "enterCredentials": "Enter credentials…"
@@ -1227,6 +1235,14 @@
     "openSettings": "Open Settings"
   },
   "clone": {
+    "phases": {
+      "counting": "Counting objects",
+      "compressing": "Compressing objects",
+      "receiving": "Receiving objects",
+      "resolving": "Resolving deltas",
+      "checkout": "Updating files",
+      "filtering": "Filtering content"
+    },
     "title": "Clone Repository",
     "url": "Repository URL",
     "directory": "Parent directory",
@@ -1235,6 +1251,7 @@
     "invalidFolderName": "Enter a single folder name without path separators or reserved characters.",
     "browse": "Browse…",
     "shallow": "Shallow clone, depth",
+    "invalidDepth": "Enter a whole number from 1 to 2,147,483,647.",
     "depth": "Clone depth",
     "openAfter": "Open repository after cloning",
     "found": "Repository found",

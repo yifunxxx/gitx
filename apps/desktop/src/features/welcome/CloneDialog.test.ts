@@ -1,3 +1,4 @@
+import { useJobsStore } from "@/stores/jobsStore";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import CloneDialog from "./CloneDialog.vue";
@@ -14,6 +15,11 @@ const mocks = vi.hoisted(() => ({
   directoryPicker: vi.fn(),
   home: vi.fn(),
 }));
+vi.mock("@/stores/jobsStore", async () => {
+  const { reactive } = await import("vue");
+  const store = reactive({ running: [] as Array<{ id: string; percent?: number; message?: string }> });
+  return { useJobsStore: () => store };
+});
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks }));
 vi.mock("@/lib/utils", async (original) => ({ ...(await original<any>()), isTauri: mocks.native }));
@@ -37,6 +43,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 beforeEach(() => {
+  useJobsStore().running.length = 0;
   vi.resetAllMocks();
   vi.useFakeTimers();
   mocks.jobCancel.mockResolvedValue(true);
@@ -139,6 +146,38 @@ it("submits only once while the first clone is pending", async () => {
   expect(mocks.close).toHaveBeenCalledWith("C:/qa/clone", 23);
 });
 
+it("drops a scheduled URL probe when the user starts cloning immediately", async () => {
+  const pending = deferred<{ path: string }>();
+  mocks.cloneRun.mockReturnValue(pending.promise);
+  const wrapper = await start();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(mocks.cloneCheckUrl).not.toHaveBeenCalled();
+  expect(wrapper.text()).toContain("clone.running");
+  pending.resolve({ path: "C:/qa/clone" });
+  await flushPromises();
+});
+
+it("ignores a probe that finishes after submission but checks a newly edited URL", async () => {
+  const check = deferred<boolean>();
+  const clone = deferred<{ path: string }>();
+  mocks.cloneCheckUrl.mockReturnValueOnce(check.promise).mockResolvedValueOnce(true);
+  mocks.cloneRun.mockReturnValue(clone.promise);
+  const wrapper = mount(CloneDialog);
+  await wrapper.get("#clone-url").setValue("https://example.test/one");
+  await wrapper.get("#clone-directory").setValue("C:/qa");
+  await vi.advanceTimersByTimeAsync(600);
+  await submit(wrapper);
+  clone.reject(new Error("clone error"));
+  await flushPromises();
+  check.resolve(false);
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("clone.checkFailed");
+  expect(wrapper.get('[role="alert"]').text()).toContain("clone error");
+  await wrapper.get("#clone-url").setValue("https://example.test/two");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(wrapper.text()).toContain("clone.found");
+});
+
 it("ignores stale URL checks and clears a scheduled check on unmount", async () => {
   const older = deferred<boolean>();
   const newer = deferred<boolean>();
@@ -195,6 +234,34 @@ it("backs off pending cancellation and stops retries after an unmounted clone se
   await vi.advanceTimersByTimeAsync(5000);
   expect(mocks.jobCancel).toHaveBeenCalledTimes(count);
   expect(mocks.close).not.toHaveBeenCalled();
+});
+
+it("explains invalid shallow depths and re-enables a valid or full clone", async () => {
+  const wrapper = mount(CloneDialog);
+  await wrapper.get("#clone-url").setValue("https://host/repo.git");
+  await wrapper.get("#clone-directory").setValue("C:/qa");
+  const shallow = wrapper.get('input[type="checkbox"]');
+  const field = wrapper.get('input[type="number"]');
+  const startButton = wrapper.get<HTMLButtonElement>('button[type="submit"]');
+  await shallow.setValue(true);
+  for (const value of ["", "0", "1.5", "2147483648", "4294967296"]) {
+    await field.setValue(value);
+    expect(startButton.element.disabled).toBe(true);
+    expect(field.attributes("aria-invalid")).toBe("true");
+    expect(wrapper.get("#clone-depth-error").text()).toBe("clone.invalidDepth");
+    await submit(wrapper);
+    expect(mocks.cloneRun).not.toHaveBeenCalled();
+  }
+  await field.setValue("2147483647");
+  expect(startButton.element.disabled).toBe(false);
+  expect(wrapper.find("#clone-depth-error").exists()).toBe(false);
+  await field.setValue("");
+  await shallow.setValue(false);
+  expect(startButton.element.disabled).toBe(false);
+  expect(wrapper.find("#clone-depth-error").exists()).toBe(false);
+  mocks.cloneRun.mockResolvedValue({ path: "C:/qa/repo" });
+  await submit(wrapper);
+  expect(mocks.cloneRun).toHaveBeenCalledWith(expect.objectContaining({ depth: null }));
 });
 
 it("honors the open-after checkbox and validates whole positive depths", async () => {
@@ -267,6 +334,56 @@ it("never submits an invalid child name that could escape the parent directory",
   expect(mocks.cloneRun).not.toHaveBeenCalled();
 });
 
+it.each(["untouched", "focused", "cleared"])("respects a %s parent field when the default arrives", async (state) => {
+  mocks.native.mockReturnValue(true);
+  const home = deferred<string>();
+  mocks.home.mockReturnValue(home.promise);
+  const wrapper = mount(CloneDialog);
+  const parent = wrapper.get<HTMLInputElement>("#clone-directory");
+  if (state !== "untouched") await parent.trigger("focus");
+  if (state === "cleared") {
+    await parent.setValue("C:/edited");
+    await parent.setValue("");
+    await parent.trigger("blur");
+  }
+  home.resolve("C:/default");
+  await flushPromises();
+  expect(parent.element.value).toBe(state === "untouched" ? "C:/default" : "");
+});
+
+it.each([true, false])("handles a pending or failed directory picker and permits retry (native=%s)", async (native) => {
+  mocks.native.mockReturnValue(native);
+  const picker = native ? mocks.directoryPicker : mocks.prompt;
+  const first = deferred<string | null>();
+  picker.mockReturnValueOnce(first.promise).mockResolvedValueOnce(null).mockResolvedValueOnce("C:/chosen");
+  const wrapper = mount(CloneDialog);
+  await wrapper.get("#clone-url").setValue("https://host/project.git");
+  const parent = wrapper.get<HTMLInputElement>("#clone-directory");
+  await parent.setValue("C:/original");
+  const browse = wrapper.findAll("button").find((b) => b.text() === "clone.browse")!;
+  const submitButton = wrapper.get<HTMLButtonElement>('button[type="submit"]');
+  await browse.trigger("click");
+  await browse.trigger("click");
+  await flushPromises();
+  expect(picker).toHaveBeenCalledTimes(1);
+  expect(browse.attributes("aria-busy")).toBe("true");
+  expect(submitButton.element.disabled).toBe(true);
+  await submit(wrapper);
+  expect(mocks.cloneRun).not.toHaveBeenCalled();
+  first.reject(new Error("Directory picker unavailable"));
+  await flushPromises();
+  expect(wrapper.get('[role="alert"]').text()).toContain("Directory picker unavailable");
+  expect(parent.element.value).toBe("C:/original");
+  expect(submitButton.element.disabled).toBe(false);
+  await browse.trigger("click");
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(parent.element.value).toBe("C:/original");
+  await browse.trigger("click");
+  await flushPromises();
+  expect(parent.element.value).toBe("C:/chosen");
+});
+
 it("treats the native directory picker as the parent and ignores a late home lookup", async () => {
   mocks.native.mockReturnValue(true);
   const home = deferred<string>();
@@ -282,4 +399,23 @@ it("treats the native directory picker as the parent and ignores a late home loo
   expect(wrapper.get<HTMLInputElement>("#clone-directory").element.value).toBe("E:\\IDEAproject");
   await submit(wrapper);
   expect(mocks.cloneRun).toHaveBeenCalledWith(expect.objectContaining({ dir: "E:\\IDEAproject\\diss" }));
+});
+
+it("shows the current attempt's phase progress and gives cancelling priority", async () => {
+  const pending = deferred<{ path: string }>();
+  mocks.cloneRun.mockReturnValue(pending.promise);
+  const wrapper = await start();
+  const id = mocks.cloneRun.mock.calls[0]![0].jobId;
+  const jobs = useJobsStore();
+  jobs.running.push({ id: "other", title: "Clone", startedAt: 0, percent: 100 });
+  await flushPromises();
+  expect(wrapper.find("progress").exists()).toBe(false);
+  jobs.running.push({ id, title: "Clone", startedAt: 0, message: "Receiving objects", percent: 0 });
+  await flushPromises();
+  expect(wrapper.get("progress").attributes("value")).toBe("0");
+  expect(wrapper.text()).toContain("Receiving objects 0%");
+  await cancelButton(wrapper).trigger("click");
+  expect(wrapper.find("progress").exists()).toBe(false);
+  pending.reject({ code: "cancelled" });
+  await flushPromises();
 });

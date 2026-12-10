@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { LoaderCircle } from "@lucide/vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { closeDialog, openDialog, useDialogState } from "@/composables/useDialog";
+import { useDialogBranchRefresh } from "@/composables/useDialogBranchRefresh";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -15,7 +17,8 @@ const workspace = useWorkspaceStore();
 const { t } = useI18n();
 const dialog = useDialogState();
 const dialogId = dialog.value?.id;
-const { busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const { busy, submitting, error, current, loadWhenReady, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const refreshBranches = useDialogBranchRefresh(current);
 
 const upstream = ref("");
 const onto = ref("");
@@ -53,11 +56,17 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    await branches.refresh();
+    const refreshed = await refreshBranches();
     if (!current()) return;
-    const locals = branches.refs?.local.filter((b) => !b.isHead).map((b) => b.name) ?? [];
-    const remotes = branches.refs?.remote.map((b) => b.name) ?? [];
-    if (!upstream.value) upstream.value = remotes[0] ?? locals[0] ?? "main";
+    if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
+    if (!upstream.value) {
+      const refs = branches.refs;
+      upstream.value =
+        refs?.local.find((branch) => branch.isHead)?.upstream ??
+        refs?.remote[0]?.name ??
+        refs?.local.find((branch) => !branch.isHead)?.name ??
+        "main";
+    }
     loaded.value = true;
   } catch (e) {
     showError(e);
@@ -65,7 +74,7 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+loadWhenReady(load);
 
 async function ok() {
   if (!loaded.value || !valid.value || loading.value || busy.value || !current()) return;
@@ -111,6 +120,10 @@ async function ok() {
       <h2 class="text-sm font-semibold">{{ t("merge.rebaseTitle") }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">
         {{ t("merge.currentBranch", { branch: head }) }}
+      </p>
+      <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <LoaderCircle class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        {{ t("merge.loadingBranches") }}
       </p>
       <p v-if="error" role="alert" class="mt-2 text-xs text-destructive">{{ error }}</p>
       <Button
@@ -186,9 +199,14 @@ async function ok() {
         <Button variant="ghost" size="sm" :disabled="busy" @click="dismiss">{{
           t("common.cancel")
         }}</Button>
-        <Button size="sm" :disabled="!loaded || !valid || loading || busy" @click="ok">{{
-          interactive ? t("merge.editPlan") : t("merge.rebaseTitle")
-        }}</Button>
+        <Button size="sm" :disabled="!loaded || !valid || loading || busy" @click="ok">
+          <LoaderCircle
+            v-if="submitting"
+            class="size-3.5 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t(submitting ? "merge.startingRebase" : interactive ? "merge.editPlan" : "merge.rebaseTitle") }}
+        </Button>
       </div>
     </div>
   </div>

@@ -440,3 +440,54 @@ fn git_stdout(cwd: &std::path::Path, args: &[&str]) -> String {
     );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
+
+#[tokio::test]
+async fn interactive_plan_keeps_every_commit_with_separator_in_subject_or_author() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let base = git_stdout(cwd, &["rev-parse", "HEAD"]).trim().to_owned();
+    let mut expected = Vec::new();
+    for (name, subject) in [
+        ("QA", "before\u{1e}after"),
+        ("QA\u{1e}team", "next"),
+        ("QA", "last"),
+    ] {
+        git_stdout(
+            cwd,
+            &[
+                "-c",
+                &format!("user.name={name}"),
+                "commit",
+                "--allow-empty",
+                "-m",
+                subject,
+            ],
+        );
+        expected.push(
+            runner
+                .log_commit_details(cwd, "HEAD", &cancel)
+                .await
+                .unwrap(),
+        );
+    }
+    for plan in [
+        runner
+            .rebase_interactive_plan_from_upstream(cwd, &base, &cancel)
+            .await
+            .unwrap(),
+        runner
+            .rebase_interactive_plan(cwd, &expected[0].sha, &cancel)
+            .await
+            .unwrap(),
+    ] {
+        assert_eq!(plan.items.len(), expected.len());
+        for (item, commit) in plan.items.iter().zip(&expected) {
+            assert_eq!(item.sha, commit.sha);
+            assert_eq!(item.subject, commit.subject);
+            assert_eq!(item.author, commit.author);
+            assert_eq!(item.author_time, commit.author_time);
+        }
+    }
+}

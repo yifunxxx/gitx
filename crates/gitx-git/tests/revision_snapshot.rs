@@ -219,3 +219,35 @@ async fn supports_full_sha256_object_ids() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn restoring_one_file_preserves_neighbours_index_and_worktree() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let selected = "file[1].txt";
+    let neighbour = "file1.txt";
+    git(cwd, &["config", "core.autocrlf", "false"]);
+    for path in [selected, neighbour] {
+        std::fs::write(cwd.join(path), "committed").unwrap();
+    }
+    git(cwd, &["add", "."]);
+    git(cwd, &["commit", "-m", "base"]);
+    for path in [selected, neighbour] {
+        std::fs::write(cwd.join(path), "staged edits").unwrap();
+    }
+    git(cwd, &["add", "."]);
+    for path in [selected, neighbour] {
+        std::fs::write(cwd.join(path), "working edits").unwrap();
+    }
+    GitRunner::new("git")
+        .checkout_path_from_rev(cwd, "HEAD", selected, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(git(cwd, &["show", ":file[1].txt"]), "committed");
+    assert_eq!(std::fs::read(cwd.join(selected)).unwrap(), b"committed");
+    assert_eq!(git(cwd, &["show", ":file1.txt"]), "staged edits");
+    assert_eq!(
+        std::fs::read(cwd.join(neighbour)).unwrap(),
+        b"working edits"
+    );
+}

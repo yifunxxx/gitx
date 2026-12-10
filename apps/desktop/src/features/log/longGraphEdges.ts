@@ -6,7 +6,19 @@ export type GraphJump = {
   direction: "up" | "down";
   targetSha: string;
   targetLabel: string;
+  targetSubject: string;
 };
+export function describeGraphJump(
+  jump: GraphJump,
+  translate: (key: string, args: { sha: string }) => string,
+) {
+  const label = translate(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
+    sha: jump.targetLabel,
+  });
+  const subject = jump.targetSubject;
+  return { label, subject, title: subject ? [label, subject].join("\n") : label };
+}
+
 export type LongEdgeRow = {
   hiddenLanes: Set<number>;
   jumps: GraphJump[];
@@ -19,7 +31,7 @@ export type LongEdgeRow = {
  */
 export function collapseLongGraphEdges(
   layout: GraphLayoutResult,
-  commits: readonly { sha: string; shortSha: string }[],
+  commits: readonly { sha: string; shortSha: string; subject: string }[],
   threshold = 20,
 ): Array<LongEdgeRow | undefined> {
   const rows: Array<LongEdgeRow | undefined> = Array(layout.rows.length);
@@ -42,6 +54,7 @@ export function collapseLongGraphEdges(
       direction: "down",
       targetSha: older.sha,
       targetLabel: older.shortSha,
+      targetSubject: older.subject.trim(),
     });
     row(end - 1).jumps.push({
       lane,
@@ -49,6 +62,7 @@ export function collapseLongGraphEdges(
       direction: "up",
       targetSha: newer.sha,
       targetLabel: newer.shortSha,
+      targetSubject: newer.subject.trim(),
     });
   }
   layout.rows.forEach((current, index) => {

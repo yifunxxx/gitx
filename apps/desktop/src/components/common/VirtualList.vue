@@ -468,9 +468,10 @@ defineExpose({
     ++scrollGeneration;
     index = Math.max(0, Math.min(index, props.items.length - 1));
     const top = rowTop(index);
-    const bottom = top + rowHeight(index);
+    const height = rowHeight(index);
+    const bottom = top + height;
     if (align === "center")
-      root.value.scrollTop = Math.max(0, top - (root.value.clientHeight - props.itemHeight) / 2);
+      root.value.scrollTop = Math.max(0, top - (root.value.clientHeight - height) / 2);
     else if (top < root.value.scrollTop) root.value.scrollTop = top;
     else if (bottom > root.value.scrollTop + root.value.clientHeight) {
       root.value.scrollTop = bottom - root.value.clientHeight;

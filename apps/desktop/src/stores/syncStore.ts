@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref, watch } from "vue";
+import { ref, watch, type Ref } from "vue";
 import { getBackend } from "@/lib/backend";
 import type { PushPreview, UpdateInfo, UpdateMethod } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
@@ -24,59 +24,88 @@ export const useSyncStore = defineStore("sync", () => {
   const updating = ref(false);
   const pulling = ref(false);
   const workspace = useWorkspaceStore();
-  let generation = 0;
+  const generation = ref(0);
   watch(
-    () => workspace.repoPath,
+    [() => workspace.repoPath, () => workspace.navigationToken()],
     () => {
-      ++generation;
+      ++generation.value;
       lastUpdate.value = null;
     },
     { flush: "sync" },
   );
 
-  async function afterSync(request = generation) {
-    if (request !== generation) return;
+  async function afterSync(request = generation.value) {
+    if (request !== generation.value) return;
     await useBranchesStore().refresh();
-    if (request !== generation) return;
+    if (request !== generation.value) return;
     await useChangesStore().refresh();
-    if (request !== generation) return;
+    if (request !== generation.value) return;
     await useLogStore().load(true, true);
-    if (request !== generation) return;
+    if (request !== generation.value) return;
     await useStashShelfStore().refresh();
   }
 
-  async function onAuthOrToast<T>(
-    title: string,
-    e: unknown,
-    retry: () => Promise<T>,
+  async function runWithAuth<T>(
+    busy: Ref<boolean>,
+    jobTitle: string,
+    failureTitle: string,
+    run: (jobId: string) => Promise<T>,
     url: string | null,
     request: number,
-  ): Promise<T> {
-    if (request !== generation) throw e;
-    const retryOk = await handleAuthFailure(e, { title: i18n.global.t("auth.title"), url });
-    if (retryOk) {
-      if (request !== generation) throw e;
-      return retry();
+    message?: string,
+  ) {
+    const jobs = useJobsStore();
+    const current = () => request === generation.value;
+    const prompt = (error: unknown) =>
+      handleAuthFailure(error, { title: i18n.global.t("auth.title"), url });
+    function reportFailure(error: unknown) {
+      if (current())
+        toast({ title: failureTitle, description: formatErrorMessage(error), persistent: true });
     }
-    toast({
-      title,
-      description: formatErrorMessage(e),
-      persistent: true,
-      action: isAuthError(e)
-        ? {
-            label: String(i18n.global.t("auth.enterCredentials")),
-            onClick: () => {
-              if (request !== generation) return;
-              void handleAuthFailure(e, { title: i18n.global.t("auth.title"), url })
-                .then(async (ok) => {
-                  if (ok && request === generation) await retry();
-                })
-                .catch((error) => toast({ title, description: formatErrorMessage(error) }));
-            },
-          }
-        : undefined,
+    async function tracked<R>(operation: (id: string) => Promise<R>) {
+      if (busy.value || !current()) return;
+      busy.value = true;
+      const id = jobs.begin(jobTitle, message);
+      try {
+        return await operation(id);
+      } finally {
+        busy.value = false;
+        jobs.finished(id);
+      }
+    }
+
+    return tracked(async (id) => {
+      try {
+        return await run(id);
+      } catch (error) {
+        if (!current()) throw error;
+        try {
+          if (await prompt(error) && current()) return await run(id);
+        } catch (retryError) {
+          reportFailure(retryError);
+          throw retryError;
+        }
+        if (!current()) throw error;
+        toast({
+          title: failureTitle,
+          description: formatErrorMessage(error),
+          persistent: true,
+          action: isAuthError(error)
+            ? {
+                label: String(i18n.global.t("auth.enterCredentials")),
+                disabled: () => busy.value || !current(),
+                onClick: () => {
+                  if (busy.value || !current()) return false;
+                  void tracked(async (retryId) => {
+                    if (await prompt(error) && current()) await run(retryId);
+                  }).catch(reportFailure);
+                },
+              }
+            : undefined,
+        });
+        throw error;
+      }
     });
-    throw e;
   }
 
   async function pull(opts: {
@@ -96,15 +125,8 @@ export const useSyncStore = defineStore("sync", () => {
       return;
     }
     const path = ws.repoPath;
-    const request = generation;
+    const request = generation.value;
     const url = useBranchesStore().remotes.find((r) => r.name === opts.remote)?.fetchUrl ?? null;
-    const jobs = useJobsStore();
-    const jobId = `pull-${Date.now()}`;
-    pulling.value = true;
-    jobs.started({
-      id: jobId,
-      title: `Pulling ${opts.remote}/${opts.branch}…`,
-    });
     const run = async () => {
       const result = await getBackend().pullRun({
         path,
@@ -117,7 +139,7 @@ export const useSyncStore = defineStore("sync", () => {
         noCommit: !!opts.noCommit,
         noVerify: !!opts.noVerify,
       });
-      if (request !== generation) return result;
+      if (request !== generation.value) return result;
       const message = i18n.global.t(
         !result.updated
           ? "syncUi.upToDate"
@@ -143,14 +165,7 @@ export const useSyncStore = defineStore("sync", () => {
       await afterSync(request);
       return result;
     };
-    try {
-      return await run();
-    } catch (e) {
-      return await onAuthOrToast("Pull failed", e, run, url, request);
-    } finally {
-      pulling.value = false;
-      jobs.finished(jobId);
-    }
+    return runWithAuth(pulling, `Pulling ${opts.remote}/${opts.branch}…`, "Pull failed", run, url, request);
   }
 
   async function updateProject(strategy: UpdateMethod) {
@@ -161,17 +176,10 @@ export const useSyncStore = defineStore("sync", () => {
       return;
     }
     const path = ws.repoPath;
-    const request = generation;
+    const request = generation.value;
     const url = useBranchesStore().remotes[0]?.fetchUrl ?? null;
     const jobs = useJobsStore();
-    const jobId = `update-project-${Date.now()}`;
-    updating.value = true;
-    jobs.started({
-      id: jobId,
-      title: `Updating project (${strategy})…`,
-      message: "Fetching…",
-    });
-    const run = async () => {
+    const run = async (jobId: string) => {
       jobs.progress(jobId, { message: "Fetching, updating, restoring local changes…" });
       const info = await getBackend()
         .updateProjectRun({
@@ -182,7 +190,7 @@ export const useSyncStore = defineStore("sync", () => {
           // An update can stop after changing HEAD, creating conflicts or saving
           // local work. Publish that state before showing the recovery message.
           // Prefer op-state refresh first so AppliedNeedsDrop stashes are cleared.
-          if (request === generation) {
+          if (request === generation.value) {
             await Promise.allSettled([
               useRewriteStore().refreshOpState(),
               useConflictsStore().refresh(),
@@ -191,7 +199,7 @@ export const useSyncStore = defineStore("sync", () => {
           }
           throw error;
         });
-      if (request !== generation) return info;
+      if (request !== generation.value) return info;
       lastUpdate.value = info;
       const moduleFeedback = info.submodules ? submoduleFeedback(info.submodules) : null;
       const attention = !!info.submoduleError || !!moduleFeedback?.persistent;
@@ -216,14 +224,7 @@ export const useSyncStore = defineStore("sync", () => {
       await afterSync(request);
       return info;
     };
-    try {
-      return await run();
-    } catch (e) {
-      return await onAuthOrToast("Update Project failed", e, run, url, request);
-    } finally {
-      updating.value = false;
-      jobs.finished(jobId);
-    }
+    return runWithAuth(updating, `Updating project (${strategy})…`, "Update Project failed", run, url, request, "Fetching…");
   }
 
   async function previewPush(
@@ -256,16 +257,9 @@ export const useSyncStore = defineStore("sync", () => {
       return;
     }
     const path = ws.repoPath;
-    const request = generation;
+    const request = generation.value;
     const remote = useBranchesStore().remotes.find((r) => r.name === opts.remote);
     const url = remote?.pushUrl ?? remote?.fetchUrl ?? null;
-    const jobs = useJobsStore();
-    const jobId = `push-${Date.now()}`;
-    pushing.value = true;
-    jobs.started({
-      id: jobId,
-      title: `Pushing to ${opts.remote}/${opts.branch}…`,
-    });
     const run = async () => {
       const result = await getBackend().pushRun({
         path,
@@ -276,7 +270,7 @@ export const useSyncStore = defineStore("sync", () => {
         forceWithLease: opts.forceWithLease,
         pushTags: opts.pushTags ?? null,
       });
-      if (request !== generation) return result;
+      if (request !== generation.value) return result;
       if (result.rejected) {
         toast({
           title: "Push rejected",
@@ -289,14 +283,7 @@ export const useSyncStore = defineStore("sync", () => {
       await afterSync(request);
       return result;
     };
-    try {
-      return await run();
-    } catch (e) {
-      return await onAuthOrToast("Push failed", e, run, url, request);
-    } finally {
-      pushing.value = false;
-      jobs.finished(jobId);
-    }
+    return runWithAuth(pushing, `Pushing to ${opts.remote}/${opts.branch}…`, "Push failed", run, url, request);
   }
 
   return {

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { LoaderCircle } from "@lucide/vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { Button } from "@/components/ui/button";
+import { useDialogBranchRefresh } from "@/composables/useDialogBranchRefresh";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -12,9 +14,16 @@ const branches = useBranchesStore();
 const rewrite = useRewriteStore();
 const workspace = useWorkspaceStore();
 const { t } = useI18n();
-const { busy, error, current, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const { busy, submitting, error, current, loadWhenReady, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const refreshBranches = useDialogBranchRefresh(current);
 const loading = ref(true);
 const loaded = ref(false);
+
+const status = computed(() => {
+  if (submitting.value) return t("operations.merge");
+  if (busy.value) return t("merge.waitingForOperation");
+  return loading.value ? t("merge.loadingBranches") : "";
+});
 
 const selected = ref<string[]>([]);
 const noFf = ref(false);
@@ -48,8 +57,9 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    await branches.refresh();
+    const refreshed = await refreshBranches();
     if (!current()) return;
+    if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
     const locals = branches.refs?.local.filter((b) => !b.isHead).map((b) => b.name) ?? [];
     if (locals[0]) selected.value = [locals[0]];
     loaded.value = true;
@@ -59,7 +69,7 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+loadWhenReady(load);
 const valid = computed(
   () =>
     loaded.value && selected.value.length > 0 && (!customMessage.value || !!message.value.trim()),
@@ -97,7 +107,12 @@ async function ok() {
       <h2 class="text-sm font-semibold">{{ t("merge.mergeTitle") }}</h2>
       <p class="mt-1 text-xs text-muted-foreground">{{ t("merge.mergeInto", { branch: head }) }}</p>
       <p v-if="error" role="alert" class="mt-2 text-xs text-destructive">{{ error }}</p>
-      <p v-if="loading" class="mt-2 text-xs text-muted-foreground">{{ t("common.loading") }}</p>
+      <div role="status" aria-atomic="true">
+        <p v-if="status" :class="submitting ? 'sr-only' : 'mt-2 flex items-center gap-2 text-xs text-muted-foreground'">
+          <LoaderCircle v-if="!submitting" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          {{ status }}
+        </p>
+      </div>
       <Button
         v-if="error && !loaded"
         size="sm"
@@ -177,9 +192,10 @@ async function ok() {
         <Button variant="ghost" size="sm" :disabled="busy" @click="dismiss">{{
           t("common.cancel")
         }}</Button>
-        <Button size="sm" :disabled="!valid || loading || busy" @click="ok">{{
-          busy ? t("common.loading") : t("merge.mergeTitle")
-        }}</Button>
+        <Button size="sm" :disabled="!valid || loading || busy" @click="ok">
+          <LoaderCircle v-if="submitting" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          {{ t(submitting ? "operations.merge" : "merge.mergeTitle") }}
+        </Button>
       </div>
     </div>
   </div>

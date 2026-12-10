@@ -185,6 +185,7 @@ impl GitRunner {
         )
         .kind(OpKind::Write)
         .git_bin(self.git_bin.clone())
+        .env("GIT_LITERAL_PATHSPECS", "1")
         .stdin(stdin);
         self.run(inv, cancel).await?;
         Ok(())
@@ -258,6 +259,7 @@ impl GitRunner {
         let inv = GitInvocation::new(cwd, args)
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone())
+            .env("GIT_LITERAL_PATHSPECS", "1")
             .stdin(stdin);
         self.run(inv, cancel).await?;
         Ok(())
@@ -639,7 +641,8 @@ impl GitRunner {
             "log".into(),
             format!("--skip={skip}"),
             format!("--max-count={max}"),
-            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%D%x1e".into(),
+            "-z".into(),
+            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%D".into(),
             "--decorate-refs-exclude=refs/gitx/*".into(),
             "--decorate-refs-exclude=refs/stash".into(),
             "--decorate=short".into(),
@@ -668,16 +671,11 @@ impl GitRunner {
         };
 
         let text = String::from_utf8_lossy(&out.stdout);
+        // Git -z terminates each seven-field record with another NUL, including
+        // records whose final decoration field is empty.
+        let fields: Vec<_> = text.split_terminator('\0').collect();
         let mut commits = Vec::new();
-        for record in text.split('\x1e') {
-            let record = record.trim_matches('\n');
-            if record.is_empty() {
-                continue;
-            }
-            let fields: Vec<&str> = record.split('\0').collect();
-            if fields.len() < 6 {
-                continue;
-            }
+        for fields in fields.chunks_exact(7) {
             let sha = fields[0].to_string();
             let parents = if fields[1].is_empty() {
                 Vec::new()
@@ -687,7 +685,7 @@ impl GitRunner {
                     .map(|s| s.to_string())
                     .collect()
             };
-            let refs = if fields.len() > 6 && !fields[6].is_empty() {
+            let refs = if !fields[6].is_empty() {
                 fields[6]
                     .split(", ")
                     .map(|s| s.trim().to_string())
@@ -1076,6 +1074,7 @@ impl GitRunner {
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
         let inv = GitInvocation::new(cwd, ["checkout", rev, "--", path])
+            .env("GIT_LITERAL_PATHSPECS", "1")
             .kind(OpKind::Write)
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
@@ -1191,17 +1190,28 @@ impl GitRunner {
         sha: &str,
         cancel: &CancellationToken,
     ) -> Result<Vec<ChangedFile>, AppError> {
-        let commit = self.log_commit_details(cwd, sha, cancel).await?;
-        // Match the Log's file diff: merges compare against their first parent,
-        // and root commits compare against the empty tree. Plain diff-tree omits
-        // both kinds; -m would instead duplicate files across all merge parents.
-        let base = commit
-            .parents
-            .first()
-            .map(String::as_str)
-            .unwrap_or("EMPTY");
-        self.diff_refs_name_status(cwd, base, &commit.sha, cancel)
-            .await
+        // Ask Git for the first-parent diff directly, including additions at a root.
+        let revision = format!("{sha}^{{commit}}");
+        let inv = GitInvocation::new(
+            cwd,
+            [
+                "diff-tree",
+                "--root",
+                "--diff-merges=first-parent",
+                "--no-commit-id",
+                "-r",
+                "--name-status",
+                "-z",
+                "-M",
+                "--end-of-options",
+                &revision,
+                "--",
+            ],
+        )
+        .kind(OpKind::Read)
+        .git_bin(self.git_bin.clone());
+        let out = self.run(inv, cancel).await?;
+        Ok(parse_name_status_z(&out.stdout))
     }
 
     pub async fn head_message(

@@ -56,6 +56,7 @@ beforeEach(() => {
     error: null,
     selectedPaths: ["first.txt"],
     checkedPaths: [],
+    unstaged: [],
     unversioned: [],
     changelists: { lists: [] },
     refresh: vi.fn(),
@@ -72,6 +73,7 @@ beforeEach(() => {
   wrapper = shallowMount(CommitToolWindow, {
     global: {
       stubs: {
+        FileListModeButton: false,
         Button: { template: "<button><slot /></button>" },
         Tip: { template: "<div><slot /></div>" },
         ContextMenuSurface: { template: "<div><slot /></div>" },
@@ -80,6 +82,113 @@ beforeEach(() => {
   });
 });
 afterEach(() => wrapper.unmount());
+
+it("shares the toolbar write guard with Stage All and retries its exact paths after failure", async () => {
+  mocks.changes.stagingMode = true;
+  mocks.changes.selectedSection = "unstaged";
+  mocks.changes.pathsForSection = () => ["first.txt"];
+  mocks.changes.unstaged = [{ path: "first.txt" }];
+  mocks.changes.unversioned = [{ path: "new.txt" }];
+  let reject!: (error: Error) => void;
+  const write = vi.fn().mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  mocks.changes.stage = write;
+  await flushPromises();
+  const all = wrapper.findAll("button").find(b => b.text() === "commitTw.stageAll")!;
+  const stage = wrapper.get('button[aria-label="actions.stage"]');
+  await all.trigger("click");
+  await all.trigger("click");
+  await stage.trigger("click");
+  expect(write).toHaveBeenCalledExactlyOnceWith(["first.txt", "new.txt"]);
+  expect(all.attributes("aria-busy")).toBe("true");
+  reject(new Error("index busy"));
+  await flushPromises();
+  expect(mocks.toast).toHaveBeenCalledWith({ title: "index busy" });
+  await all.trigger("click");
+  expect(write).toHaveBeenCalledTimes(2);
+  const single = deferred<void>();
+  write.mockReturnValueOnce(single.promise);
+  await stage.trigger("click");
+  await all.trigger("click");
+  expect(write).toHaveBeenCalledTimes(3);
+  single.resolve();
+  mocks.changes.unstaged = [];
+  mocks.changes.unversioned = [];
+  await flushPromises();
+  expect(all.attributes("disabled")).toBeDefined();
+});
+
+it("only stages a live unstaged selection and suppresses repeated toolbar writes", async () => {
+  mocks.changes.stagingMode = true;
+  mocks.changes.selectedSection = "staged";
+  mocks.changes.pathsForSection = () => ["first.txt"];
+  const pending = deferred<void>();
+  mocks.changes.stage = vi.fn().mockReturnValue(pending.promise);
+  await flushPromises();
+  const stage = wrapper.get<HTMLButtonElement>('button[aria-label="actions.stage"]').element;
+  stage.click();
+  expect(mocks.changes.stage).not.toHaveBeenCalled();
+  expect(stage.disabled).toBe(true);
+  mocks.changes.selectedSection = "unstaged";
+  await flushPromises();
+  stage.click();
+  stage.click();
+  await flushPromises();
+  expect(mocks.changes.stage).toHaveBeenCalledExactlyOnceWith(["first.txt"]);
+  expect(stage.getAttribute("aria-busy")).toBe("true");
+  pending.resolve();
+  await flushPromises();
+  for (const selection of [[], ["vanished.txt"], ["first.txt", "vanished.txt"]]) {
+    mocks.changes.selectedPaths = selection;
+    await flushPromises();
+    expect(stage.disabled).toBe(true);
+  }
+});
+
+it("guards manual status refresh while loading and when there is no repository", async () => {
+  const button = wrapper.get('button[aria-label="actions.refreshStatus"]');
+  const refresh = mocks.changes.refresh;
+  refresh.mockClear().mockImplementation(() => { mocks.changes.loading = true; });
+  await button.trigger("click");
+  await button.trigger("click");
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(button.attributes("aria-busy")).toBe("true");
+  expect(button.attributes("aria-disabled")).toBe("true");
+  mocks.changes.loading = false;
+  await flushPromises();
+  expect(button.attributes("aria-label")).toBe("actions.refreshStatus");
+  await button.trigger("click");
+  expect(refresh).toHaveBeenCalledTimes(2);
+  mocks.changes.loading = false;
+  mocks.ws.isRepo = false;
+  await flushPromises();
+  await button.trigger("click");
+  expect(button.attributes("disabled")).toBeDefined();
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+it("guards pending file mode changes and retries without changing the Log preference", async () => {
+  const button = wrapper.get('button[aria-label="commitTw.listModeToggleTipTree"]');
+  const save = mocks.settings.save;
+  let reject!: (error: Error) => void;
+  save.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  await button.trigger("click");
+  await button.trigger("click");
+  expect(save).toHaveBeenCalledOnce();
+  expect(button.attributes("aria-busy")).toBe("true");
+  reject(new Error("write failed"));
+  await flushPromises();
+  expect(mocks.toast).toHaveBeenCalledWith({ title: "settings.saveFailed", description: "write failed" });
+  expect(button.attributes("aria-pressed")).toBe("true");
+  expect(button.attributes("aria-busy")).toBe("false");
+  const current = { git: { changesListMode: "tree", logChangedFilesListMode: "tree" } };
+  save.mockImplementationOnce(async (edit: (value: typeof current) => typeof current) => {
+    mocks.settings.settings = edit(current);
+  });
+  await button.trigger("click");
+  await flushPromises();
+  expect(button.attributes("aria-pressed")).toBe("false");
+  expect(mocks.settings.settings.git.logChangedFilesListMode).toBe("tree");
+});
 
 it("offers Unstage for a deleted addition in changelist mode to clear existing remnants", async () => {
   mocks.changes.snapshot = {

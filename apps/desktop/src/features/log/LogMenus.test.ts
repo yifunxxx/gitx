@@ -164,6 +164,28 @@ it.each(["keydown", "dblclick"])(
     expect(m.compare.showCombined).toHaveBeenCalledExactlyOnceWith(exact);
   },
 );
+it("keeps a modified double click in the commit list during selection", async () => {
+  const last = wrapper.findAll('[role="option"]')[2]!;
+  await last.trigger("click", { shiftKey: true });
+  await last.trigger("click", { shiftKey: true });
+  await last.trigger("dblclick", { shiftKey: true });
+  expect(useLogStore().selectedShas).toEqual(["a", "b", "root"]);
+  for (const modifiers of [
+    { ctrlKey: true },
+    { metaKey: true },
+    { altKey: true },
+    { button: 1 },
+    { button: 2 },
+  ]) {
+    await last.trigger("dblclick", modifiers);
+  }
+  await flushPromises();
+  expect(m.compare.compareVersions).not.toHaveBeenCalled();
+  await context(1);
+  expect(useLogStore().selectedShas).toEqual(["a", "b", "root"]);
+  expect(menu("actions.uncommit").attributes("disabled")).toBeDefined();
+});
+
 it("ignores repeated and modified Enter on commit rows", async () => {
   const row = wrapper.findAll('[role="option"]')[0]!;
   for (const modifiers of [

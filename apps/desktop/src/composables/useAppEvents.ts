@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted } from "vue";
+import { i18n } from "@/i18n";
 import { isTauri } from "@/lib/utils";
 import { useJobsStore, type JobStart } from "@/stores/jobsStore";
 import { useConsoleStore } from "@/stores/consoleStore";
@@ -52,15 +53,20 @@ export function useAppEvents() {
           .catch(report),
         listen<{
           id: string;
-          percent?: number;
-          message?: string;
-          phase?: string;
-        }>("job://progress", (e) => {
-          if (!disposed)
-            jobs.progress(e.payload.id, {
-              percent: e.payload.percent,
-              message: e.payload.message ?? e.payload.phase,
-            });
+          percent?: number | null;
+          message?: string | null;
+          phase?: string | null;
+          clonePhase?: string;
+        }>("job://progress", ({ payload }) => {
+          if (disposed) return;
+          const patch: { percent?: number; message?: string } = {};
+          if (payload.percent !== undefined) patch.percent = payload.percent ?? undefined;
+          if (payload.clonePhase && i18n.global.te(`clone.phases.${payload.clonePhase}`)) {
+            patch.message = i18n.global.t(`clone.phases.${payload.clonePhase}`);
+          } else if (payload.message !== undefined || payload.phase !== undefined) {
+            patch.message = payload.message ?? payload.phase ?? undefined;
+          }
+          if ("percent" in patch || "message" in patch) jobs.progress(payload.id, patch);
         })
           .then(keep)
           .catch(report),

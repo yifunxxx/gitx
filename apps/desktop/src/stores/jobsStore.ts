@@ -82,14 +82,22 @@ export const useJobsStore = defineStore("jobs", () => {
   }
 
   function progress(id: string, patch: Partial<JobUi>) {
-    running.value = running.value.map((j) => (j.id === id ? { ...j, ...patch } : j));
+    const index = running.value.findIndex((job) => job.id === id);
+    if (index < 0) return;
+    const next = running.value.slice();
+    next[index] = { ...next[index]!, ...patch };
+    running.value = next;
   }
 
   function finished(id: string) {
     ++eventVersion;
     cancellations.delete(id);
     knownNativeIds.delete(id);
-    running.value = running.value.filter((j) => j.id !== id);
+    const index = running.value.findIndex((job) => job.id === id);
+    if (index < 0) return;
+    const next = running.value.slice();
+    next.splice(index, 1);
+    running.value = next;
   }
 
   function openPopup(anchor?: { x: number; y: number }) {

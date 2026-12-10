@@ -114,3 +114,111 @@ async fn conflict_head_worktree_diff_supports_missing_head_and_deleted_worktree_
         );
     }
 }
+
+const SELECTED: &str = "conflict[1].txt";
+const NEIGHBOUR: &str = "conflict1.txt";
+
+fn conflicting_paths(ours_deleted: bool) -> gitx_testkit::FixtureRepo {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let mut index = String::new();
+    for name in [SELECTED, NEIGHBOUR] {
+        for (stage, version) in [(1, "base"), (2, "ours"), (3, "theirs")] {
+            if stage == 2 && ours_deleted && name == SELECTED {
+                continue;
+            }
+            let contents = format!("{version} {name}");
+            let oid = git(cwd, &["hash-object", "-w", "--stdin"], Some(&contents));
+            index.push_str(&format!("100644 {oid} {stage}\t{name}\n"));
+        }
+        std::fs::write(cwd.join(name), format!("working {name}")).unwrap();
+    }
+    git(cwd, &["update-index", "--index-info"], Some(&index));
+    repo
+}
+
+fn neighbour_stages(cwd: &Path) -> String {
+    let stages = git(cwd, &["ls-files", "-u", "--", NEIGHBOUR], None);
+    assert_eq!(stages.lines().count(), 3);
+    assert_eq!(
+        std::fs::read_to_string(cwd.join(NEIGHBOUR)).unwrap(),
+        format!("working {NEIGHBOUR}")
+    );
+    stages
+}
+
+#[tokio::test]
+async fn accept_side_preserves_similarly_named_conflict() {
+    let repo = conflicting_paths(false);
+    let cwd = repo.path();
+    let before = neighbour_stages(cwd);
+    GitRunner::new("git")
+        .conflict_accept_side(
+            cwd,
+            &[SELECTED.into()],
+            gitx_core::ConflictSide::Theirs,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let expected = format!("theirs {SELECTED}");
+    assert_eq!(git(cwd, &["show", &format!(":{SELECTED}")], None), expected);
+    assert_eq!(
+        std::fs::read_to_string(cwd.join(SELECTED)).unwrap(),
+        expected
+    );
+    assert_eq!(neighbour_stages(cwd), before);
+}
+
+#[tokio::test]
+async fn accept_deletion_preserves_similarly_named_conflict() {
+    let repo = conflicting_paths(true);
+    let cwd = repo.path();
+    let before = neighbour_stages(cwd);
+    GitRunner::new("git")
+        .conflict_accept_side(
+            cwd,
+            &[SELECTED.into()],
+            gitx_core::ConflictSide::Ours,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert!(git(
+        cwd,
+        &["--literal-pathspecs", "ls-files", "--", SELECTED],
+        None
+    )
+    .is_empty());
+    assert!(!cwd.join(SELECTED).exists());
+    assert_eq!(neighbour_stages(cwd), before);
+}
+
+#[tokio::test]
+async fn save_result_preserves_similarly_named_conflict() {
+    let repo = conflicting_paths(false);
+    let cwd = repo.path();
+    let before = neighbour_stages(cwd);
+    GitRunner::new("git")
+        .conflict_save_result(cwd, SELECTED, "merged", &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(git(cwd, &["show", &format!(":{SELECTED}")], None), "merged");
+    assert_eq!(neighbour_stages(cwd), before);
+}
+
+#[tokio::test]
+async fn mark_resolved_preserves_similarly_named_conflict() {
+    let repo = conflicting_paths(false);
+    let cwd = repo.path();
+    let before = neighbour_stages(cwd);
+    GitRunner::new("git")
+        .conflict_mark_resolved(cwd, &[SELECTED.into()], &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        git(cwd, &["show", &format!(":{SELECTED}")], None),
+        format!("working {SELECTED}")
+    );
+    assert_eq!(neighbour_stages(cwd), before);
+}

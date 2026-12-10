@@ -122,6 +122,7 @@ it.each([false, true])(
     m.backend.logCommitDetails.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
     const log = useLogStore();
     const first = log.select("a");
+    await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
     const second = log.select("b");
     if (failure) a.reject(new Error("old error"));
     else a.resolve(row("a"));
@@ -141,6 +142,7 @@ it("clears pending feedback immediately when navigation starts without changing 
   m.backend.logCommitDetails.mockReturnValueOnce(pending.promise);
   const log = useLogStore();
   const request = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   m.ws.generation++;
   const busy = log.detailsLoading;
   pending.reject(new Error("old navigation"));
@@ -155,6 +157,7 @@ it("clears feedback on deselection while outstanding work finishes independently
   m.backend.logCommitDetails.mockReturnValueOnce(pending.promise);
   const log = useLogStore();
   const request = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   await log.select("a", true);
   const busy = log.detailsLoading;
   pending.resolve(row("a"));
@@ -171,6 +174,7 @@ it("invalidates feedback on an explicit history reload", async () => {
   m.backend.logQuery.mockResolvedValueOnce({ commits: [], truncated: false, nextOffset: 0 });
   const log = useLogStore();
   const request = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   await log.load();
   const busy = log.detailsLoading;
   pending.resolve(row("a"));
@@ -197,6 +201,7 @@ it("ignores disposed requests and refuses later retries", async () => {
   m.backend.logCommitDetails.mockReturnValueOnce(pending.promise);
   const log = useLogStore();
   const request = log.select("a");
+  await vi.waitFor(() => expect(m.backend.logCommitDetails).toHaveBeenCalledOnce());
   log.$dispose();
   pending.resolve(row("a"));
   await request;

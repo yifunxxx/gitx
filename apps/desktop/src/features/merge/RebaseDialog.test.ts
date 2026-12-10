@@ -51,7 +51,7 @@ beforeEach(() => {
   mocks.dialog = shallowRef({ id: 42 });
   mocks.rewrite = reactive({ busy: false, rebase: vi.fn() });
   mocks.branches = reactive({
-    refresh: vi.fn().mockResolvedValue(undefined),
+    refresh: vi.fn().mockResolvedValue(true),
     refs: { local: [{ name: "main", isHead: false }], remote: [] },
   });
 });
@@ -141,7 +141,10 @@ it("does not open an interactive child after same-path navigation begins", async
 });
 
 it("requires a successful branch reload after initial loading fails", async () => {
-  mocks.branches.refresh.mockRejectedValueOnce(new Error("load failed"));
+  mocks.branches.refresh.mockImplementationOnce(async () => {
+    mocks.branches.error = "load failed";
+    return false;
+  });
   wrapper = mount(RebaseDialog);
   await flushPromises();
   await checkbox("--root").setValue(true);
@@ -154,4 +157,89 @@ it("requires a successful branch reload after initial loading fails", async () =
   await flushPromises();
   await submit().trigger("click");
   expect(mocks.rewrite.rebase).toHaveBeenCalledOnce();
+});
+
+it("distinguishes loading branches from starting a rebase and restores the form after failure", async () => {
+  const read = deferred<boolean>();
+  mocks.branches.refresh.mockReturnValue(read.promise);
+  wrapper = mount(RebaseDialog);
+  expect(wrapper.get('[role="status"]').text()).toBe("merge.loadingBranches");
+  expect(submit().attributes("disabled")).toBeDefined();
+  read.resolve(true);
+  await flushPromises();
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+  const result = deferred<void>();
+  mocks.rewrite.rebase.mockImplementation(async () => {
+    await result.promise;
+    throw new Error("index locked");
+  });
+  const upstream = wrapper.get("fieldset input");
+  await upstream.setValue("feature/topic");
+  await submit().trigger("click");
+  expect(submit().text()).toBe("merge.startingRebase");
+  expect(submit().attributes("disabled")).toBeDefined();
+  result.resolve();
+  await flushPromises();
+  expect(wrapper.get('[role="alert"]').text()).toContain("index locked");
+  expect(submit().text()).toBe("merge.rebaseTitle");
+  expect(submit().attributes("disabled")).toBeUndefined();
+  expect((upstream.element as HTMLInputElement).value).toBe("feature/topic");
+});
+
+it("loads once after a rewrite already in progress finishes", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(RebaseDialog);
+  await flushPromises();
+  expect(mocks.branches.refresh).not.toHaveBeenCalled();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+  mocks.rewrite.busy = true;
+  await flushPromises();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+});
+
+it("discards the deferred initial load when the dialog unmounts", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(RebaseDialog);
+  wrapper.unmount();
+  wrapper = undefined;
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).not.toHaveBeenCalled();
+});
+
+it.each(["origin/release", "refs/heads/main"])(
+  "prefills the configured upstream %s and uses it for the preview and submission",
+  async (upstream) => {
+    mocks.branches.refs.local.push({ name: "feature", isHead: true, upstream });
+    mocks.branches.refs.remote = [{ name: "origin/archive" }, { name: "origin/release" }];
+    wrapper = mount(RebaseDialog);
+    await flushPromises();
+    expect((wrapper.get("fieldset input").element as HTMLInputElement).value).toBe(upstream);
+    expect(wrapper.text()).toContain("git rebase " + upstream);
+    await submit().trigger("click");
+    expect(mocks.rewrite.rebase).toHaveBeenCalledWith(expect.objectContaining({ upstream }));
+  },
+);
+
+it.each([true, false])("waits for a replacement branch refresh (success=%s)", async (success) => {
+  const original = deferred<boolean>();
+  mocks.branches.refresh.mockImplementationOnce(() => {
+    mocks.branches.loading = true;
+    return original.promise;
+  });
+  mocks.branches.hasFreshRefs = () => success;
+  wrapper = mount(RebaseDialog);
+  original.resolve(false);
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(submit().attributes("disabled")).toBeDefined();
+  mocks.branches.loading = false;
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(!success);
+  expect(submit().attributes("disabled") === undefined).toBe(success);
 });

@@ -1,4 +1,5 @@
-import { openDialog } from "@/composables/useDialog";
+import { watch } from "vue";
+import { closeDialog, openDialog, useDialogState } from "@/composables/useDialog";
 import { toast } from "@/composables/useToast";
 import CredentialDialog, {
   type CredentialDialogResult,
@@ -38,7 +39,10 @@ export async function promptCredentials(opts: AuthPromptOpts = {}): Promise<bool
   const protocol = fromUrl?.protocol ?? fromErr?.protocol ?? "https";
   const username = fromErr?.username ?? fromUrl?.username ?? "";
 
-  const result = await openDialog<CredentialDialogResult>(CredentialDialog, {
+  const path = ws.repoPath;
+  const navigation = ws.navigationToken();
+  const current = () => ws.repoPath === path && ws.navigationToken() === navigation;
+  const pending = openDialog<CredentialDialogResult>(CredentialDialog, {
     title: opts.title ?? i18n.global.t("auth.title"),
     message: i18n.global.t("auth.hint"),
     url,
@@ -48,12 +52,15 @@ export async function promptCredentials(opts: AuthPromptOpts = {}): Promise<bool
     errorText: errText,
   });
 
-  if (!result?.retry) return false;
+  const dialogId = useDialogState().value!.id;
+  const stop = watch(current, () => closeDialog(null, dialogId), { flush: "sync", once: true });
+  const result = await pending.finally(stop);
+  if (!result?.retry || !current()) return false;
 
   const storeHelper = result.storeHelper && (settings.settings?.git?.useCredentialHelper ?? true);
 
   const saved = await getBackend().credentialSessionSet({
-    path: ws.repoPath,
+    path,
     protocol,
     host,
     username: result.username,
@@ -62,6 +69,7 @@ export async function promptCredentials(opts: AuthPromptOpts = {}): Promise<bool
     url,
   });
 
+  if (!current()) return false;
   if (storeHelper && !saved.storedHelper) {
     // The current retry can still use the in-memory askpass session, but make
     // a failed persistent save visible instead of implying future reuse.

@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { Eye, Filter, List, ListTree, LoaderCircle, Search } from "@lucide/vue";
+import { Eye, Filter, LoaderCircle, Search } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -18,7 +18,6 @@ import type { ChangesListMode, FileChangeKind, LogCommit, LogListMode } from "@/
 import { toast } from "@/composables/useToast";
 import { markContextHandled } from "@/lib/contextMenu";
 import { formatErrorMessage } from "@/lib/errors";
-import { cloneJson } from "@/lib/clone";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { ownsWorkspaceInitialReads } from "@/composables/workspaceOpenState";
 import { useLogContextMenus, type LogMenuTarget } from "./useLogContextMenus";
@@ -29,13 +28,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import FileListModeButton from "@/components/files/FileListModeButton.vue";
 import PathTreeList from "@/components/files/PathTreeList.vue";
 import type { ChangedFile } from "@/lib/backend";
 import BranchesPane from "@/features/branches/BranchesPane.vue";
 import CommitGraphCell from "./CommitGraphCell.vue";
 import GraphConnectionsMenu from "./GraphConnectionsMenu.vue";
 import { useLogParentLinks } from "./useLogParentLinks";
-import { collapseLongGraphEdges, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
+import { collapseLongGraphEdges, describeGraphJump, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 import {
   layoutCommitGraphIncremental,
   type GraphLayoutCursor,
@@ -191,11 +191,6 @@ function mapStatus(s: string): FileChangeKind {
 const listMode = computed<LogListMode>(() => settings.settings?.git?.logListMode ?? "flat");
 const changedFilesListMode = computed<ChangesListMode>(
   () => settings.settings?.git?.logChangedFilesListMode ?? "tree",
-);
-const changedFilesListModeTip = computed(() =>
-  changedFilesListMode.value === "tree"
-    ? t("commitTw.listModeToggleTipTree")
-    : t("commitTw.listModeToggleTipFlat"),
 );
 const graphCursor = shallowRef<GraphLayoutCursor | null>(null);
 // Publish text and positional graph rows together. A refresh can prepend or
@@ -355,81 +350,62 @@ const commitNavigation = computed(() => {
 
 // Bind arrow callbacks and menu items to the published presentation. A delayed
 // event from a recycled row must not navigate a newly filtered/replaced graph.
-const graphJumpActions = computed(() => {
+const graphRowJump = computed(() => {
   const presentation = graphPresentation.value;
   const source = captureAction();
   const options = presentation.optionsKey;
-  return presentation.collapsed.map((row, index) =>
-    (row?.jumps ?? []).map((jump) => ({
-      jump,
-      run: async () => {
-        if (
-          !source.current() ||
-          log.showLongEdges ||
-          listMode.value !== "flat" ||
-          graphPresentation.value !== presentation ||
-          log.commits !== presentation.commits ||
-          JSON.stringify(log.filters) !== options ||
-          !currentCommitsBySha.value.has(jump.targetSha)
-        )
-          return;
-        const origin = document.activeElement;
-        const port = commitListRef.value?.el;
-        const menuOpenerSha = origin?.closest('[role="menu"]')
-          ? presentation.commits[index]?.sha
-          : undefined;
-        closeMenus();
-        void selectCommit(jump.targetSha);
-        await scrollToCommit(
-          jump.targetSha,
-          "center",
-          true,
-          () =>
-            document.activeElement === origin ||
-            document.activeElement === port ||
-            (menuOpenerSha !== undefined &&
-              document.activeElement instanceof HTMLElement &&
-              port?.contains(document.activeElement) === true &&
-              document.activeElement.dataset.commitSha === menuOpenerSha),
-        );
-      },
-    })),
-  );
-});
-function graphRowJump(index: number) {
-  const actions = graphJumpActions.value[index] ?? [];
-  return (jump: GraphJump) => {
-    void actions
-      .find(
-        ({ jump: candidate }) =>
-          candidate.lane === jump.lane &&
-          candidate.direction === jump.direction &&
-          candidate.targetSha === jump.targetSha,
+  const handlers = new Map<number, (jump: GraphJump) => Promise<void>>();
+  return (index: number) => {
+    const jumps = presentation.collapsed[index]?.jumps;
+    if (!jumps?.length) return;
+    const existing = handlers.get(index);
+    if (existing) return existing;
+    const run = async (jump: GraphJump) => {
+      if (
+        !source.current() ||
+        !jumps.includes(jump) ||
+        log.showLongEdges ||
+        listMode.value !== "flat" ||
+        graphPresentation.value !== presentation ||
+        log.commits !== presentation.commits ||
+        JSON.stringify(log.filters) !== options ||
+        !currentCommitsBySha.value.has(jump.targetSha)
       )
-      ?.run();
+        return;
+      const origin = document.activeElement;
+      const port = commitListRef.value?.el;
+      const menuOpenerSha = origin?.closest('[role="menu"]')
+        ? presentation.commits[index]?.sha
+        : undefined;
+      closeMenus();
+      void selectCommit(jump.targetSha);
+      await scrollToCommit(
+        jump.targetSha,
+        "center",
+        true,
+        () =>
+          document.activeElement === origin ||
+          document.activeElement === port ||
+          (menuOpenerSha !== undefined &&
+            document.activeElement instanceof HTMLElement &&
+            port?.contains(document.activeElement) === true &&
+            document.activeElement.dataset.commitSha === menuOpenerSha),
+      );
+    };
+    handlers.set(index, run);
+    return run;
   };
-}
+});
 const graphMenuActions = computed(() => {
   if (!target.value || log.showLongEdges || listMode.value !== "flat") return [];
   const index = commitNavigation.value.positions.get(target.value.sha)?.rowIndex;
-  return index === undefined
-    ? []
-    : [...(graphJumpActions.value[index] ?? [])].sort((a, b) => a.jump.lane - b.jump.lane);
+  if (index === undefined) return [];
+  const run = graphRowJump.value(index);
+  if (!run) return [];
+  return [...graphPresentation.value.collapsed[index]!.jumps]
+    .sort((a, b) => a.lane - b.lane)
+    .map((jump) => ({ jump, run: () => run(jump), ...describeGraphJump(jump, t) }));
 });
-function graphJumpTitle(jump: GraphJump) {
-  return t(jump.direction === "down" ? "log.graphJumpDown" : "log.graphJumpUp", {
-    sha: jump.targetLabel,
-  });
-}
-
-async function toggleChangedFilesListMode() {
-  const next: ChangesListMode = changedFilesListMode.value === "tree" ? "flat" : "tree";
-  const base = cloneJson(settings.settings ?? settings.emptySettings());
-  await settings.save({
-    ...base,
-    git: { ...base.git, logChangedFilesListMode: next },
-  });
-}
 
 let loadMoreTimer = 0;
 function cancelLoadMore() {
@@ -487,8 +463,9 @@ const graphMaxOffset = computed(() =>
   Math.max(0, graphLayout.value.colPx - graphColumnWidth.value),
 );
 const selectedNodeX = computed(() => {
-  const index = graphCommits.value.findIndex((c) => c.sha === log.selectedSha);
-  return index < 0 ? null : 13 + (graphLayout.value.rows[index]?.graph.lane ?? 0) * 14;
+  if (!showGraphColumn.value || !log.selectedSha) return null;
+  const position = commitNavigation.value.positions.get(log.selectedSha);
+  return position ? 13 + (graphLayout.value.rows[position.rowIndex]?.graph.lane ?? 0) * 14 : null;
 });
 watch(graphPanel, (element, _, onCleanup) => {
   if (!element || typeof ResizeObserver === "undefined") return;
@@ -500,17 +477,16 @@ watch(graphPanel, (element, _, onCleanup) => {
   observer.observe(element);
   onCleanup(() => observer.disconnect());
 });
-watch(
-  [() => log.selectedSha, selectedNodeX, graphColumnWidth, graphMaxOffset],
-  ([, node, width, maximum]) => {
-    let offset = graphOffset.value;
-    if (node !== null) {
-      if (node < offset + 8) offset = node - 8;
-      else if (node > offset + width - 8) offset = node - width + 8;
-    }
-    graphOffset.value = Math.max(0, Math.min(maximum, offset));
-  },
-);
+function revealSelectedGraphNode() {
+  const node = selectedNodeX.value;
+  let offset = graphOffset.value;
+  if (node !== null) {
+    if (node < offset + 8) offset = node - 8;
+    else if (node > offset + graphColumnWidth.value - 8) offset = node - graphColumnWidth.value + 8;
+  }
+  graphOffset.value = Math.max(0, Math.min(graphMaxOffset.value, offset));
+}
+watch([() => log.selectedSha, selectedNodeX, graphColumnWidth, graphMaxOffset], revealSelectedGraphNode);
 const gridColumns = computed(() =>
   showGraphColumn.value
     ? `${graphColumnWidth.value}px minmax(140px, 1fr) 90px 126px`
@@ -610,7 +586,11 @@ async function selectCommit(sha: string, multi = false, range = false) {
   }
 }
 
-async function retryCommitDetails() {
+async function retryCommitDetails(event: MouseEvent) {
+  const button = event.currentTarget;
+  if (button instanceof HTMLElement && document.activeElement === button) {
+    button.closest<HTMLElement>("[data-log-details-pane]")?.focus({ preventScroll: true });
+  }
   const source = captureAction();
   try {
     await waitForAction(log.retryDetails(), source.current);
@@ -935,6 +915,9 @@ function onListScroll(e: Event) {
 }
 
 function onCommitClick(sha: string, e: MouseEvent) {
+  if (showGraphColumn.value && sha === log.selectedSha && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+    revealSelectedGraphNode();
+  }
   void selectCommit(sha, e.metaKey || e.ctrlKey, e.shiftKey);
 }
 
@@ -1254,7 +1237,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           : 'hover:bg-hover-surface'
                       "
                       @click="onCommitClick(c.sha, $event)"
-                      @dblclick="openCommitChanges(c.sha)"
+                      @dblclick.left.exact="openCommitChanges(c.sha)"
                       @contextmenu="onCommitContext(c.sha, $event)"
                     >
                       <span class="flex h-full min-w-0 items-center justify-start overflow-hidden">
@@ -1373,7 +1356,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           : 'hover:bg-hover-surface'
                       "
                       @click="onCommitClick(row.commit.sha, $event)"
-                      @dblclick="openCommitChanges(row.commit.sha)"
+                      @dblclick.left.exact="openCommitChanges(row.commit.sha)"
                       @contextmenu="onCommitContext(row.commit.sha, $event)"
                     >
                       <span class="flex min-w-0 items-center gap-1 truncate">
@@ -1446,19 +1429,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       class="flex items-center justify-between border-b px-2 py-1 text-[11px] font-medium"
                     >
                       <span>{{ t("log.changedFiles") }}</span>
-                      <Tip :text="changedFilesListModeTip">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          class="h-6 w-6"
-                          :aria-label="changedFilesListModeTip"
-                          :aria-pressed="changedFilesListMode === 'tree'"
-                          @click="toggleChangedFilesListMode"
-                        >
-                          <ListTree v-if="changedFilesListMode === 'tree'" class="h-3.5 w-3.5" />
-                          <List v-else class="h-3.5 w-3.5" />
-                        </Button>
-                      </Tip>
+                      <FileListModeButton preference="logChangedFilesListMode" compact />
                     </div>
                     <div
                       v-if="log.detailsLoading"
@@ -1485,7 +1456,14 @@ function onCommitContext(sha: string, e: MouseEvent) {
                     />
                   </div>
                 </Pane>
-                <Pane :size="55">
+                <Pane
+                  :size="55"
+                  data-log-details-pane
+                  tabindex="-1"
+                  role="region"
+                  :aria-label="t('log.commitDetails')"
+                  :aria-busy="log.detailsLoading"
+                >
                   <div
                     v-if="log.detailsError"
                     role="alert"
@@ -1608,9 +1586,11 @@ function onCommitContext(sha: string, e: MouseEvent) {
         type="button"
         class="block w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent"
         :disabled="!canRun(menu, 'any')"
+        :title="action.title"
         @click="runMenu(menu, action.run, 'any')"
       >
-        {{ graphJumpTitle(action.jump) }}
+        <span class="block truncate">{{ action.label }}</span>
+        <span v-if="action.subject" class="block truncate text-xs text-muted-foreground">{{ action.subject }}</span>
       </button>
       <button
         role="menuitem"

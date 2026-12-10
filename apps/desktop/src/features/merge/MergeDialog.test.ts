@@ -49,7 +49,7 @@ beforeEach(() => {
   mocks.dialog = shallowRef({ id: 42 });
   mocks.rewrite = reactive({ busy: false, merge: vi.fn() });
   mocks.branches = reactive({
-    refresh: vi.fn().mockResolvedValue(undefined),
+    refresh: vi.fn().mockResolvedValue(true),
     refs: {
       local: [
         { name: "main", isHead: true },
@@ -61,7 +61,10 @@ beforeEach(() => {
 afterEach(() => wrapper?.unmount());
 
 it("waits for branch loading and blocks writes after loading fails", async () => {
-  mocks.branches.refresh.mockRejectedValueOnce(new Error("cannot read refs"));
+  mocks.branches.refresh.mockImplementationOnce(async () => {
+    mocks.branches.error = "cannot read refs";
+    return false;
+  });
   wrapper = mount(MergeDialog);
   expect(submit().attributes("disabled")).toBeDefined();
   await flushPromises();
@@ -153,4 +156,67 @@ it("can be dismissed after a navigation starts but cannot submit to the old repo
   expect(mocks.rewrite.merge).not.toHaveBeenCalled();
   await wrapper.get('[role="dialog"]').trigger("keydown", { key: "Escape" });
   expect(mocks.close).toHaveBeenCalledWith(false, 42);
+});
+
+it("loads once after a rewrite already in progress finishes", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(MergeDialog);
+  await flushPromises();
+  expect(mocks.branches.refresh).not.toHaveBeenCalled();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+  mocks.rewrite.busy = true;
+  await flushPromises();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("waits for a replacement branch refresh (success=%s)", async (success) => {
+  const original = deferred<boolean>();
+  mocks.branches.refresh.mockImplementationOnce(() => {
+    mocks.branches.loading = true;
+    return original.promise;
+  });
+  mocks.branches.hasFreshRefs = () => success;
+  wrapper = mount(MergeDialog);
+  original.resolve(false);
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(submit().attributes("disabled")).toBeDefined();
+  mocks.branches.loading = false;
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(!success);
+  expect(submit().attributes("disabled") === undefined).toBe(success);
+});
+
+it("reports waiting, reading branches, and submitting a merge separately", async () => {
+  const read = deferred<boolean>();
+  const merge = deferred<void>();
+  mocks.rewrite.busy = true;
+  mocks.branches.refresh.mockReturnValue(read.promise);
+  mocks.rewrite.merge.mockImplementation(async () => {
+    await merge.promise;
+    throw new Error("index locked");
+  });
+  wrapper = mount(MergeDialog);
+  const status = () => wrapper!.get('[role="status"]').text();
+  expect(status()).toBe("merge.waitingForOperation");
+  expect(submit().text()).toBe("merge.mergeTitle");
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(status()).toBe("merge.loadingBranches");
+  read.resolve(true);
+  await flushPromises();
+  expect(wrapper.find('[role="status"]').text()).toBe("");
+  await submit().trigger("click");
+  expect(status()).toBe("operations.merge");
+  expect(submit().attributes("disabled")).toBeDefined();
+  merge.resolve();
+  await flushPromises();
+  expect(status()).toBe("");
+  expect(wrapper.get('[role="alert"]').text()).toContain("index locked");
+  expect(checkbox("topic").element.checked).toBe(true);
+  expect(submit().attributes("disabled")).toBeUndefined();
 });

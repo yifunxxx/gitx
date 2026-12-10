@@ -31,6 +31,8 @@ export const useBranchesStore = defineStore("branches", () => {
   const workspace = () => useWorkspaceStore();
   const settings = () => useSettingsStore();
   let refreshGeneration = 0;
+  let publishedRefresh = -1;
+  const hasFreshRefs = () => publishedRefresh === refreshGeneration;
   let repositoryGeneration = 0;
   let incomingGeneration = 0;
   let favoriteWrites = 0;
@@ -59,7 +61,7 @@ export const useBranchesStore = defineStore("branches", () => {
   const filteredTags = computed(() => filterRefs(refs.value?.tags ?? [], search.value));
 
   async function refresh(stillCurrent: () => boolean = () => true) {
-    if (favoriteWrites) return;
+    if (favoriteWrites) return false;
     const generation = ++refreshGeneration;
     const ws = workspace();
     const path = ws.repoPath;
@@ -68,7 +70,7 @@ export const useBranchesStore = defineStore("branches", () => {
     if (!ws.repoPath || !ws.isRepo) {
       refs.value = null;
       remotes.value = [];
-      return;
+      return false;
     }
     loading.value = true;
     error.value = null;
@@ -82,11 +84,14 @@ export const useBranchesStore = defineStore("branches", () => {
         }),
         backend.remoteList({ path: ws.repoPath }),
       ]);
-      if (!current()) return;
+      if (!current()) return false;
       if (!sameRefsList(refs.value, list)) refs.value = list;
       if (!sameRemotes(remotes.value, remoteList)) remotes.value = remoteList;
+      publishedRefresh = generation;
+      return true;
     } catch (e) {
       if (current()) error.value = formatErrorMessage(e);
+      return false;
     } finally {
       if (generation === refreshGeneration) loading.value = false;
     }
@@ -472,6 +477,7 @@ export const useBranchesStore = defineStore("branches", () => {
     filteredRemote,
     filteredTags,
     refresh,
+    hasFreshRefs,
     toggleFavorite,
     checkout,
     createBranch,

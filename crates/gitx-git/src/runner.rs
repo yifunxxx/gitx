@@ -156,8 +156,17 @@ impl GitRunner {
 
     pub async fn run(
         &self,
+        inv: GitInvocation,
+        cancel: &CancellationToken,
+    ) -> Result<GitOutput, AppError> {
+        self.run_with_stderr(inv, cancel, None).await
+    }
+
+    pub(crate) async fn run_with_stderr(
+        &self,
         mut inv: GitInvocation,
         cancel: &CancellationToken,
+        on_line: Option<&mut (dyn FnMut(&[u8]) + Send)>,
     ) -> Result<GitOutput, AppError> {
         if cancel.is_cancelled() {
             return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
@@ -250,6 +259,8 @@ impl GitRunner {
         });
         // Drain stdout/stderr while writing stdin. A hook or helper may fill its
         // output pipe before consuming a large patch; writing first deadlocks.
+        let observed_stderr =
+            on_line.map(|observer| (child.stderr.take().expect("piped stderr"), observer));
         let output_future = async move {
             let write_input = async move {
                 use tokio::io::AsyncWriteExt;
@@ -265,8 +276,23 @@ impl GitRunner {
                     None => Ok(None),
                 }
             };
-            let (_, mut output, prefix) =
-                tokio::try_join!(write_input, child.wait_with_output(), read_stdout)?;
+            let read_stderr = async move {
+                match observed_stderr {
+                    Some((mut stderr, observer)) => {
+                        read_stderr_lines(&mut stderr, observer).await.map(Some)
+                    }
+                    None => Ok(None),
+                }
+            };
+            let (_, mut output, prefix, stderr) = tokio::try_join!(
+                write_input,
+                child.wait_with_output(),
+                read_stdout,
+                read_stderr
+            )?;
+            if let Some(stderr) = stderr {
+                output.stderr = stderr;
+            }
             let stdout_bytes = if let Some((bytes, total)) = prefix {
                 output.stdout = bytes;
                 total
@@ -367,6 +393,58 @@ impl GitRunner {
     }
 }
 
+async fn read_stderr_lines(
+    reader: &mut (impl tokio::io::AsyncRead + Unpin),
+    observer: &mut (dyn FnMut(&[u8]) + Send),
+) -> std::io::Result<Vec<u8>> {
+    use std::collections::VecDeque;
+    use tokio::io::AsyncReadExt;
+
+    // The clone observer only needs the stage name and percent at the start of a line.
+    const LINE_PREFIX: usize = 96;
+    const HALF: usize = 32 * 1024;
+    const OMITTED: &[u8] = b"\n[... stderr truncated ...]\n";
+    let mut head = Vec::new();
+    let mut tail = VecDeque::new();
+    let mut truncated = false;
+    let mut line = Vec::with_capacity(LINE_PREFIX);
+    let mut buffer = vec![0; 8192];
+    loop {
+        let count = reader.read(&mut buffer).await?;
+        if count == 0 {
+            if !line.is_empty() {
+                observer(&line);
+            }
+            if truncated {
+                head.truncate(HALF - OMITTED.len());
+                head.extend_from_slice(OMITTED);
+            }
+            head.extend(tail);
+            return Ok(head);
+        }
+        let chunk = &buffer[..count];
+        let keep = chunk.len().min(HALF - head.len());
+        head.extend_from_slice(&chunk[..keep]);
+        let rest = &chunk[keep..];
+        let discard = (tail.len() + rest.len()).saturating_sub(HALF);
+        if discard > 0 {
+            tail.drain(..discard);
+            truncated = true;
+        }
+        tail.extend(rest.iter().copied());
+
+        for part in chunk.split_inclusive(|byte| matches!(byte, b'\r' | b'\n')) {
+            let ended = matches!(part.last(), Some(b'\r' | b'\n'));
+            let length = part.len() - usize::from(ended);
+            line.extend_from_slice(&part[..length.min(LINE_PREFIX - line.len())]);
+            if ended && !line.is_empty() {
+                observer(&line);
+                line.clear();
+            }
+        }
+    }
+}
+
 /// Keep a bounded prefix without hiding trailing read errors or truncating the
 /// byte count. Used by preview reads only; full-content readers remain uncapped.
 pub(crate) async fn read_prefix(
@@ -394,6 +472,63 @@ pub(crate) async fn read_prefix(
             bytes.reserve_exact(capacity - bytes.len());
         }
         bytes.extend_from_slice(&buffer[..keep]);
+    }
+}
+
+#[cfg(test)]
+mod stderr_tests {
+    use super::read_stderr_lines;
+
+    #[tokio::test]
+    async fn long_clone_output_keeps_bounded_diagnostics_and_parses_later_progress() {
+        let mut input = b"early diagnostic\n".to_vec();
+        input.resize(2 * 1024 * 1024, b'x');
+        input.extend_from_slice(b"\rReceiving objects: 80% (8/10)\r\nfatal: late diagnostic");
+        let mut largest = 0;
+        let mut progress = false;
+        let mut records = 0;
+        let stderr = read_stderr_lines(&mut input.as_slice(), &mut |line| {
+            records += 1;
+            largest = largest.max(line.len());
+            progress |= line == b"Receiving objects: 80% (8/10)";
+        })
+        .await
+        .unwrap();
+        assert_eq!(records, 4);
+        assert!(progress);
+        assert!(stderr.len() <= 65_536, "retained {} bytes", stderr.len());
+        assert!(largest <= 96, "observed {largest} bytes for one line");
+        assert!(stderr.starts_with(b"early diagnostic\n"));
+        assert!(stderr.ends_with(b"fatal: late diagnostic"));
+    }
+
+    #[tokio::test]
+    async fn every_progress_record_is_delivered_after_diagnostic_retention_fills() {
+        let record = b"Receiving objects: 73% (73/100)\r";
+        let input = record.repeat(100_000);
+        let mut records = 0;
+        let output = read_stderr_lines(&mut input.as_slice(), &mut |line| {
+            assert_eq!(line, &record[..record.len() - 1]);
+            records += 1;
+        })
+        .await
+        .unwrap();
+        assert_eq!(records, 100_000);
+        assert_eq!(output.len(), 65_536);
+        assert!(output
+            .windows(b"stderr truncated".len())
+            .any(|w| w == b"stderr truncated"));
+    }
+
+    #[tokio::test]
+    async fn short_diagnostics_preserve_exact_bytes_including_crlf() {
+        for size in [0, 1, 8191, 32_769, 65_536] {
+            let input: Vec<_> = b"line\r\n".iter().copied().cycle().take(size).collect();
+            let output = read_stderr_lines(&mut input.as_slice(), &mut |_| {})
+                .await
+                .unwrap();
+            assert_eq!(output, input);
+        }
     }
 }
 

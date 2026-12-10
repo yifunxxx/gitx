@@ -73,6 +73,20 @@ it("toggles a directory once per double-click and supports Enter/Space without o
   wrapper.unmount();
 });
 
+it("exposes full paths on hover for ordinary files and nested folders", async () => {
+  const path = "src/nested/file.ts";
+  const wrapper = mount(PathTreeList, { props: { files: [{ path }] } });
+  try {
+    const title = (key: string) => wrapper.get(`[data-path-tree-key="${key}"] .truncate`).attributes("title");
+    expect(title("folder:src/nested")).toBe("src/nested");
+    expect(title(`file:${path}`)).toBe(path);
+    await wrapper.setProps({ mode: "flat" });
+    expect(title(`file:${path}`)).toBe(path);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 it("renders flat full paths without folder rows", async () => {
   vi.stubGlobal(
     "ResizeObserver",

@@ -113,8 +113,11 @@ it("prevents duplicate submissions and editing or Escape while rebasing", async 
   mocks.rewrite.startInteractive.mockReturnValue(pending.promise);
   wrapper = mount(InteractiveRebaseEditor, { props: { fromSha: "1111111" } });
   await flushPromises();
-  await startButton().trigger("click");
-  await startButton().trigger("click");
+  const start = startButton();
+  await start.trigger("click");
+  expect(start.text()).toBe("merge.startingRebase");
+  expect(start.attributes("disabled")).toBeDefined();
+  await start.trigger("click");
   await wrapper.get('[role="dialog"]').trigger("keydown", { key: "Escape" });
   expect(mocks.rewrite.startInteractive).toHaveBeenCalledOnce();
   expect(wrapper.get("input").attributes("disabled")).toBeDefined();
@@ -160,6 +163,19 @@ it("invalidates the plan as soon as same-path navigation starts", async () => {
   expect(mocks.close).toHaveBeenCalledWith(false, 42);
 });
 
+it("shows loading feedback until the commit list is ready", async () => {
+  const pending = deferred<ReturnType<typeof plan>>();
+  mocks.rewrite.loadInteractivePlan.mockReturnValue(pending.promise);
+  wrapper = mount(InteractiveRebaseEditor, { props: { fromSha: "1111111" } });
+  await flushPromises();
+  expect(wrapper.get('[role="status"]').text()).toBe("merge.loadingCommits");
+  expect(startButton().attributes("disabled")).toBeDefined();
+  pending.resolve(plan());
+  await flushPromises();
+  expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  expect(startButton().attributes("disabled")).toBeUndefined();
+});
+
 it("can retry a failed plan load without changing its original source", async () => {
   mocks.rewrite.loadInteractivePlan.mockRejectedValueOnce(new Error("load failed"));
   wrapper = mount(InteractiveRebaseEditor, { props: { fromSha: "1111111" } });
@@ -174,4 +190,19 @@ it("can retry a failed plan load without changing its original source", async ()
   await flushPromises();
   expect(mocks.rewrite.loadInteractivePlan).toHaveBeenLastCalledWith("1111111", false);
   expect(wrapper.findAll("tbody tr")).toHaveLength(2);
+});
+
+it("loads once after a rewrite already in progress finishes", async () => {
+  mocks.rewrite.busy = true;
+  wrapper = mount(InteractiveRebaseEditor, { props: { fromSha: "1111111" } });
+  await flushPromises();
+  expect(mocks.rewrite.loadInteractivePlan).not.toHaveBeenCalled();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.rewrite.loadInteractivePlan).toHaveBeenCalledOnce();
+  mocks.rewrite.busy = true;
+  await flushPromises();
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(mocks.rewrite.loadInteractivePlan).toHaveBeenCalledOnce();
 });

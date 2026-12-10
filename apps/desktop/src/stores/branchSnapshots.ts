@@ -22,6 +22,8 @@ function sameRef(left: RefEntry, right: RefEntry) {
       left.kind === right.kind &&
       left.sha === right.sha &&
       left.upstream === right.upstream &&
+      left.upstreamRemote === right.upstreamRemote &&
+      left.upstreamBranch === right.upstreamBranch &&
       left.ahead === right.ahead &&
       left.behind === right.behind &&
       left.isHead === right.isHead &&

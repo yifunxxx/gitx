@@ -636,14 +636,87 @@ async fn clone_from_bare_and_shallow() {
     let url = &remotes[0].fetch_url;
 
     let clone_dir = src.path().parent().unwrap().join("cloned-shallow");
+    let mut progress = Vec::new();
     let result = runner
-        .clone_run(url, &clone_dir, Some(1), None, &cancel)
+        .clone_run_with_progress(url, &clone_dir, Some(1), None, &cancel, |phase, percent| {
+            progress.push((phase, percent));
+        })
         .await
         .expect("clone");
+    assert!(progress.contains(&("receiving", 100)), "{progress:?}");
     assert!(result.shallow);
     assert!(clone_dir.join("README.md").exists());
     assert!(runner
         .is_shallow(&clone_dir, &cancel)
         .await
         .expect("shallow"));
+}
+
+#[tokio::test]
+async fn ref_subjects_with_record_separators_preserve_tag_targets() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let subject = "release\u{1e}notes";
+    let annotation = "annotated\u{1e}release";
+    for args in [
+        vec!["commit", "--allow-empty", "-m", subject],
+        vec!["tag", "light"],
+        vec!["tag", "-a", "annotated", "-m", annotation],
+    ] {
+        runner
+            .run(gitx_git::GitInvocation::new(cwd, args), &cancel)
+            .await
+            .unwrap();
+    }
+    let refs = runner
+        .refs_list(cwd, &HashSet::new(), &cancel)
+        .await
+        .unwrap();
+    let head = refs.local.iter().find(|r| r.is_head).unwrap();
+    assert_eq!(head.subject.as_deref(), Some(subject));
+    assert!(head.peeled_sha.is_none());
+    let light = refs.tags.iter().find(|r| r.name == "light").unwrap();
+    assert_eq!(light.subject.as_deref(), Some(subject));
+    assert_eq!(light.sha, head.sha);
+    assert!(light.peeled_sha.is_none());
+    let tag = refs.tags.iter().find(|r| r.name == "annotated").unwrap();
+    assert_eq!(tag.subject.as_deref(), Some(annotation));
+    assert_ne!(tag.sha, head.sha);
+    assert_eq!(tag.peeled_sha.as_deref(), Some(head.sha.as_str()));
+}
+
+#[tokio::test]
+async fn ref_upstream_keeps_configured_remote_and_branch_with_custom_fetch_mapping() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    for args in [
+        vec!["remote", "add", "team", "."],
+        vec!["remote", "add", "team/mirror", "."],
+        vec![
+            "config",
+            "--replace-all",
+            "remote.team/mirror.fetch",
+            "+refs/heads/*:refs/remotes/mapped/*",
+        ],
+        vec!["config", "branch.main.remote", "team/mirror"],
+        vec!["config", "branch.main.merge", "refs/heads/release"],
+        vec!["update-ref", "refs/remotes/mapped/release", "HEAD"],
+    ] {
+        runner
+            .run(gitx_git::GitInvocation::new(cwd, args), &cancel)
+            .await
+            .unwrap();
+    }
+    let refs = runner
+        .refs_list(cwd, &HashSet::new(), &cancel)
+        .await
+        .unwrap();
+    let head = refs.local.iter().find(|r| r.is_head).unwrap();
+    assert_eq!(head.upstream.as_deref(), Some("mapped/release"));
+    assert_eq!(head.upstream_remote.as_deref(), Some("team/mirror"));
+    assert_eq!(head.upstream_branch.as_deref(), Some("release"));
 }

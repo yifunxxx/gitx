@@ -337,7 +337,7 @@ function onContext(node: PathTreeNode<T>, e: MouseEvent) {
 
 function labelFor(node: PathTreeNode<T>, fullPaths = false) {
   const file = node.file;
-  if (!file?.origPath) return node.name;
+  if (!file?.origPath) return fullPaths ? (file?.path ?? node.id).replace(/\\/g, "/") : node.name;
   const from = file.origPath.replace(/\\/g, "/");
   const to = file.path.replace(/\\/g, "/");
   const fromBase = from.lastIndexOf("/") + 1;
@@ -429,7 +429,7 @@ function labelFor(node: PathTreeNode<T>, fullPaths = false) {
           <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" />
           <span
             class="min-w-0 truncate"
-            :title="row.node.file?.origPath ? labelFor(row.node, true) : undefined"
+            :title="labelFor(row.node, true)"
             :class="row.node.file ? statusClass(row.node.file) : 'text-foreground'"
           >
             {{ labelFor(row.node) }}

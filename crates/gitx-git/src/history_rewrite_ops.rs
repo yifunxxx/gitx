@@ -1609,7 +1609,11 @@ impl GitRunner {
             [
                 "log".into(),
                 "--reverse".into(),
-                "--format=%H%x00%s%x00%an%x00%at%x1e".into(),
+                "-z".into(),
+                "--no-notes".into(),
+                "--no-show-signature".into(),
+                "--no-patch".into(),
+                "--format=%H%x00%s%x00%an%x00%at".into(),
                 range.to_string(),
             ],
         )
@@ -1617,16 +1621,16 @@ impl GitRunner {
         .git_bin(self.git_bin.clone());
         let out = self.run(inv, cancel).await?;
         let text = String::from_utf8_lossy(&out.stdout);
-        let mut items = Vec::new();
-        for rec in text.split('\x1e') {
-            let rec = rec.trim();
-            if rec.is_empty() {
-                continue;
-            }
-            let parts: Vec<_> = rec.split('\x00').collect();
-            if parts.len() < 4 {
-                continue;
-            }
+        let fields: Vec<_> = text.split_terminator('\0').collect();
+        let records = fields.chunks_exact(4);
+        if !records.remainder().is_empty() {
+            return Err(AppError::new(
+                ErrorCode::GitCommandFailed,
+                "incomplete rebase plan record",
+            ));
+        }
+        let mut items = Vec::with_capacity(records.len());
+        for parts in records {
             items.push(RebaseTodoItem {
                 action: RebaseTodoAction::Pick,
                 sha: parts[0].to_string(),

@@ -87,12 +87,20 @@ pub async fn clone_run(
             .scheduler
             .acquire_repo_writes(&git, &[], std::slice::from_ref(&dir), &job.cancel)
             .await?;
-        git.clone_run(
+        git.clone_run_with_progress(
             &req.url,
             &dir,
             req.depth,
             req.branch.as_deref(),
             &job.cancel,
+            |phase, percent| {
+                let _ = app.emit(
+                    "job://progress",
+                    serde_json::json!({
+                        "id": job.info.id, "clonePhase": phase, "percent": percent
+                    }),
+                );
+            },
         )
         .await
     }
