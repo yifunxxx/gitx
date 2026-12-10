@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref, shallowRef, triggerRef, watch } from "vue";
+import { computed, reactive, ref, shallowRef, triggerRef, watch } from "vue";
 import { getBackend } from "@/lib/backend";
 import type { MultiRootOpResult, RefEntry, RefsList, RemoteInfo } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
@@ -24,13 +24,15 @@ export const useBranchesStore = defineStore("branches", () => {
   const search = ref("");
   const hasUnfetched = ref(false);
   const lastFetchAt = ref<number | null>(null);
-  const fetching = ref(false);
   const checkingOut = ref(false);
   const checkoutTargetName = ref<string | null>(null);
   const selectedFullName = ref<string | null>(null);
 
   const workspace = () => useWorkspaceStore();
   const settings = () => useSettingsStore();
+  const activeFetches = reactive(new Set<string>());
+  const fetchRepository = computed(() => workspace().activeRoot?.commonDir ?? workspace().repoPath);
+  const fetching = computed(() => fetchRepository.value !== null && activeFetches.has(fetchRepository.value));
   let refreshGeneration = 0;
   let publishedRefresh = -1;
   const hasFreshRefs = () => publishedRefresh === refreshGeneration;
@@ -348,9 +350,9 @@ export const useBranchesStore = defineStore("branches", () => {
   }
 
   async function fetch(remote?: string, options: { background?: boolean; current?: () => boolean } = {}) {
-    if (fetching.value) return null;
     const ws = workspace();
-    if (!ws.repoPath) {
+    const repository = fetchRepository.value;
+    if (!ws.repoPath || !repository) {
       toast({ title: "Fetch failed", description: "No repository open" });
       return null;
     }
@@ -359,17 +361,15 @@ export const useBranchesStore = defineStore("branches", () => {
     const navigation = ws.navigationToken();
     const current = () => request === repositoryGeneration && ws.repoPath === path &&
       ws.navigationToken() === navigation && (options.current?.() ?? true);
-    if (!current()) return null;
+    if (activeFetches.has(repository) || !current()) return null;
     const url = (remote ? remotes.value.find((r) => r.name === remote) : remotes.value[0])
       ?.fetchUrl;
     const jobs = useJobsStore();
-    const jobId = `fetch-${Date.now()}`;
-    fetching.value = true;
+    activeFetches.add(repository);
     // Background fetch owns a cancellable native job, avoiding duplicate rows.
-    if (!options.background) jobs.started({
-      id: jobId,
-      title: remote ? `Fetching ${remote}…` : "Fetching remotes…",
-    });
+    const jobId = options.background
+      ? null
+      : jobs.begin(remote ? `Fetching ${remote}…` : "Fetching remotes…", path);
     const run = async () => {
       if (!current()) return null;
       const summary = await getBackend().fetchRun({
@@ -382,7 +382,7 @@ export const useBranchesStore = defineStore("branches", () => {
       lastFetchAt.value = Date.now();
       hasUnfetched.value = false;
       await refresh(current);
-      return summary;
+      return current() ? summary : null;
     };
     try {
       return await run();
@@ -397,6 +397,7 @@ export const useBranchesStore = defineStore("branches", () => {
         try {
           return await run();
         } catch (e2) {
+          if (!current()) throw e2;
           toast({
             title: "Fetch failed",
             description: formatErrorMessage(e2),
@@ -430,8 +431,8 @@ export const useBranchesStore = defineStore("branches", () => {
       });
       throw e;
     } finally {
-      fetching.value = false;
-      if (!options.background) jobs.finished(jobId);
+      activeFetches.delete(repository);
+      if (jobId) jobs.finished(jobId);
     }
   }
 
