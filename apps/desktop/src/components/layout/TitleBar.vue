@@ -179,7 +179,10 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
           :aria-label="t('toolbar.updateProject')"
           @click="run('Vcs.UpdateProject')"
         >
-          <RotateCcw class="h-3.5 w-3.5" :class="{ 'animate-spin': sync.updating }" />
+          <RotateCcw
+            class="h-3.5 w-3.5"
+            :class="{ 'motion-safe:animate-[spin_1s_linear_infinite_reverse]': sync.updating }"
+          />
         </Button>
       </Tip>
       <Tip :text="t('toolbar.commit')">
