@@ -91,9 +91,15 @@ function cancelActionWaits() {
   for (const cancel of actionWaits) cancel();
   actionWaits.clear();
 }
+const layoutWaiters = new Set<() => void>();
+function finishLayout() {
+  for (const resolve of layoutWaiters) resolve();
+  layoutWaiters.clear();
+}
 const captureAction = useRepositoryAction(() => {
   cancelLoadMore();
   cancelActionWaits();
+  finishLayout();
 });
 
 async function waitForAction<T>(operation: Promise<T>, current: () => boolean) {
@@ -209,11 +215,6 @@ const graphLayout = computed(() => graphPresentation.value.layout);
 const graphCommits = computed(() => graphPresentation.value.commits);
 const treeRows = shallowRef<LogTreeRow[]>([]);
 let treeRaf = 0;
-const layoutWaiters = new Set<() => void>();
-function finishLayout() {
-  for (const resolve of layoutWaiters) resolve();
-  layoutWaiters.clear();
-}
 watch(
   () => [workspace.repoPath, workspace.repoId],
   () => {
@@ -224,7 +225,6 @@ watch(
     if (treeRaf) cancelAnimationFrame(treeRaf);
     treeRaf = 0;
     treeRows.value = [];
-    finishLayout();
   },
   { flush: "sync" },
 );
