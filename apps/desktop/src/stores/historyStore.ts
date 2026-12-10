@@ -35,12 +35,19 @@ export type HistoryTab = {
   truncated: boolean;
   nextOffset: number;
   selectedSha: string | null;
+  selectedIndexHint?: number;
   loading: boolean;
   error: string | null;
   diff: DiffFileResult | null;
   diffLoading: boolean;
   diffError: string | null;
 };
+
+export function historyRevisionIndex(tab: HistoryTab, sha: string | null, hint = tab.selectedIndexHint) {
+  if (sha === null) return -1;
+  if (hint !== undefined && tab.commits[hint]?.sha === sha) return hint;
+  return tab.commits.findIndex((commit) => commit.sha === sha);
+}
 
 export const useHistoryStore = defineStore("history", () => {
   const tabs = ref<HistoryTab[]>([]);
@@ -117,6 +124,7 @@ export const useHistoryStore = defineStore("history", () => {
       tab.truncated = false;
       tab.nextOffset = 0;
       tab.selectedSha = null;
+      tab.selectedIndexHint = undefined;
       tab.diff = null;
       tab.diffError = null;
       tab.diffLoading = false;
@@ -172,11 +180,13 @@ export const useHistoryStore = defineStore("history", () => {
     }
   }
 
-  async function select(tab: HistoryTab, sha: string) {
+  async function select(tab: HistoryTab, sha: string, indexHint?: number) {
     const source = capture();
     if (!source.current() || !source.path || !source.repoId || !live(tab)) return;
-    const commit = tab.commits.find((c) => c.sha === sha);
+    const index = historyRevisionIndex(tab, sha, indexHint);
+    const commit = tab.commits[index];
     if (!commit) return;
+    tab.selectedIndexHint = index;
     if (tab.selectedSha === sha && (tab.diffLoading || tab.diff)) return;
     const state = stateFor(tab);
     const generation = ++state.selection;
@@ -212,7 +222,7 @@ export const useHistoryStore = defineStore("history", () => {
 
   async function compareLocal(tab: HistoryTab) {
     if (!live(tab)) return;
-    const commit = tab.commits.find((c) => c.sha === tab.selectedSha);
+    const commit = tab.commits[historyRevisionIndex(tab, tab.selectedSha)];
     if (!commit) return;
     await useDiffStore().openRevDiff(tab.filePath, commit.sha, "WORKTREE", commit.pathAtCommit);
   }

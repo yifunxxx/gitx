@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { useHistoryStore } from "@/stores/historyStore";
+import { historyRevisionIndex, useHistoryStore } from "@/stores/historyStore";
 import { Button } from "@/components/ui/button";
 import CodeMirrorDiff from "@/features/diff/CodeMirrorDiff.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
@@ -23,7 +23,7 @@ const list = ref<{
 const listId = useId();
 const optionId = (sha: string) => `${listId}-revision-${encodeURIComponent(sha)}`;
 const selectedIndex = computed(
-  () => tab.value?.commits.findIndex((commit) => commit.sha === tab.value?.selectedSha) ?? -1,
+  () => (tab.value ? historyRevisionIndex(tab.value, tab.value.selectedSha) : -1),
 );
 const activeDescendant = computed(() => {
   const index = selectedIndex.value;
@@ -46,7 +46,7 @@ function onListFocus(event: FocusEvent) {
     list.value?.scrollToIndex(selectedIndex.value);
 }
 
-function onRevisionClick(event: MouseEvent, sha: string) {
+function onRevisionClick(event: MouseEvent, sha: string, index: number) {
   const current = tab.value;
   const port = list.value?.el;
   // Detached rows can still dispatch queued events after refresh or tab changes.
@@ -54,11 +54,12 @@ function onRevisionClick(event: MouseEvent, sha: string) {
     !current ||
     !port ||
     !(event.currentTarget instanceof Node) ||
-    !port.contains(event.currentTarget) ||
-    !current.commits.some((c) => c.sha === sha)
+    !port.contains(event.currentTarget)
   )
     return;
-  void history.select(current, sha);
+  const target = historyRevisionIndex(current, sha, index);
+  if (target < 0) return;
+  void history.select(current, sha, target);
   port.focus({ preventScroll: true });
 }
 
@@ -125,7 +126,7 @@ function onListKeydown(event: KeyboardEvent) {
   event.stopPropagation();
   target = Math.max(0, Math.min(current.commits.length - 1, target));
   // Selection/loading update synchronously; slow reads must not delay navigation.
-  void history.select(current, current.commits[target]!.sha);
+  void history.select(current, current.commits[target]!.sha, target);
   list.value?.scrollToIndex(target);
 }
 </script>
@@ -200,7 +201,7 @@ function onListKeydown(event: KeyboardEvent) {
               :aria-selected="tab.selectedSha === c.sha"
               :aria-posinset="index + 1"
               :aria-setsize="tab.commits.length"
-              @click="onRevisionClick($event, c.sha)"
+              @click="onRevisionClick($event, c.sha, index)"
             >
               <span class="truncate font-medium">{{ c.subject }}</span>
               <span

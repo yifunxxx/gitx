@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
   compare: {} as any,
   sync: {} as any,
 }));
-vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => mocks.history }));
+vi.mock("@/stores/historyStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/stores/historyStore")>()),
+  useHistoryStore: () => mocks.history,
+}));
 vi.mock("@/stores/repoAtRevStore", () => ({ useRepoAtRevStore: () => mocks.revision }));
 vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => mocks.compare }));
 vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => mocks.sync }));
@@ -60,7 +63,7 @@ it("bounds file history DOM and still selects the final revision", async () => {
   expect(list.findAll("button").length).toBeLessThan(40);
   await last(list);
   await list.findAll("button").at(-1)!.trigger("click");
-  expect(mocks.history.select).toHaveBeenCalledWith(mocks.history.tabs[0], "sha-9999");
+  expect(mocks.history.select).toHaveBeenCalledWith(mocks.history.tabs[0], "sha-9999", 9999);
 });
 
 it("bounds historical directories and resets their scroll position on directory navigation", async () => {

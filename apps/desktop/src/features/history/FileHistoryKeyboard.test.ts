@@ -133,6 +133,34 @@ it("navigates and clamps 10000 revisions while keeping virtual DOM and focus bou
   expect(tab.diff?.path).toBe("sha-0");
 });
 
+it("selects nearby revisions at the end without scanning earlier commits", async () => {
+  const { tab, list, key } = await setup(10000, false);
+  await key("End");
+  await flushPromises();
+  const middle = tab.commits[5000]!;
+  const sha = middle.sha;
+  const read = vi.fn(() => sha);
+  Object.defineProperty(middle, "sha", { configurable: true, get: read });
+  await key("ArrowUp");
+  await flushPromises();
+  expect(tab.selectedSha).toBe("sha-9998");
+  const row = list.get('[role="option"][aria-posinset="9998"]');
+  await row.trigger("click");
+  await flushPromises();
+  expect(tab.diff?.path).toBe("sha-9997");
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("uses the requested revision when its previous row position is stale", async () => {
+  const { store, tab, key } = await setup();
+  await store.select(tab, "sha-50", 3);
+  expect(tab.diff?.path).toBe("sha-50");
+  await key("ArrowDown");
+  expect(tab.selectedSha).toBe("sha-51");
+  await store.select(tab, "missing", 51);
+  expect(tab.selectedSha).toBe("sha-51");
+});
+
 it("moves selection immediately while diff requests finish out of order without stealing focus", async () => {
   const { view, port, tab, key } = await setup();
   const older = deferred(),
