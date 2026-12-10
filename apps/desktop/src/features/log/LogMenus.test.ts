@@ -168,6 +168,18 @@ it.each(["keydown", "dblclick"])(
     expect(m.compare.showCombined).toHaveBeenCalledExactlyOnceWith(exact);
   },
 );
+it.each(["ctrlKey", "metaKey"])("toggles a commit once per %s double-click gesture", async (modifier) => {
+  const last = wrapper.findAll('[role="option"]')[2]!;
+  const log = useLogStore();
+  for (const expected of [["a", "root"], ["a"]]) {
+    for (const detail of [1, 2]) await last.trigger("click", { [modifier]: true, detail });
+    await last.trigger("dblclick", { [modifier]: true, detail: 2 });
+    expect(log.selectedShas).toEqual(expected);
+    expect(last.attributes("aria-selected")).toBe(String(expected.includes("root")));
+  }
+  expect(m.compare.compareVersions).not.toHaveBeenCalled();
+});
+
 it("keeps a modified double click in the commit list during selection", async () => {
   const last = wrapper.findAll('[role="option"]')[2]!;
   await last.trigger("click", { shiftKey: true });

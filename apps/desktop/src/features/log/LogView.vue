@@ -913,10 +913,13 @@ function onListScroll(e: Event) {
 }
 
 function onCommitClick(sha: string, e: MouseEvent) {
-  if (showGraphColumn.value && sha === log.selectedSha && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+  const multi = e.metaKey || e.ctrlKey;
+  // A double-click delivers two clicks. Toggle membership only on the first.
+  if (multi && !e.shiftKey && e.detail > 1) return;
+  if (showGraphColumn.value && sha === log.selectedSha && !multi && !e.shiftKey) {
     revealSelectedGraphNode();
   }
-  void selectCommit(sha, e.metaKey || e.ctrlKey, e.shiftKey);
+  void selectCommit(sha, multi, e.shiftKey);
 }
 
 function onCommitContext(sha: string, e: MouseEvent) {
