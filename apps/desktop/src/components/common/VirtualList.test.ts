@@ -328,6 +328,25 @@ it("updates rows during a held drag but defers parent pagination until release",
   wrapper.unmount();
 });
 
+it("centers a resized row using its current height", async () => {
+  const items = Array.from({ length: 40 }, (_, i) => i);
+  const wrapper = mount(VirtualList, {
+    props: { items, itemHeight: 40, getKey: String },
+  });
+  const port = wrapper.get(".overflow-auto").element;
+  Object.defineProperty(port, "clientHeight", { configurable: true, value: 400 });
+  const api = wrapper.vm as unknown as { scrollToIndex(index: number, align: "center"): void };
+  api.scrollToIndex(20, "center");
+  expect(port.scrollTop).toBe(620);
+  await wrapper.setProps({
+    getItemHeight: (_item: unknown, index: number) => (index === 20 ? 240 : 40),
+  });
+  await flushPromises();
+  api.scrollToIndex(20, "center");
+  expect(port.scrollTop).toBe(720);
+  wrapper.unmount();
+});
+
 it("bounds variable rows and reaches the final entry after expansion and collapse", async () => {
   const items = Array.from({ length: 10000 }, (_, id) => ({ id, height: id % 2 ? 44 : 244 }));
   const wrapper = mount(VirtualList, {
