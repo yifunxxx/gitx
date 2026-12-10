@@ -7,6 +7,8 @@ const m = vi.hoisted(() => ({
   ws: {} as any,
   update: vi.fn(),
   pull: vi.fn(),
+  push: vi.fn(),
+  begin: vi.fn(),
   refresh: vi.fn(),
   conflicts: vi.fn(),
   op: vi.fn(),
@@ -15,7 +17,7 @@ const m = vi.hoisted(() => ({
   auth: vi.fn(),
   finished: vi.fn(),
 }));
-vi.mock("@/lib/backend", () => ({ getBackend: () => ({ updateProjectRun: m.update, pullRun: m.pull }) }));
+vi.mock("@/lib/backend", () => ({ getBackend: () => ({ updateProjectRun: m.update, pullRun: m.pull, pushRun: m.push }) }));
 vi.mock("./workspaceStore", () => ({ useWorkspaceStore: () => m.ws }));
 vi.mock("./branchesStore", () => ({
   useBranchesStore: () => ({ refresh: m.refresh, remotes: [] }),
@@ -27,7 +29,7 @@ vi.mock("./rewriteStore", () => ({ useRewriteStore: () => ({ refreshOpState: m.o
 vi.mock("./stashShelfStore", () => ({ useStashShelfStore: () => ({ refresh: m.stash }) }));
 vi.mock("./layoutStore", () => ({ useLayoutStore: () => ({}) }));
 vi.mock("./jobsStore", () => ({
-  useJobsStore: () => ({ started: vi.fn(), progress: vi.fn(), finished: m.finished }),
+  useJobsStore: () => ({ started: vi.fn(), begin: m.begin, progress: vi.fn(), finished: m.finished }),
 }));
 vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
 vi.mock("@/composables/useCredentials", () => ({ handleAuthFailure: m.auth }));
@@ -104,4 +106,36 @@ it("discards late Pull retry feedback after workspace navigation", async () => {
   await expect(pending).rejects.toThrow("old failure");
   expect(m.toast).not.toHaveBeenCalled();
   expect(store.pulling).toBe(false);
+});
+
+it.each(["pull", "push", "update"] as const)("tracks the %s retry from a toast until it settles", async (kind) => {
+  const store = useSyncStore();
+  const backend = m[kind];
+  const run = () => kind === "pull" ? store.pull({ remote: "origin", branch: "main" })
+    : kind === "push" ? store.push({ remote: "origin", branch: "main", setUpstream: false, forceWithLease: false })
+    : store.updateProject("merge");
+  const busy = () => kind === "pull" ? store.pulling : kind === "push" ? store.pushing : store.updating;
+  let confirm!: (value: boolean) => void;
+  let finish!: () => void;
+  const required = new Error("Authentication failed");
+  backend.mockRejectedValueOnce(required).mockImplementationOnce(() =>
+    new Promise(resolve => { finish = () => resolve({ message: "done", updated: false }); }));
+  m.begin.mockReturnValueOnce("initial").mockReturnValueOnce("retry");
+  await expect(run()).rejects.toBe(required);
+  const action = m.toast.mock.calls.at(-1)![0].action;
+  m.auth.mockReturnValueOnce(new Promise(resolve => { confirm = resolve; }));
+  action.onClick();
+  expect(busy()).toBe(true);
+  expect(action.disabled()).toBe(true);
+  action.onClick();
+  await run();
+  expect(m.auth).toHaveBeenCalledTimes(2);
+  expect(backend).toHaveBeenCalledOnce();
+  confirm(true);
+  await vi.waitFor(() => expect(backend).toHaveBeenCalledTimes(2));
+  expect(busy()).toBe(true);
+  expect(m.finished.mock.calls).toEqual([["initial"]]);
+  finish();
+  await vi.waitFor(() => expect(busy()).toBe(false));
+  expect(m.finished.mock.calls).toEqual([["initial"], ["retry"]]);
 });
