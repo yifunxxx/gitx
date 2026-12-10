@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { reactive } from "vue";
+import { computed, reactive } from "vue";
 import { useSyncStore } from "./syncStore";
 
 const m = vi.hoisted(() => ({
@@ -38,7 +38,7 @@ vi.mock("@/i18n", () => ({ i18n: { global: { t: (s: string) => s } } }));
 beforeEach(() => {
   vi.resetAllMocks();
   setActivePinia(createPinia());
-  m.ws = reactive({ repoPath: "/repo", navigationToken: () => 1 });
+  m.ws = reactive({ repoPath: "/repo", navigation: 1, navigationToken() { return this.navigation; } });
   m.auth.mockResolvedValue(false);
 });
 
@@ -138,4 +138,19 @@ it.each(["pull", "push", "update"] as const)("tracks the %s retry from a toast u
   finish();
   await vi.waitFor(() => expect(busy()).toBe(false));
   expect(m.finished.mock.calls).toEqual([["initial"], ["retry"]]);
+});
+
+it.each(["switch", "reopen"])("updates the credential action's disabled binding on %s", async (mode) => {
+  const store = useSyncStore();
+  const error = new Error("Authentication failed");
+  m.pull.mockRejectedValueOnce(error);
+  await expect(store.pull({ remote: "origin", branch: "main" })).rejects.toBe(error);
+  const action = m.toast.mock.calls.at(-1)![0].action;
+  const disabled = computed(() => action.disabled());
+  expect(disabled.value).toBe(false);
+  if (mode === "switch") m.ws.repoPath = "/another";
+  else m.ws.navigation++;
+  expect(disabled.value).toBe(true);
+  action.onClick();
+  expect(m.auth).toHaveBeenCalledOnce();
 });

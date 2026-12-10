@@ -24,24 +24,24 @@ export const useSyncStore = defineStore("sync", () => {
   const updating = ref(false);
   const pulling = ref(false);
   const workspace = useWorkspaceStore();
-  let generation = 0;
+  const generation = ref(0);
   watch(
     [() => workspace.repoPath, () => workspace.navigationToken()],
     () => {
-      ++generation;
+      ++generation.value;
       lastUpdate.value = null;
     },
     { flush: "sync" },
   );
 
-  async function afterSync(request = generation) {
-    if (request !== generation) return;
+  async function afterSync(request = generation.value) {
+    if (request !== generation.value) return;
     await useBranchesStore().refresh();
-    if (request !== generation) return;
+    if (request !== generation.value) return;
     await useChangesStore().refresh();
-    if (request !== generation) return;
+    if (request !== generation.value) return;
     await useLogStore().load(true, true);
-    if (request !== generation) return;
+    if (request !== generation.value) return;
     await useStashShelfStore().refresh();
   }
 
@@ -55,7 +55,7 @@ export const useSyncStore = defineStore("sync", () => {
     message?: string,
   ) {
     const jobs = useJobsStore();
-    const current = () => request === generation;
+    const current = () => request === generation.value;
     const prompt = (error: unknown) =>
       handleAuthFailure(error, { title: i18n.global.t("auth.title"), url });
     function reportFailure(error: unknown) {
@@ -125,7 +125,7 @@ export const useSyncStore = defineStore("sync", () => {
       return;
     }
     const path = ws.repoPath;
-    const request = generation;
+    const request = generation.value;
     const url = useBranchesStore().remotes.find((r) => r.name === opts.remote)?.fetchUrl ?? null;
     const run = async () => {
       const result = await getBackend().pullRun({
@@ -139,7 +139,7 @@ export const useSyncStore = defineStore("sync", () => {
         noCommit: !!opts.noCommit,
         noVerify: !!opts.noVerify,
       });
-      if (request !== generation) return result;
+      if (request !== generation.value) return result;
       const message = i18n.global.t(
         !result.updated
           ? "syncUi.upToDate"
@@ -176,7 +176,7 @@ export const useSyncStore = defineStore("sync", () => {
       return;
     }
     const path = ws.repoPath;
-    const request = generation;
+    const request = generation.value;
     const url = useBranchesStore().remotes[0]?.fetchUrl ?? null;
     const jobs = useJobsStore();
     const run = async (jobId: string) => {
@@ -190,7 +190,7 @@ export const useSyncStore = defineStore("sync", () => {
           // An update can stop after changing HEAD, creating conflicts or saving
           // local work. Publish that state before showing the recovery message.
           // Prefer op-state refresh first so AppliedNeedsDrop stashes are cleared.
-          if (request === generation) {
+          if (request === generation.value) {
             await Promise.allSettled([
               useRewriteStore().refreshOpState(),
               useConflictsStore().refresh(),
@@ -199,7 +199,7 @@ export const useSyncStore = defineStore("sync", () => {
           }
           throw error;
         });
-      if (request !== generation) return info;
+      if (request !== generation.value) return info;
       lastUpdate.value = info;
       const moduleFeedback = info.submodules ? submoduleFeedback(info.submodules) : null;
       const attention = !!info.submoduleError || !!moduleFeedback?.persistent;
@@ -257,7 +257,7 @@ export const useSyncStore = defineStore("sync", () => {
       return;
     }
     const path = ws.repoPath;
-    const request = generation;
+    const request = generation.value;
     const remote = useBranchesStore().remotes.find((r) => r.name === opts.remote);
     const url = remote?.pushUrl ?? remote?.fetchUrl ?? null;
     const run = async () => {
@@ -270,7 +270,7 @@ export const useSyncStore = defineStore("sync", () => {
         forceWithLease: opts.forceWithLease,
         pushTags: opts.pushTags ?? null,
       });
-      if (request !== generation) return result;
+      if (request !== generation.value) return result;
       if (result.rejected) {
         toast({
           title: "Push rejected",
