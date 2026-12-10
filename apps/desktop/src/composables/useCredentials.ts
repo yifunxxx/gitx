@@ -14,7 +14,7 @@ import { i18n } from "@/i18n";
 
 export type AuthPromptOpts = {
   error?: unknown;
-  /** Prefer this URL (e.g. remote fetchUrl) over parsing the error. */
+  /** Explicit null means the operation has no known URL; use the Git error. */
   url?: string | null;
   title?: string;
 };
@@ -30,7 +30,9 @@ export async function promptCredentials(opts: AuthPromptOpts = {}): Promise<bool
 
   const errText = opts.error != null ? formatErrorMessage(opts.error) : null;
   const remoteUrl =
-    opts.url ?? branches.remotes[0]?.fetchUrl ?? branches.remotes[0]?.pushUrl ?? null;
+    opts.url === undefined
+      ? branches.remotes[0]?.fetchUrl ?? branches.remotes[0]?.pushUrl ?? null
+      : opts.url;
   const fromErr = errText ? parseAuthTarget(errText) : null;
   const fromUrl = remoteUrl ? parseAuthTarget(remoteUrl) : null;
 

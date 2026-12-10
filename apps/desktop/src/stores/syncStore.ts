@@ -50,14 +50,12 @@ export const useSyncStore = defineStore("sync", () => {
     jobTitle: string,
     failureTitle: string,
     run: (jobId: string) => Promise<T>,
-    url: string | null,
+    remoteUrl: string | null | (() => string | null),
     request: number,
     message?: string,
   ) {
     const jobs = useJobsStore();
     const current = () => request === generation.value;
-    const prompt = (error: unknown) =>
-      handleAuthFailure(error, { title: i18n.global.t("auth.title"), url });
     function reportFailure(error: unknown) {
       if (current())
         toast({ title: failureTitle, description: formatErrorMessage(error), persistent: true });
@@ -79,8 +77,12 @@ export const useSyncStore = defineStore("sync", () => {
         return await run(id);
       } catch (error) {
         if (!current()) throw error;
+        // Resolve once after recovery refreshes the refs, and keep the same
+        // target when the user reopens this prompt from its error toast.
+        const url = typeof remoteUrl === "function" ? remoteUrl() : remoteUrl;
+        const prompt = () => handleAuthFailure(error, { title: i18n.global.t("auth.title"), url });
         try {
-          if (await prompt(error) && current()) return await run(id);
+          if (await prompt() && current()) return await run(id);
         } catch (retryError) {
           reportFailure(retryError);
           throw retryError;
@@ -97,7 +99,7 @@ export const useSyncStore = defineStore("sync", () => {
                 onClick: () => {
                   if (busy.value || !current()) return false;
                   void tracked(async (retryId) => {
-                    if (await prompt(error) && current()) await run(retryId);
+                    if (await prompt() && current()) await run(retryId);
                   }).catch(reportFailure);
                 },
               }
@@ -177,7 +179,12 @@ export const useSyncStore = defineStore("sync", () => {
     }
     const path = ws.repoPath;
     const request = generation.value;
-    const url = useBranchesStore().remotes[0]?.fetchUrl ?? null;
+    const url = () => {
+      const branches = useBranchesStore();
+      if (!branches.hasFreshRefs()) return null;
+      const remote = branches.refs?.local.find((ref) => ref.isHead)?.upstreamRemote;
+      return branches.remotes.find((entry) => entry.name === remote)?.fetchUrl ?? null;
+    };
     const jobs = useJobsStore();
     const run = async (jobId: string) => {
       jobs.progress(jobId, { message: "Fetching, updating, restoring local changes…" });

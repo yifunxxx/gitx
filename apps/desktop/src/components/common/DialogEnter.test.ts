@@ -18,7 +18,7 @@ const workspace = reactive({ repoPath: "C:/qa-synthetic-repo", navigation: 1, na
 vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => workspace,
 }));
-vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [] }) }));
+vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [{ fetchUrl: "https://unrelated.invalid/other.git" }] }) }));
 vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 
@@ -219,6 +219,19 @@ it.each([
 });
 
 describe("credential persistence boundary with a stub backend", () => {
+  it("uses Git's reported destination when the operation has no known remote URL", async () => {
+    const url = "https://upstream.invalid:8443/main.git";
+    const request = promptCredentials({ url: null, error: new Error("Authentication failed for '" + url + "'") });
+    await flushPromises();
+    const target = host.get("p[title]").attributes("title");
+    closeDialog({ retry: true, username: "fixture", password: "dummy", storeHelper: false });
+    expect(await request).toBe(true);
+    expect(target).toBe(url);
+    expect(persistence.set).toHaveBeenCalledWith(expect.objectContaining({
+      url, host: "upstream.invalid:8443", protocol: "https",
+    }));
+  });
+
   it.each(["IME Enter", "Cancel-button Enter"])(
     "does not save or retry for %s",
     async (scenario) => {
