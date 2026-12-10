@@ -166,14 +166,6 @@ describe("commit graph topology", () => {
     expect(second.cursor.length).toBe(200);
     expect(second.layout.rows.slice(0, 100)).toEqual(first.layout.rows);
   });
-
-  it("does not resume a filtered layout after append", () => {
-    const commits = [c("a", "hidden-a"), c("b", "hidden-b"), c("c", "hidden-c")];
-    const first = layoutCommitGraphIncremental(commits.slice(0, 2), { filtered: true });
-    const second = layoutCommitGraphIncremental(commits, { filtered: true }, first.cursor);
-    expect(second.layout.rows).toEqual(layoutCommitGraph(commits, { filtered: true }).rows);
-    expect(second.cursor).not.toBe(first.cursor);
-  });
 });
 
 describe("incremental graph invalidation", () => {
@@ -323,6 +315,22 @@ describe("incremental graph invalidation", () => {
         layoutCommitGraph(next),
       );
     }
+  });
+
+  it("reuses filtered rows when a new page leaves their hidden parents outside the results", () => {
+    const options = { filtered: true };
+    const firstPage = [c("merge", "a", "excluded"), c("a", "missing")];
+    const first = layoutCommitGraphIncremental(firstPage, options);
+    const commits = [...firstPage, c("topic", "root"), c("root")];
+    const next = layoutCommitGraphIncremental(commits, options, first.cursor);
+    expect(next.layout).toEqual(layoutCommitGraph(commits, options));
+    expect(next.layout.rows[0]).toBe(first.layout.rows[0]);
+    expect(next.layout.rows[1]).toBe(first.layout.rows[1]);
+
+    const revealed = [...commits, c("excluded")];
+    const last = layoutCommitGraphIncremental(revealed, options, next.cursor);
+    expect(last.layout).toEqual(layoutCommitGraph(revealed, options));
+    expect(first.layout.rows[0]!.hiddenParents).toEqual(["excluded"]);
   });
 
   it("reuses an unchanged filtered window but redraws when append reveals a hidden parent", () => {

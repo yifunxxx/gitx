@@ -135,9 +135,6 @@ function layoutRange(
 
 function canResume(commits: readonly Commit[], cursor: GraphLayoutCursor, key: string) {
   if (cursor.optionsKey !== key) return false;
-  // Filtered layouts depend on the full visible set; appending can promote a
-  // previously-hidden parent into the window. An unchanged window is reusable.
-  if (key.startsWith("1:") && cursor.length !== commits.length) return false;
   if (cursor.length > commits.length) return false;
   if ((commits[0]?.sha ?? null) !== cursor.headSha) return false;
   if ((commits[cursor.length - 1]?.sha ?? null) !== cursor.tailSha) return false;
@@ -207,58 +204,49 @@ export function layoutCommitGraphIncremental(
 ): { layout: GraphLayoutResult; cursor: GraphLayoutCursor } {
   const key = optionsKey(options);
 
-  if (previous && canResume(commits, previous, key) && commits.length >= previous.length) {
-    if (commits.length === previous.length) {
-      return {
-        layout: {
-          rows: previous.rows,
-          maxLane: previous.maxLane,
-          colPx: colPxFor(previous.maxLane),
-        },
-        cursor: previous,
-      };
-    }
-    // canResume rejects filtered appends, so `visible` is unused on this path.
-    const resumed = layoutRange(
-      commits,
-      previous.length,
-      options,
-      cloneLanes(previous.lanes),
-      previous.nextColor,
-      previous.maxLane,
-      emptyVisible,
-    );
-    const rows = previous.rows.concat(resumed.rows);
-    const cursor: GraphLayoutCursor = {
-      optionsKey: key,
-      length: commits.length,
-      headSha: commits[0]?.sha ?? null,
-      tailSha: commits.at(-1)?.sha ?? null,
-      inputs: previous.inputs.concat(snapshotInputs(commits, previous.length)),
-      rows,
-      maxLane: resumed.maxLane,
-      lanes: resumed.lanes,
-      nextColor: resumed.nextColor,
+  let prefix = previous && canResume(commits, previous, key) ? previous : null;
+  if (prefix && commits.length === prefix.length) {
+    return {
+      layout: { rows: prefix.rows, maxLane: prefix.maxLane, colPx: colPxFor(prefix.maxLane) },
+      cursor: prefix,
     };
-    return { layout: { rows, maxLane: resumed.maxLane, colPx: colPxFor(resumed.maxLane) }, cursor };
   }
 
-  // Only filtered layouts consult membership; skip the O(n) Set otherwise.
   const visible = options.filtered ? new Set(commits.map((commit) => commit.sha)) : emptyVisible;
-  const full = layoutRange(commits, 0, options, [], 0, 0, visible);
+  // New matches can turn a dotted endpoint into a solid connection across
+  // earlier rows. Only reuse the prefix if none of its hidden parents appeared.
+  if (
+    options.filtered &&
+    prefix?.rows.some((row) => row.hiddenParents.some((sha) => visible.has(sha)))
+  ) {
+    prefix = null;
+  }
+
+  const from = prefix?.length ?? 0;
+  const page = layoutRange(
+    commits,
+    from,
+    options,
+    prefix ? cloneLanes(prefix.lanes) : [],
+    prefix?.nextColor ?? 0,
+    prefix?.maxLane ?? 0,
+    visible,
+  );
+  const rows = prefix ? prefix.rows.concat(page.rows) : page.rows;
+  const inputs = snapshotInputs(commits, from);
   const cursor: GraphLayoutCursor = {
     optionsKey: key,
     length: commits.length,
     headSha: commits[0]?.sha ?? null,
     tailSha: commits.at(-1)?.sha ?? null,
-    inputs: snapshotInputs(commits),
-    rows: full.rows,
-    maxLane: full.maxLane,
-    lanes: full.lanes,
-    nextColor: full.nextColor,
+    inputs: prefix ? prefix.inputs.concat(inputs) : inputs,
+    rows,
+    maxLane: page.maxLane,
+    lanes: page.lanes,
+    nextColor: page.nextColor,
   };
   return {
-    layout: { rows: full.rows, maxLane: full.maxLane, colPx: colPxFor(full.maxLane) },
+    layout: { rows, maxLane: page.maxLane, colPx: colPxFor(page.maxLane) },
     cursor,
   };
 }
