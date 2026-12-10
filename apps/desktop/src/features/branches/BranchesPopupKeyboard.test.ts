@@ -10,7 +10,7 @@ import { i18n } from "@/i18n";
 
 const mocks = vi.hoisted(() => ({
   ws: {} as any,
-  backend: { refsList: vi.fn(), remoteList: vi.fn() },
+  backend: { refsList: vi.fn(), remoteList: vi.fn(), fetchRun: vi.fn() },
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
@@ -99,6 +99,40 @@ function key(target: Element, name: string, kind = "normal", shiftKey = false) {
   target.dispatchEvent(event);
   return event;
 }
+it("shows fetch feedback from the click through the final refs refresh", async () => {
+  await open();
+  const store = useBranchesStore();
+  const button = popup.get<HTMLButtonElement>('button[aria-label="Fetch"]');
+  let finishRead!: () => void;
+  mocks.backend.remoteList.mockImplementationOnce(() => new Promise(resolve => { finishRead = () => resolve([]); }));
+  const read = store.refresh();
+  await flushPromises();
+  expect(button.element.disabled).toBe(false);
+  expect(button.get("svg").attributes("class")).not.toContain("animate-spin");
+  finishRead();
+  await read;
+
+  let finishFetch!: () => void;
+  mocks.backend.fetchRun.mockImplementationOnce(() => new Promise<void>(resolve => { finishFetch = resolve; }));
+  mocks.backend.remoteList.mockImplementationOnce(() => new Promise(resolve => { finishRead = () => resolve([]); }));
+  button.element.click();
+  await flushPromises();
+  expect(button.element.disabled).toBe(true);
+  expect(button.attributes("aria-busy")).toBe("true");
+  expect(button.attributes("aria-label")).toBe("Fetching…");
+  expect(button.text()).toBe("Fetching…");
+  button.element.click();
+  expect(mocks.backend.fetchRun).toHaveBeenCalledOnce();
+  finishFetch();
+  await flushPromises();
+  expect(button.element.disabled).toBe(true);
+  finishRead();
+  await flushPromises();
+  expect(button.element.disabled).toBe(false);
+  expect(button.attributes("aria-busy")).toBe("false");
+  expect(button.attributes("aria-label")).toBe("Fetch");
+});
+
 describe("branch popup keyboard session", () => {
   it.each(["composing", "legacy-ime", "repeat", "consumed"])(
     "keeps the search on %s Escape",

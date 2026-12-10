@@ -1169,6 +1169,7 @@
     "commit": "Commit…",
     "remotes": "Remotes…",
     "fetch": "Fetch",
+    "fetching": "Fetching…",
     "fetched": "Fetched",
     "newBranch": "New Branch…",
     "newTag": "New Tag…",
