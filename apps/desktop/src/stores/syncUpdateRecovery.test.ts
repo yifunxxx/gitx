@@ -5,6 +5,8 @@ import { useSyncStore } from "./syncStore";
 
 const m = vi.hoisted(() => ({
   ws: {} as any,
+  trackedRemote: null as string | null,
+  remotes: [] as { name: string; fetchUrl: string }[],
   update: vi.fn(),
   pull: vi.fn(),
   push: vi.fn(),
@@ -20,7 +22,12 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/backend", () => ({ getBackend: () => ({ updateProjectRun: m.update, pullRun: m.pull, pushRun: m.push }) }));
 vi.mock("./workspaceStore", () => ({ useWorkspaceStore: () => m.ws }));
 vi.mock("./branchesStore", () => ({
-  useBranchesStore: () => ({ refresh: m.refresh, remotes: [] }),
+  useBranchesStore: () => ({
+    refresh: m.refresh,
+    remotes: m.remotes,
+    refs: { local: [{ isHead: true, upstreamRemote: m.trackedRemote }] },
+    hasFreshRefs: () => true,
+  }),
 }));
 vi.mock("./changesStore", () => ({ useChangesStore: () => ({ refresh: m.refresh }) }));
 vi.mock("./logStore", () => ({ useLogStore: () => ({ load: m.refresh }) }));
@@ -37,9 +44,28 @@ vi.mock("@/i18n", () => ({ i18n: { global: { t: (s: string) => s } } }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  m.trackedRemote = null;
+  m.remotes = [];
   setActivePinia(createPinia());
   m.ws = reactive({ repoPath: "/repo", navigation: 1, navigationToken() { return this.navigation; } });
   m.auth.mockResolvedValue(false);
+});
+
+it.each(["team/mirror", null])("uses only the update's tracked remote for authentication (%s)", async (tracked) => {
+  m.trackedRemote = tracked;
+  m.remotes = [
+    { name: "aaa", fetchUrl: "https://unrelated.invalid/other.git" },
+    { name: "team/mirror", fetchUrl: "https://upstream.invalid/main.git" },
+  ];
+  const error = new Error("Authentication failed");
+  m.update.mockRejectedValue(error);
+  await expect(useSyncStore().updateProject("merge")).rejects.toBe(error);
+  const target = { url: tracked ? m.remotes[1]!.fetchUrl : null };
+  expect(m.auth).toHaveBeenCalledWith(error, expect.objectContaining(target));
+  m.trackedRemote = "aaa";
+  m.toast.mock.calls.at(-1)![0].action.onClick();
+  await vi.waitFor(() => expect(m.auth).toHaveBeenCalledTimes(2));
+  expect(m.auth).toHaveBeenLastCalledWith(error, expect.objectContaining(target));
 });
 
 it("refreshes recovery state after an update conflict without retrying or offering credentials", async () => {
