@@ -257,7 +257,7 @@ impl GitRunner {
     ) -> Result<UpdateInfo, AppError> {
         self.ensure_not_busy(cwd, cancel).await?;
         // Fetch upstream remote first.
-        let upstream = self.upstream_ref(cwd, cancel).await.map_err(|e| {
+        self.upstream_ref(cwd, cancel).await.map_err(|e| {
             AppError::new(
                 ErrorCode::GitCommandFailed,
                 format!(
@@ -266,18 +266,21 @@ impl GitRunner {
                 ),
             )
         })?;
-        let (remote, _) = upstream
-            .split_once('/')
-            .map(|(r, b)| (r.to_string(), b.to_string()))
-            .unwrap_or_else(|| ("origin".into(), "main".into()));
-
         let old = self.rev_parse(cwd, "HEAD", cancel).await?;
         self.safety_backup(cwd, "update-project", &old, cancel)
             .await?;
 
-        let _ = self
-            .fetch_run(cwd, Some(&remote), true, FetchTagsPolicy::Auto, cancel)
-            .await?;
+        // Let Git resolve the current branch's configured fetch remote, including
+        // names containing slashes and local upstreams. Ignore fetch.all here:
+        // Update Project only needs the remote for this branch.
+        let fetch = GitInvocation::new(
+            cwd,
+            ["-c", "fetch.all=false", "fetch", "--progress", "--prune"],
+        )
+        .kind(OpKind::Network)
+        .timeout(Some(Duration::from_secs(600)))
+        .git_bin(self.git_bin.clone());
+        self.run(fetch, cancel).await.map_err(map_network_err)?;
 
         // Incoming commits belong to the fetched upstream, not the resulting
         // HEAD: rebase rewrites local commits and merge creates a local commit.
