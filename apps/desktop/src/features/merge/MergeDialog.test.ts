@@ -190,3 +190,33 @@ it.each([true, false])("waits for a replacement branch refresh (success=%s)", as
   expect(wrapper.find('[role="alert"]').exists()).toBe(!success);
   expect(submit().attributes("disabled") === undefined).toBe(success);
 });
+
+it("reports waiting, reading branches, and submitting a merge separately", async () => {
+  const read = deferred<boolean>();
+  const merge = deferred<void>();
+  mocks.rewrite.busy = true;
+  mocks.branches.refresh.mockReturnValue(read.promise);
+  mocks.rewrite.merge.mockImplementation(async () => {
+    await merge.promise;
+    throw new Error("index locked");
+  });
+  wrapper = mount(MergeDialog);
+  const status = () => wrapper!.get('[role="status"]').text();
+  expect(status()).toBe("merge.waitingForOperation");
+  expect(submit().text()).toBe("merge.mergeTitle");
+  mocks.rewrite.busy = false;
+  await flushPromises();
+  expect(status()).toBe("merge.loadingBranches");
+  read.resolve(true);
+  await flushPromises();
+  expect(wrapper.find('[role="status"]').text()).toBe("");
+  await submit().trigger("click");
+  expect(status()).toBe("operations.merge");
+  expect(submit().attributes("disabled")).toBeDefined();
+  merge.resolve();
+  await flushPromises();
+  expect(status()).toBe("");
+  expect(wrapper.get('[role="alert"]').text()).toContain("index locked");
+  expect(checkbox("topic").element.checked).toBe(true);
+  expect(submit().attributes("disabled")).toBeUndefined();
+});
