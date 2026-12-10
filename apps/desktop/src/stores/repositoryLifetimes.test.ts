@@ -487,6 +487,63 @@ describe("repository identity and late responses", () => {
     expect(sync.lastUpdate).toMatchObject({ updatedFiles, commits });
   });
 
+  it("allows independent fetches and keeps linked worktrees from fetching twice", async () => {
+    const ws = useWorkspaceStore();
+    mocks.backend.workspaceOpen.mockImplementation(async ({ path }) => ({
+      ...openResult(path),
+      commonDir: path === "linked" ? "A/.git" : path + "/.git",
+    }));
+    await ws.openFolder("A");
+    const store = useBranchesStore();
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    mocks.backend.fetchRun.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const a = store.fetch();
+    await ws.openFolder("linked");
+    expect(store.fetching).toBe(true);
+    expect(await store.fetch()).toBeNull();
+    await ws.openFolder("B");
+    expect(store.fetching).toBe(false);
+    const b = store.fetch();
+    expect(mocks.backend.fetchRun).toHaveBeenCalledTimes(2);
+    first.resolve({ message: "A done" });
+    expect(await a).toBeNull();
+    expect(store.fetching).toBe(true);
+    expect(await store.fetch()).toBeNull();
+    second.resolve({ message: "B done" });
+    expect(await b).toEqual({ message: "B done" });
+    expect(store.fetching).toBe(false);
+  });
+
+  it("discards fetch success if navigation changes during the final refs refresh", async () => {
+    const ws = useWorkspaceStore();
+    await ws.openFolder("A");
+    const refs = deferred<unknown>();
+    mocks.backend.refsList.mockReturnValueOnce(refs.promise);
+    mocks.backend.fetchRun.mockResolvedValueOnce({ message: "A done" });
+    const pending = useBranchesStore().fetch();
+    await vi.waitFor(() => expect(mocks.backend.refsList).toHaveBeenCalledOnce());
+    await ws.openFolder("B");
+    refs.resolve({ local: [], remote: [], tags: [] });
+    expect(await pending).toBeNull();
+  });
+
+  it("suppresses a late credential retry failure after switching repositories", async () => {
+    const ws = useWorkspaceStore();
+    await ws.openFolder("A");
+    const retry = deferred<void>();
+    const error = new Error("retry failed");
+    mocks.auth.mockResolvedValueOnce(true);
+    mocks.backend.fetchRun.mockRejectedValueOnce(new Error("Authentication failed"))
+      .mockImplementationOnce(async () => { await retry.promise; throw error; });
+    const pending = useBranchesStore().fetch();
+    await vi.waitFor(() => expect(mocks.backend.fetchRun).toHaveBeenCalledTimes(2));
+    await ws.openFolder("B");
+    retry.resolve();
+    await expect(pending).rejects.toBe(error);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
   it("does not retry a fetch after A → B → A while credentials are open", async () => {
     const ws = useWorkspaceStore();
     await ws.openFolder("A");
