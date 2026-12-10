@@ -325,6 +325,39 @@ it("uses the exact new comparison tab and EMPTY for the root commit", async () =
   expect(m.compare.showCombined).toHaveBeenCalledExactlyOnceWith(exact);
 });
 
+it("reuses the selected revisions when reopening a commit menu and changing focus", async () => {
+  const log = useLogStore();
+  const shas = Array.from({ length: 10000 }, (_, i) => i ? String(i) : "a");
+  const read = vi.fn(() => "9999");
+  Object.defineProperty(shas, 9999, { get: read });
+  log.selectedShas = shas;
+  await flushPromises();
+  read.mockClear();
+
+  await context();
+  await context();
+  expect(menu("actions.squash").attributes("disabled")).toBeUndefined();
+  log.selectedSha = "b";
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("invalidates an open menu after an in-place replacement of the same selection length", async () => {
+  const log = useLogStore();
+  await log.select("b", true);
+  await context();
+  const stale = menu("actions.cherryPick");
+  log.selectedShas[1] = "root";
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  await stale.trigger("click");
+  expect(m.rewrite.cherryPick).not.toHaveBeenCalled();
+  await context();
+  await menu("actions.cherryPick").trigger("click");
+  expect(m.rewrite.cherryPick).toHaveBeenCalledExactlyOnceWith({ shas: ["a", "root"] });
+});
+
 it.each(["context", "open", "commit"])("avoids scanning the commit selection for a single-target %s action", async (action) => {
   const log = useLogStore();
   const selected = Array.from({ length: 10000 }, (_, i) => i ? "other-" + i : "a");

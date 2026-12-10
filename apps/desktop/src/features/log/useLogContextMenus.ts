@@ -92,8 +92,9 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
         log.changedFiles === files,
     };
   });
+  const selectedRevisions = computed(() => [...log.selectedShas]);
   watch(
-    () => [log.selectedSha, ...log.selectedShas],
+    [() => log.selectedSha, selectedRevisions],
     () => {
       closeMenus();
       selectedFile.value = null;
@@ -133,7 +134,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
   }
   function openContext(sha: string, x: number, y: number) {
     closeMenus();
-    target.value = snapshot(sha, [...log.selectedShas]);
+    target.value = snapshot(sha, selectedRevisions.value);
     ctx.value = { open: !!target.value, x, y };
   }
   function selectFile(list: FileListSource, file: ChangedFile) {
