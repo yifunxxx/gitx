@@ -231,6 +231,64 @@ it("releases a pending output callback on close and ignores late data", async ()
   expect(f.api.terminalClose).toHaveBeenCalledTimes(1);
 });
 
+it("batches waiting text while keeping interrupts and Enter at their input boundaries", async () => {
+  const f = fixture();
+  void f.connection.start(req);
+  await flushPromises();
+  const blocked = deferred<null>();
+  f.api.terminalWrite.mockReturnValueOnce(blocked.promise);
+  f.connection.write("first");
+  await flushPromises();
+  for (let i = 0; i < 2048; i++) f.connection.write("中");
+  f.connection.write("\x03");
+  f.connection.write("x");
+  f.connection.write("y");
+  f.connection.write("\r");
+  expect(f.api.terminalWrite).toHaveBeenCalledTimes(1);
+  blocked.resolve(null);
+  await flushPromises();
+  const packets = f.api.terminalWrite.mock.calls.map(([req]) => req.data);
+  await f.connection.close();
+  expect(packets).toHaveLength(5);
+  expect(packets).toEqual(["first", "中".repeat(2048), "\x03", "xy", "\r"]);
+});
+
+it("releases the full queued text budget after a merged write", async () => {
+  const f = fixture();
+  void f.connection.start(req);
+  await flushPromises();
+  f.connection.write("a".repeat(8191));
+  f.connection.write("b");
+  f.connection.write("😀");
+  await flushPromises();
+  const chunks = f.api.terminalWrite.mock.calls.map(([req]) => req.data);
+  expect(chunks).toEqual(["a".repeat(8191) + "b", "😀"]);
+  f.connection.write("x".repeat(1024 * 1024));
+  await flushPromises();
+  expect(f.sink.error).not.toHaveBeenCalled();
+  const accepted = f.api.terminalWrite.mock.calls.slice(2).map(([req]) => req.data).join("");
+  expect(accepted).toBe("x".repeat(1024 * 1024));
+  await f.connection.close();
+});
+
+it("drops a queued interrupt and Enter when a merged text write fails", async () => {
+  const f = fixture();
+  void f.connection.start(req);
+  await flushPromises();
+  const failed = deferred<null>();
+  f.api.terminalWrite.mockReturnValueOnce(failed.promise);
+  f.connection.write("a");
+  f.connection.write("b");
+  f.connection.write("\x03");
+  f.connection.write("\r");
+  await flushPromises();
+  failed.reject(new Error("partial input"));
+  await flushPromises();
+  expect(f.api.terminalWrite).toHaveBeenCalledExactlyOnceWith({ id: "pty", data: "ab" });
+  expect(f.sink.exited).toHaveBeenCalledExactlyOnceWith(null);
+  expect(f.api.terminalClose).toHaveBeenCalledOnce();
+});
+
 it("serializes large Unicode pastes and does not split a surrogate pair", async () => {
   const f = fixture();
   void f.connection.start(req);

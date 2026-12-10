@@ -2,6 +2,8 @@ import { commands, type TerminalInfo, type TerminalOpenReq } from "@/lib/backend
 import { cancellableWait } from "@/lib/cancellableWait";
 import { terminalSize } from "./terminalSize";
 
+const inputChunkSize = 8192;
+
 export type TerminalApi = Pick<
   typeof commands,
   "terminalOpen" | "terminalRead" | "terminalWrite" | "terminalResize" | "terminalClose"
@@ -21,6 +23,7 @@ export class TerminalConnection {
   private ended = false;
   private input = Promise.resolve();
   private queuedInput = 0;
+  private pendingText: { data: string } | null = null;
   private resizeRunning = false;
   private dimensions: { cols: number; rows: number } | null = null;
   private appliedDimensions: { cols: number; rows: number } | null = null;
@@ -108,12 +111,23 @@ export class TerminalConnection {
       return;
     }
     this.queuedInput += data.length;
+    // Only merge text that is still waiting. Keep terminal controls (including
+    // Enter and Ctrl+C) in their own writes, after the preceding acknowledgement.
+    const textOnly = data.length <= inputChunkSize && !/\p{Cc}/u.test(data);
+    if (textOnly && this.pendingText && this.pendingText.data.length + data.length <= inputChunkSize) {
+      this.pendingText.data += data;
+      return;
+    }
+    const packet = { data };
+    this.pendingText = textOnly ? packet : null;
     this.input = this.input
       .then(async () => {
+        if (this.pendingText === packet) this.pendingText = null;
+        const data = packet.data;
         // Keep UTF-16 surrogate pairs intact; each UTF-8 IPC write stays below 64 KiB.
         for (let from = 0; from < data.length;) {
           if (this.closed || this.ended || !this.id) return;
-          let to = Math.min(from + 8192, data.length);
+          let to = Math.min(from + inputChunkSize, data.length);
           const last = data.charCodeAt(to - 1);
           if (to < data.length && last >= 0xd800 && last <= 0xdbff) to--;
           const result = await this.waitForResponse(
@@ -125,7 +139,7 @@ export class TerminalConnection {
       })
       .catch((error) => this.fail(error, "input"))
       .finally(() => {
-        this.queuedInput -= data.length;
+        this.queuedInput -= packet.data.length;
       });
   }
 
