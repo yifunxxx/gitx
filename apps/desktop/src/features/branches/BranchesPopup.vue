@@ -35,6 +35,7 @@ import { useBranchListKeyboard, type BranchListHandle } from "./useBranchListKey
 
 const { t } = useI18n();
 const branches = useBranchesStore();
+const fetchLabel = computed(() => t(branches.fetching ? "branches.fetching" : "branches.fetch"));
 const settings = useSettingsStore();
 const workspace = useWorkspaceStore();
 const changes = useChangesStore();
@@ -409,11 +410,15 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
         <Button
           variant="ghost"
           size="icon"
-          :title="t('branches.fetch')"
-          :aria-label="t('branches.fetch')"
+          :title="fetchLabel"
+          :aria-label="fetchLabel"
+          :aria-busy="branches.fetching"
+          :disabled="branches.fetching"
+          :class="{ 'motion-reduce:w-auto motion-reduce:px-2': branches.fetching }"
           @click="onFetch"
         >
-          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': branches.loading }" />
+          <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" :class="{ 'motion-safe:animate-spin': branches.fetching }" />
+          <span v-if="branches.fetching" class="hidden text-xs motion-reduce:inline">{{ fetchLabel }}</span>
         </Button>
         <Button
           variant="ghost"
