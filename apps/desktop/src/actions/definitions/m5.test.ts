@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { registerM5Actions } from "./m5";
-import { runAction } from "../registry";
+import { getAction, isEnabled, runAction } from "../registry";
 import type { ActionContext } from "../types";
 
 const mocks = vi.hoisted(() => ({
@@ -106,4 +106,43 @@ it("disables writes and prompts while another rewrite is running", async () => {
   expect(mocks.open).not.toHaveBeenCalled();
   expect(mocks.confirm).not.toHaveBeenCalled();
   expect(mocks.rewrite.fixupInto).not.toHaveBeenCalled();
+});
+
+it("checks rewrite command availability without reading the selected commits", () => {
+  const shas = Array.from({ length: 10000 }, (_, index) => String(index));
+  const read = vi.fn(() => "9999");
+  Object.defineProperty(shas, 9999, { get: read });
+  mocks.log.selectedShas = shas;
+  for (const [id, enabled] of [
+    ["Git.Interactive.Rebase", false],
+    ["Git.Reword.Commit", false],
+    ["Git.Squash.Commits", true],
+    ["Git.Drop.Commits", true],
+    ["Git.Fixup.To.Commit", false],
+    ["Git.Squash.Into.Commit", false],
+    ["Git.Revert.In.Log", true],
+    ["Git.Reset.In.Log", false],
+    ["Git.InMemory.Extract.Selected.Changes", false],
+    ["Git.Drop.Selected.Changes", false],
+  ] as const) {
+    expect(isEnabled(getAction(id)!, context)).toBe(enabled);
+  }
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("keeps the original ordered commits while drop confirmation is pending", async () => {
+  const pending = deferred<boolean>();
+  mocks.confirm.mockReturnValue(pending.promise);
+  mocks.log.selectedShas = ["b", "a"];
+  const result = runAction("Git.Drop.Commits", context);
+  mocks.log.selectedShas.splice(0, 2, "c");
+  pending.resolve(true);
+  await result;
+  expect(mocks.rewrite.drop).toHaveBeenCalledExactlyOnceWith(["b", "a"]);
+});
+
+it("uses the focused commit when the selection list is empty", async () => {
+  mocks.log.selectedShas = [];
+  await runAction("Git.Reword.Commit", context);
+  expect(mocks.open).toHaveBeenCalledExactlyOnceWith(expect.anything(), { sha: "commit-a" });
 });

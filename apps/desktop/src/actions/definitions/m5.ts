@@ -18,9 +18,9 @@ function hasRepo(ctx: { folderPath?: string | null }) {
   return !!ctx.folderPath && !!useWorkspaceStore().isRepo && !useRewriteStore().busy;
 }
 
-function selectedShas(): string[] {
+function selectedShas(): readonly string[] {
   const log = useLogStore();
-  if (log.selectedShas?.length) return [...log.selectedShas];
+  if (log.selectedShas?.length) return log.selectedShas;
   if (log.selectedSha) return [log.selectedSha];
   return [];
 }
@@ -69,7 +69,7 @@ export function registerM5Actions() {
     scope: "global",
     enabled: (ctx) => hasRepo(ctx) && selectedShas().length >= 2,
     async run() {
-      const shas = selectedShas();
+      const shas = [...selectedShas()];
       if (shas.length < 2) return;
       await openDialog(SquashDialog, { shas });
     },
@@ -81,7 +81,7 @@ export function registerM5Actions() {
     scope: "global",
     enabled: (ctx) => hasRepo(ctx) && selectedShas().length >= 1,
     async run() {
-      const shas = selectedShas();
+      const shas = [...selectedShas()];
       if (!shas.length) return;
       const current = captureRewriteContext();
       const ok = await confirmDialog({
@@ -142,7 +142,7 @@ export function registerM5Actions() {
     scope: "global",
     enabled: (ctx) => hasRepo(ctx) && selectedShas().length >= 1,
     async run() {
-      const shas = selectedShas();
+      const shas = [...selectedShas()];
       if (!shas.length) return;
       await useRewriteStore().revert(shas);
     },
