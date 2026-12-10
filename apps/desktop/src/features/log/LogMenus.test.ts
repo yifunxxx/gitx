@@ -325,6 +325,31 @@ it("uses the exact new comparison tab and EMPTY for the root commit", async () =
   expect(m.compare.showCombined).toHaveBeenCalledExactlyOnceWith(exact);
 });
 
+it.each(["context", "open", "commit"])("avoids scanning the commit selection for a single-target %s action", async (action) => {
+  const log = useLogStore();
+  const selected = Array.from({ length: 10000 }, (_, i) => i ? "other-" + i : "a");
+  const read = vi.fn(() => "other-9999");
+  Object.defineProperty(selected, 9999, { configurable: true, enumerable: true, get: read });
+  log.selectedShas = selected;
+  await flushPromises();
+  read.mockClear();
+  const file = log.changedFiles[0]!;
+  const tree = wrapper.findComponent({ name: "PathTreeList" });
+  if (action === "context") {
+    tree.vm.$emit("context", { file, x: 1, y: 2 });
+    await flushPromises();
+    await menu("actions.showDiff").trigger("click");
+  } else if (action === "open") {
+    tree.vm.$emit("open", file);
+  } else {
+    await wrapper.findAll('[role="option"]')[0]!.trigger("dblclick");
+  }
+  await flushPromises();
+  if (action === "commit") expect(m.compare.compareVersions).toHaveBeenCalledExactlyOnceWith("b", "a");
+  else expect(m.diff).toHaveBeenCalledExactlyOnceWith("new.txt", "b", "a", "old.txt");
+  expect(read).not.toHaveBeenCalled();
+});
+
 it("offers a file menu before opening history, and preserves rename paths", async () => {
   const file = useLogStore().changedFiles[0]!;
   wrapper.findComponent({ name: "PathTreeList" }).vm.$emit("context", { file, x: 1, y: 2 });

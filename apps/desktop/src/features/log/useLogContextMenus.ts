@@ -118,14 +118,14 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     closeCtx();
     closeFileCtx();
   }
-  function snapshot(sha: string): LogMenuTarget | null {
+  function snapshot(sha: string, shas = [sha]): LogMenuTarget | null {
     const source = capture();
     const commit = currentCommitsBySha.value.get(sha);
     if (!source.current() || !commit) return null;
     return {
       id: ++serial,
       sha,
-      shas: [...log.selectedShas],
+      shas,
       parent: commit.parents[0] ?? "EMPTY",
       isHead: commit.refs.some((r) => r === "HEAD" || r.startsWith("HEAD -> ")),
       current: source.current,
@@ -133,7 +133,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
   }
   function openContext(sha: string, x: number, y: number) {
     closeMenus();
-    target.value = snapshot(sha);
+    target.value = snapshot(sha, [...log.selectedShas]);
     ctx.value = { open: !!target.value, x, y };
   }
   function selectFile(list: FileListSource, file: ChangedFile) {
@@ -160,7 +160,7 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     if (!source) return;
     closeMenus();
     selectedFile.value = resolved;
-    fileTarget.value = { ...source, shas: [source.sha], file: { ...resolved } };
+    fileTarget.value = { ...source, file: { ...resolved } };
     fileCtx.value = { open: true, x, y };
   }
   function canRun(menu: LogMenuTarget, rule: Rule = "any") {
