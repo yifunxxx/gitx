@@ -435,3 +435,16 @@ it("shows a readable detail failure after the arrow has reached its target and a
   expect(log().details?.sha).toBe("side");
   expect(log().detailsError).toBeNull();
 });
+
+it("binds jump handlers only to arrow rows and reuses them across selection changes", async () => {
+  await create();
+  const listener = (sha: string) => row(sha).findComponent(CommitGraphCell).vm.$.vnode.props!.onJump;
+  expect(listener("a1")).toBeUndefined();
+  const arrow = listener("a0");
+  expect(typeof arrow).toBe("function");
+  await row("a1").trigger("contextmenu");
+  await render();
+  expect(log().selectedSha).toBe("a1");
+  expect(listener("a0")).toBe(arrow);
+  expect(listener("a1")).toBeUndefined();
+});

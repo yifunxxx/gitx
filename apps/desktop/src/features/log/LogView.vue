@@ -350,67 +350,61 @@ const commitNavigation = computed(() => {
 
 // Bind arrow callbacks and menu items to the published presentation. A delayed
 // event from a recycled row must not navigate a newly filtered/replaced graph.
-const graphJumpActions = computed(() => {
+const graphRowJump = computed(() => {
   const presentation = graphPresentation.value;
   const source = captureAction();
   const options = presentation.optionsKey;
-  return presentation.collapsed.map((row, index) =>
-    (row?.jumps ?? []).map((jump) => ({
-      jump,
-      run: async () => {
-        if (
-          !source.current() ||
-          log.showLongEdges ||
-          listMode.value !== "flat" ||
-          graphPresentation.value !== presentation ||
-          log.commits !== presentation.commits ||
-          JSON.stringify(log.filters) !== options ||
-          !currentCommitsBySha.value.has(jump.targetSha)
-        )
-          return;
-        const origin = document.activeElement;
-        const port = commitListRef.value?.el;
-        const menuOpenerSha = origin?.closest('[role="menu"]')
-          ? presentation.commits[index]?.sha
-          : undefined;
-        closeMenus();
-        void selectCommit(jump.targetSha);
-        await scrollToCommit(
-          jump.targetSha,
-          "center",
-          true,
-          () =>
-            document.activeElement === origin ||
-            document.activeElement === port ||
-            (menuOpenerSha !== undefined &&
-              document.activeElement instanceof HTMLElement &&
-              port?.contains(document.activeElement) === true &&
-              document.activeElement.dataset.commitSha === menuOpenerSha),
-        );
-      },
-    })),
-  );
-});
-function graphRowJump(index: number) {
-  const actions = graphJumpActions.value[index] ?? [];
-  return (jump: GraphJump) => {
-    void actions
-      .find(
-        ({ jump: candidate }) =>
-          candidate.lane === jump.lane &&
-          candidate.direction === jump.direction &&
-          candidate.targetSha === jump.targetSha,
+  const handlers = new Map<number, (jump: GraphJump) => Promise<void>>();
+  return (index: number) => {
+    const jumps = presentation.collapsed[index]?.jumps;
+    if (!jumps?.length) return;
+    const existing = handlers.get(index);
+    if (existing) return existing;
+    const run = async (jump: GraphJump) => {
+      if (
+        !source.current() ||
+        !jumps.includes(jump) ||
+        log.showLongEdges ||
+        listMode.value !== "flat" ||
+        graphPresentation.value !== presentation ||
+        log.commits !== presentation.commits ||
+        JSON.stringify(log.filters) !== options ||
+        !currentCommitsBySha.value.has(jump.targetSha)
       )
-      ?.run();
+        return;
+      const origin = document.activeElement;
+      const port = commitListRef.value?.el;
+      const menuOpenerSha = origin?.closest('[role="menu"]')
+        ? presentation.commits[index]?.sha
+        : undefined;
+      closeMenus();
+      void selectCommit(jump.targetSha);
+      await scrollToCommit(
+        jump.targetSha,
+        "center",
+        true,
+        () =>
+          document.activeElement === origin ||
+          document.activeElement === port ||
+          (menuOpenerSha !== undefined &&
+            document.activeElement instanceof HTMLElement &&
+            port?.contains(document.activeElement) === true &&
+            document.activeElement.dataset.commitSha === menuOpenerSha),
+      );
+    };
+    handlers.set(index, run);
+    return run;
   };
-}
+});
 const graphMenuActions = computed(() => {
   if (!target.value || log.showLongEdges || listMode.value !== "flat") return [];
   const index = commitNavigation.value.positions.get(target.value.sha)?.rowIndex;
   if (index === undefined) return [];
-  return [...(graphJumpActions.value[index] ?? [])]
-    .sort((a, b) => a.jump.lane - b.jump.lane)
-    .map((action) => ({ ...action, ...describeGraphJump(action.jump, t) }));
+  const run = graphRowJump.value(index);
+  if (!run) return [];
+  return [...graphPresentation.value.collapsed[index]!.jumps]
+    .sort((a, b) => a.lane - b.lane)
+    .map((jump) => ({ jump, run: () => run(jump), ...describeGraphJump(jump, t) }));
 });
 
 let loadMoreTimer = 0;
