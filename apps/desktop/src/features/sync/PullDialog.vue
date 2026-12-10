@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LoaderCircle } from "@lucide/vue";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { closeDialog } from "@/composables/useDialog";
+import { useDialogBranchRefresh } from "@/composables/useDialogBranchRefresh";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useSyncStore } from "@/stores/syncStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -24,6 +25,7 @@ const { t } = useI18n();
 
 const capture = useRepositoryAction();
 const source = capture();
+const refreshBranches = useDialogBranchRefresh(source.current);
 const upstream = workspace.branch?.upstream;
 const upstreamSplit = upstream?.indexOf("/") ?? -1;
 const remote = ref(upstreamSplit > 0 ? upstream!.slice(0, upstreamSplit) : "origin");
@@ -95,18 +97,12 @@ function finishLoad(refreshed: boolean) {
     remote.value = branches.remotes[0]?.name ?? "";
 }
 
-// A repository notification can replace the dialog's read before it finishes.
-watch(() => branches.loading, (pending) => {
-  if (!pending) finishLoad(branches.hasFreshRefs());
-}, { flush: "sync" });
-
 async function loadRemotes() {
   if (!source.current()) return;
   loading.value = true;
   error.value = null;
   try {
-    const refreshed = await branches.refresh();
-    if (!branches.loading) finishLoad(refreshed);
+    finishLoad(await refreshBranches());
   } catch (e) {
     if (source.current() && loading.value) {
       error.value = formatErrorMessage(e);

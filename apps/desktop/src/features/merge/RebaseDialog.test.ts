@@ -225,3 +225,21 @@ it.each(["origin/release", "refs/heads/main"])(
     expect(mocks.rewrite.rebase).toHaveBeenCalledWith(expect.objectContaining({ upstream }));
   },
 );
+
+it.each([true, false])("waits for a replacement branch refresh (success=%s)", async (success) => {
+  const original = deferred<boolean>();
+  mocks.branches.refresh.mockImplementationOnce(() => {
+    mocks.branches.loading = true;
+    return original.promise;
+  });
+  mocks.branches.hasFreshRefs = () => success;
+  wrapper = mount(RebaseDialog);
+  original.resolve(false);
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  expect(submit().attributes("disabled")).toBeDefined();
+  mocks.branches.loading = false;
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(!success);
+  expect(submit().attributes("disabled") === undefined).toBe(success);
+});

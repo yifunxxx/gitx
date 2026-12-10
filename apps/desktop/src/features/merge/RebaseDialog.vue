@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { closeDialog, openDialog, useDialogState } from "@/composables/useDialog";
+import { useDialogBranchRefresh } from "@/composables/useDialogBranchRefresh";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -17,6 +18,7 @@ const { t } = useI18n();
 const dialog = useDialogState();
 const dialogId = dialog.value?.id;
 const { busy, submitting, error, current, loadWhenReady, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const refreshBranches = useDialogBranchRefresh(current);
 
 const upstream = ref("");
 const onto = ref("");
@@ -54,7 +56,7 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const refreshed = await branches.refresh();
+    const refreshed = await refreshBranches();
     if (!current()) return;
     if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
     if (!upstream.value) {

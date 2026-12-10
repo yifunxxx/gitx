@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { Button } from "@/components/ui/button";
+import { useDialogBranchRefresh } from "@/composables/useDialogBranchRefresh";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -13,6 +14,7 @@ const rewrite = useRewriteStore();
 const workspace = useWorkspaceStore();
 const { t } = useI18n();
 const { busy, error, current, loadWhenReady, dismiss, onEscape, showError, submit } = useRewriteDialog();
+const refreshBranches = useDialogBranchRefresh(current);
 const loading = ref(true);
 const loaded = ref(false);
 
@@ -48,7 +50,7 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const refreshed = await branches.refresh();
+    const refreshed = await refreshBranches();
     if (!current()) return;
     if (!refreshed) throw new Error(branches.error || t("merge.branchLoadFailed"));
     const locals = branches.refs?.local.filter((b) => !b.isHead).map((b) => b.name) ?? [];
