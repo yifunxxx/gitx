@@ -848,15 +848,13 @@ async function goToCommit(reveal = false) {
 const commitListRef = ref<{
   el?: HTMLElement;
   pointerDown?: boolean;
-  isIndexVisible?: (index: number) => boolean;
+  isIndexInViewport?: (index: number) => boolean;
   scrollToIndex: (index: number, align?: "nearest" | "center") => void;
 } | null>(null);
 const commitTabSha = computed(() => log.selectedSha ?? commitNavigation.value.shas[0]);
-const commitListTabindex = computed(() => {
+const commitTabRowInViewport = computed(() => {
   const position = commitNavigation.value.positions.get(commitTabSha.value ?? "");
-  // The roving row may be outside the virtual window. Keep a single stable
-  // entry without selecting a different commit or moving the reading position.
-  return position && commitListRef.value?.isIndexVisible?.(position.rowIndex) ? -1 : 0;
+  return !!position && !!commitListRef.value?.isIndexInViewport?.(position.rowIndex);
 });
 
 function commitMenuFocusTarget(menu: LogMenuTarget) {
@@ -1210,7 +1208,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   :get-key="(c) => c.sha"
                   preserve-scroll-anchor
                   recycle-keys
-                  :scroll-tabindex="commitListTabindex"
+                  :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
                   role="listbox"
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
@@ -1225,7 +1223,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :data-commit-sha="c.sha"
                       v-bind="commitOptionAttrs(c)"
                       :aria-selected="selectedSet.has(c.sha)"
-                      :tabindex="commitTabSha === c.sha ? 0 : -1"
+                      :tabindex="commitTabRowInViewport && commitTabSha === c.sha ? 0 : -1"
                       @keydown="onCommitKeydown(c.sha, $event)"
                       :style="{
                         gridTemplateColumns: gridColumns,
@@ -1321,7 +1319,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   :get-key="logTreeRowKey"
                   preserve-scroll-anchor
                   recycle-keys
-                  :scroll-tabindex="commitListTabindex"
+                  :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
                   role="listbox"
                   aria-multiselectable="true"
                   :aria-label="t('toolWindows.log')"
@@ -1343,7 +1341,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :data-commit-sha="row.commit.sha"
                       v-bind="commitOptionAttrs(row.commit)"
                       :aria-selected="selectedSet.has(row.commit.sha)"
-                      :tabindex="commitTabSha === row.commit.sha ? 0 : -1"
+                      :tabindex="commitTabRowInViewport && commitTabSha === row.commit.sha ? 0 : -1"
                       @keydown="onCommitKeydown(row.commit.sha, $event)"
                       :style="{
                         gridTemplateColumns: gridColumns,

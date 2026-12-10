@@ -569,6 +569,22 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     expect(log().selectedSha).toBe("c2000");
     expect(m.backend.logLocate).toHaveBeenCalledOnce();
   });
+  it("keeps Tab in the viewport when the selected row is only in the render buffer", async () => {
+    await create(mode);
+    port.focus();
+    port.scrollTop = 110;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(row(0).tabIndex).toBe(-1);
+    expect(port.tabIndex).toBe(0);
+    expect(log().selectedSha).toBe("c0");
+    port.scrollTop = 0;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    expect(row(0).tabIndex).toBe(0);
+    expect(port.tabIndex).toBe(-1);
+  });
+
   it("keeps one tab entry when the selected row is outside the rendered window", async () => {
     await create(mode);
     const input = wrapper.get<HTMLInputElement>(

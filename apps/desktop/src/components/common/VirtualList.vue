@@ -463,6 +463,11 @@ defineExpose({
   pointerDown,
   scrolling,
   isIndexVisible: (index: number) => index >= start.value && index < end.value,
+  isIndexInViewport(index: number) {
+    return index >= 0 && index < props.items.length &&
+      rowTop(index) < scrollTop.value + viewportH.value &&
+      rowTop(index + 1) > scrollTop.value;
+  },
   scrollToIndex(index: number, align: "nearest" | "center" = "nearest") {
     if (!root.value || !props.items.length) return;
     ++scrollGeneration;
