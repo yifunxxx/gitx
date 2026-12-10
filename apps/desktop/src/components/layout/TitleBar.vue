@@ -38,6 +38,7 @@ const workspace = useWorkspaceStore();
 const branches = useBranchesStore();
 const settings = useSettingsStore();
 const sync = useSyncStore();
+const updateProjectLabel = computed(() => t(sync.updating ? "syncUi.updatingProject" : "toolbar.updateProject"));
 const updates = useUpdateStore();
 const { pending: opening, pendingPath } = useWorkspaceOpen();
 const projectMenuOpen = ref(false);
@@ -171,18 +172,20 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
           <span>{{ t("updates.toolbarLabel") }}</span>
         </button>
       </Tip>
-      <Tip :text="t('toolbar.updateProject')">
+      <Tip :text="updateProjectLabel">
         <Button
           variant="ghost"
           size="sm"
           :disabled="!workspace.isRepo || sync.updating"
-          :aria-label="t('toolbar.updateProject')"
+          :aria-label="updateProjectLabel"
+          :aria-busy="sync.updating"
           @click="run('Vcs.UpdateProject')"
         >
           <RotateCcw
             class="h-3.5 w-3.5"
             :class="{ 'motion-safe:animate-[spin_1s_linear_infinite_reverse]': sync.updating }"
           />
+          <span v-if="sync.updating" class="hidden text-xs motion-reduce:inline">{{ updateProjectLabel }}</span>
         </Button>
       </Tip>
       <Tip :text="t('toolbar.commit')">
