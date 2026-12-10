@@ -63,6 +63,15 @@ function onRevisionClick(event: MouseEvent, sha: string, index: number) {
   port.focus({ preventScroll: true });
 }
 
+const diffPreview = ref<HTMLElement | null>(null);
+
+function retryDiff(event: MouseEvent) {
+  const current = tab.value;
+  if (!current?.selectedSha || current.diffLoading) return;
+  if (document.activeElement === event.currentTarget) diffPreview.value?.focus({ preventScroll: true });
+  void history.select(current, current.selectedSha);
+}
+
 function onLoadMore() {
   const current = tab.value;
   const port = list.value?.el;
@@ -236,34 +245,43 @@ function onListKeydown(event: KeyboardEvent) {
         </VirtualList>
       </Pane>
       <Pane :size="60">
-        <EmptyState v-if="tab.diffLoading" :title="t('common.loading')" />
-        <EmptyState
-          v-else-if="tab.diffError"
-          :title="t('history.diffFailed')"
-          :description="tab.diffError"
+        <div
+          ref="diffPreview"
+          role="region"
+          tabindex="-1"
+          :aria-label="t('history.revisionDiff', { file: tab.filePath })"
+          :aria-busy="tab.diffLoading"
+          class="h-full min-h-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <Button size="xs" @click="tab.selectedSha && history.select(tab, tab.selectedSha)">{{
-            t("history.retry")
-          }}</Button>
-        </EmptyState>
-        <div v-else-if="tab.diff" class="h-full min-h-0">
-          <div v-if="tab.diff.binary" class="p-4 text-xs text-muted-foreground">
-            {{ t("history.binaryDiff") }}
+          <EmptyState v-if="tab.diffLoading" :title="t('common.loading')" />
+          <EmptyState
+            v-else-if="tab.diffError"
+            :title="t('history.diffFailed')"
+            :description="tab.diffError"
+          >
+            <Button size="xs" @click="retryDiff">{{
+              t("history.retry")
+            }}</Button>
+          </EmptyState>
+          <div v-else-if="tab.diff" class="h-full min-h-0">
+            <div v-if="tab.diff.binary" class="p-4 text-xs text-muted-foreground">
+              {{ t("history.binaryDiff") }}
+            </div>
+            <div v-else-if="tab.diff.tooLarge" class="p-4 text-xs text-muted-foreground">
+              {{ t("history.tooLarge") }}
+            </div>
+            <CodeMirrorDiff
+              v-else-if="tab.diff.hunks.length"
+              side="unified"
+              unified
+              :text="''"
+              :hunks="tab.diff.hunks"
+            />
+            <div v-else class="p-4 text-xs text-muted-foreground">{{ t("diff.noDifferences") }}</div>
           </div>
-          <div v-else-if="tab.diff.tooLarge" class="p-4 text-xs text-muted-foreground">
-            {{ t("history.tooLarge") }}
+          <div v-else class="p-4 text-xs text-muted-foreground">
+            {{ t("history.selectRevision") }}
           </div>
-          <CodeMirrorDiff
-            v-else-if="tab.diff.hunks.length"
-            side="unified"
-            unified
-            :text="''"
-            :hunks="tab.diff.hunks"
-          />
-          <div v-else class="p-4 text-xs text-muted-foreground">{{ t("diff.noDifferences") }}</div>
-        </div>
-        <div v-else class="p-4 text-xs text-muted-foreground">
-          {{ t("history.selectRevision") }}
         </div>
       </Pane>
     </Splitpanes>

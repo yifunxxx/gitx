@@ -184,6 +184,29 @@ it("moves selection immediately while diff requests finish out of order without 
   );
 });
 
+it("keeps diff retry focus in the preview and respects subsequent focus changes", async () => {
+  const { view, tab, key } = await setup();
+  m.diffFileAt.mockRejectedValueOnce(new Error("diff denied"));
+  await key("ArrowDown");
+  await flushPromises();
+  const retry = view.findAll("button").find((button) => button.text() === "history.retry")!;
+  retry.element.focus();
+  const pending = deferred();
+  m.diffFileAt.mockReturnValueOnce(pending.promise);
+  await retry.trigger("click");
+  expect(document.activeElement).not.toBe(document.body);
+  const preview = view.get('[role="region"][aria-busy="true"]');
+  expect(preview.attributes("aria-label")).toContain(tab.filePath);
+  expect(document.activeElement).toBe(preview.element);
+  const external = view.get<HTMLInputElement>('input[type="checkbox"]');
+  external.element.focus();
+  pending.resolve(diff("retried"));
+  await flushPromises();
+  expect(tab.diff?.path).toBe("retried");
+  expect(preview.attributes("aria-busy")).toBe("false");
+  expect(document.activeElement).toBe(external.element);
+});
+
 it("mouse selection shares stable focus, deduplicates double-click and supports keyboard retry", async () => {
   const { list, port, tab, key } = await setup();
   const pending = deferred();

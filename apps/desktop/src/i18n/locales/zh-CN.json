@@ -1092,6 +1092,7 @@
     "readingFile": "读取修订文件 · {file}（{rev}）",
     "historyChanged": "加载期间文件历史发生变化，已保留当前列表与差异。请点击刷新重新读取历史。",
     "empty": "暂无历史",
+    "revisionDiff": "{file} 的修订差异",
     "diffFailed": "修订差异加载失败",
     "selectRevision": "请选择修订",
     "binaryDiff": "二进制文件，无法显示文本差异",

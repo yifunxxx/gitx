@@ -1092,6 +1092,7 @@
     "readingFile": "Reading revision file · {file} ({rev})",
     "historyChanged": "File history changed while loading. Your current list and diff are kept. Use Refresh to reload the history.",
     "empty": "No history",
+    "revisionDiff": "Revision diff for {file}",
     "diffFailed": "Could not load revision diff",
     "selectRevision": "Select a revision",
     "binaryDiff": "Binary file — text diff is unavailable",
