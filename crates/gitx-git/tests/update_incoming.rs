@@ -77,6 +77,37 @@ async fn divergent_update(method: UpdateMethod) {
 }
 
 #[tokio::test]
+async fn updates_from_the_configured_remote_with_a_slash_in_its_name() {
+    let repo = FixtureBuilder::new().build("with-remote").unwrap();
+    let cwd = repo.path();
+    let base = git(cwd, &["rev-parse", "HEAD"]);
+    let branch = git(cwd, &["branch", "--show-current"]);
+    git(cwd, &["remote", "rename", "origin", "team/mirror"]);
+    // An unrelated remote with the same prefix must never be contacted.
+    git(cwd, &["remote", "add", "team", "absent.git"]);
+    git(cwd, &["config", "fetch.all", "true"]);
+    let incoming = commit(cwd, "incoming.txt", "Incoming from team/mirror");
+    git(cwd, &["push"]);
+    git(cwd, &["reset", "--hard", &base]);
+    git(
+        cwd,
+        &[
+            "update-ref",
+            &format!("refs/remotes/team/mirror/{branch}"),
+            &base,
+        ],
+    );
+
+    let info = GitRunner::new("git")
+        .update_project_run(cwd, UpdateMethod::Merge, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(info.old_head, base);
+    assert_eq!(info.new_head, incoming);
+    assert_eq!(git(cwd, &["rev-parse", "@{u}"]), incoming);
+}
+
+#[tokio::test]
 async fn rebase_excludes_replayed_local_commits() {
     divergent_update(UpdateMethod::Rebase).await;
 }
