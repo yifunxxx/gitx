@@ -96,6 +96,21 @@ beforeEach(() => {
 });
 
 describe("repository identity and late responses", () => {
+  it.each([
+    { message: "Could not connect to server", credentials: false },
+    { message: "Authentication failed", credentials: true },
+  ])("offers credential recovery for fetch only when relevant: $message", async ({ message, credentials }) => {
+    await useWorkspaceStore().openFolder("A");
+    const error = new Error(message);
+    mocks.backend.fetchRun.mockRejectedValueOnce(error);
+    mocks.auth.mockResolvedValue(false);
+    await expect(useBranchesStore().fetch()).rejects.toBe(error);
+    const feedback = mocks.toast.mock.calls.at(-1)![0];
+    expect(feedback.description).toBe(message);
+    if (credentials) expect(feedback.action.label).toBe("auth.enterCredentials");
+    else expect(feedback.action).toBeUndefined();
+  });
+
   it.each(["failed", "skipped", "error", "updated"])(
     "shows submodule %s results even when the parent HEAD has not changed",
     async (status) => {

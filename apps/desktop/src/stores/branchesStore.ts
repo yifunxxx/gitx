@@ -5,6 +5,7 @@ import type { MultiRootOpResult, RefEntry, RefsList, RemoteInfo } from "@/lib/ba
 import { useWorkspaceStore } from "./workspaceStore";
 import { useSettingsStore } from "./settingsStore";
 import { toast } from "@/composables/useToast";
+import { isAuthError } from "@/lib/auth";
 import { formatErrorMessage } from "@/lib/errors";
 import { handleAuthFailure } from "@/composables/useCredentials";
 import { i18n } from "@/i18n";
@@ -408,22 +409,24 @@ export const useBranchesStore = defineStore("branches", () => {
         title: "Fetch failed",
         description: formatErrorMessage(e),
         persistent: true,
-        action: {
-          label: String(i18n.global.t("auth.enterCredentials")),
-          onClick: () => {
-            if (!current()) return;
-            void handleAuthFailure(e, {
-              title: String(i18n.global.t("auth.title")),
-              url,
-            })
-              .then(async (ok) => {
-                if (ok && current()) await fetch(remote);
-              })
-              .catch(() => {
-                /* fetch reports its own error */
-              });
-          },
-        },
+        action: isAuthError(e)
+          ? {
+              label: String(i18n.global.t("auth.enterCredentials")),
+              onClick: () => {
+                if (!current()) return;
+                void handleAuthFailure(e, {
+                  title: String(i18n.global.t("auth.title")),
+                  url,
+                })
+                  .then(async (ok) => {
+                    if (ok && current()) await fetch(remote);
+                  })
+                  .catch(() => {
+                    /* fetch reports its own error */
+                  });
+              },
+            }
+          : undefined,
       });
       throw e;
     } finally {
