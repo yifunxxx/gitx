@@ -53,9 +53,18 @@ export const useSyncStore = defineStore("sync", () => {
     request: number,
   ): Promise<T> {
     if (request !== generation) throw e;
-    const retryOk = await handleAuthFailure(e, { title: i18n.global.t("auth.title"), url });
+    function reportFailure(error: unknown) {
+      if (request === generation)
+        toast({ title, description: formatErrorMessage(error), persistent: true });
+    }
+    try {
+      const retryOk = await handleAuthFailure(e, { title: i18n.global.t("auth.title"), url });
+      if (retryOk && request === generation) return await retry();
+    } catch (error) {
+      reportFailure(error);
+      throw error;
+    }
     if (request !== generation) throw e;
-    if (retryOk) return retry();
     toast({
       title,
       description: formatErrorMessage(e),
@@ -69,7 +78,7 @@ export const useSyncStore = defineStore("sync", () => {
                 .then(async (ok) => {
                   if (ok && request === generation) await retry();
                 })
-                .catch((error) => toast({ title, description: formatErrorMessage(error) }));
+                .catch(reportFailure);
             },
           }
         : undefined,

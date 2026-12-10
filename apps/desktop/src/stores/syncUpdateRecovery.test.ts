@@ -6,6 +6,7 @@ import { useSyncStore } from "./syncStore";
 const m = vi.hoisted(() => ({
   ws: {} as any,
   update: vi.fn(),
+  pull: vi.fn(),
   refresh: vi.fn(),
   conflicts: vi.fn(),
   op: vi.fn(),
@@ -14,7 +15,7 @@ const m = vi.hoisted(() => ({
   auth: vi.fn(),
   finished: vi.fn(),
 }));
-vi.mock("@/lib/backend", () => ({ getBackend: () => ({ updateProjectRun: m.update }) }));
+vi.mock("@/lib/backend", () => ({ getBackend: () => ({ updateProjectRun: m.update, pullRun: m.pull }) }));
 vi.mock("./workspaceStore", () => ({ useWorkspaceStore: () => m.ws }));
 vi.mock("./branchesStore", () => ({
   useBranchesStore: () => ({ refresh: m.refresh, remotes: [] }),
@@ -71,4 +72,36 @@ it("does not refresh another repository when an old update fails", async () => {
   await expect(request).rejects.toMatchObject({ code: "rebaseConflict" });
   expect(m.refresh).not.toHaveBeenCalled();
   expect(m.stash).not.toHaveBeenCalled();
+});
+
+it.each(["save", "retry"])("reports the latest Pull failure during credential %s", async (stage) => {
+  const first = { code: "authRequired", message: "Credentials required" };
+  const failure = new Error(stage === "save" ? "Could not save session" : "Remote branch not found");
+  m.pull.mockRejectedValueOnce(first).mockRejectedValueOnce(failure);
+  if (stage === "save") m.auth.mockRejectedValueOnce(failure);
+  else m.auth.mockResolvedValueOnce(true);
+  const store = useSyncStore();
+  await expect(store.pull({ remote: "origin", branch: "main" })).rejects.toBe(failure);
+  expect(m.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    description: failure.message, persistent: true,
+  }));
+  expect(m.pull).toHaveBeenCalledTimes(stage === "save" ? 1 : 2);
+  expect(m.auth).toHaveBeenCalledOnce();
+  expect(store.pulling).toBe(false);
+  expect(m.finished).toHaveBeenCalledOnce();
+});
+
+it("discards late Pull retry feedback after workspace navigation", async () => {
+  let rejectRetry!: (reason: Error) => void;
+  m.pull.mockRejectedValueOnce({ code: "authRequired", message: "Credentials required" })
+    .mockReturnValueOnce(new Promise((_, reject) => { rejectRetry = reject; }));
+  m.auth.mockResolvedValueOnce(true);
+  const store = useSyncStore();
+  const pending = store.pull({ remote: "origin", branch: "main" });
+  await vi.waitFor(() => expect(m.pull).toHaveBeenCalledTimes(2));
+  m.ws.repoPath = "/other";
+  rejectRetry(new Error("old failure"));
+  await expect(pending).rejects.toThrow("old failure");
+  expect(m.toast).not.toHaveBeenCalled();
+  expect(store.pulling).toBe(false);
 });
