@@ -63,6 +63,17 @@ function onRevisionClick(event: MouseEvent, sha: string, index: number) {
   port.focus({ preventScroll: true });
 }
 
+const revisionPanel = ref<HTMLElement | null>(null);
+
+function reloadHistory(event: MouseEvent) {
+  const current = tab.value;
+  if (!current || current.loading) return;
+  if (document.activeElement === event.currentTarget) {
+    revisionPanel.value?.focus({ preventScroll: true });
+  }
+  void history.load(current, true);
+}
+
 const diffPreview = ref<HTMLElement | null>(null);
 
 function retryDiff(event: MouseEvent) {
@@ -155,7 +166,7 @@ function onListKeydown(event: KeyboardEvent) {
         />
         {{ t("history.allBranches") }}
       </label>
-      <Button size="xs" variant="ghost" :disabled="tab.loading" @click="history.load(tab, true)">{{
+      <Button size="xs" variant="ghost" :disabled="tab.loading" @click="reloadHistory">{{
         t("history.refresh")
       }}</Button>
       <Button
@@ -168,81 +179,90 @@ function onListKeydown(event: KeyboardEvent) {
     </div>
     <Splitpanes class="min-h-0 flex-1">
       <Pane :size="40" min-size="24">
-        <EmptyState
-          v-if="!tab.commits.length"
-          :title="
-            tab.loading
-              ? t('common.loading')
-              : tab.error
-                ? t('history.loadFailed')
-                : t('history.empty')
-          "
-          :description="tab.error ?? undefined"
+        <div
+          ref="revisionPanel"
+          role="region"
+          tabindex="-1"
+          :aria-label="t('history.revisionList', { file: tab.filePath })"
+          :aria-busy="tab.loading"
+          class="h-full min-h-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <Button v-if="tab.error" size="xs" @click="history.load(tab, true)">{{
-            t("history.retry")
-          }}</Button>
-        </EmptyState>
-        <VirtualList
-          v-else
-          ref="list"
-          :key="tab.allBranches ? 'all' : 'branch'"
-          class="history-list h-full text-[12px]"
-          :items="tab.commits"
-          :item-height="ROW_HEIGHT"
-          :get-key="(c) => c.sha"
-          :scroll-tabindex="0"
-          scroll-role="listbox"
-          :scroll-label="t('history.revisionList', { file: tab.filePath })"
-          :scroll-active-descendant="activeDescendant"
-          preserve-scroll-anchor
-          @keydown="onListKeydown"
-          @focusin="onListFocus"
-        >
-          <template #default="{ item: c, index }">
-            <button
-              :id="optionId(c.sha)"
-              type="button"
-              role="option"
-              tabindex="-1"
-              class="flex h-full w-full min-w-0 flex-col justify-center gap-0.5 border-b px-2 text-left"
-              :class="tab.selectedSha === c.sha ? 'bg-accent' : 'hover:bg-accent/40'"
-              :aria-selected="tab.selectedSha === c.sha"
-              :aria-posinset="index + 1"
-              :aria-setsize="tab.commits.length"
-              @click="onRevisionClick($event, c.sha, index)"
-            >
-              <span class="truncate font-medium">{{ c.subject }}</span>
-              <span
-                class="max-w-full truncate text-[11px] text-muted-foreground"
-                :title="`${c.author} · ${formatTime(c.authorTime)} · ${c.pathAtCommit}`"
+          <EmptyState
+            v-if="!tab.commits.length"
+            :title="
+              tab.loading
+                ? t('common.loading')
+                : tab.error
+                  ? t('history.loadFailed')
+                  : t('history.empty')
+            "
+            :description="tab.error ?? undefined"
+          >
+            <Button v-if="tab.error" size="xs" @click="reloadHistory">{{
+              t("history.retry")
+            }}</Button>
+          </EmptyState>
+          <VirtualList
+            v-else
+            ref="list"
+            :key="tab.allBranches ? 'all' : 'branch'"
+            class="history-list h-full text-[12px]"
+            :items="tab.commits"
+            :item-height="ROW_HEIGHT"
+            :get-key="(c) => c.sha"
+            :scroll-tabindex="0"
+            scroll-role="listbox"
+            :scroll-label="t('history.revisionList', { file: tab.filePath })"
+            :scroll-active-descendant="activeDescendant"
+            preserve-scroll-anchor
+            @keydown="onListKeydown"
+            @focusin="onListFocus"
+          >
+            <template #default="{ item: c, index }">
+              <button
+                :id="optionId(c.sha)"
+                type="button"
+                role="option"
+                tabindex="-1"
+                class="flex h-full w-full min-w-0 flex-col justify-center gap-0.5 border-b px-2 text-left"
+                :class="tab.selectedSha === c.sha ? 'bg-accent' : 'hover:bg-accent/40'"
+                :aria-selected="tab.selectedSha === c.sha"
+                :aria-posinset="index + 1"
+                :aria-setsize="tab.commits.length"
+                @click="onRevisionClick($event, c.sha, index)"
               >
-                {{ c.shortSha }} · {{ c.author }} · {{ formatTime(c.authorTime) }}
-                <template v-if="c.pathAtCommit !== tab.filePath"> · {{ c.pathAtCommit }} </template>
-              </span>
-            </button>
-          </template>
-          <template #footer>
-            <div v-if="tab.error" role="alert" class="p-2 text-xs text-destructive">
-              {{ tab.error }}
-            </div>
-            <button
-              v-if="tab.truncated"
-              type="button"
-              class="w-full py-2 text-xs text-muted-foreground disabled:opacity-50"
-              :disabled="tab.loading"
-              @click="onLoadMore"
-            >
-              {{
-                tab.loading
-                  ? t("common.loading")
-                  : tab.error
-                    ? t("history.retry")
-                    : t("log.loadMore")
-              }}
-            </button>
-          </template>
-        </VirtualList>
+                <span class="truncate font-medium">{{ c.subject }}</span>
+                <span
+                  class="max-w-full truncate text-[11px] text-muted-foreground"
+                  :title="`${c.author} · ${formatTime(c.authorTime)} · ${c.pathAtCommit}`"
+                >
+                  {{ c.shortSha }} · {{ c.author }} · {{ formatTime(c.authorTime) }}
+                  <template v-if="c.pathAtCommit !== tab.filePath"> · {{ c.pathAtCommit }} </template>
+                </span>
+              </button>
+            </template>
+            <template #footer>
+              <div v-if="tab.error" role="alert" class="p-2 text-xs text-destructive">
+                {{ tab.error }}
+              </div>
+              <button
+                v-if="tab.truncated"
+                type="button"
+                class="w-full py-2 text-xs text-muted-foreground disabled:opacity-50"
+                :disabled="tab.loading"
+                @click="onLoadMore"
+              >
+                {{
+                  tab.loading
+                    ? t("common.loading")
+                    : tab.error
+                      ? t("history.retry")
+                      : t("log.loadMore")
+                }}
+              </button>
+            </template>
+          </VirtualList>
+        </div>
       </Pane>
       <Pane :size="60">
         <div

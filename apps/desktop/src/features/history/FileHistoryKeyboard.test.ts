@@ -184,6 +184,31 @@ it("moves selection immediately while diff requests finish out of order without 
   );
 });
 
+it.each(["retry", "refresh"])("keeps the list reload accessible after %s", async (action) => {
+  const { store, tab, view } = await setup();
+  if (action === "retry") {
+    m.fileHistory.mockRejectedValueOnce(new Error("history unavailable"));
+    await store.load(tab, true);
+    await flushPromises();
+  }
+  const button = view.findAll("button").find((b) => b.text() === "history." + action)!;
+  button.element.focus();
+  const pending = deferred();
+  m.fileHistory.mockReturnValueOnce(pending.promise);
+  await button.trigger("click");
+  const region = view.get('[role="region"][aria-busy="true"]');
+  expect(region.attributes("aria-label")).toContain(tab.filePath);
+  expect(document.activeElement).toBe(region.element);
+  const checkbox = view.get<HTMLInputElement>('input[type="checkbox"]').element;
+  if (action === "refresh") checkbox.focus();
+  pending.resolve({ commits: [commit(700)], truncated: false, nextOffset: 1 });
+  await flushPromises();
+  expect(region.attributes("aria-busy")).toBe("false");
+  expect(region.get('[role="listbox"]').attributes("tabindex")).toBe("0");
+  expect(document.activeElement).toBe(action === "refresh" ? checkbox : region.element);
+  expect(tab.selectedSha).toBe("sha-700");
+});
+
 it("keeps diff retry focus in the preview and respects subsequent focus changes", async () => {
   const { view, tab, key } = await setup();
   m.diffFileAt.mockRejectedValueOnce(new Error("diff denied"));
