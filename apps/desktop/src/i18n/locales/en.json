@@ -1062,6 +1062,7 @@
     "draftStorageHint": "Your draft is kept for this session. Copy it before closing the app."
   },
   "history": {
+    "allBranchesTabTitle": "History (all branches): {file}",
     "tabTitle": "History: {file}",
     "revisionList": "Revisions of {file}",
     "repositoryTabTitle": "Repository at {rev}",

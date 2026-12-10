@@ -315,6 +315,21 @@ it("compares a root commit with EMPTY and keeps rename source paths", async () =
   );
 });
 
+it("distinguishes file history tab titles by branch scope when toggling or reusing tabs", async () => {
+  const history = useHistoryStore();
+  await history.openFileHistory("folder/new.txt");
+  const first = history.tabs[0]!;
+  const branchTitle = first.title;
+  await history.toggleAllBranches(first.id);
+  const allTitle = first.title;
+  expect(allTitle).not.toBe(branchTitle);
+  await history.openFileHistory("folder/new.txt");
+  expect(history.tabs.map((tab) => tab.title)).toEqual([allTitle, branchTitle]);
+  await history.toggleAllBranches(history.activeId!);
+  expect(history.activeId).toBe(first.id);
+  expect(first.title).toBe(allTitle);
+});
+
 it("keeps existing history selection and reuses the right filter tab", async () => {
   const s = useHistoryStore();
   await s.openFileHistory("new.txt");

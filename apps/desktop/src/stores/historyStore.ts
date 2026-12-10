@@ -83,7 +83,7 @@ export const useHistoryStore = defineStore("history", () => {
         filePath,
         get title() {
           return String(
-            i18n.global.t("history.tabTitle", {
+            i18n.global.t(this.allBranches ? "history.allBranchesTabTitle" : "history.tabTitle", {
               file: this.filePath.split(/[\\/]/).pop() ?? this.filePath,
             }),
           );

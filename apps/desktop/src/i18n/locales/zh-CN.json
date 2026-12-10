@@ -1063,6 +1063,7 @@
   },
   "history": {
     "revisionList": "{file} 的修订历史",
+    "allBranchesTabTitle": "历史（所有分支）：{file}",
     "tabTitle": "历史：{file}",
     "repositoryTabTitle": "修订版仓库：{rev}",
     "snapshotAt": "快照 {rev}",
