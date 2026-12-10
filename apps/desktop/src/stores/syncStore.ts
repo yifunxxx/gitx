@@ -26,7 +26,7 @@ export const useSyncStore = defineStore("sync", () => {
   const workspace = useWorkspaceStore();
   let generation = 0;
   watch(
-    () => workspace.repoPath,
+    [() => workspace.repoPath, () => workspace.navigationToken()],
     () => {
       ++generation;
       lastUpdate.value = null;
@@ -54,10 +54,8 @@ export const useSyncStore = defineStore("sync", () => {
   ): Promise<T> {
     if (request !== generation) throw e;
     const retryOk = await handleAuthFailure(e, { title: i18n.global.t("auth.title"), url });
-    if (retryOk) {
-      if (request !== generation) throw e;
-      return retry();
-    }
+    if (request !== generation) throw e;
+    if (retryOk) return retry();
     toast({
       title,
       description: formatErrorMessage(e),

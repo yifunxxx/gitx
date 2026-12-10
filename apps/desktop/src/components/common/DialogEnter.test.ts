@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { nextTick } from "vue";
+import { nextTick, reactive } from "vue";
 import DialogHost from "./DialogHost.vue";
 import PromptDialog from "./PromptDialog.vue";
 import CredentialDialog from "@/features/sync/CredentialDialog.vue";
-import { openDialog, useDialogState } from "@/composables/useDialog";
+import { closeDialog, openDialog, useDialogState } from "@/composables/useDialog";
 import { promptCredentials } from "@/composables/useCredentials";
 
 const persistence = vi.hoisted(() => ({
@@ -14,8 +14,9 @@ const persistence = vi.hoisted(() => ({
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => ({ settings: { git: { useCredentialHelper: persistence.helperEnabled } } }) }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => ({ credentialSessionSet: persistence.set }) }));
+const workspace = reactive({ repoPath: "C:/qa-synthetic-repo", navigation: 1, navigationToken() { return this.navigation; } });
 vi.mock("@/stores/workspaceStore", () => ({
-  useWorkspaceStore: () => ({ repoPath: "C:/qa-synthetic-repo" }),
+  useWorkspaceStore: () => workspace,
 }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ remotes: [] }) }));
 vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
@@ -40,6 +41,8 @@ const fields = [
 
 let host: ReturnType<typeof mount>;
 beforeEach(() => {
+  workspace.repoPath = "C:/qa-synthetic-repo";
+  workspace.navigation = 1;
   persistence.set.mockClear();
   host = mount(DialogHost, { attachTo: document.body });
 });
@@ -239,6 +242,38 @@ describe("credential persistence boundary with a stub backend", () => {
       expect(persistence.set).not.toHaveBeenCalled();
     },
   );
+
+  it.each(["switch", "reopen"])("dismisses the original credential prompt on %s", async (mode) => {
+    const request = promptCredentials({ url: "https://example.invalid/repo.git" });
+    await flushPromises();
+    const other = openDialog(PromptDialog, { title: "Other" });
+    const otherId = useDialogState().value!.id;
+    if (mode === "switch") workspace.repoPath = "B";
+    else workspace.navigation++;
+    await flushPromises();
+    expect(useDialogState().value?.id).toBe(otherId);
+    expect(host.find('input[type="password"]').exists()).toBe(false);
+    closeDialog(null, otherId);
+    await other;
+    expect(useDialogState().value).toBeNull();
+    expect(await request).toBe(false);
+    expect(persistence.set).not.toHaveBeenCalled();
+  });
+
+  it("suppresses a retry when navigation changes during credential storage", async () => {
+    let finish!: (result: { storedHelper: boolean }) => void;
+    persistence.set.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const request = promptCredentials({ url: "https://example.invalid/repo.git" });
+    await flushPromises();
+    await host.get('input[type="text"]').setValue("qa-user");
+    await host.get('input[type="password"]').setValue("fake");
+    enter(host.get('input[type="password"]').element);
+    await flushPromises();
+    expect(persistence.set).toHaveBeenCalledOnce();
+    workspace.navigation++;
+    finish({ storedHelper: true });
+    expect(await request).toBe(false);
+  });
 
   it("offers session-only retry when the credential helper is disabled in Settings", async () => {
     persistence.helperEnabled = false;
