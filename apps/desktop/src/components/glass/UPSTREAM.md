@@ -36,6 +36,11 @@ Local changes to the copied core:
   Same-tick replacement keeps the engine alive. Failed initialization and context
   loss release resources and leave CSS fallback visible.
 - Clear host transforms and canvas storage on unmount.
+- Keep the oversized optical canvas inside a clipped, size-contained paint frame.
+  Pin that frame to the host's visible scrollport; it never enlarges content scroll
+  ranges. Re-clamp against real content when content or viewport size changes.
+  The semantic host remains the pointer/keyboard target and CSS supplies the outer
+  shadow, which does not contribute to scrollable overflow.
 - Poll shader completion asynchronously when `KHR_parallel_shader_compile` is
   available; show CSS glass while preparing. Cancelled mounts release the pending
   acquisition, and a ten-second timeout retains fallback on a stalled compiler.

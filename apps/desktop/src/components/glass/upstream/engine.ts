@@ -208,6 +208,8 @@ export type GlassLens = {
 
 export type GlassView = {
   canvas: HTMLCanvasElement
+  /** The semantic host, separate from the clipped optical paint frame. */
+  host?: HTMLElement
   ctx: CanvasRenderingContext2D
   dirty: boolean
   /**
@@ -1977,7 +1979,7 @@ function createEngine(compiled = compileProgram()): GlassEngine | null {
   }
   const lights = new Map<GlassView, Lit>()
   let relit = false
-  const hostOf = (v: GlassView) => v.canvas.parentElement
+  const hostOf = (v: GlassView) => v.host ?? v.canvas.parentElement
   /** The pointer is on this glass: inside its body, and on its host (not on something lying over it). */
   const onBlob = (s: Lit) => !!s.blob && Math.abs(beam.x - (s.sx - s.bodyX + s.blob.x)) <= s.blob.hx && Math.abs(beam.y - (s.sy + s.blob.y)) <= s.blob.hy
   const under = (v: GlassView, s: Lit) => {

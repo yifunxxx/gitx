@@ -8,6 +8,7 @@ import {
   type GlassView, type Rgb, type Spring,
 } from './engine'
 import { installGlassStyles, whenSettled, layerMotion, type GlassLayerProps } from './layer'
+import { bindGlassFrame } from '../frame'
 
 const { PRESS_SCALE, HOVER_SCALE, HOVER_GROW, MAX_GROW_PX, DROPLET_GAP, PULSE,
   NOD_AT, PULSE_KICK, PULSE_BEND, SETTLE, GROW, GROW_WIDE, lightOf } = layerMotion
@@ -38,14 +39,16 @@ watch(() => [
     let cancelled = false
     let cleanup: (() => void) | undefined
     onCleanup(() => { cancelled = true; cleanup?.() })
-    const host = canvas?.parentElement
+    const frame = canvas?.parentElement
+    const host = frame?.parentElement
     const ctx = canvas?.getContext('2d')
-    if (!canvas || !host || !ctx || disabled) return
+    if (!canvas || !frame || !host || !ctx || disabled) return
     const engine = await prepareGlassEngine()
     if (cancelled) { engine?.release(); return }
     if (!engine) return
     const hadHost = host.hasAttribute('data-glass-host')
     host.setAttribute('data-glass-host', '')
+    const unbindFrame = bindGlassFrame(host, frame)
 
     const clear = material === 'clear'
     let w = 0
@@ -167,6 +170,7 @@ watch(() => [
     const maxScale = () => 1 + (2 * MAX_GROW_PX) / Math.max(w, 1)
     const view: GlassView = {
       canvas,
+      host,
       ctx,
       dirty: true,
       visible: false,
@@ -761,6 +765,7 @@ watch(() => [
     engine.add(view)
 
     cleanup = () => {
+      unbindFrame()
       engine.remove(view)
       clearTimeout(page.timer)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -790,6 +795,9 @@ watch(() => [
 </script>
 
 <template>
-  <canvas ref="canvasRef" aria-hidden="true"
-    style="position: absolute; z-index: -1; max-width: none; pointer-events: none; width: 0; height: 0" />
+  <span data-glass-frame aria-hidden="true"
+    style="position: absolute; inset: 0; z-index: -1; contain: strict; overflow: clip; pointer-events: none; border-radius: inherit">
+    <canvas ref="canvasRef"
+      style="position: absolute; max-width: none; pointer-events: none; width: 0; height: 0" />
+  </span>
 </template>
