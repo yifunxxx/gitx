@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,7 @@ async function submit() {
 <template>
   <div class="fixed inset-0 flex items-center justify-center bg-black/40 p-4">
     <form
+      data-gitx-glass="dialog"
       class="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
@@ -102,6 +104,7 @@ async function submit() {
       @keydown.esc="onEscape"
       @keydown.enter="onEnter"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="commit-files-title" class="text-sm font-semibold">{{ t("commitTw.commitFiles") }}</h2>
       <label class="block text-xs">
         {{ t("commit.messagePlaceholder") }}

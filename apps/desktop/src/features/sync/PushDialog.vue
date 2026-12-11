@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import VirtualList from "@/components/common/VirtualList.vue";
@@ -210,10 +211,12 @@ async function ok() {
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
     <div
+      data-gitx-glass="dialog"
       role="dialog"
       aria-labelledby="push-title"
       class="max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="push-title" class="text-sm font-semibold">{{ t("toolbar.push") }}</h2>
       <p v-if="error" role="alert" class="mt-3 text-xs text-destructive">{{ error }}</p>
       <p v-if="repositoryChanged" role="alert" class="mt-3 text-xs text-destructive">

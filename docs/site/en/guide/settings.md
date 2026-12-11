@@ -20,6 +20,16 @@ Press `Ctrl+,` or the toolbar gear. Choose a page on the left, or search by name
 
 File visibility and Commit's ignored-file setting are stored independently.
 
+### Liquid Glass
+
+Liquid Glass · Light / Dark now use the new glass material. Liquid Glass · System uses the same material and follows the system color scheme. Selection previews immediately, Apply/OK saves, and Cancel restores the saved appearance. Existing theme preferences continue to work.
+
+Buttons, toolbars, tabs, menus and dialogs have refractive edges, blur and highlights. Interactive glass controls respond with hover growth, pointer highlights, press deformation and elastic release. Tabs retain their selection behavior and menus retain their positioning and keyboard controls. Code, diffs, terminals and long lists keep stable reading surfaces.
+
+Glass samples content inside the application, not the desktop behind its window. First use initializes the renderer; ordinary backgrounds are not continuously sampled every frame. Reduced motion suppresses spring movement. Reduced transparency and forced colors use solid surfaces. If WebGL2 is unavailable or its context is lost, CSS fallback keeps controls usable.
+
+The rendering and style source is integrated locally; the LiquidGlass-Vue component package is not installed.
+
 ## Version Control · Git
 
 <!-- settings: gitExecutable stagingMode showIgnored updateMethod cleanTree combineStashShelf autoFetch protectedBranches useCredentialHelper executeBranchOpsAllRoots showOptionsBeforeUpdate fetchOnAddRemote cherryPickSuffix allowPerHunk forkParent commitTwMode logIndexing logListMode changesListMode logChangedFilesListMode -->

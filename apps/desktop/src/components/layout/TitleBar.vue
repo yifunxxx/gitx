@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import {
   Check,
   ChevronDown,
@@ -146,11 +147,13 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
     <Tip :text="branchTitle" side="bottom">
       <button
+        data-gitx-glass="control"
         type="button"
         class="glass-control flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-hover-surface hover:text-foreground hover:shadow-sm disabled:opacity-50"
         :disabled="!workspace.isRepo"
         @click="branches.openPopup()"
       >
+        <GlassMaterial kind="control" />
         <LoaderCircle v-if="branches.checkingOut" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         <GitBranch v-else class="h-3.5 w-3.5" />
         <span>{{ branchLabel }}</span>
@@ -159,7 +162,8 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
     <div class="flex-1" data-tauri-drag-region />
 
-    <div class="glass-toolbar flex items-center gap-0.5">
+    <div data-gitx-glass="toolbar" class="glass-toolbar flex items-center gap-0.5">
+      <GlassMaterial kind="toolbar" />
       <Tip v-if="updates.updateAvailable" :text="updates.toolbarTooltip" side="bottom">
         <button
           type="button"

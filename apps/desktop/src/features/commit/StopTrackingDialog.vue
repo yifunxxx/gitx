@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -26,12 +27,14 @@ function submit() {
     @keydown.esc="handleDialogEscape($event, cancel)"
   >
     <form
+      data-gitx-glass="dialog"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
       aria-labelledby="stop-tracking-title"
       @submit.prevent="submit"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="stop-tracking-title" class="text-sm font-semibold">
         {{ t("commitTw.untrackTitle") }}
       </h2>

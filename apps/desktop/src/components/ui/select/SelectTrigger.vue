@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { SelectIcon, SelectTrigger, type SelectTriggerProps } from "reka-ui";
 import { ChevronDown } from "@lucide/vue";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,7 @@ const props = defineProps<SelectTriggerProps & { class?: string }>();
 
 <template>
   <SelectTrigger
+    data-gitx-glass="control"
     v-bind="props"
     :class="
       cn(
@@ -16,6 +18,7 @@ const props = defineProps<SelectTriggerProps & { class?: string }>();
       )
     "
   >
+    <GlassMaterial kind="control" />
     <slot />
     <SelectIcon as-child>
       <ChevronDown class="h-3.5 w-3.5 shrink-0 opacity-50" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -72,11 +73,13 @@ onMounted(() => void load());
 <template>
   <div class="fixed inset-0 flex items-center justify-center bg-black/40 p-4">
     <section
+      data-gitx-glass="dialog"
       class="flex h-[85vh] w-full max-w-6xl min-w-0 flex-col overflow-hidden rounded-lg border bg-popover shadow-lg"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shelf-preview-title"
     >
+      <GlassMaterial kind="dialog" />
       <header class="flex shrink-0 items-center gap-3 border-b px-4 py-3">
         <h2
           id="shelf-preview-title"

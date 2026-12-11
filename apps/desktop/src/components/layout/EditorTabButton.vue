@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { X } from "@lucide/vue";
@@ -66,6 +67,7 @@ function restoreFocus(event: Event) {
   <ContextMenuRoot v-model:open="open" :modal="false">
     <ContextMenuTrigger as-child :disabled="busy">
       <div
+        data-gitx-glass="tab"
         class="glass-tab group flex shrink-0 items-center rounded-sm"
         :data-active="active"
         :class="
@@ -76,6 +78,7 @@ function restoreFocus(event: Event) {
         @contextmenu.stop="trigger?.focus({ preventScroll: true })"
         @keydown="onKeydown"
       >
+        <GlassMaterial kind="tab" :pull="false" />
         <button
           ref="trigger"
           type="button"
@@ -109,6 +112,7 @@ function restoreFocus(event: Event) {
     </ContextMenuTrigger>
     <ContextMenuPortal>
       <ContextMenuContent
+        data-gitx-glass="surface"
         data-editor-tab-menu
         class="dbx-floating-surface z-[9999] min-w-44 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
         loop
@@ -117,6 +121,7 @@ function restoreFocus(event: Event) {
         :style="{ maxHeight: 'var(--reka-context-menu-content-available-height)' }"
         @close-auto-focus="restoreFocus"
       >
+        <GlassMaterial kind="surface" />
         <ContextMenuItem
           v-for="action in [
             { scope: 'current' as const, label: 'closeCurrent', enabled: closable },

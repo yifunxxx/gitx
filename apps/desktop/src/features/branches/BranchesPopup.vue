@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RefreshCw, Search, Settings2 } from "@lucide/vue";
@@ -387,12 +388,14 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
     @keydown.tab="onTab"
   >
     <div
+      data-gitx-glass="dialog"
       ref="panel"
       class="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-popover shadow-lg ring-1 ring-foreground/10"
       role="dialog"
       aria-modal="true"
       :aria-label="t('branches.title')"
     >
+      <GlassMaterial kind="dialog" />
       <div class="flex items-center gap-2 border-b px-3 py-2">
         <label
           class="branch-search flex min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background/40 px-2.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/30"

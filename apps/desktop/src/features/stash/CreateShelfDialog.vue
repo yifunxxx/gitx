@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -69,12 +70,14 @@ function submit() {
 <template>
   <div class="fixed inset-0 flex items-center justify-center bg-black/40 p-4">
     <form
+      data-gitx-glass="dialog"
       class="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shelf-create-title"
       @submit.prevent="submit"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="shelf-create-title" class="text-sm font-semibold">{{ t("shelf.create") }}</h2>
       <p class="text-xs text-muted-foreground">{{ t("shelf.selectFiles") }}</p>
       <PathChecklist v-model="selectedPaths" :files="candidateFiles" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -24,11 +25,13 @@ function choose(value: string | null) {
     @keydown.esc="handleDialogEscape($event, () => choose(null))"
   >
     <section
+      data-gitx-glass="dialog"
       role="dialog"
       aria-modal="true"
       aria-labelledby="hunk-list-title"
       class="flex max-h-[80vh] w-full max-w-sm flex-col gap-3 rounded-lg border bg-popover p-4 shadow-lg"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="hunk-list-title" class="text-sm font-semibold">
         {{ t("changelist.moveBlock", { block: props.block }) }}
       </h2>

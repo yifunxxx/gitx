@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import {
   SelectContent,
   SelectPortal,
@@ -16,6 +17,7 @@ const props = withDefaults(defineProps<SelectContentProps & { class?: string }>(
 <template>
   <SelectPortal>
     <SelectContent
+      data-gitx-glass="surface"
       class="dbx-floating-surface"
       v-bind="props"
       :class="
@@ -25,6 +27,7 @@ const props = withDefaults(defineProps<SelectContentProps & { class?: string }>(
         )
       "
     >
+      <GlassMaterial kind="surface" />
       <SelectViewport class="p-1">
         <slot />
       </SelectViewport>

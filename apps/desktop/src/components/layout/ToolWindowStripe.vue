@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useI18n } from "vue-i18n";
 import { onBeforeUnmount, watch } from "vue";
@@ -51,6 +52,7 @@ onBeforeUnmount(leaveCommit);
     class="glass-chrome flex w-8 shrink-0 flex-col items-center gap-1 border-r bg-dbx-chrome py-2"
   >
     <button
+      data-gitx-glass="tab"
       type="button"
       :aria-pressed="
         layout.activeLeftTab === 'commit' && (layout.leftOpen || layout.commitTwMode === 'float')
@@ -67,9 +69,11 @@ onBeforeUnmount(leaveCommit);
       @dragleave="leaveCommit"
       @drop.prevent="leaveCommit"
     >
+        <GlassMaterial kind="tab" :pull="false" />
       Commit
     </button>
     <button
+      data-gitx-glass="tab"
       type="button"
       :aria-pressed="layout.activeLeftTab === 'file' && layout.leftOpen"
       class="writing-vertical rotate-180 rounded px-1 py-2 text-[10px] tracking-wide text-muted-foreground hover:bg-accent"
@@ -77,10 +81,12 @@ onBeforeUnmount(leaveCommit);
       :class="layout.activeLeftTab === 'file' && layout.leftOpen ? 'bg-accent text-foreground' : ''"
       @click="layout.toggleLeftTab('file')"
     >
+      <GlassMaterial kind="tab" :pull="false" />
       {{ t("toolWindows.file") }}
     </button>
     <div class="flex-1" />
     <button
+      data-gitx-glass="tab"
       type="button"
       :aria-pressed="layout.bottomOpen"
       class="rounded px-1 py-2 text-[10px] tracking-wide text-muted-foreground hover:bg-accent"
@@ -88,6 +94,7 @@ onBeforeUnmount(leaveCommit);
       :class="layout.bottomOpen ? 'bg-accent text-foreground' : ''"
       @click="layout.bottomOpen = !layout.bottomOpen"
     >
+        <GlassMaterial kind="tab" :pull="false" />
       Git
     </button>
   </aside>

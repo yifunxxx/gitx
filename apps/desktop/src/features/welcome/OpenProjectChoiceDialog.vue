@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { closeDialog } from "@/composables/useDialog";
@@ -27,11 +28,13 @@ function onEscape(event: KeyboardEvent) {
     @keydown.esc="onEscape"
   >
     <div
+      data-gitx-glass="dialog"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg animate-in zoom-in-95 duration-100"
       role="dialog"
       aria-modal="true"
       aria-labelledby="open-project-choice-title"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="open-project-choice-title" class="text-sm font-semibold">
         {{ t("welcome.openProjectTitle") }}
       </h2>

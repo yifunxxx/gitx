@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { extractActiveSelectionText } from "@/features/editor/editorSearch";
@@ -194,6 +195,7 @@ onBeforeUnmount(() => {
     @keydown="onKeydown"
   >
     <section
+      data-gitx-glass="dialog"
       ref="searchPanel"
       tabindex="-1"
       role="dialog"
@@ -201,6 +203,7 @@ onBeforeUnmount(() => {
       :aria-label="title"
       class="flex w-full max-w-2xl flex-col overflow-hidden rounded-lg border bg-popover shadow-lg"
     >
+      <GlassMaterial kind="dialog" />
       <header class="flex items-center gap-2 border-b px-4 py-3">
         <Search class="h-4 w-4" />
         <h2 class="min-w-0 flex-1 text-sm font-semibold">{{ title }}</h2>

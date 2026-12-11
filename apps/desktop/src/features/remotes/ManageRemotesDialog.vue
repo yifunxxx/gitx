@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { useI18n } from "vue-i18n";
 import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
@@ -242,12 +243,14 @@ onMounted(load);
     @keydown.esc="handleDialogEscape($event, dismiss)"
   >
     <div
+      data-gitx-glass="dialog"
       role="dialog"
       aria-modal="true"
       :aria-labelledby="titleId"
       :aria-busy="busy"
       class="flex max-h-[80vh] w-full max-w-xl flex-col rounded-lg border bg-popover p-4 shadow-lg"
     >
+      <GlassMaterial kind="dialog" />
       <div class="flex items-center">
         <h2 :id="titleId" class="text-sm font-semibold">{{ t("remoteManager.title") }}</h2>
         <div class="flex-1" />

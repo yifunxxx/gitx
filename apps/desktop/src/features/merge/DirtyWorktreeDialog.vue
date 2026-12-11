@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { Button } from "@/components/ui/button";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
@@ -25,11 +26,13 @@ function close(choice: "smart" | "cancel") {
 <template>
   <div class="fixed inset-0 flex items-center justify-center bg-black/40 p-4">
     <div
+      data-gitx-glass="dialog"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dirty-worktree-title"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="dirty-worktree-title" class="text-sm font-semibold">
         {{ t("merge.dirtyTitle", { operation: titleOp }) }}
       </h2>

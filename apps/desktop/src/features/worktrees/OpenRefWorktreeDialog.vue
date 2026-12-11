@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, ref, watch } from "vue";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -83,12 +84,14 @@ async function submit() {
     @keydown.esc="onEscape"
   >
     <form
+      data-gitx-glass="dialog"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
       aria-labelledby="worktree-ref-title"
       @submit.prevent="submit"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="worktree-ref-title" class="mb-1 text-sm font-medium">
         {{ t("worktrees.openRefTitle") }}
       </h2>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, reactive, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -227,12 +228,14 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
     @keydown.esc="onEscape"
   >
     <div
+      data-gitx-glass="dialog"
       class="flex h-[min(720px,90vh)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border bg-popover shadow-lg animate-in zoom-in-95 duration-100"
       role="dialog"
       aria-modal="true"
       :aria-label="t('settings.title')"
       :aria-busy="saving"
     >
+      <GlassMaterial kind="dialog" />
       <div class="flex items-center gap-3 border-b px-4 py-3">
         <h2 class="text-sm font-semibold">{{ t("settings.title") }}</h2>
         <input

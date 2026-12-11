@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { Maximize2, Minimize2 } from "@lucide/vue";
 import { useLayoutStore } from "@/stores/layoutStore";
@@ -67,6 +68,7 @@ const tabs = computed(() => {
   <div class="flex h-full min-h-0 flex-col bg-sidebar">
     <div class="glass-tabbar flex h-8 items-center gap-1 border-b px-1">
       <button
+        data-gitx-glass="tab"
         v-for="tab in tabs"
         :key="tab.id"
         type="button"
@@ -80,6 +82,7 @@ const tabs = computed(() => {
         @click="layout.activeBottomTab = tab.id"
         @dblclick="layout.bottomMaximized = !layout.bottomMaximized"
       >
+        <GlassMaterial kind="tab" :pull="false" />
         {{ tab.label }}
       </button>
       <div class="flex-1" />

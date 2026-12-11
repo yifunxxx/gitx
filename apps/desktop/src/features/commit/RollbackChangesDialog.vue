@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -70,12 +71,14 @@ function submit() {
     @keydown.esc="handleDialogEscape($event, cancel)"
   >
     <form
+      data-gitx-glass="dialog"
       class="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
       aria-labelledby="rollback-title"
       @submit.prevent="submit"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="rollback-title" class="text-sm font-semibold">{{ t("commitTw.rollbackTitle") }}</h2>
       <p class="text-xs text-muted-foreground">{{ t("commitTw.rollbackHint") }}</p>
       <PathChecklist v-model="selectedPaths" :files="candidateFiles" />

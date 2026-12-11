@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from "vue";
+import { provideGlassTheme } from "@/components/glass/theme";
 import { Pane, Splitpanes } from "splitpanes";
 import WorkspacePanels from "@/components/layout/WorkspacePanels.vue";
 import "splitpanes/dist/splitpanes.css";
@@ -46,6 +47,7 @@ import { isTerminalToggle } from "@/features/terminal/terminalShortcut";
 import { installLongTaskLogging } from "@/lib/longTaskLog";
 import { isTauri } from "@/lib/utils";
 
+provideGlassTheme();
 useRepositoryRefresh(() => useFileTreeStore().refreshExpanded());
 useWindowTitle();
 const stopLongTaskLog = installLongTaskLogging();

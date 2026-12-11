@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { onMounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import VirtualList from "@/components/common/VirtualList.vue";
@@ -62,9 +63,11 @@ onMounted(() => void load());
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
     <div
+      data-gitx-glass="dialog"
       class="flex h-[390px] max-h-[80vh] w-full max-w-2xl flex-col rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-busy="loading"
     >
+      <GlassMaterial kind="dialog" />
       <div class="flex shrink-0 items-center gap-2">
         <h2 :id="titleId" class="min-w-0 truncate text-sm font-semibold" :title="`${left} ↔ ${right}`">{{ left }} ↔ {{ right }}</h2>
         <div class="flex-1" />

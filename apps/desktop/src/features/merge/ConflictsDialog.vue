@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { handleDialogEscape } from "@/lib/dialogKeyboard";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -154,11 +155,13 @@ async function continueAfter() {
     @keydown.esc="handleDialogEscape($event, dismiss)"
   >
     <div
+      data-gitx-glass="dialog"
       role="dialog"
       aria-modal="true"
       :aria-label="t('merge.conflicts')"
       class="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-lg border bg-popover p-4 shadow-lg"
     >
+      <GlassMaterial kind="dialog" />
       <h2 class="text-sm font-semibold">{{ t("merge.conflicts") }}</h2>
       <p class="mt-1 text-[11px] text-muted-foreground">
         {{

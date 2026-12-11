@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { LoaderCircle } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
 import { Button } from "@/components/ui/button";
@@ -135,10 +136,12 @@ async function ok() {
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
     <div
+      data-gitx-glass="dialog"
       role="dialog"
       aria-labelledby="pull-title"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="pull-title" class="text-sm font-semibold">Pull</h2>
       <p v-if="loading && !repositoryChanged" role="status" class="mt-2 text-xs text-muted-foreground">
         {{ t("common.loading") }}

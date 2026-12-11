@@ -9,7 +9,7 @@ Built with Tauri 2 + Vue 3 + Rust. Default UI language is English; 简体中文 
 ## Why gitx
 
 - Clear main layout: Commit / Changes, Log, Diff, Stash in one window
-- Light / dark / system / Liquid Glass themes, English + 简体中文
+- Light / dark / system themes; new Liquid Glass with refraction, highlights, hover and elastic press feedback; English + 简体中文
 - Native desktop shell (Tauri) with a real Git engine, not a thin wrapper around a browser tab
 - Inspired by IntelliJ IDEA’s Git tooling — aimed at day-to-day local workflow
 
@@ -36,6 +36,8 @@ pnpm tauri:dev
 
 UI-only (mock backend, no Rust window): `pnpm dev:web`
 
+Choose light, dark or system Liquid Glass in Settings → Appearance. Buttons, toolbars, tabs, menus and dialogs use locally adapted LiquidGlass-Vue rendering source, with no component package dependency. Code and long lists retain stable reading surfaces. System reduced motion suppresses spring movement, and CSS fallback handles unavailable graphics support. See [theme behavior](docs/site/en/guide/settings.md#liquid-glass).
+
 ## Screenshots
 
 Liquid Glass · Light — Welcome:
@@ -53,3 +55,5 @@ Liquid Glass · Dark — Welcome:
 ## License
 
 [MIT](./LICENSE)
+
+Liquid glass source attribution and third-party MIT notices: [integration notes](apps/desktop/src/components/glass/UPSTREAM.md).

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -100,10 +101,12 @@ function onEscape(event: KeyboardEvent) {
     @keydown.esc="onEscape"
   >
     <div
+      data-gitx-glass="dialog"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg animate-in zoom-in-95 duration-100"
       role="dialog"
       aria-modal="true"
     >
+      <GlassMaterial kind="dialog" />
       <h2 class="text-sm font-semibold">
         {{ props.title ?? t("auth.title") }}
       </h2>

@@ -20,6 +20,16 @@
 
 File 的显示规则和 Commit 的忽略文件规则分别保存。
 
+### 液态玻璃
+
+Liquid Glass · Light / Dark 已采用新的玻璃材质；Liquid Glass · System 使用同一套材质并跟随系统深浅色。选择后立即预览，Apply/OK 保存，Cancel 恢复上次保存的外观；已有主题设置无需重设。
+
+按钮、工具栏、标签、菜单与对话框具有折射边缘、模糊和高光。可交互玻璃控件支持鼠标悬浮膨胀、指针高光、按压形变与松开后的弹性回弹；标签保留原有选择方式，菜单保留原有定位与键盘操作。代码、差异、终端及长列表的正文保留稳定底色，便于阅读。
+
+玻璃采样来自应用内部背景，不会透视窗口外的桌面。首次启用需要初始化图形渲染；常规背景不持续逐帧采样。系统启用减少动效时抑制弹性运动；减少透明度或高对比模式下使用实色表面。WebGL2 不可用或图形上下文丢失时自动回退到 CSS 外观，按钮和菜单仍可操作。
+
+这套效果直接移植渲染与样式源码，没有安装 LiquidGlass-Vue 组件包。
+
 ## Version Control · Git
 
 <!-- settings: gitExecutable stagingMode showIgnored updateMethod cleanTree combineStashShelf autoFetch protectedBranches useCredentialHelper executeBranchOpsAllRoots showOptionsBeforeUpdate fetchOnAddRemote cherryPickSuffix allowPerHunk forkParent commitTwMode logIndexing logListMode changesListMode logChangedFilesListMode -->

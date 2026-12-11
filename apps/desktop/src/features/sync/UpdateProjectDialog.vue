@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onUnmounted, ref } from "vue";
 import { Button } from "@/components/ui/button";
 import { closeDialog, useDialogState } from "@/composables/useDialog";
@@ -80,12 +81,14 @@ async function ok() {
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
     <div
+      data-gitx-glass="dialog"
       role="dialog"
       aria-modal="true"
       :aria-label="t('actions.updateProject')"
       :data-dialog-busy="busy"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
     >
+      <GlassMaterial kind="dialog" />
       <h2 class="text-sm font-semibold">{{ t("actions.updateProject") }}</h2>
       <p v-if="stale" role="alert" class="mt-2 text-xs text-destructive">
         {{ t("syncUi.repositoryChanged") }}

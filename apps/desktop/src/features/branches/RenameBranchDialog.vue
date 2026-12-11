@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -34,8 +35,9 @@ function onEnter(event: KeyboardEvent) {
 
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
-    <div class="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-lg border bg-popover p-4 shadow-lg"
+    <div data-gitx-glass="dialog" class="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog" aria-modal="true" :aria-labelledby="titleId">
+      <GlassMaterial kind="dialog" />
       <h2 :id="titleId" class="text-sm font-semibold">{{ t("branchDialog.renameTitle") }}</h2>
       <p :id="descriptionId" class="mt-1 break-all text-[11px] text-muted-foreground">{{ t("branchDialog.renameHint", { name: props.oldName }) }}</p>
       <label :for="inputId" class="mt-3 block text-xs">{{ t("branchDialog.newName") }}</label>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import {
   DropdownMenuContent,
   DropdownMenuPortal,
@@ -18,6 +19,7 @@ const props = withDefaults(
 <template>
   <DropdownMenuPortal>
     <DropdownMenuContent
+      data-gitx-glass="surface"
       class="dbx-floating-surface"
       v-bind="props"
       :class="
@@ -27,6 +29,7 @@ const props = withDefaults(
         )
       "
     >
+      <GlassMaterial kind="surface" />
       <slot />
     </DropdownMenuContent>
   </DropdownMenuPortal>

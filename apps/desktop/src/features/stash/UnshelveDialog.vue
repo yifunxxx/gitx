@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,7 @@ async function submit() {
 <template>
   <div class="fixed inset-0 flex items-center justify-center bg-black/40 p-4">
     <form
+      data-gitx-glass="dialog"
       class="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
@@ -100,6 +102,7 @@ async function submit() {
       @keydown.esc="onEscape"
       @keydown.enter="onEnter"
     >
+      <GlassMaterial kind="dialog" />
       <h2 id="unshelve-title" class="truncate text-sm font-semibold" :title="entry?.message">
         {{ t("shelf.unshelve") }} · {{ entry?.message }}
       </h2>
