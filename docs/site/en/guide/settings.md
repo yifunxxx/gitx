@@ -26,6 +26,8 @@ Liquid Glass · Light / Dark now use the new glass material. Liquid Glass · Sys
 
 Buttons, toolbars, tabs, menus and dialogs have refractive edges, blur and highlights. Interactive glass controls respond with hover growth, pointer highlights, press deformation and elastic release. Tabs retain their selection behavior and menus retain their positioning and keyboard controls. Code, diffs, terminals and long lists keep stable reading surfaces.
 
+Title-bar icon buttons show only their glyphs at rest. Their individual glass surfaces appear on hover, keyboard focus, or while the associated menu is open. Project and branch selectors retain their visible glass material. In scrolling panels, glass stays within the visible viewport and adds no horizontal scrollbar or blank space below the content.
+
 Glass samples content inside the application, not the desktop behind its window. First use initializes the renderer; ordinary backgrounds are not continuously sampled every frame. Reduced motion suppresses spring movement. Reduced transparency and forced colors use solid surfaces. If WebGL2 is unavailable or its context is lost, CSS fallback keeps controls usable.
 
 The rendering and style source is integrated locally; the LiquidGlass-Vue component package is not installed.

@@ -26,6 +26,10 @@ tab bar or parent container; overlap with a covered control cannot transfer its
 shape or color across those surfaces. GitX's `liquid-glass.css`
 supplies theme tokens, backgrounds and fallback.
 
+Title-bar `.glass-icon` controls reveal their individual material only on hover,
+keyboard focus, press or an expanded menu. The CSS fallback follows the same rule;
+labels, disabled state, click handling and the enclosing toolbar remain intact.
+
 Local changes to the copied core:
 
 - Register and remove host markers without requiring upstream wrapper components.

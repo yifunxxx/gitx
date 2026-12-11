@@ -123,6 +123,16 @@ html[data-theme="liquid-glass"] :is([data-gitx-glass="control"], [data-gitx-glas
 }
 html[data-theme="liquid-glass"] .glass-control { height: 32px; padding-inline: 12px; color: rgb(var(--foreground)); }
 html[data-theme="liquid-glass"] .glass-toolbar { padding: 3px 6px; gap: 4px; }
+/* Keep title-bar glyphs quiet at rest. The same reveal works with CSS fallback. */
+html[data-theme="liquid-glass"] header.glass-chrome .glass-icon:not(:hover, :focus-visible, :active, [aria-expanded="true"]) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+html[data-theme="liquid-glass"] header.glass-chrome .glass-icon:not(:hover, :focus-visible, :active, [aria-expanded="true"]) > [data-glass-frame] {
+  opacity: 0;
+}
 html[data-theme="liquid-glass"] .glass-tabbar { background: rgb(var(--dbx-chrome) / 0.72); }
 html[data-theme="liquid-glass"] .glass-tab { border-radius: var(--glass-pill); }
 html[data-theme="liquid-glass"] :is(.glass-tab[data-active="true"], aside.glass-chrome button[aria-pressed="true"]) {

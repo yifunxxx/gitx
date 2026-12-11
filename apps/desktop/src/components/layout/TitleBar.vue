@@ -110,8 +110,10 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
       <Button
         variant="ghost"
         size="icon"
-        class="shrink-0"
+        class="glass-icon shrink-0"
         :aria-label="t('toolbar.menu')"
+        aria-haspopup="menu"
+        :aria-expanded="layout.vcsPopupOpen"
         @click="layout.vcsPopupOpen = true"
       >
         <Menu class="h-4 w-4" />
@@ -177,7 +179,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </button>
       </Tip>
       <Tip :text="updateProjectLabel">
-        <Button
+        <Button class="glass-icon"
           variant="ghost"
           size="sm"
           :disabled="!workspace.isRepo || sync.updating"
@@ -193,7 +195,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="t('toolbar.commit')">
-        <Button
+        <Button class="glass-icon"
           variant="ghost"
           size="sm"
           :aria-label="t('toolbar.commit')"
@@ -203,7 +205,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="t('toolbar.push')">
-        <Button
+        <Button class="glass-icon"
           variant="ghost"
           size="sm"
           :disabled="!workspace.isRepo"
@@ -214,7 +216,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="t('toolbar.showLog')">
-        <Button
+        <Button class="glass-icon"
           variant="ghost"
           size="sm"
           :aria-label="t('toolbar.showLog')"
@@ -227,7 +229,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="isDark ? t('toolbar.themeLight') : t('toolbar.themeDark')">
-        <Button
+        <Button class="glass-icon"
           variant="ghost"
           size="icon"
           :aria-label="isDark ? t('toolbar.themeLight') : t('toolbar.themeDark')"
@@ -238,7 +240,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="t('toolbar.findAction')">
-        <Button
+        <Button class="glass-icon"
           variant="ghost"
           size="icon"
           :aria-label="t('toolbar.findAction')"
@@ -248,7 +250,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="t('toolbar.settings')">
-        <Button
+        <Button class="glass-icon"
           variant="ghost"
           size="icon"
           :aria-label="t('toolbar.settings')"
