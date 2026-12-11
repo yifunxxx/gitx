@@ -45,4 +45,4 @@
 
 ## 交付
 
-源码在独立 worktree，原工作目录中既有未提交改动未覆盖。迁移与最终原生验证已完成；收尾同步曾遇到 GitHub 连接重置和超时，使用 Windows Schannel 的单次 Git 配置重试成功，没有修改仓库或全局配置。提交前 fetch/prune 确认远端 master 仍为 `9e7a6102`，已包含在当前基线中，无其他远端交付分支。本项独立提交后推送 `codex/liquid-glass-migration`，远端提交校验结果另行补记。用户安装版未更新。
+源码在独立 worktree，原工作目录中既有未提交改动未覆盖。迁移与最终原生验证已完成；收尾同步曾遇到 GitHub 连接重置和超时，使用 Windows Schannel 的单次 Git 配置重试成功，没有修改仓库或全局配置。提交前 fetch/prune 确认远端 master 仍为 `9e7a6102`，已包含在当前基线中，无其他远端交付分支。实现提交 `3b8be1a1329f85f200553dd936fd578a56ef7f29` 已推送 `codex/liquid-glass-migration`，推送后再次 fetch 确认远端分支与该提交一致，master 仍为上述基线。本条记录随独立文档提交补记。尚未合入 master，用户安装版未更新。
