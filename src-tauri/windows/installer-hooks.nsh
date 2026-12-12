@@ -21,3 +21,10 @@
   Pop $0
   Sleep 800
 !macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  ; Refresh Windows shell icon cache so desktop/start shortcuts pick up the new
+  ; gitx.exe embedded icon immediately (avoids stale Tauri-default icons).
+  DetailPrint "Refreshing shell icon cache..."
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
