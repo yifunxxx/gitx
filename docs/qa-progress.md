@@ -1,8 +1,12 @@
 # gitx 测试与优化台账
 
-更新日期：2026-12-11。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
+更新日期：2026-12-12。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
 
 ## 当前进度
+
+2026-12-12 QA389 续：GHA Windows e2e 首次失败——自定义 installer.nsi 误用了比 `@tauri-apps/cli@2.12.4` 更新的 `Target {{installer_target}}` / `Unicode {{unicode}}` 占位符，makensis 报 `Target expects 1 parameters, got 0`。已改回 2.12.4 stock 模板并仅打 PageReinstallGitx / UpdateMode / 桌面快捷方式补丁；静态校验增加 CLI 版本兼容断言。重推后等待 e2e。
+
+2026-12-12 QA389（已复现缺陷 / Win11 原地升级仍走卸载向导 + 桌面快捷方式旧图标）：用户在自定义目录（如 D:\\gitx）上从已安装版覆盖安装时，交互式 NSIS 默认进入「先卸载再安装」页并拉起旧 uninstall.exe；桌面快捷方式在升级后仍可能显示旧 Tauri 默认图标（壳缓存 / 快捷方式未刷新）。根因：stock PageReinstall 升级默认选「先卸载」；仅依赖 /UPDATE 或应用内更新路径不够。修复：自定义 `src-tauri/windows/installer.nsi` 的 PageReinstallGitx 在检测到既有 UninstallString 时强制 UpdateMode 并跳过该页；.onInit 同步强制 UpdateMode；UpdateMode 下刷新桌面快捷方式；POSTINSTALL 调用 SHChangeNotify；tauri.conf 启用 template + installerIcon。静态脚本 `scripts/verify-nsis-upgrade-template.mjs` 已通过；Windows e2e `scripts/verify-windows-upgrade.ps1` + workflow `verify-windows-upgrade.yml` 待 GHA 跑通后再合并并发 v0.1.95。代码已修复、安装版未更新。开始前已 fetch 核对 master=`922d63d`（0.1.94）。
 
 2026-12-11 QA387（已复现缺陷 / 液态玻璃滚动溢出）已修复：用户截图所示横向滚动及底部空白来自光学画布的阴影留白撑大滚动范围。1280×800 的 Edge 对照中，菜单滚动宽从 287 降至真实 278 px，滚动高从 1339 降至真实 937 px，消除额外 402 px 尾部空白。现以尺寸隔离绘制层裁剪画布，跟随宿主可视滚动区固定，内容缩短/视口变大时按真实内容收敛滚动范围；真实宽内容仍允许横向滚动。47 项相关回归、类型检查、生产构建及 Oxlint 通过（保留上游既有警告）。Headless Edge 17 场景及 Windows WebView2 13 场景核对绘制层不改变 scrollWidth/scrollHeight，短/长菜单、子菜单、浅/深色、900×600 与 1280×800 均通过；DPR 1.5 为 CDP 模拟。原生使用 QA386 隔离壳路由加载当前生产 dist，不代表用户安装器更新。提交前 fetch 已复核 master fedb4967（0.1.92），其中已包含 QA386 实现及交付记录；旧迁移分支已合入删除。本项在 codex/liquid-glass-scroll-fix 独立提交推送。说明见 [修复报告](qa-liquid-glass-scroll-2026-12-11.md)。
 

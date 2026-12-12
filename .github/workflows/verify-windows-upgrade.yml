@@ -1,0 +1,101 @@
+# End-to-end check: install an older NSIS build into a custom directory, then
+# run the current setup WITHOUT /UPDATE and assert in-place upgrade + icons.
+name: Verify Windows Upgrade
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src-tauri/windows/**'
+      - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/icons/**'
+      - '.github/workflows/verify-windows-upgrade.yml'
+      - 'scripts/verify-nsis-upgrade-template.mjs'
+      - 'scripts/verify-windows-upgrade.ps1'
+
+concurrency:
+  group: verify-windows-upgrade-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  template-static:
+    name: Static NSIS template checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Verify custom NSIS template wiring
+        run: node scripts/verify-nsis-upgrade-template.mjs
+
+  upgrade-e2e:
+    name: Custom-dir NSIS upgrade on Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@1.90.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Static template checks
+        run: node scripts/verify-nsis-upgrade-template.mjs
+
+      - name: Build gitx-helper sidecar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo build -p gitx-helper --release
+          New-Item -ItemType Directory -Force -Path src-tauri/binaries | Out-Null
+          $triple = (rustc -vV | Select-String "host:").ToString().Split()[-1]
+          Copy-Item target/release/gitx-helper.exe "src-tauri/binaries/gitx-helper-$triple.exe" -Force
+
+      - name: Build current NSIS installer
+        run: pnpm tauri build --bundles nsis
+
+      - name: Locate current setup.exe
+        id: current
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Get-ChildItem -Recurse -Path target,src-tauri/target -Filter "*-setup.exe" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $exe) { throw "current setup.exe not found" }
+          Write-Host "Current setup: $($exe.FullName)"
+          "path=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Download baseline v0.1.94 setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path staging | Out-Null
+          $url = "https://github.com/yifunxxx/gitx/releases/download/v0.1.94/gitx_0.1.94_x64-setup.exe"
+          Invoke-WebRequest -Uri $url -OutFile staging/old-setup.exe
+          Get-Item staging/old-setup.exe | Format-List Name, Length
+
+      - name: Run custom-dir upgrade verification
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./scripts/verify-windows-upgrade.ps1 `
+            -OldSetup (Resolve-Path staging/old-setup.exe) `
+            -NewSetup (Resolve-Path '${{ steps.current.outputs.path }}') `
+            -InstallDir 'C:\gitx-verify'

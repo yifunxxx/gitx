@@ -45,7 +45,9 @@
       "nsis": {
         "installMode": "currentUser",
         "displayLanguageSelector": false,
-        "installerHooks": "./windows/installer-hooks.nsh"
+        "installerIcon": "./icons/icon.ico",
+        "installerHooks": "./windows/installer-hooks.nsh",
+        "template": "./windows/installer.nsi"
       },
       "wix": {
         "upgradeCode": "5f8bd13a-534a-58f2-aeea-356ca65c140c",
