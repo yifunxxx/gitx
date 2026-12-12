@@ -1,1 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none"><rect x="8" y="8" width="112" height="112" rx="30" fill="#3861cf"/><path d="M44 33v62m0-45c0 21 40 6 40 26v19" stroke="white" stroke-width="7" stroke-linecap="round"/><circle cx="44" cy="33" r="10" fill="#3861cf" stroke="white" stroke-width="6"/><circle cx="44" cy="95" r="10" fill="#3861cf" stroke="white" stroke-width="6"/><circle cx="84" cy="95" r="10" fill="#3861cf" stroke="white" stroke-width="6"/></svg>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="gitx logo">
+  <defs>
+    <linearGradient id="b-scene" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9AD6F2"/>
+      <stop offset="50%" stop-color="#F0F4FA"/>
+      <stop offset="100%" stop-color="#D0C4F3"/>
+    </linearGradient>
+    <linearGradient id="b-plate" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#DCE8FF" stop-opacity="0.7"/>
+    </linearGradient>
+    <radialGradient id="b-spec" cx="0.3" cy="0.2" r="0.6">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-disc" x1="0.3" y1="0" x2="0.7" y2="1">
+      <stop offset="0%" stop-color="#1A9AFF"/>
+      <stop offset="100%" stop-color="#0070E8"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="236" fill="url(#b-scene)"/>
+  <rect x="156" y="156" width="712" height="712" rx="188" fill="url(#b-plate)" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="10"/>
+  <rect x="156" y="156" width="712" height="712" rx="188" fill="url(#b-spec)"/>
+  <!-- bold disc -->
+  <circle cx="512" cy="520" r="236" fill="url(#b-disc)"/>
+  <!-- simplified Y-branch: one trunk splits to two equal arms — reads as git fork at 16px -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="72" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 512 720 L 512 500"/>
+    <path d="M 512 500 L 360 340"/>
+    <path d="M 512 500 L 664 340"/>
+  </g>
+  <circle cx="512" cy="720" r="58" fill="#FFFFFF"/>
+  <circle cx="512" cy="500" r="52" fill="#FFFFFF"/>
+  <circle cx="360" cy="340" r="58" fill="#FFFFFF"/>
+  <circle cx="664" cy="340" r="58" fill="#7DD6FF"/>
+</svg>
