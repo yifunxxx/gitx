@@ -40,7 +40,19 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/gitx-helper"]
+    "externalBin": ["binaries/gitx-helper"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "installerHooks": "./windows/installer-hooks.nsh"
+      },
+      "wix": {
+        "upgradeCode": "5f8bd13a-534a-58f2-aeea-356ca65c140c",
+        "language": "en-US",
+        "fragmentPaths": ["./windows/fragments/close-running-app.wxs"]
+      }
+    }
   },
   "plugins": {}
 }

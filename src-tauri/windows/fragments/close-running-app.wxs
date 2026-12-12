@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Close gitx (and its helper sidecar) before MSI files are replaced on upgrade.
+  WixUtilExtension is enabled by the Tauri bundler when this util: namespace is present.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Fragment>
+    <util:CloseApplication Id="CloseGitxExe"
+                           Target="gitx.exe"
+                           CloseMessage="yes"
+                           ElevatedCloseMessage="yes"
+                           RebootPrompt="no"
+                           PromptToSave="no"
+                           TerminateProcess="1"
+                           Timeout="10" />
+    <util:CloseApplication Id="CloseGitxHelperExe"
+                           Target="gitx-helper.exe"
+                           CloseMessage="yes"
+                           ElevatedCloseMessage="yes"
+                           RebootPrompt="no"
+                           PromptToSave="no"
+                           TerminateProcess="1"
+                           Timeout="10" />
+  </Fragment>
+</Wix>

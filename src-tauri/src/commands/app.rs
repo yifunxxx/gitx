@@ -331,9 +331,25 @@ pub async fn app_install_update(app: AppHandle, req: AppInstallUpdateReq) -> Res
     }
     #[cfg(windows)]
     {
-        std::process::Command::new(&path)
-            .spawn()
-            .map_err(|e| AppError::new(ErrorCode::Internal, format!("launch installer: {e}")))?;
+        // NSIS: `/UPDATE` selects in-place upgrade (skip "uninstall old version first").
+        // MSI: `/i` + `REINSTALLMODE=amus` lets Windows Installer replace files in place.
+        // Installer hooks / WiX CloseApplication also terminate leftover processes.
+        let extension = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let launch = if extension == "msi" {
+            std::process::Command::new("msiexec")
+                .arg("/i")
+                .arg(&path)
+                .arg("REINSTALL=ALL")
+                .arg("REINSTALLMODE=amus")
+                .spawn()
+        } else {
+            std::process::Command::new(&path).arg("/UPDATE").spawn()
+        };
+        launch.map_err(|e| AppError::new(ErrorCode::Internal, format!("launch installer: {e}")))?;
         // Exit so the installer can replace running binaries.
         app.exit(0);
         Ok(())
