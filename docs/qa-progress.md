@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-12 QA389 已发布：v0.1.95 标签与 Release Windows 成功；资源 `gitx_0.1.95_x64-setup.exe` / `gitx_0.1.95_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.95 。用户侧请用自定义目录覆盖安装复测：不应再出现卸载向导，桌面快捷方式应显示新图标（必要时注销/刷新外壳）。代码已修复、测试已通过、安装版已更新；交互式非静默 UI 页跳过由模板逻辑与静默哨兵共同保证，物理 Win11 人工目视仍建议一次。
+
 2026-12-12 QA389 验证通过：GHA `Verify Windows Upgrade` run 48981279719 success；Custom-dir NSIS upgrade on Windows 16m23s 通过（v0.1.94 → 当前构建，自定义目录、无 /UPDATE、重命名 uninstall.exe 哨兵证明未走卸载向导）。准备合并后 bump/tag v0.1.95。已知 master rust 失败（team/mirror）仍忽略。
 
 2026-12-12 QA389 续：GHA Windows e2e 首次失败——自定义 installer.nsi 误用了比 `@tauri-apps/cli@2.12.4` 更新的 `Target {{installer_target}}` / `Unicode {{unicode}}` 占位符，makensis 报 `Target expects 1 parameters, got 0`。已改回 2.12.4 stock 模板并仅打 PageReinstallGitx / UpdateMode / 桌面快捷方式补丁；静态校验增加 CLI 版本兼容断言。重推后等待 e2e。
