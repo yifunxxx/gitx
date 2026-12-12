@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-12 QA389 验证通过：GHA `Verify Windows Upgrade` run 48981279719 success；Custom-dir NSIS upgrade on Windows 16m23s 通过（v0.1.94 → 当前构建，自定义目录、无 /UPDATE、重命名 uninstall.exe 哨兵证明未走卸载向导）。准备合并后 bump/tag v0.1.95。已知 master rust 失败（team/mirror）仍忽略。
+
 2026-12-12 QA389 续：GHA Windows e2e 首次失败——自定义 installer.nsi 误用了比 `@tauri-apps/cli@2.12.4` 更新的 `Target {{installer_target}}` / `Unicode {{unicode}}` 占位符，makensis 报 `Target expects 1 parameters, got 0`。已改回 2.12.4 stock 模板并仅打 PageReinstallGitx / UpdateMode / 桌面快捷方式补丁；静态校验增加 CLI 版本兼容断言。重推后等待 e2e。
 
 2026-12-12 QA389（已复现缺陷 / Win11 原地升级仍走卸载向导 + 桌面快捷方式旧图标）：用户在自定义目录（如 D:\\gitx）上从已安装版覆盖安装时，交互式 NSIS 默认进入「先卸载再安装」页并拉起旧 uninstall.exe；桌面快捷方式在升级后仍可能显示旧 Tauri 默认图标（壳缓存 / 快捷方式未刷新）。根因：stock PageReinstall 升级默认选「先卸载」；仅依赖 /UPDATE 或应用内更新路径不够。修复：自定义 `src-tauri/windows/installer.nsi` 的 PageReinstallGitx 在检测到既有 UninstallString 时强制 UpdateMode 并跳过该页；.onInit 同步强制 UpdateMode；UpdateMode 下刷新桌面快捷方式；POSTINSTALL 调用 SHChangeNotify；tauri.conf 启用 template + installerIcon。静态脚本 `scripts/verify-nsis-upgrade-template.mjs` 已通过；Windows e2e `scripts/verify-windows-upgrade.ps1` + workflow `verify-windows-upgrade.yml` 待 GHA 跑通后再合并并发 v0.1.95。代码已修复、安装版未更新。开始前已 fetch 核对 master=`922d63d`（0.1.94）。
