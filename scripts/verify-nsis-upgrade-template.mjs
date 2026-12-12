@@ -29,6 +29,13 @@ const nsi = readFileSync(template, 'utf8')
 const nsh = readFileSync(hooks, 'utf8')
 const json = JSON.parse(readFileSync(conf, 'utf8'))
 
+// Custom template must match @tauri-apps/cli 2.12.x handlebars vars (no installer_target yet).
+if (nsi.includes('Target {{installer_target}}') || nsi.includes('Unicode {{unicode}}')) {
+  fail('installer.nsi uses newer-than-2.12.4 NSIS Target/Unicode placeholders')
+} else if (!nsi.startsWith('Unicode true')) {
+  fail('installer.nsi should start with stock 2.12.x `Unicode true`')
+} else ok('template matches Tauri CLI 2.12.x NSIS header')
+
 if (!nsi.includes('Function PageReinstallGitx')) fail('installer.nsi missing PageReinstallGitx')
 else ok('PageReinstallGitx present')
 
