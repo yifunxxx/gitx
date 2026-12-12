@@ -19,6 +19,8 @@ import {
   foldable,
   forceParsing,
   language,
+  syntaxTree,
+  syntaxTreeAvailable,
   unfoldAll,
   unfoldCode,
 } from "@codemirror/language";
@@ -52,8 +54,14 @@ const loadedLanguage = StateField.define<LanguageDescription | null>({
 export const editorFoldingState: Extension = [foldState, loadedLanguage, languageConfig.of([])];
 
 const indentCache = new WeakMap<Text, { tabSize: number; ranges: Map<number, FoldRange | null> }>();
-const MAX_INDENT_LINES = 5000;
-const MAX_INDENT_CHARS = 200_000;
+const lezerFallbackCache = new WeakMap<
+  Text,
+  { treeLen: number; tabSize: number; ranges: Map<number, FoldRange | null> }
+>();
+/** Generous enough for large unknown files; still bounded so a gutter probe cannot hang. */
+const MAX_INDENT_LINES = 20_000;
+const MAX_INDENT_CHARS = 500_000;
+const PARSE_SLICE_MS = 12;
 
 function indentation(text: string, tabSize: number) {
   let width = 0;
@@ -65,38 +73,55 @@ function indentation(text: string, tabSize: number) {
   return width;
 }
 
-// This fallback is for unknown files and legacy stream modes. Parsed languages
-// use their own fold nodes, so braces in strings/comments cannot create folds.
+// Unknown files and legacy stream modes fold by indentation. Parsed Lezer
+// languages prefer fold nodes (so braces in strings/comments cannot create
+// folds), but while their incremental tree still lags behind a long document
+// the gutter would otherwise go blank — use indentation until the tree covers
+// the candidate line, then step aside. Fallback hits must not populate the
+// indent cache, or a later complete tree would keep returning stale ranges.
 function indentationFold(state: EditorState, from: number, to: number): FoldRange | null {
   const parser = state.facet(language);
-  if (parser && !(parser instanceof StreamLanguage)) return null;
-  let entry = indentCache.get(state.doc);
-  if (!entry || entry.tabSize !== state.tabSize) {
-    entry = { tabSize: state.tabSize, ranges: new Map() };
-    indentCache.set(state.doc, entry);
+  const lezer = !!(parser && !(parser instanceof StreamLanguage));
+  const treeLen = lezer ? syntaxTree(state).length : 0;
+  if (lezer && treeLen >= to) return null;
+  let cache: Map<number, FoldRange | null>;
+  if (lezer) {
+    let entry = lezerFallbackCache.get(state.doc);
+    if (!entry || entry.tabSize !== state.tabSize || entry.treeLen !== treeLen) {
+      entry = { treeLen, tabSize: state.tabSize, ranges: new Map() };
+      lezerFallbackCache.set(state.doc, entry);
+    }
+    cache = entry.ranges;
+  } else {
+    let entry = indentCache.get(state.doc);
+    if (!entry || entry.tabSize !== state.tabSize) {
+      entry = { tabSize: state.tabSize, ranges: new Map() };
+      indentCache.set(state.doc, entry);
+    }
+    cache = entry.ranges;
   }
-  const cache = entry.ranges;
   if (cache.has(from)) return cache.get(from)!;
+  const remember = (pos: number, range: FoldRange | null) => {
+    cache.set(pos, range);
+    return range;
+  };
   const first = state.doc.lineAt(from);
   // Apply the same budget to the candidate itself before scanning its text.
   // The gutter also asks about blank lines repeatedly within one document.
-  if (first.to - from > MAX_INDENT_CHARS || !first.text.trim()) {
-    cache.set(from, null);
-    return null;
-  }
+  if (first.to - from > MAX_INDENT_CHARS || !first.text.trim()) return remember(from, null);
   const stack = [{ from, to, indent: indentation(first.text, state.tabSize) }];
   let lastEnd = to;
   const finish = (end: number, indent: number) => {
     while (stack.length && stack.at(-1)!.indent >= indent) {
       const item = stack.pop()!;
-      cache!.set(item.from, end > item.to ? { from: item.to, to: end } : null);
+      remember(item.from, end > item.to ? { from: item.to, to: end } : null);
     }
   };
   for (let number = first.number + 1; number <= state.doc.lines; number++) {
     const line = state.doc.line(number);
     if (number - first.number > MAX_INDENT_LINES || line.to - from > MAX_INDENT_CHARS) {
       // Never hide a truncated block. Nested completed blocks remain usable.
-      for (const item of stack) cache.set(item.from, null);
+      for (const item of stack) remember(item.from, null);
       return cache.get(from) ?? null;
     }
     if (!line.text.trim()) continue;
@@ -127,6 +152,25 @@ type Options = {
 };
 const controllers = new WeakMap<EditorView, FoldingController>();
 
+const FOLD_MARKER_SVG =
+  '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">' +
+  '<path fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" ' +
+  'stroke-linejoin="round" d="M5.5 6.25 8 8.75l2.5-2.5"/></svg>';
+
+function foldMarker(open: boolean, title: string) {
+  const marker = document.createElement("span");
+  marker.className = open ? "cm-foldMarker cm-foldMarker-open" : "cm-foldMarker cm-foldMarker-closed";
+  marker.title = title;
+  marker.setAttribute("aria-label", title);
+  marker.innerHTML = FOLD_MARKER_SVG;
+  return marker;
+}
+
+function foldedPlaceholder(state: EditorState, range: FoldRange) {
+  const lines = state.doc.lineAt(range.to).number - state.doc.lineAt(range.from).number;
+  return lines > 1 ? `… ${lines}` : "…";
+}
+
 class FoldingController {
   private alive = true;
   private requested: LanguageDescription | null | undefined;
@@ -134,7 +178,9 @@ class FoldingController {
   private cancelLoading: (() => void) | undefined;
   private generation = 0;
   private command = 0;
+  private parseGeneration = 0;
   private scheduled = false;
+  private parseScheduled = false;
   private frame: ReturnType<typeof setTimeout> | undefined;
   private resumeFrame: (() => void) | undefined;
 
@@ -149,6 +195,16 @@ class FoldingController {
   update(update: ViewUpdate) {
     if (update.docChanged || update.selectionSet) this.command++;
     this.scheduleLanguage();
+    if (update.docChanged) this.scheduleFullParse();
+    else if (
+      update.viewportChanged &&
+      this.view.state.facet(language) &&
+      !syntaxTreeAvailable(this.view.state, this.view.viewport.to)
+    ) {
+      // Prioritize the newly visible range so fold arrows appear with the scroll.
+      forceParsing(this.view, this.view.viewport.to, PARSE_SLICE_MS);
+      this.scheduleFullParse();
+    }
   }
 
   private scheduleLanguage() {
@@ -160,6 +216,15 @@ class FoldingController {
     });
   }
 
+  private scheduleFullParse() {
+    if (this.parseScheduled) return;
+    this.parseScheduled = true;
+    queueMicrotask(() => {
+      this.parseScheduled = false;
+      if (this.alive) void this.ensureFullParse();
+    });
+  }
+
   private ensureLanguage() {
     const wanted = descriptionFor(this.options.path(), this.view.state);
     if (wanted === this.requested) return this.loading;
@@ -168,7 +233,10 @@ class FoldingController {
     this.cancelLoading = undefined;
     this.requested = wanted;
     const generation = ++this.generation;
-    if (this.view.state.field(loadedLanguage) === wanted) return (this.loading = Promise.resolve());
+    if (this.view.state.field(loadedLanguage) === wanted) {
+      this.scheduleFullParse();
+      return (this.loading = Promise.resolve());
+    }
     // Clear obsolete language immediately on rename. Fold positions themselves
     // remain document state; switching language must not change text or history.
     this.view.dispatch({
@@ -193,6 +261,7 @@ class FoldingController {
             setLoadedLanguage.of(wanted),
           ],
         });
+        this.scheduleFullParse();
       },
       () => {
         // Keep editing available if a lazy chunk fails; a later explicit
@@ -220,8 +289,24 @@ class FoldingController {
     );
   }
 
+  /** Wait until the syntax tree covers the whole document (fold markers ready). */
+  async parsed() {
+    if (!(await this.ready())) return false;
+    const generation = this.generation;
+    const document = this.view.state.doc;
+    this.scheduleFullParse();
+    while (this.alive && this.generation === generation && this.view.state.doc === document) {
+      if (syntaxTreeAvailable(this.view.state, document.length)) return true;
+      const parser = this.view.state.facet(language);
+      if (!parser || parser instanceof StreamLanguage) return true;
+      await this.pause();
+    }
+    return false;
+  }
+
   cancel() {
     this.command++;
+    this.parseGeneration++;
     if (this.frame !== undefined) clearTimeout(this.frame);
     this.frame = undefined;
     this.resumeFrame?.();
@@ -239,6 +324,24 @@ class FoldingController {
         resolve();
       }, 0);
     });
+  }
+
+  private async ensureFullParse() {
+    const parser = this.view.state.facet(language);
+    if (!parser || parser instanceof StreamLanguage) return;
+    const parseGeneration = ++this.parseGeneration;
+    const languageGeneration = this.generation;
+    const document = this.view.state.doc;
+    while (
+      this.alive &&
+      this.parseGeneration === parseGeneration &&
+      this.generation === languageGeneration &&
+      this.view.state.doc === document
+    ) {
+      if (syntaxTreeAvailable(this.view.state, document.length)) return;
+      if (forceParsing(this.view, document.length, PARSE_SLICE_MS)) return;
+      await this.pause();
+    }
   }
 
   fold(all: boolean) {
@@ -262,7 +365,7 @@ class FoldingController {
         if (!current()) return;
         const parser = this.view.state.facet(language);
         if (parser && !(parser instanceof StreamLanguage)) {
-          while (!forceParsing(this.view, document.length, 12)) {
+          while (!forceParsing(this.view, document.length, PARSE_SLICE_MS)) {
             await this.pause();
             if (!current()) return;
           }
@@ -313,24 +416,74 @@ class FoldingController {
 }
 
 const foldingTheme = EditorView.theme({
-  ".cm-foldGutter .cm-gutterElement": { cursor: "pointer", padding: "0 3px" },
-  ".cm-foldGutter .cm-gutterElement:hover": { color: "var(--color-foreground)" },
-  ".cm-foldPlaceholder": {
-    backgroundColor: "var(--color-muted)",
-    color: "var(--color-muted-foreground)",
-    border: "1px solid var(--color-border)",
+  ".cm-foldGutter": {
+    width: "16px",
+    minWidth: "16px",
+  },
+  ".cm-foldGutter .cm-gutterElement": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "0",
+    cursor: "pointer",
+  },
+  ".cm-foldMarker": {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "16px",
+    height: "16px",
+    color: "color-mix(in srgb, var(--color-muted-foreground) 78%, transparent)",
     borderRadius: "3px",
-    padding: "0 4px",
+    lineHeight: "0",
+    transition: "color 120ms ease, background-color 120ms ease, transform 120ms ease",
+  },
+  ".cm-foldMarker svg": {
+    display: "block",
+    width: "16px",
+    height: "16px",
+  },
+  ".cm-foldMarker-closed": {
+    transform: "rotate(-90deg)",
+  },
+  ".cm-foldGutter .cm-gutterElement:hover .cm-foldMarker, .cm-foldMarker:hover": {
+    color: "var(--color-foreground)",
+    backgroundColor: "color-mix(in srgb, var(--color-accent) 55%, transparent)",
+  },
+  ".cm-activeLineGutter .cm-foldMarker": {
+    color: "var(--color-foreground)",
+  },
+  ".cm-foldPlaceholder": {
+    backgroundColor: "color-mix(in srgb, var(--color-muted) 70%, transparent)",
+    color: "var(--color-muted-foreground)",
+    border: "1px solid color-mix(in srgb, var(--color-border) 80%, transparent)",
+    borderRadius: "4px",
+    padding: "0 5px",
+    margin: "0 2px",
+    fontSize: "0.92em",
+    letterSpacing: "0.02em",
+    verticalAlign: "baseline",
+  },
+  ".cm-foldPlaceholder:hover": {
+    color: "var(--color-foreground)",
+    borderColor: "var(--color-border)",
+    backgroundColor: "color-mix(in srgb, var(--color-accent) 45%, var(--color-muted))",
   },
 });
 
 /** View-only UI and callbacks; language and folded ranges live outside it. */
 export function editorFolding(options: Options): Extension {
+  const foldTitle = options.translate?.("editor.fold") ?? "Fold line";
+  const unfoldTitle = options.translate?.("editor.unfold") ?? "Unfold line";
   return [
-    codeFolding(),
+    codeFolding({
+      preparePlaceholder: foldedPlaceholder,
+    }),
     foldingBusy,
     foldService.of(indentationFold),
-    foldGutter({ openText: "⌄", closedText: "›" }),
+    foldGutter({
+      markerDOM: (open) => foldMarker(open, open ? foldTitle : unfoldTitle),
+    }),
     EditorState.phrases.of(
       options.translate
         ? {
@@ -353,6 +506,10 @@ export function foldFileCode(view: EditorView) {
 export function awaitEditorLanguage(view: EditorView): Promise<boolean> {
   return controllers.get(view)?.ready() ?? Promise.resolve(false);
 }
+/** False means the view/document/language changed before the full tree was ready. */
+export function awaitEditorFoldingParsed(view: EditorView): Promise<boolean> {
+  return controllers.get(view)?.parsed() ?? Promise.resolve(false);
+}
 export function foldAllFileCode(view: EditorView) {
   return controllers.get(view)?.fold(true) ?? false;
 }
@@ -363,4 +520,14 @@ export function unfoldFileCode(view: EditorView) {
 export function unfoldAllFileCode(view: EditorView) {
   controllers.get(view)?.cancel();
   return unfoldAll(view);
+}
+
+/** Test helper: every line that currently reports a fold range. */
+export function countFoldableLines(state: EditorState) {
+  let count = 0;
+  for (let number = 1; number <= state.doc.lines; number++) {
+    const line = state.doc.line(number);
+    if (foldable(state, line.from, line.to)) count++;
+  }
+  return count;
 }

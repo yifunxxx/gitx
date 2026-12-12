@@ -8,10 +8,13 @@ import {
   foldedRanges,
   forceParsing,
   language,
+  syntaxTree,
 } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import {
+  awaitEditorFoldingParsed,
   awaitEditorLanguage,
+  countFoldableLines,
   editorFolding,
   editorFoldingState,
   foldAllFileCode,
@@ -132,7 +135,7 @@ it("folds unknown indentation blocks with tabs, blank lines and independent sibl
 });
 
 it("does not hide a truncated unknown indentation block beyond the bounded scan", async () => {
-  const { view } = editor("root\n" + "  row\n".repeat(5002) + "next", "notes.unknown");
+  const { view } = editor("root\n" + "  row\n".repeat(20_002) + "next", "notes.unknown");
   await loaded(view);
   expect(foldable(view.state, 0, 4)).toBeNull();
 });
@@ -145,11 +148,11 @@ function unknownState(doc: string) {
 }
 
 it.each(["blank", "indent", "word"])("does not scan an over-budget %s first line for indentation", (shape) => {
-  const first = shape === "word" ? "x".repeat(200_001) : " ".repeat(200_001) + (shape === "indent" ? "root" : "");
+  const first = shape === "word" ? "x".repeat(500_001) : " ".repeat(500_001) + (shape === "indent" ? "root" : "");
   const state = unknownState(first + "\n  child\nend");
   const trim = vi.spyOn(String.prototype, "trim");
   expect(foldable(state, 0, first.length)).toBeNull();
-  expect(trim.mock.contexts.some((text) => String(text).length > 200_000)).toBe(false);
+  expect(trim.mock.contexts.some((text) => String(text).length > 500_000)).toBe(false);
   expect(state.doc.length).toBe(first.length + 12);
 });
 
@@ -161,10 +164,10 @@ it("caches a whitespace-only line's negative result for the same document", () =
   expect(trim.mock.contexts.filter((text) => String(text) === blank)).toHaveLength(1);
 });
 
-it.each([200_000, 200_001])("honors the existing character budget at %i without hiding a partial block", (size) => {
+it.each([500_000, 500_001])("honors the existing character budget at %i without hiding a partial block", (size) => {
   const doc = "root\n  " + "x".repeat(size - 11) + "\nend\n  nested";
   const state = unknownState(doc);
-  expect(foldable(state, 0, 4)).toEqual(size === 200_000 ? { from: 4, to: size - 4 } : null);
+  expect(foldable(state, 0, 4)).toEqual(size === 500_000 ? { from: 4, to: size - 4 } : null);
   const end = state.doc.line(3);
   expect(foldable(state, end.from, end.to)).toEqual({ from: end.to, to: doc.length });
   expect(state.doc.toString()).toBe(doc);
@@ -178,7 +181,7 @@ it("invalidates a cached blank-line result after it becomes a block header", () 
 });
 
 it("keeps completed nested blocks available when an ancestor exceeds the budget", () => {
-  const state = unknownState("root\n  branch\n    leaf\n  sibling\n  " + "x".repeat(200_001) + "\nend");
+  const state = unknownState("root\n  branch\n    leaf\n  sibling\n  " + "x".repeat(500_001) + "\nend");
   expect(foldable(state, 0, 4)).toBeNull();
   const branch = state.doc.line(2);
   expect(foldable(state, branch.from, branch.to)).toEqual({ from: branch.to, to: state.doc.line(3).to });
@@ -328,4 +331,77 @@ it("retries a failed language load on the next explicit command", async () => {
   await settled(view);
   expect(load).toHaveBeenCalledTimes(2);
   expect(ranges(view)).toHaveLength(1);
+});
+
+function longNestedJson(objects: number) {
+  const parts = Array.from({ length: objects }, (_, i) => {
+    return `  "obj${i}": {\n    "a": ${i},\n    "b": {\n      "c": [${i}, ${i + 1}],\n      "d": {\n        "e": ${i}\n      }\n    }\n  }`;
+  });
+  return `{\n${parts.join(",\n")}\n}`;
+}
+
+function deepJson(depth: number, width: number): string {
+  if (depth === 0) return '"leaf"';
+  const kids = Array.from({ length: width }, (_, i) => {
+    const nested = deepJson(depth - 1, Math.max(1, width - 1)).replace(/\n/g, "\n  ");
+    return `  "k${i}": ${nested}`;
+  });
+  return `{\n${kids.join(",\n")}\n}`;
+}
+
+function countBracketOpeners(doc: string) {
+  return doc.split("\n").filter((line) => /[\[{]\s*$/.test(line.trimEnd())).length;
+}
+
+it("documents that an incomplete Lezer tree hides fold ranges past the parse frontier", async () => {
+  const text = longNestedJson(800);
+  const openers = countBracketOpeners(text);
+  expect(openers).toBeGreaterThan(2000);
+  const descriptor = LanguageDescription.matchLanguageName(languages, "JSON")!;
+  const support = await descriptor.load();
+  const state = EditorState.create({ doc: text, extensions: [support] });
+  expect(syntaxTree(state).length).toBeLessThan(state.doc.length);
+  expect(countFoldableLines(state)).toBeLessThan(openers);
+});
+
+it("exposes a fold marker for every nested block in a long JSON file after parsing catches up", async () => {
+  const text = longNestedJson(800);
+  const openers = countBracketOpeners(text);
+  const { view } = editor(text);
+  expect(await awaitEditorFoldingParsed(view)).toBe(true);
+  expect(countFoldableLines(view.state)).toBe(openers);
+  expect(view.dom.querySelectorAll(".cm-foldGutter .cm-foldMarker-open").length).toBeGreaterThan(0);
+  expect(view.dom.querySelector(".cm-foldMarker svg")).toBeTruthy();
+});
+
+it("keeps fold markers for deep nesting and mixed code after the tree is complete", async () => {
+  const json = deepJson(8, 3);
+  const { view: jsonView } = editor(json);
+  expect(await awaitEditorFoldingParsed(jsonView)).toBe(true);
+  expect(countFoldableLines(jsonView.state)).toBe(countBracketOpeners(json));
+
+  const source = [
+    "function outer(a) {",
+    "  /* block",
+    "     comment */",
+    "  function inner(b) {",
+    "    const nest = {",
+    "      list: [",
+    "        1,",
+    "        { deep: true }",
+    "      ]",
+    "    };",
+    "    return nest;",
+    "  }",
+    "  return inner(a);",
+    "}",
+  ].join("\n");
+  const { view } = editor(source, "sample.js");
+  expect(await awaitEditorFoldingParsed(view)).toBe(true);
+  expect(countFoldableLines(view.state)).toBeGreaterThanOrEqual(4);
+  foldAllFileCode(view);
+  await settled(view);
+  expect(ranges(view).length).toBeGreaterThanOrEqual(4);
+  const placeholder = view.dom.querySelector(".cm-foldPlaceholder");
+  expect(placeholder?.textContent).toMatch(/…/);
 });
