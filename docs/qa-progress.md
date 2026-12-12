@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-13 QA390 已发布：v0.1.96 标签与 Release Windows 流程已启动；PR #49 已合入 master（frontend 通过；rust 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞）。资源预期 `gitx_0.1.96_x64-setup.exe` / `gitx_0.1.96_x64_en-US.msi`。双语 notes 写入 Release 与 store `docs/release-notes-v0.1.96.md`。代码已修复、测试已通过；安装版随本 tag 更新。Windows 原生窗口人工目视仍建议一次。
+2026-12-13 QA390 已发布：v0.1.96 标签与 Release Windows 成功（run 49010850126，约 16m）；资源 `gitx_0.1.96_x64-setup.exe` / `gitx_0.1.96_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.96 。PR #49 已合入（frontend 通过；rust 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞）。代码已修复、测试已通过、安装版已更新；Windows 原生窗口人工目视仍建议一次。远程分支仅保留 master。
 
 2026-12-13 QA390（已复现缺陷 / 编辑器折叠箭头丑且长文件漏箭头）：用户反馈左侧折叠箭头外观偏丑，且 JSON/复杂代码/长文件时部分可折叠块没有箭头。根因：CodeMirror Lezer 增量解析默认只推进到视口前方约 100k 字符，`syntaxFolding` 在 `tree.length < lineEnd` 时直接返回 null，长文档未解析区域因此无箭头；箭头本身沿用默认 Unicode `⌄`/`›`，在 gutter 中对齐与主题反馈弱。修复：语言就绪后分片 `forceParsing` 整份文档并在视口变化时优先补齐；语法树未覆盖该行时用缩进折叠作临时回退（按 treeLen 隔离缓存，不污染正式缩进缓存）；16px SVG 细箭头、悬停/当前行反馈、折叠占位显示行数摘要；未知文件缩进预算放宽到 2 万行/50 万字符。回归：不完整语法树漏箭头文档用例 + 长 JSON（800 对象）解析后 opener 全覆盖 + 深层嵌套/混合 JS；折叠 25 项与集成 5 项、类型检查通过。开始前 fetch 核对 master=`595f327`（0.1.95）；已合入 PR #49。证据见 store `internal/qa390-editor-folding.md` 与 `media/folding/fold-markers-before-after.png`。不修 rust CI `m2_branches_sync.rs:712`。
 
