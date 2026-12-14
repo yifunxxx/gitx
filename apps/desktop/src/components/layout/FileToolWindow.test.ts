@@ -817,6 +817,60 @@ it("mounts a bounded number of rows in a large directory and preserves the scrol
   expect(port.scrollTop).toBe(2424);
 });
 
+async function wheelAway(top: number) {
+  const port = wrapper.get(".overflow-auto").element as HTMLElement;
+  Object.defineProperty(port, "clientHeight", { configurable: true, value: 240 });
+  port.scrollTop = top;
+  port.dispatchEvent(new Event("scroll"));
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  await nextTick();
+  return port;
+}
+
+it("keeps the reading position after a user scroll when focus returns to the prior selection", async () => {
+  mocks.tree.rows = Array.from({ length: 400 }, (_, i) => row(`file-${i}.txt`));
+  create();
+  await item("file-0.txt").trigger("click");
+  expect(mocks.tree.selectedPath).toBe("file-0.txt");
+  const port = await wheelAway(2400);
+  expect(port.scrollTop).toBe(2400);
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  outside.focus();
+  expect(document.activeElement).toBe(outside);
+  // mousedown on a non-focusable row focuses the tree before click updates selection.
+  (tree().element as HTMLElement).focus();
+  await nextTick();
+  expect(port.scrollTop).toBe(2400);
+  expect(mocks.tree.selectedPath).toBe("file-0.txt");
+});
+
+it("still scrolls to a file for locate and keyboard moves after the user scrolled away", async () => {
+  mocks.tree.rows = Array.from({ length: 400 }, (_, i) => row(`file-${i}.txt`));
+  create();
+  await item("file-0.txt").trigger("click");
+  const port = await wheelAway(2400);
+  mocks.viewer.tabs = [{ id: "file:file-0.txt", path: "file-0.txt" }];
+  mocks.viewer.activeId = "file:file-0.txt";
+  mocks.layout.activeEditorKind = "file";
+  mocks.revealPath.mockImplementation(async () => {
+    mocks.tree.selectedPath = "file-0.txt";
+    mocks.tree.selectedPaths = ["file-0.txt"];
+    return true;
+  });
+  await nextTick();
+  await wrapper.get('[aria-label="fileTree.locateCurrent"]').trigger("click");
+  await flushPromises();
+  await nextTick();
+  expect(port.scrollTop).toBe(0);
+  await wheelAway(2400);
+  (tree().element as HTMLElement).focus({ preventScroll: true });
+  await tree().trigger("keydown", { key: "ArrowDown" });
+  await nextTick();
+  expect(mocks.tree.selectedPath).toBe("file-1.txt");
+  expect(port.scrollTop).toBeLessThan(48);
+});
+
 it("shows the no-folder empty state and does not request a directory", () => {
   mocks.ws.folderPath = null;
   create();
