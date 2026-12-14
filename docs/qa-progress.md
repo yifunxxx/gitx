@@ -4,7 +4,9 @@
 
 ## 当前进度
 
-2026-12-14 QA392（已复现缺陷 / File 树滚动回跳）：用户反馈单击或双击文件后再向下滚去选其他文件时，滚动条偶发跳回刚选中/打开的文件。根因：`FileToolWindow` 的 `@focus.self` 无条件 `scrollToIndex(currentIndex)`；打开文件后焦点常离开树，用户滚离选中项后再点下方文件时，mousedown 先把焦点还给 tree，此时选区仍是旧文件，视口被拉回。修复：用户滚动后抑制选中回滚；键盘移动与「定位当前文件」仍 `revealSelection`。回归：焦点重回旧选中不改 scrollTop；locate / ArrowDown 仍定位。`FileToolWindow` 52 项（1 skip）与键盘选区 27 项通过。开始前 fetch 核对 master=`b79ba23`（0.1.97）。不升版本、不打 tag、不发 Release、不合并；不修 rust CI `m2_branches_sync.rs:712`。证据见 store `internal/qa392-file-tree-scroll-jump.md`。
+2026-12-14 QA392 已发布：v0.1.98 标签与 Release Windows 成功（run 49197004695，约 12m）；资源 `gitx_0.1.98_x64-setup.exe` / `gitx_0.1.98_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.98 。PR #51 已合入（frontend 通过；rust 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞）。代码已修复、测试已通过、安装版已更新。远程分支仅保留 master。
+
+2026-12-14 QA392（已复现缺陷 / File 树滚动回跳）：用户反馈单击或双击文件后再向下滚去选其他文件时，滚动条偶发跳回刚选中/打开的文件。根因：`FileToolWindow` 的 `@focus.self` 无条件 `scrollToIndex(currentIndex)`；打开文件后焦点常离开树，用户滚离选中项后再点下方文件时，mousedown 先把焦点还给 tree，此时选区仍是旧文件，视口被拉回。修复：用户滚动后抑制选中回滚；键盘移动与「定位当前文件」仍 `revealSelection`。回归：焦点重回旧选中不改 scrollTop；locate / ArrowDown 仍定位。`FileToolWindow` 52 项（1 skip）与键盘选区 27 项通过。开始前 fetch 核对 master=`b79ba23`（0.1.97）；已合入 PR #51 并发 v0.1.98。证据见 store `internal/qa392-file-tree-scroll-jump.md`。不修 rust CI `m2_branches_sync.rs:712`。
 
 2026-12-14 登记 QA392（已复现缺陷 / File 树滚动回跳）：用户反馈 File 窗口树形列表单击或双击文件后，再滚动到下方选其他文件时滚动条偶发跳回刚选中/打开的文件。来源：用户反馈与截图（Filter loaded files、展开深层目录、高亮 dingbat.js）。影响：大目录下连续浏览/点选需反复重滚。下一步：定位 scrollIntoView / focus.self / 异步加载回调；用户主动滚动后不再拉回，程序化定位仍滚到目标；补回归。开始前 fetch 核对 master=`b79ba23`（0.1.97）。不升版本；不修 rust CI `m2_branches_sync.rs:712`。
 
