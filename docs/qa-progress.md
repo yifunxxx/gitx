@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-14 QA391 已发布：v0.1.97 标签与 Release Windows 待跑；PR #50 已合入（frontend 通过；rust 仍为已知 m2_branches_sync.rs:712 team/mirror，按约定不阻塞）。代码已修复、测试已通过；真机拖到桌面图标本环境未测。
+2026-12-14 QA391 已发布：v0.1.97 标签与 Release Windows 成功（run 49195599617）；资源 `gitx_0.1.97_x64-setup.exe` / `gitx_0.1.97_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.97 。PR #50 已合入（frontend 通过；rust 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞）。代码已修复、测试已通过、安装版已更新；真机拖到桌面图标本环境未测。远程分支仅保留 master。
 
 2026-12-14 QA391（已复现缺陷 / 拖到桌面图标未打开路径）：用户反馈把文件夹或文件拖到桌面 gitx 图标上，程序会打开但不会自动打开被拖入的文件夹或文件。根因：Windows 拖到快捷方式/exe 传入裸绝对路径 argv，而 `parse_startup_open_path` 只认 `--open`；无单实例转发，已运行时再拖会再起空进程；前端仅目录 `openRecent`。修复：裸路径与 `--open` 均解析；文件解析为仓库 toplevel（否则父目录）+ 相对定位；非 `--open` 启用 `tauri-plugin-single-instance` 转发到现有窗口并聚焦（`--open` 仍可独立进程新窗口）；前端 `openStartupTarget` 强制本窗口打开并可打开/定位文件。回归：gitx-git 4 项 argv/resolve；前端 forceHere + openStartupTarget + App.startup。开始前 fetch 核对 master=`d6dedb0`（0.1.96）。真机拖到桌面图标本环境未测。不修 rust CI `m2_branches_sync.rs:712`。
 
