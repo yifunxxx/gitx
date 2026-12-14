@@ -32,7 +32,13 @@ vi.mock("@/stores/settingsStore", () => ({
   }),
 }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref("en") }) }));
+vi.mock("vue-i18n", () => ({
+  useI18n: () => ({
+    t: (key: string, args?: { count: number }) =>
+      key === "log.mergeParents" ? `merge:${args?.count}` : key,
+    locale: ref("en"),
+  }),
+}));
 vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
 vi.mock("@/composables/useConfirm", () => ({
   confirmDialog: vi.fn(),
@@ -115,6 +121,22 @@ function graphWidth() {
     .find((node) => node.attributes("style")?.includes("grid-template-columns"))!;
   return parseFloat((header.element as HTMLElement).style.gridTemplateColumns);
 }
+
+it("identifies a merge by distinct parents, not by the visible lanes", async () => {
+  const merge = () => wrapper.get('[data-commit-sha="merge"]');
+  const graph = () => merge().getComponent(CommitGraphCell);
+  expect(graph().props("mergeLabel")).toBe("merge:40");
+  expect(merge().attributes("aria-description")).toContain("merge:40");
+  expect(wrapper.get('[data-commit-sha="side-0"]').attributes("aria-description")).not.toContain(
+    "merge:",
+  );
+  mocks.log.filters = { firstParent: true };
+  await vi.waitFor(() => expect(graph().props("graph").edges).toHaveLength(1));
+  expect(graph().props("mergeLabel")).toBe("merge:40");
+  mocks.log.commits = [commit("merge", ["root", "root"]), commit("root")];
+  await vi.waitFor(() => expect(graph().props("mergeLabel")).toBeUndefined());
+  expect(merge().attributes("aria-description")).not.toContain("merge:");
+});
 
 it("keeps a forty-branch graph bounded and pans all rows together", async () => {
   expect(graphWidth()).toBeLessThanOrEqual(600 * 0.35);

@@ -236,6 +236,7 @@
   },
   "log": {
     "hiddenParents": "Parents outside the current results: {parents}",
+    "mergeParents": "Merge commit ({count} parents)",
     "copyRevision": "Copy Revision Number",
     "copiedRevision": "Copied revision",
     "selectTwoCommits": "Select two commits (Ctrl/Cmd-click)",

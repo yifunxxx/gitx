@@ -18,6 +18,7 @@ const props = defineProps<{
   laneLabels?: Record<number, string>;
   /** Label for this commit's node (refs on the commit). */
   nodeLabel?: string;
+  mergeLabel?: string;
   hiddenParents?: string[];
   /** Visible horizontal interval in this SVG's original coordinate space. */
   viewportLeft?: number;
@@ -146,9 +147,10 @@ const hiddenParentDescription = computed(() =>
       })
     : "",
 );
-const graphTitle = computed(() =>
-  [tip.value, hiddenParentDescription.value].filter(Boolean).join(" — "),
+const graphDescription = computed(() =>
+  [props.mergeLabel, hiddenParentDescription.value].filter(Boolean).join(" — "),
 );
+const graphTitle = computed(() => [tip.value, graphDescription.value].filter(Boolean).join(" — "));
 const hiddenParentPath = computed(() => {
   const lane = props.graph.lane;
   // A dashed line over a retained solid parent is invisible. Branch the hint
@@ -156,9 +158,13 @@ const hiddenParentPath = computed(() => {
   const hasStraightParent = props.graph.edges.some(
     (edge) => edge.fromLane === lane && edge.toLane === lane,
   );
-  return hasStraightParent
-    ? `M ${cx(lane) + 3} ${cy() + 3} L ${cx(lane) + Math.min(7, W.value / 2)} ${height.value - 3}`
-    : `M ${cx(lane)} ${cy() + 4} L ${cx(lane)} ${height.value - 3}`;
+  // The merge ring extends 5px from the center. Keep both dashes outside it.
+  const endY = height.value - (props.mergeLabel ? 1 : 3);
+  if (hasStraightParent) {
+    const start = props.mergeLabel ? 4 : 3;
+    return `M ${cx(lane) + start} ${cy() + start} L ${cx(lane) + Math.min(7, W.value / 2)} ${endY}`;
+  }
+  return `M ${cx(lane)} ${cy() + (props.mergeLabel ? 5 : 4)} L ${cx(lane)} ${endY}`;
 });
 </script>
 
@@ -171,7 +177,7 @@ const hiddenParentPath = computed(() => {
     :viewBox="`0 0 ${width} ${height}`"
     role="img"
     :aria-label="tip || undefined"
-    :aria-description="hiddenParentDescription || undefined"
+    :aria-description="graphDescription || undefined"
   >
     <title v-if="graphTitle">{{ graphTitle }}</title>
     <g fill="none" stroke-width="2" stroke-linecap="round">
@@ -231,10 +237,11 @@ const hiddenParentPath = computed(() => {
     <circle
       :cx="cx(graph.lane)"
       :cy="cy()"
-      r="3.5"
-      :fill="laneColor(graph.color)"
-      class="stroke-background"
-      stroke-width="1.5"
+      :r="mergeLabel ? 4 : 3.5"
+      :fill="mergeLabel ? 'var(--color-background)' : laneColor(graph.color)"
+      :stroke="mergeLabel ? laneColor(graph.color) : undefined"
+      :class="{ 'stroke-background': !mergeLabel }"
+      :stroke-width="mergeLabel ? 2 : 1.5"
     >
       <title v-if="graphTitle">{{ graphTitle }}</title>
     </circle>

@@ -30,6 +30,29 @@ const drawings = (wrapper: VueWrapper) =>
     stroke: path.attributes("stroke"),
   }));
 
+it("marks a merge even with no visible parent lines and clears the ring on reuse", async () => {
+  const wrapper = cell({
+    graph: { lane: 2, color: 7, edges: [straight(0)] },
+    nodeLabel: "main",
+    mergeLabel: "Merge (2 parents)",
+    hiddenParents: ["123456789", "abcdef012"],
+  });
+  const node = wrapper.get("circle");
+  expect(node.attributes("stroke")).toBe("rgb(var(--graph-lane-7))");
+  expect(node.attributes("fill")).toBe("var(--color-background)");
+  expect(node.get("title").text()).toBe(
+    "main — Merge (2 parents) — log.hiddenParents:1234567, abcdef0",
+  );
+  expect(wrapper.get("svg").attributes("aria-description")).toContain("Merge (2 parents)");
+  expect(wrapper.get("path[stroke-dasharray]").attributes("d")).toBe("M 41 16 L 41 21");
+  expect(wrapper.findAll("path")).toHaveLength(2);
+  await wrapper.setProps({ mergeLabel: undefined, hiddenParents: [], nodeLabel: "other" });
+  expect(node.attributes("fill")).toBe("rgb(var(--graph-lane-7))");
+  expect(node.attributes("stroke")).toBeUndefined();
+  expect(node.get("title").text()).toBe("other");
+  expect(wrapper.get("svg").attributes("aria-description")).toBeUndefined();
+});
+
 it("keeps the full graph for callers without a viewport", () => {
   const wrapper = cell();
   expect(wrapper.findAll("path")).toHaveLength(128);

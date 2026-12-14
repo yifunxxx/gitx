@@ -535,12 +535,21 @@ const detailReferences = computed(() => {
   return currentCommitsBySha.value.get(log.details.sha)?.refs ?? [];
 });
 
+function mergeLabel(commit: LogCommit) {
+  // Filtering and first-parent mode can hide every branch of a merge.
+  if (commit.parents.length < 2) return;
+  const count = new Set(commit.parents).size;
+  return count > 1 ? t("log.mergeParents", { count }) : undefined;
+}
+
 function commitOptionAttrs(commit: LogCommit) {
   const [firstRef, secondRef, thirdRef] = visibleRefs(commit.refs, 3);
   const context = [commit.author, formatTime(commit.authorTime), firstRef, secondRef].filter(
     Boolean,
   );
   if (thirdRef) context.push(t("log.moreRefs"));
+  const merge = mergeLabel(commit);
+  if (merge) context.push(merge);
   if (isOpeningChanges(commit)) context.push(t("log.openingChanges"));
   if (listMode.value === "flat" && !log.showLongEdges) {
     const index = commitNavigation.value.positions.get(commit.sha)?.rowIndex;
@@ -1251,6 +1260,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           :max-lane="graphLayout.maxLane"
                           :lane-labels="graphLayout.rows[idx]!.laneLabels"
                           :node-label="graphLayout.rows[idx]!.nodeLabel"
+                          :merge-label="mergeLabel(c)"
                           :lane-width="14"
                           :viewport-left="graphOffset"
                           :viewport-width="graphColumnWidth"
