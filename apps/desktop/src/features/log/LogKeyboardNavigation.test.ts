@@ -135,6 +135,49 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it("keeps the paging control focused while busy and returns focus at the last page", async () => {
+    await create(mode);
+    log().truncated = true;
+    await render();
+    const more = vi.spyOn(log(), "loadMore").mockImplementation(async () => {
+      log().loadingMore = true;
+    });
+    const button = wrapper.findAll("button").find((b) => b.text() === "log.loadMore")!;
+    button.element.focus();
+    await button.trigger("click");
+    await render();
+    expect(document.activeElement === button.element).toBe(true);
+    expect(button.attributes("aria-busy")).toBe("true");
+    expect(button.attributes("aria-disabled")).toBe("true");
+    expect(button.text()).toBe("log.loadingMore");
+    await button.trigger("click");
+    expect(more).toHaveBeenCalledOnce();
+    log().loadingMore = false;
+    await render();
+    expect(document.activeElement === button.element).toBe(true);
+    await button.trigger("click");
+    expect(more).toHaveBeenCalledTimes(2);
+    log().truncated = false;
+    log().loadingMore = false;
+    await render();
+    expect(button.element.isConnected).toBe(false);
+    expect(document.activeElement === port).toBe(true);
+    expect(port.getAttribute("role")).toBe("listbox");
+    expect(port.getAttribute("aria-label")).toBe("toolWindows.log");
+    expect(port.getAttribute("aria-multiselectable")).toBe("true");
+  });
+
+  it("does not steal another control's focus when pagination ends", async () => {
+    await create(mode);
+    log().loadingMore = true;
+    await render();
+    const input = wrapper.get<HTMLInputElement>("input").element;
+    input.focus();
+    log().loadingMore = false;
+    await render();
+    expect(document.activeElement === input).toBe(true);
+  });
+
   it("opens the last selected commit menu without revisiting unrelated commits", async () => {
     await create(mode);
     key(row(0), "End");

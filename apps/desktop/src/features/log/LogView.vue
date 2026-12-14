@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { Eye, Filter, LoaderCircle, Search } from "@lucide/vue";
+import { ChevronDown, Eye, Filter, LoaderCircle, Search } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -865,6 +865,17 @@ const commitListRef = ref<{
   isIndexInViewport?: (index: number) => boolean;
   scrollToIndex: (index: number, align?: "nearest" | "center") => void;
 } | null>(null);
+const loadMoreButton = ref<HTMLButtonElement | null>(null);
+const showLoadMore = computed(() => log.truncated || log.loadingMore);
+const pagingBlocked = computed(
+  () => log.loading || log.loadingPrevious || log.loadingMore || log.locating,
+);
+watch(showLoadMore, (visible) => {
+  // Before the final page removes the footer, keep keyboard navigation in Log.
+  if (!visible && loadMoreButton.value && document.activeElement === loadMoreButton.value) {
+    commitListRef.value?.el?.focus({ preventScroll: true });
+  }
+});
 const commitTabSha = computed(() => log.selectedSha ?? commitNavigation.value.shas[0]);
 const commitTabRowInViewport = computed(() => {
   const position = commitNavigation.value.positions.get(commitTabSha.value ?? "");
@@ -1202,9 +1213,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   <button
                     type="button"
                     class="hover:text-foreground disabled:opacity-50"
-                    :disabled="
-                      log.loading || log.loadingPrevious || log.loadingMore || log.locating
-                    "
+                    :disabled="pagingBlocked"
                     @click="log.loadPrevious()"
                   >
                     {{ log.loadingPrevious ? t("log.loadingMore") : t("log.loadNewer") }}
@@ -1222,9 +1231,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   preserve-scroll-anchor
                   recycle-keys
                   :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
-                  role="listbox"
-                  aria-multiselectable="true"
-                  :aria-label="t('toolWindows.log')"
+                  scroll-role="listbox"
+                  scroll-multiselectable
+                  :scroll-label="t('toolWindows.log')"
                   @scroll="onListScroll"
                   @keydown="onCommitListKeydown"
                 >
@@ -1305,22 +1314,6 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       >
                     </button>
                   </template>
-                  <template #footer>
-                    <div
-                      v-if="log.truncated || log.loadingMore"
-                      class="flex w-full items-center justify-center py-2 text-xs text-muted-foreground"
-                    >
-                      <span v-if="log.loadingMore">{{ t("log.loadingMore") }}</span>
-                      <button
-                        v-else
-                        type="button"
-                        class="hover:text-foreground"
-                        @click="log.loadMore()"
-                      >
-                        {{ t("log.loadMore") }}
-                      </button>
-                    </div>
-                  </template>
                 </VirtualList>
                 <VirtualList
                   v-else
@@ -1331,9 +1324,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   preserve-scroll-anchor
                   recycle-keys
                   :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
-                  role="listbox"
-                  aria-multiselectable="true"
-                  :aria-label="t('toolWindows.log')"
+                  scroll-role="listbox"
+                  scroll-multiselectable
+                  :scroll-label="t('toolWindows.log')"
                   @scroll="onListScroll"
                   @keydown="onCommitListKeydown"
                 >
@@ -1410,23 +1403,26 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       >
                     </button>
                   </template>
-                  <template #footer>
-                    <div
-                      v-if="log.truncated || log.loadingMore"
-                      class="flex w-full items-center justify-center py-2 text-xs text-muted-foreground"
-                    >
-                      <span v-if="log.loadingMore">{{ t("log.loadingMore") }}</span>
-                      <button
-                        v-else
-                        type="button"
-                        class="hover:text-foreground"
-                        @click="log.loadMore()"
-                      >
-                        {{ t("log.loadMore") }}
-                      </button>
-                    </div>
-                  </template>
                 </VirtualList>
+                <div v-if="showLoadMore" class="flex h-8 shrink-0 items-center justify-center">
+                  <button
+                    ref="loadMoreButton"
+                    type="button"
+                    class="inline-flex h-6 min-w-28 items-center justify-center gap-1 rounded px-2 text-xs text-muted-foreground transition-colors focus-visible:outline-ring motion-reduce:transition-none"
+                    :class="pagingBlocked ? 'cursor-default' : 'hover:bg-hover-surface hover:text-foreground'"
+                    :aria-disabled="pagingBlocked"
+                    :aria-busy="log.loadingMore"
+                    @click="!pagingBlocked && log.loadMore()"
+                  >
+                    <LoaderCircle
+                      v-if="log.loadingMore"
+                      class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                    <ChevronDown v-else class="h-3.5 w-3.5" aria-hidden="true" />
+                    {{ log.loadingMore ? t("log.loadingMore") : t("log.loadMore") }}
+                  </button>
+                </div>
               </div>
             </Pane>
             <Pane :size="28" min-size="20">

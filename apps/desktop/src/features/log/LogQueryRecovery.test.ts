@@ -86,10 +86,10 @@ function mountView() {
         Tip: { template: "<span><slot /></span>" },
         Button: { template: "<button><slot /></button>" },
         VirtualList: {
-          props: ["items"],
+          props: ["items", "scrollRole"],
           methods: { scrollToIndex: mocks.scroll },
           template:
-            '<div><slot v-for="(item, index) in items" :item="item" :index="index" /></div>',
+            '<div :role="scrollRole"><slot v-for="(item, index) in items" :item="item" :index="index" /></div>',
         },
       },
     },

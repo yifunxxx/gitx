@@ -25,6 +25,7 @@ const props = withDefaults(
     /** Accessibility belongs to the scrollport, excluding the interactive footer. */
     scrollRole?: string;
     scrollLabel?: string;
+    scrollMultiselectable?: boolean;
     scrollActiveDescendant?: string;
     getKey: (item: T, index: number) => string | number;
   }>(),
@@ -493,6 +494,7 @@ defineExpose({
       :tabindex="scrollTabindex ?? (recycleKeys ? -1 : undefined)"
       :role="scrollRole"
       :aria-label="scrollLabel"
+      :aria-multiselectable="scrollMultiselectable || undefined"
       :aria-activedescendant="scrollActiveDescendant"
       class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]"
       @scroll.passive="onScroll"
