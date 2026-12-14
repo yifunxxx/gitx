@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-14 QA393–QA396 已合入 master（`codex/log-ux-qa-1214` ff-only → `4b26e25`），准备发版 v0.1.99：合并环辨识、日期列可读对齐、比较页释放过期等待、分页焦点与动效加载反馈。不修 rust CI `m2_branches_sync.rs:712`。
+2026-12-14 QA393–QA396 已发布：v0.1.99 标签与 Release Windows 成功（tag run 49222033537，约 13m）；资源 `gitx_0.1.99_x64-setup.exe` / `gitx_0.1.99_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.99 。已 ff-only 合入 `codex/log-ux-qa-1214`（tip `4b26e25`，无打开 PR）；frontend 侧已在交付分支验证；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。远程分支仅保留 master。
 
 2026-12-14 本轮交付确认：新增并完成 QA393 合并环 `7b18047a`、QA394 日期列 `d6e18586`、QA395 比较等待 `e04ed2ac`、QA396 分页焦点与动效 `4cf251d0`。四项分别提交并推送到 `codex/log-ux-qa-1214`；最后一次 ls-remote 与 fetch 均确认 `4cf251d08fbe24f87971ccfc8778263bec305fdf`，两分支 ff-only 已复核，master 仍为 `621017f1`，未合入、未发布。原工作区草稿保持，未使用子代理。前端与 Edge 证据见下；旧台账长期验收继续，尚未覆盖 Windows 原生、联网 Git 读写、Rust 全量回归及长时堆/循环检查。清理受限的产物仍在隔离工作区内。
 
