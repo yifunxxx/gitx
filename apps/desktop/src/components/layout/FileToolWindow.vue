@@ -80,6 +80,20 @@ const list = ref<{
 } | null>(null);
 const prefix = useId();
 let disposed = false;
+// After the user scrolls the tree, focus reclaim (mousedown before click, Tab,
+// or editor→tree) must not yank the viewport back to the prior selection.
+let suppressSelectionScroll = false;
+function onTreeListScroll() {
+  suppressSelectionScroll = true;
+}
+function ensureSelectionVisible() {
+  if (suppressSelectionScroll) return;
+  list.value?.scrollToIndex(currentIndex.value);
+}
+function revealSelection(index = currentIndex.value) {
+  suppressSelectionScroll = false;
+  list.value?.scrollToIndex(index);
+}
 const visible = computed(() => layout.activeLeftTab === "file" && layout.leftOpen);
 const currentIndex = computed(() =>
   Math.max(
@@ -209,7 +223,7 @@ async function locateCurrentFile() {
     await nextTick();
     if (!current()) return;
     const index = files.rows.findIndex((row) => row.path === target);
-    if (index >= 0) list.value?.scrollToIndex(index);
+    if (index >= 0) revealSelection(index);
     // Browsers blur a button when it becomes disabled. That blur still belongs
     // to this request; focus moved to another control must be left untouched.
     if (
@@ -410,7 +424,7 @@ async function selectIndex(index: number, event?: KeyboardEvent) {
   if (!row) return;
   select(row, event);
   await nextTick();
-  if (!disposed && current.value?.key === row.key) list.value?.scrollToIndex(currentIndex.value);
+  if (!disposed && current.value?.key === row.key) revealSelection(currentIndex.value);
 }
 function onKeydown(event: KeyboardEvent) {
   if (
@@ -693,7 +707,7 @@ function drop(event: DragEvent, row?: FileRow) {
         :aria-activedescendant="activeDescendant"
         class="flex min-h-0 flex-1 flex-col text-xs outline-none"
         @keydown="onKeydown"
-        @focus.self="list?.scrollToIndex(currentIndex)"
+        @focus.self="ensureSelectionVisible"
         @dragover="dragOver($event)"
         @drop.prevent="drop($event)"
         @dragleave="dragLeave"
@@ -718,6 +732,7 @@ function drop(event: DragEvent, row?: FileRow) {
           :overscan="16"
           :get-key="(row) => row.key"
           preserve-scroll-anchor
+          @scroll="onTreeListScroll"
         >
           <template #default="{ item: row }">
             <div
