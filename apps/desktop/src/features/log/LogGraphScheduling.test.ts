@@ -116,6 +116,22 @@ async function renderFrame() {
   await flushPromises();
 }
 
+it.each(["flat", "tree"] as const)("keeps %s dates compact and preserves local detail", async (mode) => {
+  const date = new Date(2026, 0, 5, 0, 3, 57);
+  useLogStore().commits = [{ ...commit("tip"), authorTime: date.getTime() / 1000 }];
+  await mountView(mode);
+  await renderFrame();
+  const row = wrapper!.get('[data-commit-sha="tip"]');
+  const stamp = row.element.lastElementChild!;
+  const local = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  expect(stamp.textContent?.trim()).toBe("2026-01-05 00:03");
+  expect(stamp.getAttribute("title")).toBe(local.format(date));
+  expect(row.attributes("aria-description")).toContain(local.format(date));
+  const header = wrapper!.get('div[style*="grid-template-columns"]');
+  expect((row.element as HTMLElement).style.minWidth).toBe((header.element as HTMLElement).style.minWidth);
+  expect((row.element as HTMLElement).style.paddingLeft).toBe("");
+});
+
 function revisionRangeCommits() {
   return [
     ...Array.from({ length: 40 }, (_, i) =>

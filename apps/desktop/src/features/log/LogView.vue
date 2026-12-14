@@ -487,11 +487,16 @@ function revealSelectedGraphNode() {
   graphOffset.value = Math.max(0, Math.min(graphMaxOffset.value, offset));
 }
 watch([() => log.selectedSha, selectedNodeX, graphColumnWidth, graphMaxOffset], revealSelectedGraphNode);
-const gridColumns = computed(() =>
-  showGraphColumn.value
-    ? `${graphColumnWidth.value}px minmax(140px, 1fr) 90px 126px`
-    : `minmax(160px, 1fr) 90px 126px`,
-);
+const gridStyle = computed(() => {
+  const graph = showGraphColumn.value ? `${graphColumnWidth.value}px ` : "";
+  const message = showGraphColumn.value ? 140 : 160;
+  const author = 90;
+  const date = 126;
+  return {
+    gridTemplateColumns: `${graph}minmax(${message}px, 1fr) ${author}px ${date}px`,
+    minWidth: `${graphColumnWidth.value + message + author + date + 16}px`,
+  };
+});
 
 const indexLabel = computed(() => {
   const st = log.indexStatus;
@@ -1169,11 +1174,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                 <div class="shrink-0 overflow-hidden">
                   <div
                     class="grid h-7 shrink-0 items-center border-b px-2 text-[11px] text-muted-foreground"
-                    :style="{
-                      gridTemplateColumns: gridColumns,
-                      transform: `translateX(${-scrollLeft}px)`,
-                      minWidth: `${(showGraphColumn ? graphColumnWidth : 0) + 372}px`,
-                    }"
+                    :style="[gridStyle, { transform: `translateX(${-scrollLeft}px)` }]"
                   >
                     <span v-if="showGraphColumn" class="flex min-w-0 items-center gap-2 pr-3">
                       <span>{{ t("log.colGraph") }}</span>
@@ -1237,10 +1238,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :aria-selected="selectedSet.has(c.sha)"
                       :tabindex="commitTabRowInViewport && commitTabSha === c.sha ? 0 : -1"
                       @keydown="onCommitKeydown(c.sha, $event)"
-                      :style="{
-                        gridTemplateColumns: gridColumns,
-                        minWidth: `${graphColumnWidth + 372}px`,
-                      }"
+                      :style="gridStyle"
                       :class="
                         selectedSet.has(c.sha)
                           ? 'bg-selection text-selection-foreground'
@@ -1269,7 +1267,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           :style="{ transform: `translateX(${-graphOffset}px)` }"
                         />
                       </span>
-                      <span class="flex min-w-0 items-center gap-1 truncate">
+                      <span class="flex min-w-0 items-center gap-1 truncate pr-2">
                         <LoaderCircle
                           v-if="isOpeningChanges(c)"
                           class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
@@ -1301,9 +1299,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         c.author
                       }}</span>
                       <span
-                        class="truncate text-muted-foreground"
+                        class="truncate tabular-nums text-muted-foreground"
                         :title="formatTime(c.authorTime)"
-                        >{{ formatTime(c.authorTime) }}</span
+                        >{{ formatTime(c.authorTime, "compact") }}</span
                       >
                     </button>
                   </template>
@@ -1356,11 +1354,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :aria-selected="selectedSet.has(row.commit.sha)"
                       :tabindex="commitTabRowInViewport && commitTabSha === row.commit.sha ? 0 : -1"
                       @keydown="onCommitKeydown(row.commit.sha, $event)"
-                      :style="{
-                        gridTemplateColumns: gridColumns,
-                        minWidth: '372px',
-                        paddingLeft: `${8 + row.depth * 12}px`,
-                      }"
+                      :style="gridStyle"
                       :class="
                         selectedSet.has(row.commit.sha)
                           ? 'bg-selection text-selection-foreground'
@@ -1370,7 +1364,10 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       @dblclick.left.exact="openCommitChanges(row.commit.sha)"
                       @contextmenu="onCommitContext(row.commit.sha, $event)"
                     >
-                      <span class="flex min-w-0 items-center gap-1 truncate">
+                      <span
+                        class="flex min-w-0 items-center gap-1 truncate pr-2"
+                        :style="{ paddingLeft: `${row.depth * 12}px` }"
+                      >
                         <LoaderCircle
                           v-if="isOpeningChanges(row.commit)"
                           class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
@@ -1407,9 +1404,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         >{{ row.commit.author }}</span
                       >
                       <span
-                        class="truncate text-muted-foreground"
+                        class="truncate tabular-nums text-muted-foreground"
                         :title="formatTime(row.commit.authorTime)"
-                        >{{ formatTime(row.commit.authorTime) }}</span
+                        >{{ formatTime(row.commit.authorTime, "compact") }}</span
                       >
                     </button>
                   </template>

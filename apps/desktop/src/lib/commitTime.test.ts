@@ -12,6 +12,7 @@ it("reuses formatted timestamps during repeated row renders and bounds retained 
   const calls = vi.spyOn(prototype, "format", "get");
   expect(formatCommitTime(start)).toBe(expected);
   expect(formatCommitTime(start)).toBe(expected);
+  expect(formatCommitTime(start, "compact")).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
   expect(calls).toHaveBeenCalledTimes(1);
   for (let i = 1; i <= 512; i++) formatCommitTime(start + i * 60);
   calls.mockClear();
@@ -22,4 +23,5 @@ it("reuses formatted timestamps during repeated row renders and bounds retained 
 it("keeps the existing fallback for invalid timestamps", () => {
   expect(formatCommitTime(Number.NaN)).toBe("NaN");
   expect(formatCommitTime(Number.POSITIVE_INFINITY)).toBe("Infinity");
+  expect(formatCommitTime(Number.NaN, "compact")).toBe("NaN");
 });
