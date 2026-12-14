@@ -53,6 +53,7 @@ export function createWorkspaceOpen(t: (key: string) => string) {
     kind: "recent" | "folder" | "create" | "enable" | "clone" | "worktree",
     initialPath?: string,
     preferNewWindow?: boolean,
+    forceHere = false,
   ) {
     if (pending.value) return;
     const id = Symbol("workspace open");
@@ -69,8 +70,9 @@ export function createWorkspaceOpen(t: (key: string) => string) {
       operation.value = { id, navigation, path };
 
       // Enabling VCS always targets the folder already open in this window.
+      // Desktop-icon / second-instance launches also stay in this window.
       const target =
-        kind === "enable"
+        kind === "enable" || forceHere
           ? "here"
           : await chooseOpenProjectTarget({
               currentPath: workspace.folderPath,
@@ -147,7 +149,8 @@ export function createWorkspaceOpen(t: (key: string) => string) {
   }
 
   const openFolder = () => open("folder");
-  const openRecent = (path: string) => open("recent", path);
+  const openRecent = (path: string, opts?: { forceHere?: boolean }) =>
+    open("recent", path, undefined, opts?.forceHere === true);
   // CloneDialog already announces the completed clone; this phase only opens
   // its result and shares the normal opening progress/error/navigation guards.
   const openCloned = (path: string) => open("clone", path);

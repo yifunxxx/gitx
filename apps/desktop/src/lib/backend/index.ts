@@ -5,6 +5,7 @@ import type {
   AppInstallUpdateReq,
   AppUpdateInfo,
   AppSettings,
+  StartupOpenTarget,
   FsEntry,
   FsReadDirReq,
   FsReadFileReq,
@@ -206,7 +207,7 @@ import { withBackendActivity } from "./activity";
 
 export type Backend = {
   appInfo(): Promise<AppInfo>;
-  appStartupOpenPath(): Promise<string | null>;
+  appStartupOpenPath(): Promise<StartupOpenTarget | null>;
   appOpenNewWindow(path: string): Promise<null>;
   appCheckForUpdates(): Promise<AppUpdateInfo>;
   appDownloadUpdate(req: AppDownloadUpdateReq): Promise<AppDownloadUpdateRes>;

@@ -4,6 +4,10 @@
 
 ## 当前进度
 
+2026-12-14 QA391（已复现缺陷 / 拖到桌面图标未打开路径）：用户反馈把文件夹或文件拖到桌面 gitx 图标上，程序会打开但不会自动打开被拖入的文件夹或文件。根因：Windows 拖到快捷方式/exe 传入裸绝对路径 argv，而 `parse_startup_open_path` 只认 `--open`；无单实例转发，已运行时再拖会再起空进程；前端仅目录 `openRecent`。修复：裸路径与 `--open` 均解析；文件解析为仓库 toplevel（否则父目录）+ 相对定位；非 `--open` 启用 `tauri-plugin-single-instance` 转发到现有窗口并聚焦（`--open` 仍可独立进程新窗口）；前端 `openStartupTarget` 强制本窗口打开并可打开/定位文件。回归：gitx-git 4 项 argv/resolve；前端 forceHere + openStartupTarget + App.startup。开始前 fetch 核对 master=`d6dedb0`（0.1.96）。真机拖到桌面图标本环境未测。不修 rust CI `m2_branches_sync.rs:712`。
+
+2026-12-14 登记 QA391（已复现缺陷 / 拖到桌面图标未打开路径）：用户反馈把文件夹或文件拖到桌面 gitx 图标上，程序会打开但不会自动打开被拖入的文件夹或文件。来源：用户反馈。影响：无法通过拖放快捷方式打开仓库或定位文件；已在运行时再拖一次只拉起空窗口。根因方向待核实：Windows 将拖到快捷方式/exe 的路径作为启动参数传入，而现有 `parse_startup_open_path` 仅识别 `--open <path>`；需查 argv、单实例转发与前端打开入口。文件夹应按仓库打开；文件应打开所在仓库并定位；已运行时也应在现有窗口打开。下一步：核实并修复，加回归，发 v0.1.97。开始前 fetch 核对 master=`d6dedb0`（0.1.96）。不修 rust CI `m2_branches_sync.rs:712`。
+
 2026-12-13 QA390 已发布：v0.1.96 标签与 Release Windows 成功（run 49010850126，约 16m）；资源 `gitx_0.1.96_x64-setup.exe` / `gitx_0.1.96_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.96 。PR #49 已合入（frontend 通过；rust 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞）。代码已修复、测试已通过、安装版已更新；Windows 原生窗口人工目视仍建议一次。远程分支仅保留 master。
 
 2026-12-13 QA390（已复现缺陷 / 编辑器折叠箭头丑且长文件漏箭头）：用户反馈左侧折叠箭头外观偏丑，且 JSON/复杂代码/长文件时部分可折叠块没有箭头。根因：CodeMirror Lezer 增量解析默认只推进到视口前方约 100k 字符，`syntaxFolding` 在 `tree.length < lineEnd` 时直接返回 null，长文档未解析区域因此无箭头；箭头本身沿用默认 Unicode `⌄`/`›`，在 gutter 中对齐与主题反馈弱。修复：语言就绪后分片 `forceParsing` 整份文档并在视口变化时优先补齐；语法树未覆盖该行时用缩进折叠作临时回退（按 treeLen 隔离缓存，不污染正式缩进缓存）；16px SVG 细箭头、悬停/当前行反馈、折叠占位显示行数摘要；未知文件缩进预算放宽到 2 万行/50 万字符。回归：不完整语法树漏箭头文档用例 + 长 JSON（800 对象）解析后 opener 全覆盖 + 深层嵌套/混合 JS；折叠 25 项与集成 5 项、类型检查通过。开始前 fetch 核对 master=`595f327`（0.1.95）；已合入 PR #49。证据见 store `internal/qa390-editor-folding.md` 与 `media/folding/fold-markers-before-after.png`。不修 rust CI `m2_branches_sync.rs:712`。

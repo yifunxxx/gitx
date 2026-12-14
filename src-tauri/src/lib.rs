@@ -8,8 +8,9 @@ mod terminal;
 
 use commands::app::{
     app_check_for_updates, app_download_update, app_info, app_install_update, app_open_new_window,
-    app_startup_open_path, git_detect, git_test_executable, log_frontend, parse_startup_open_path,
-    settings_get, settings_reload, settings_set, StartupOpenPath,
+    app_startup_open_path, git_detect, git_test_executable, is_explicit_new_window_launch,
+    log_frontend, parse_startup_open_path, resolve_startup_open_target, settings_get,
+    settings_reload, settings_set, StartupOpenPath,
 };
 use commands::changelist::{
     changelist_create, changelist_delete, changelist_list, changelist_move, changelist_move_hunks,
@@ -86,7 +87,7 @@ use commands::worktree::{
 };
 use gitx_meta::load_app_settings;
 use state::AppState;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -311,7 +312,31 @@ pub fn run() {
         }
     }
 
-    tauri::Builder::default()
+    let argv: Vec<String> = std::env::args().collect();
+    // Intentional multi-window launches use `--open` and skip single-instance so
+    // a second process can own its own watcher. Drag-to-icon bare paths keep SI.
+    let enable_single_instance = !is_explicit_new_window_launch(argv.iter().map(String::as_str));
+
+    let mut builder = tauri::Builder::default();
+    #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+    if enable_single_instance {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(raw) = parse_startup_open_path(argv) {
+                if let Some(target) = resolve_startup_open_target(&raw) {
+                    let _ = app.emit(
+                        "startup-open-path",
+                        commands::app::StartupOpenTarget::from(target),
+                    );
+                }
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -328,7 +353,7 @@ pub fn run() {
         .setup(move |app| {
             specta_builder.mount_events(app);
 
-            let startup_open = parse_startup_open_path(std::env::args());
+            let startup_open = parse_startup_open_path(argv);
             app.manage(StartupOpenPath(std::sync::Mutex::new(startup_open)));
 
             let config_dir = app

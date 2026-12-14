@@ -33,6 +33,7 @@ mod shelf_export;
 mod shelf_maintenance;
 mod shelf_ops;
 mod smart_ops;
+mod startup_open;
 mod stash_ops;
 mod status;
 mod stderr;
@@ -52,5 +53,9 @@ pub use progress::ProgressParser;
 pub use runner::{helper_bin, GitInvocation, GitOutput, GitRunner, OpKind};
 pub use scheduler::RepoScheduler;
 pub use shelf_maintenance::ShelfMaintenanceReport;
+pub use startup_open::{
+    is_explicit_new_window_launch, looks_like_absolute_path, parse_startup_open_path,
+    resolve_startup_open_target, StartupOpenTarget,
+};
 pub use status::parse_status_porcelain_v2;
 pub use stderr::StderrClassifier;

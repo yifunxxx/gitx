@@ -41,8 +41,9 @@ import { useAppEvents } from "@/composables/useAppEvents";
 import { useRepositoryRefresh } from "@/composables/useRepositoryRefresh";
 import { useAutoFetch } from "@/composables/useAutoFetch";
 import { useWindowTitle } from "@/composables/useWindowTitle";
-import { createWorkspaceOpen } from "@/composables/useWorkspaceOpen";
+import { openStartupTarget } from "@/composables/openStartupTarget";
 import { getBackend } from "@/lib/backend";
+import type { StartupOpenTarget } from "@/lib/backend";
 import { isTerminalToggle } from "@/features/terminal/terminalShortcut";
 import { installLongTaskLogging } from "@/lib/longTaskLog";
 import { isTauri } from "@/lib/utils";
@@ -70,6 +71,19 @@ useAutoFetch();
 const releaseKeymap = setKeymapOverridesProvider(() => settings.settings?.keymapOverrides);
 
 let disposed = false;
+const startupUnlisteners: Array<() => void> = [];
+const translate = (key: string) => String(i18n.global.t(key));
+
+async function applyStartupTarget(target: StartupOpenTarget | null | undefined) {
+  if (disposed || !target?.path) return;
+  try {
+    await openStartupTarget(target, translate);
+  } catch (err) {
+    if (!disposed) {
+      toast({ title: formatErrorMessage(err) });
+    }
+  }
+}
 
 function onKeydown(e: KeyboardEvent) {
   if (!isShortcutEvent(e)) return;
@@ -159,11 +173,25 @@ onMounted(async () => {
     });
   }
   if (disposed || !isTauri()) return;
-  // New-window launches pass `--open <path>`; consume once after startup.
+  // Cold start: `--open` / bare drag-drop argv. Second instances emit the same event.
   try {
-    const startupPath = await getBackend().appStartupOpenPath();
-    if (disposed || !startupPath || workspace.folderPath) return;
-    await createWorkspaceOpen((key) => String(i18n.global.t(key))).openRecent(startupPath);
+    const { listen } = await import("@tauri-apps/api/event");
+    if (disposed) return;
+    startupUnlisteners.push(
+      await listen<StartupOpenTarget>("startup-open-path", (event) => {
+        void applyStartupTarget(event.payload);
+      }),
+    );
+  } catch (err) {
+    if (!disposed) {
+      consoleStore.append("stderr", formatErrorMessage(err));
+    }
+  }
+  if (disposed) return;
+  try {
+    const startup = await getBackend().appStartupOpenPath();
+    if (disposed || workspace.folderPath) return;
+    await applyStartupTarget(startup);
   } catch (err) {
     if (!disposed) {
       toast({ title: formatErrorMessage(err) });
@@ -173,6 +201,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   disposed = true;
+  startupUnlisteners.splice(0).forEach((stop) => stop());
   updates.stopAutoChecks();
   stopLongTaskLog();
   releaseKeymap();
