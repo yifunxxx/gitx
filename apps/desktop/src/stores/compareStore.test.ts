@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
 import { createPinia, disposePinia, setActivePinia } from "pinia";
 import { reactive } from "vue";
 import { useCompareStore } from "./compareStore";
@@ -45,6 +46,65 @@ beforeEach(() => {
   m.diffRefs.mockImplementation(async ({ left, right }) => result(left, right));
 });
 afterEach(() => disposePinia(pinia));
+
+it.each(["close", "reload", "swap", "navigation", "dispose"])(
+  "releases shared file reads and combined previews before IPC returns on %s",
+  async (change) => {
+    const store = useCompareStore();
+    const files = deferred<ReturnType<typeof result>>();
+    const preview = deferred<never>();
+    m.diffRefs.mockReturnValueOnce(files.promise);
+    const completed = vi.fn();
+    const first = store.compareVersions("a", "b").then(completed);
+    const shared = store.compareVersions("a", "b").then(completed);
+    expect(m.diffRefs).toHaveBeenCalledOnce();
+    const tab = store.tabs[0]!;
+    const other = (await store.compareWithLocal("c"))!;
+    m.diffCombined.mockReturnValueOnce(preview.promise);
+    const combined = store.showCombined(other).then(completed);
+    await flushPromises();
+    expect(completed).not.toHaveBeenCalled();
+    if (change === "navigation") ++m.ws.generation;
+    else if (change === "dispose") store.$dispose();
+    else {
+      const stop = (item: typeof tab) => {
+        if (change === "close") return store.closeTab(item.id);
+        return change === "swap" ? store.swap(item.id) : store.reload(item);
+      };
+      await stop(tab);
+      await flushPromises();
+      expect(completed).toHaveBeenCalledTimes(2);
+      expect(other.combinedLoading).toBe(true);
+      await stop(other);
+    }
+    await flushPromises();
+    expect(completed.mock.calls).toEqual([[undefined], [undefined], [undefined]]);
+    await Promise.all([first, shared, combined]);
+    files.resolve(result("stale", "stale", "wrong"));
+    preview.reject(new Error("late"));
+    await flushPromises();
+    expect(tab.left).not.toBe("stale");
+    expect(other.error).toBeNull();
+  },
+);
+
+it("releases a refs comparison even if one history query stalls", async () => {
+  const store = useCompareStore();
+  const history = deferred<never>();
+  m.logQuery.mockReturnValueOnce(history.promise).mockResolvedValue({ commits: [] });
+  const completed = vi.fn();
+  void store.compareRefs("main", "topic").then(completed);
+  const old = store.tabs[0]!;
+  store.closeTab(old.id);
+  const next = await store.compareRefs("main", "topic");
+  await flushPromises();
+  expect(completed).toHaveBeenCalledExactlyOnceWith(undefined);
+  expect(next).not.toBe(old);
+  expect(next?.fileListState).toBe("ready");
+  history.reject(new Error("late history error"));
+  await flushPromises();
+  expect(next?.error).toBeNull();
+});
 
 it("returns the exact reactive tab and shows loaded contents on first open", async () => {
   const store = useCompareStore();

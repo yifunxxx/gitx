@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { onScopeDispose, ref } from "vue";
 import { getBackend } from "@/lib/backend";
 import type { ChangedFile, CombinedDiffResult, LogCommit } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
@@ -9,6 +9,7 @@ import { formatErrorMessage } from "@/lib/errors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { i18n } from "@/i18n";
 import { revisionLabel } from "@/lib/revisionLabel";
+import { cancellableWait } from "@/lib/cancellableWait";
 
 export type CompareTab = {
   id: string;
@@ -40,20 +41,44 @@ function comparisonTitle(tab: Pick<CompareTab, "left" | "right">) {
 export const useCompareStore = defineStore("compare", () => {
   const tabs = ref<CompareTab[]>([]);
   const activeId = ref<string | null>(null);
+  const requests = new WeakMap<
+    CompareTab,
+    {
+      load: number;
+      combined: number;
+      pending?: Promise<CompareTab | undefined>;
+      cancel?: () => void;
+    }
+  >();
+  function cancelAllReads() {
+    for (const tab of tabs.value) requests.get(tab)?.cancel?.();
+  }
+  onScopeDispose(cancelAllReads);
   const capture = useRepositoryAction(() => {
+    cancelAllReads();
     tabs.value = [];
     activeId.value = null;
   });
-  const requests = new WeakMap<
-    CompareTab,
-    { load: number; combined: number; pending?: Promise<CompareTab | undefined> }
-  >();
+  // A preview can only start after its file list is ready. Both phases share
+  // one cancellation slot per tab, never one per caller of a shared load.
+  async function waitForRead<T>(tab: CompareTab, current: () => boolean, operation: Promise<T>) {
+    const state = requests.get(tab)!;
+    const wait = cancellableWait(operation);
+    if (current()) state.cancel = wait.cancel;
+    else wait.cancel();
+    try {
+      return await wait.result;
+    } finally {
+      if (state.cancel === wait.cancel) delete state.cancel;
+    }
+  }
   function live(tab: CompareTab) {
     return tabs.value.includes(tab) && capture().current();
   }
   function begin(tab: CompareTab) {
     if (!live(tab)) return;
     const state = requests.get(tab) ?? { load: 0, combined: 0 };
+    state.cancel?.();
     requests.set(tab, state);
     const generation = ++state.load;
     ++state.combined;
@@ -140,7 +165,7 @@ export const useCompareStore = defineStore("compare", () => {
     tab.combined = null;
     try {
       const backend = getBackend();
-      const [leftPage, rightPage, files] = await Promise.all([
+      const reads = Promise.all([
         tab.mode === "refs"
           ? backend.logQuery({
               repoId: source.repoId,
@@ -164,7 +189,9 @@ export const useCompareStore = defineStore("compare", () => {
           right,
         }),
       ]);
-      if (!source.current()) return;
+      const result = await waitForRead(tab, source.current, reads);
+      if (result.cancelled || !source.current()) return;
+      const [leftPage, rightPage, files] = result.value;
       tab.rightOnly = leftPage?.commits ?? []; // commits in right not in left
       tab.leftOnly = rightPage?.commits ?? [];
       tab.files = files.files;
@@ -225,14 +252,15 @@ export const useCompareStore = defineStore("compare", () => {
     tab.combinedLoading = true;
     try {
       // The combined endpoint takes the destination first, including WORKTREE.
-      const result = await getBackend().diffCombined({
+      const preview = getBackend().diffCombined({
         repoId: source.repoId,
         path: source.path,
         left: right,
         right: left,
         limit: 50,
       });
-      if (current()) tab.combined = result;
+      const result = await waitForRead(tab, current, preview);
+      if (!result.cancelled && current()) tab.combined = result.value;
     } catch (e) {
       if (current()) tab.error = formatErrorMessage(e);
     } finally {
@@ -241,6 +269,8 @@ export const useCompareStore = defineStore("compare", () => {
   }
 
   function closeTab(id: string) {
+    const tab = tabs.value.find((t) => t.id === id);
+    if (tab) requests.get(tab)?.cancel?.();
     tabs.value = tabs.value.filter((t) => t.id !== id);
     if (activeId.value === id) {
       activeId.value = tabs.value[tabs.value.length - 1]?.id ?? null;
