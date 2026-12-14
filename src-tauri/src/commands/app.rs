@@ -2,6 +2,9 @@ use crate::state::AppState;
 use futures_util::StreamExt;
 use gitx_core::{AppError, AppSettings, ErrorCode};
 use gitx_git::detect_git;
+pub use gitx_git::{
+    is_explicit_new_window_launch, parse_startup_open_path, resolve_startup_open_target,
+};
 use gitx_meta::{load_app_settings, save_app_settings};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -10,24 +13,25 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::AsyncWriteExt;
 
-/// Path requested via `--open <path>` for a newly spawned process window.
+/// Path requested via `--open <path>` or a bare absolute argv path (Windows drag-drop).
 #[derive(Debug, Default)]
 pub struct StartupOpenPath(pub Mutex<Option<String>>);
 
-/// Parse `gitx --open <absolute-dir>` (and ignore other argv noise from wrappers).
-pub fn parse_startup_open_path<I, S>(args: I) -> Option<String>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<str>,
-{
-    let mut args = args.into_iter();
-    while let Some(arg) = args.next() {
-        if arg.as_ref() == "--open" {
-            let path = args.next()?.as_ref().to_string();
-            return (!path.is_empty()).then_some(path);
+/// IPC DTO for a startup / drag-drop open target (specta Type lives here).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StartupOpenTarget {
+    pub path: String,
+    pub focus_file: Option<String>,
+}
+
+impl From<gitx_git::StartupOpenTarget> for StartupOpenTarget {
+    fn from(value: gitx_git::StartupOpenTarget) -> Self {
+        Self {
+            path: value.path,
+            focus_file: value.focus_file,
         }
     }
-    None
 }
 
 const GITHUB_RELEASES_LATEST: &str = "https://api.github.com/repos/yifunxxx/gitx/releases/latest";
@@ -109,11 +113,16 @@ pub async fn app_info() -> Result<AppInfo, AppError> {
     })
 }
 
-/// Consume the `--open` path once so a second mount cannot re-open it.
+/// Consume the startup open target once so a second mount cannot re-open it.
 #[tauri::command]
 #[specta::specta]
-pub fn app_startup_open_path(state: State<'_, StartupOpenPath>) -> Option<String> {
-    state.0.lock().ok().and_then(|mut slot| slot.take())
+pub fn app_startup_open_path(state: State<'_, StartupOpenPath>) -> Option<StartupOpenTarget> {
+    state
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take())
+        .and_then(|raw| resolve_startup_open_target(&raw).map(StartupOpenTarget::from))
 }
 
 /// Spawn a new gitx process that opens `path` in its own window.
@@ -695,30 +704,6 @@ mod tests {
         assert!(!is_newer("0.1.31", "0.1.31"));
         assert!(!is_newer("0.1.30", "0.1.31"));
         assert!(is_newer("v0.2.0", "0.1.99"));
-    }
-
-    #[test]
-    fn startup_open_path_reads_double_dash_open() {
-        assert_eq!(
-            parse_startup_open_path(["gitx", "--open", "D:\\work\\demo"]),
-            Some("D:\\work\\demo".into())
-        );
-        assert_eq!(parse_startup_open_path(["gitx", "--open", ""]), None);
-        assert_eq!(parse_startup_open_path(["gitx", "--help"]), None);
-        assert_eq!(
-            parse_startup_open_path(["gitx", "--flag", "x", "--open", "/tmp/repo"]),
-            Some("/tmp/repo".into())
-        );
-    }
-
-    #[test]
-    fn startup_open_path_preserves_directory_whitespace() {
-        for path in ["D:\\work\\demo\u{3000}", "/tmp/demo ", "/tmp/demo\n"] {
-            assert_eq!(
-                parse_startup_open_path(["gitx", "--open", path]),
-                Some(path.into())
-            );
-        }
     }
 
     #[test]

@@ -50,5 +50,8 @@ ignore = "0.4"
 globset = "0.4"
 sha2 = "0.10"
 
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs"] }

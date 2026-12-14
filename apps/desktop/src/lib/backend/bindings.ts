@@ -11,9 +11,9 @@ export const commands = {
     return await TAURI_INVOKE("app_info");
   },
   /**
-   * Consume the `--open` path once so a second mount cannot re-open it.
+   * Consume the startup open target once so a second mount cannot re-open it.
    */
-  async appStartupOpenPath(): Promise<string | null> {
+  async appStartupOpenPath(): Promise<StartupOpenTarget | null> {
     return await TAURI_INVOKE("app_startup_open_path");
   },
   /**
@@ -604,6 +604,8 @@ export type AppError = {
 };
 export type AppInfo = { name: string; version: string };
 export type AppInstallUpdateReq = { path: string };
+/** Workspace directory from argv / drag-drop, with optional file to reveal. */
+export type StartupOpenTarget = { path: string; focusFile: string | null };
 export type AppSettings = {
   schemaVersion: number;
   appearance: AppearanceSettings;
