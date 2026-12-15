@@ -50,6 +50,34 @@ it("emphasizes only the outgoing strokes, then their spines and incoming endpoin
   expect(widths()).toEqual(["2", "2", "2"]);
 });
 
+it.each([[0, 2], [2, 0]])("paints a traced spine above a crossing from %i to %i", async (fromLane, toLane) => {
+  const wrapper = cell({
+    rowIndex: 1,
+    graph: { lane: fromLane, color: 0, edges: [straight(1), { fromLane, toLane }] },
+    edgeColors: [3, 6],
+    laneLabels: { 1: "selected branch", [toLane]: "other branch" },
+  });
+  const original = drawings(wrapper);
+  const spine = wrapper.get("path").element;
+  await wrapper.setProps({ trace: { sourceRow: 0, lastRow: 3, endByLane: new Map([[1, 3]]) } });
+  expect(drawings(wrapper)).toEqual([...original].reverse());
+  expect(wrapper.findAll("path").at(-1)!.element).toBe(spine);
+  expect(spine.querySelector("title")?.textContent).toBe("selected branch");
+  await wrapper.setProps({ viewportLeft: 24, viewportWidth: 6 });
+  expect(drawings(wrapper)).toEqual([...original].reverse());
+  await wrapper.setProps({ trace: undefined });
+  expect(drawings(wrapper)).toEqual(original);
+});
+
+it("keeps the normal paint order at a shared lane endpoint", () => {
+  const wrapper = cell({
+    rowIndex: 1,
+    trace: { sourceRow: 0, lastRow: 3, endByLane: new Map([[2, 3]]) },
+    graph: { lane: 0, color: 0, edges: [straight(2), { fromLane: 0, toLane: 2 }] },
+  });
+  expect(wrapper.get("path").attributes("stroke-width")).toBe("3.5");
+});
+
 it("marks a merge even with no visible parent lines and clears the ring on reuse", async () => {
   const wrapper = cell({
     graph: { lane: 2, color: 7, edges: [straight(0)] },

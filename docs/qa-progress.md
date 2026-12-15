@@ -4,7 +4,13 @@
 
 ## 当前进度
 
-2026-12-15 QA401 已发布：v0.1.101 标签与 Release Windows 成功（tag run 49512127205，约 11m）；资源 `gitx_0.1.101_x64-setup.exe` / `gitx_0.1.101_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.101 。已 merge 合入 `codex/log-navigation-qa-1215`（tip `a73a1f6`；仅台账 `docs/qa-progress.md` 冲突并手工合并，无打开 PR）；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。该交付分支已删；fetch 另见新分支 `codex/log-graph-feedback-1215`（本轮未合入）。
+2026-12-15 QA402 已合入 master（`codex/log-graph-feedback-1215` merge → `a54b7f4`；仅 `docs/qa-progress.md` 台账段落冲突并已手工合并），准备发版 v0.1.102：选中父线与弯线交叉时保持可见。不修 rust CI `m2_branches_sync.rs:712`。
+
+2026-12-15 QA402 实现并验证：仅将与本行曲线实际交叉的选中直线放到上层，沿用现有 SVG 路径和颜色，保留普通汇合顺序。新增双向交叉修前 2 失败、汇合对照通过；修后 Log 23 文件 607 项、类型、定向 lint、双语文档通过。无头 Edge 中英深浅双向 8 组，交点从普通曲线命中改为 3.5px 选中父线；换选、滚动复用、右键与 Esc 通过。浅色截图交点由 #c2410c 变为 #15803d，深色由 #fb923c 变为 #4ade80，均与相邻直线同色。反向样例的主线标签预期已按首轨继承规则修正再作前后对照。未验原生或更新安装版。提交前 fetch 发现 QA401 已合入 master、旧交付分支已删；以最新 `e1dbd1bb` 续接到 `codex/log-graph-feedback-1215`，重跑图相关 62 项、Edge 8 组、文档及内存生产构建通过，旧缓存大小无增加。再次 fetch 和 ff-only 确认 master 无新增、远端无此分支，准备独立提交推送。
+
+2026-12-15 登记 QA402（功能改进 / 选中父线的交叉可读性）：图布局先产生过路线，再生成当前行的父曲线；SVG 依次绘制，普通弯线可能挡住 QA399 选中粗线和交点处的悬停说明。用双向跨轨样本核对实际绘制、命中、换选和滚动复用，仅改显示优先级，不改拓扑。QA401 已独立提交并推送 `a73a1f67b0e03013abcc7e2fe07cdb042300a259`；本项开始前 fetch、ls-remote、双分支 ff-only 复核 master=`27c7004e`、交付=`a73a1f67`，工作树干净。
+
+2026-12-15 QA401 已发布：v0.1.101 标签与 Release Windows 成功（tag run 49512127205，约 11m）；资源 `gitx_0.1.101_x64-setup.exe` / `gitx_0.1.101_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.101 。已 merge 合入 `codex/log-navigation-qa-1215`（tip `a73a1f6`；仅台账 `docs/qa-progress.md` 冲突并手工合并，无打开 PR）；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。该交付分支已删；随后合入 `codex/log-graph-feedback-1215` 并发 v0.1.102。
 
 2026-12-15 QA401 修复及验证：Ctrl/Command 取消选择时，将仍停在已取消行的焦点交给可见主选；无选或主选在屏外时回到列表，不滚动，不抢其他焦点。修正双击第二次按下的焦点且只切换一次。新增 10 项，键盘、菜单、长线和树形 4 文件 232 项，类型、定向 lint 均通过。Edge 8 组复测：Enter 与主选/详情一致、清空无读取、屏外滚动位置不变，右键、Esc 和普通双击通过；未验原生或更新安装版。提交前 fetch 无新增，master=`27c7004e` 已 ff-only 核对，新交付分支尚未创建于远端，准备独立提交推送。旧 dist 与 .vite 共 466 文件、28,983,439 字节，已核对路径、无链接且未跟踪，删除被本机策略拒绝；未绕过，后续继续禁用测试缓存和构建写盘。
 
