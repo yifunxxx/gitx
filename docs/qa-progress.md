@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-15 QA402 已合入 master（`codex/log-graph-feedback-1215` merge → `a54b7f4`；仅 `docs/qa-progress.md` 台账段落冲突并已手工合并），准备发版 v0.1.102：选中父线与弯线交叉时保持可见。不修 rust CI `m2_branches_sync.rs:712`。
+2026-12-15 QA402 已发布：v0.1.102 标签与 Release Windows 成功（tag run 49514416908，约 14m）；资源 `gitx_0.1.102_x64-setup.exe` / `gitx_0.1.102_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.102 。已 merge 合入 `codex/log-graph-feedback-1215`（tip `a54b7f4`；仅台账冲突并手工合并）；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。该交付分支已删；打 tag 后另见 `codex/log-paging-1215`（QA403/QA404，本轮不发 0.1.103）。
 
 2026-12-15 QA402 实现并验证：仅将与本行曲线实际交叉的选中直线放到上层，沿用现有 SVG 路径和颜色，保留普通汇合顺序。新增双向交叉修前 2 失败、汇合对照通过；修后 Log 23 文件 607 项、类型、定向 lint、双语文档通过。无头 Edge 中英深浅双向 8 组，交点从普通曲线命中改为 3.5px 选中父线；换选、滚动复用、右键与 Esc 通过。浅色截图交点由 #c2410c 变为 #15803d，深色由 #fb923c 变为 #4ade80，均与相邻直线同色。反向样例的主线标签预期已按首轨继承规则修正再作前后对照。未验原生或更新安装版。提交前 fetch 发现 QA401 已合入 master、旧交付分支已删；以最新 `e1dbd1bb` 续接到 `codex/log-graph-feedback-1215`，重跑图相关 62 项、Edge 8 组、文档及内存生产构建通过，旧缓存大小无增加。再次 fetch 和 ff-only 确认 master 无新增、远端无此分支，准备独立提交推送。
 
