@@ -899,11 +899,15 @@ const commitTabRowInViewport = computed(() => {
 
 function commitMenuFocusTarget(menu: LogMenuTarget) {
   if (!menu.current()) return null;
+  return commitFocusTarget(menu.sha);
+}
+
+function commitFocusTarget(sha: string | null) {
   const port = commitListRef.value?.el;
-  if (!port) return null;
+  if (!port || !sha) return port ?? null;
   return (
     Array.from(port.querySelectorAll<HTMLElement>("[data-commit-sha]")).find(
-      (row) => row.dataset.commitSha === menu.sha,
+      (row) => row.dataset.commitSha === sha,
     ) ?? port
   );
 }
@@ -954,12 +958,19 @@ function onListScroll(e: Event) {
 
 function onCommitClick(sha: string, e: MouseEvent) {
   const multi = e.metaKey || e.ctrlKey;
-  // A double-click delivers two clicks. Toggle membership only on the first.
-  if (multi && !e.shiftKey && e.detail > 1) return;
   if (showGraphColumn.value && sha === log.selectedSha && !multi && !e.shiftKey) {
     revealSelectedGraphNode();
   }
-  void selectCommit(sha, multi, e.shiftKey);
+  // Both presses of a double-click focus the button, but only the first toggles it.
+  const toggle = multi && !e.shiftKey;
+  if (!toggle || e.detail <= 1) void selectCommit(sha, multi, e.shiftKey);
+  if (toggle && e.currentTarget === document.activeElement && !selectedSet.value.has(sha)) {
+    // Selection changes synchronously, ahead of details. Don't focus an overscan
+    // row or scroll away from the user's last click to follow an offscreen SHA.
+    commitFocusTarget(commitTabRowInViewport.value ? log.selectedSha : null)?.focus({
+      preventScroll: true,
+    });
+  }
 }
 
 function onCommitContext(sha: string, e: MouseEvent) {

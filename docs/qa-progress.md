@@ -4,7 +4,15 @@
 
 ## 当前进度
 
-2026-12-15 QA397–QA400 已发布：v0.1.100 标签与 Release Windows 成功（tag run 49508838714，约 16m）；资源 `gitx_0.1.100_x64-setup.exe` / `gitx_0.1.100_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.100 。已 ff-only 合入 `codex/remote-git-qa-1215`（tip `48be15e`，无打开 PR）；frontend/rust 侧已在交付分支验证；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。远程清理该交付分支后，fetch 另见新分支 `codex/log-navigation-qa-1215`（本轮未合入）。
+2026-12-15 QA401 已合入 master（`codex/log-navigation-qa-1215` merge → `a73a1f6`；仅 `docs/qa-progress.md` 台账段落冲突并已手工合并），准备发版 v0.1.101：Ctrl/Command 取消选择后键盘操作对准可见主选。不修 rust CI `m2_branches_sync.rs:712`。
+
+2026-12-15 QA401 修复及验证：Ctrl/Command 取消选择时，将仍停在已取消行的焦点交给可见主选；无选或主选在屏外时回到列表，不滚动，不抢其他焦点。修正双击第二次按下的焦点且只切换一次。新增 10 项，键盘、菜单、长线和树形 4 文件 232 项，类型、定向 lint 均通过。Edge 8 组复测：Enter 与主选/详情一致、清空无读取、屏外滚动位置不变，右键、Esc 和普通双击通过；未验原生或更新安装版。提交前 fetch 无新增，master=`27c7004e` 已 ff-only 核对，新交付分支尚未创建于远端，准备独立提交推送。旧 dist 与 .vite 共 466 文件、28,983,439 字节，已核对路径、无链接且未跟踪，删除被本机策略拒绝；未绕过，后续继续禁用测试缓存和构建写盘。
+
+2026-12-15 QA401 已复现：项目历史样本、真实 Log 与比较 store、受控 IPC 的无头 Edge 中，中文/英文、深浅、平铺/树形 8 组均出现主选及详情 `5047b45` 但 Enter 请求已取消的 `4a2c85a`，清空后仍请求 `5047b45`；远处主选也有焦点错位。新增 8 项组件回归修前均失败。计划仅在点击仍持有焦点时修正，不滚动、不等详情、不改变手动聚焦后的全选语义。
+
+2026-12-15 登记 QA401（待核查 / Log 取消选择后的操作目标）：审阅平铺、树形的 Ctrl/Command 点击、键盘和右键入口时发现，取消选择后主选项会回退或清空，但浏览器焦点可能仍在取消的行，Enter 可能打开与详情不符的比较。将核对实际焦点、选中状态、比较读取及键盘菜单，覆盖剩余选项不可见、清空和多选。开始前 fetch 及 ff-only 确认 master=`27c7004e`，远端仅 master，使用既有干净工作树新分支 `codex/log-navigation-qa-1215`；原目录三处修改保持，全程禁用子代理。
+
+2026-12-15 QA397–QA400 已发布：v0.1.100 标签与 Release Windows 成功（tag run 49508838714，约 16m）；资源 `gitx_0.1.100_x64-setup.exe` / `gitx_0.1.100_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.100 。已 ff-only 合入 `codex/remote-git-qa-1215`（tip `48be15e`，无打开 PR）；frontend/rust 侧已在交付分支验证；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。远程清理该交付分支后另见 `codex/log-navigation-qa-1215`，已在本轮合入并发 v0.1.101。
 
 2026-12-15 QA400 已修复并验证：将进度图标固定在消息列右侧，常态比旧版多留 12 px，加载期间不再推挤文字。旧版平铺和树形新增断言均失败；修后比较 store、打开变更、键盘和图视口 4 文件 170 项、定向 lint、类型和内存生产构建通过。无头 Edge 16 组标题位移与宽度变化均从 16 px 变为 0，引用、作者、日期和行高稳定；重复 Enter / 双击不重复读取，正常与减少动效、完成和关闭恢复通过。受控后端，未验原生或更新安装版；沿用 QA399 缓存，不写新 dist，未绕过删除限制。提交前重新 fetch、两分支 ff-only 核对 master=`49ed26eb`、交付=`872d9112` 无新增，准备单独提交推送。
 
