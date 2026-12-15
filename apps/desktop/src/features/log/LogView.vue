@@ -1293,10 +1293,10 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           :style="{ transform: `translateX(${-graphOffset}px)` }"
                         />
                       </span>
-                      <span class="flex min-w-0 items-center gap-1 truncate pr-2">
+                      <span class="relative flex min-w-0 items-center gap-1 truncate pr-5">
                         <LoaderCircle
                           v-if="isOpeningChanges(c)"
-                          class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+                          class="absolute right-1 h-3 w-3 animate-spin motion-reduce:animate-none"
                           :title="t('log.openingChanges')"
                           aria-hidden="true"
                         />
@@ -1375,12 +1375,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       @contextmenu="onCommitContext(row.commit.sha, $event)"
                     >
                       <span
-                        class="flex min-w-0 items-center gap-1 truncate pr-2"
+                        class="relative flex min-w-0 items-center gap-1 truncate pr-5"
                         :style="{ paddingLeft: `${row.depth * 12}px` }"
                       >
                         <LoaderCircle
                           v-if="isOpeningChanges(row.commit)"
-                          class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+                          class="absolute right-1 h-3 w-3 animate-spin motion-reduce:animate-none"
                           :title="t('log.openingChanges')"
                           aria-hidden="true"
                         />

@@ -241,6 +241,13 @@ it.each(["flat", "tree"])(
     await open();
     expect(row().attributes("aria-busy")).toBe("true");
     expect(row().attributes("aria-description")).toContain("log.openingChanges");
+    const message = row().get("[data-log-subject]").element.parentElement!;
+    const progress = row().get('[title="log.openingChanges"]');
+    expect(message.classList.contains("relative")).toBe(true);
+    expect(progress.classes()).toEqual(
+      expect.arrayContaining(["absolute", "animate-spin", "motion-reduce:animate-none"]),
+    );
+    expect(progress.attributes("aria-hidden")).toBe("true");
     expect(wrapper.get('[data-commit-sha="b"]').attributes("aria-busy")).toBe("false");
     await useLogStore().select("b");
     await flushPromises();
@@ -252,5 +259,7 @@ it.each(["flat", "tree"])(
     await flushPromises();
     expect(row().attributes("aria-busy")).toBe("false");
     expect(row().attributes("aria-description")).not.toContain("log.openingChanges");
+    expect(row().find('[title="log.openingChanges"]').exists()).toBe(false);
+    expect(row().get("[data-log-subject]").element.parentElement).toBe(message);
   },
 );
