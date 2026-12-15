@@ -479,6 +479,66 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     expect(document.activeElement).toBe(port);
   });
 
+  it.each(["ctrlKey", "metaKey"])("moves focus off a row toggled out by %s", async (modifier) => {
+    await create(mode);
+    await log().select("c1", true);
+    await render();
+    row(1).focus();
+    row(1).dispatchEvent(new MouseEvent("click", { bubbles: true, [modifier]: true }));
+    await render();
+    expect(log().selectedShas).toEqual(["c0"]);
+    expect(document.activeElement === row(0)).toBe(true);
+    key(document.activeElement!, "F10", { shiftKey: true });
+    await render();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    expect(log().selectedShas).toEqual(["c0"]);
+  });
+
+  it("keeps keyboard focus on the list after toggling off the last selection", async () => {
+    await create(mode);
+    row(0).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    await render();
+    expect(log().selectedShas).toEqual([]);
+    expect(document.activeElement === port).toBe(true);
+    key(document.activeElement!, "F10", { shiftKey: true });
+    await render();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(log().selectedShas).toEqual([]);
+  });
+
+  it("does not scroll back to a distant selection when toggling off a row", async () => {
+    await create(mode);
+    port.scrollTop = 22000;
+    port.dispatchEvent(new Event("scroll"));
+    await render();
+    await log().select("c1002", true);
+    await render();
+    row(1002).focus();
+    row(1002).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    await render();
+    expect(log().selectedSha).toBe("c0");
+    expect(port.scrollTop).toBe(22000);
+    expect(document.activeElement === port).toBe(true);
+  });
+
+  it("corrects the second press of a Ctrl double-click without stealing external focus", async () => {
+    await create(mode);
+    await log().select("c1", true);
+    await render();
+    for (const detail of [1, 2]) {
+      row(1).focus();
+      row(1).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true, detail }));
+      await render();
+      expect(log().selectedShas).toEqual(["c0"]);
+      expect(document.activeElement === row(0)).toBe(true);
+    }
+    const input = wrapper.get("input").element;
+    input.focus();
+    row(0).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    await render();
+    expect(document.activeElement === input).toBe(true);
+  });
+
   it("keeps the focused row when it was previously deselected", async () => {
     await create(mode);
     await log().select("c1", true);
