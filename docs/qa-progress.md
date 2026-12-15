@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-15 QA397–QA400 已合入 master（`codex/remote-git-qa-1215` ff-only → `48be15e`），准备发版 v0.1.100：克隆预检区分认证与已验证仓库并显示检查中、克隆目标预览与控件不跳动、Log 选中提交加粗追踪直接父线、打开变更时标题列不因进度图标左右跳动。不修 rust CI `m2_branches_sync.rs:712`。
+2026-12-15 QA397–QA400 已发布：v0.1.100 标签与 Release Windows 成功（tag run 49508838714，约 16m）；资源 `gitx_0.1.100_x64-setup.exe` / `gitx_0.1.100_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.100 。已 ff-only 合入 `codex/remote-git-qa-1215`（tip `48be15e`，无打开 PR）；frontend/rust 侧已在交付分支验证；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。远程清理该交付分支后，fetch 另见新分支 `codex/log-navigation-qa-1215`（本轮未合入）。
 
 2026-12-15 QA400 已修复并验证：将进度图标固定在消息列右侧，常态比旧版多留 12 px，加载期间不再推挤文字。旧版平铺和树形新增断言均失败；修后比较 store、打开变更、键盘和图视口 4 文件 170 项、定向 lint、类型和内存生产构建通过。无头 Edge 16 组标题位移与宽度变化均从 16 px 变为 0，引用、作者、日期和行高稳定；重复 Enter / 双击不重复读取，正常与减少动效、完成和关闭恢复通过。受控后端，未验原生或更新安装版；沿用 QA399 缓存，不写新 dist，未绕过删除限制。提交前重新 fetch、两分支 ff-only 核对 master=`49ed26eb`、交付=`872d9112` 无新增，准备单独提交推送。
 
