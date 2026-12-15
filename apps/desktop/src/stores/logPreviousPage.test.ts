@@ -230,6 +230,52 @@ it.each(["navigate", "same-path", "filter", "dispose"])(
   },
 );
 
+it.each(["navigate", "same-path", "filter", "reload", "go-to", "dispose"])(
+  "unblocks paging after %s without starting a page from an obsolete locate",
+  async (change) => {
+    const log = await distantWindow();
+    const location = deferred<{ sha: string; offset: number }>();
+    mocks.backend.logLocate.mockReturnValueOnce(location.promise);
+    const request = log.loadPrevious();
+    const job = useJobsStore().running[0]!.id;
+    if (change === "navigate") workspace.repoPath = "B";
+    else if (change === "same-path") workspace.generation++;
+    else if (change === "filter") log.setTextFilter("new");
+    else if (change === "reload") await log.load();
+    else if (change === "go-to") await log.goToHashOrRef("251");
+    else log.$dispose();
+    await flushPromises();
+    expect(log.loadingPrevious).toBe(false);
+    expect(useJobsStore().running.map((j) => j.id)).toEqual([job]);
+    const retained = log.commits;
+    mocks.backend.logQuery.mockClear();
+    location.resolve({ sha: "200", offset: 200 });
+    await request;
+    expect(mocks.backend.logQuery).not.toHaveBeenCalled();
+    expect(log.commits).toBe(retained);
+    expect(useJobsStore().count).toBe(0);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["previous", "go-to"])(
+  "does not restart %s when the same folder is no longer a repository",
+  async (action) => {
+    const log = await distantWindow();
+    workspace.isRepo = false;
+    const before = log.commits;
+    const begin = vi.spyOn(useJobsStore(), "begin");
+    if (action === "previous") await log.loadPrevious();
+    else await log.goToHashOrRef("10");
+    expect(mocks.backend.logLocate).not.toHaveBeenCalled();
+    expect(mocks.backend.logQuery).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
+    expect(log.commits).toBe(before);
+    expect(log.selectedSha).toBe("250");
+    expect(mocks.toast).not.toHaveBeenCalled();
+  },
+);
+
 it("does not start reads or tasks after store disposal", async () => {
   const log = await distantWindow();
   log.$dispose();

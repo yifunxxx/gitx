@@ -792,6 +792,7 @@ export const useLogStore = defineStore("log", () => {
     if (
       disposed ||
       !path ||
+      !workspace.isRepo ||
       !workspace.repoId ||
       !first ||
       !startOffset.value ||
@@ -964,7 +965,8 @@ export const useLogStore = defineStore("log", () => {
       await active.promise.catch(() => {});
       return;
     }
-    if (disposed || !revision || !workspace.repoPath || !workspace.repoId) return;
+    if (disposed || !revision || !workspace.isRepo || !workspace.repoPath || !workspace.repoId)
+      return;
     cancelNavigation();
     const repository = currentRepository();
     const repoId = workspace.repoId;
