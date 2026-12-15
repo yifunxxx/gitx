@@ -123,6 +123,30 @@ const visibleSegments = computed(() => {
   });
 });
 
+const paintOrder = computed(() => {
+  const visible = visibleSegments.value;
+  if (!props.trace || props.rowIndex === props.trace.sourceRow) return visible;
+
+  // All curves leave this row's node. Only spines strictly inside their span
+  // cross a curve; keep ordinary joins and the original keyed paths intact.
+  let left = props.graph.lane;
+  let right = left;
+  for (const segment of visible) {
+    if (segment.kind !== "curve") continue;
+    left = Math.min(left, segment.to);
+    right = Math.max(right, segment.to);
+  }
+  if (right - left < 2) return visible;
+  const onTop: Seg[] = [];
+  const rest = visible.filter((s) => {
+    if (s.kind !== "through" || s.lane <= left || s.lane >= right || !tracedSpine(s.lane))
+      return true;
+    onTop.push(s);
+    return false;
+  });
+  return onTop.length ? rest.concat(onTop) : visible;
+});
+
 const visibleJumps = computed(() =>
   (props.collapsed?.jumps ?? []).filter((jump) => {
     const left = props.viewportLeft;
@@ -197,7 +221,7 @@ const hiddenParentPath = computed(() => {
     <title v-if="graphTitle">{{ graphTitle }}</title>
     <g fill="none" stroke-width="2" stroke-linecap="round">
       <path
-        v-for="s in visibleSegments"
+        v-for="s in paintOrder"
         :key="s.key"
         :stroke="laneColor(s.color)"
         :stroke-width="tracedSegment(s) ? traceWidth : undefined"
