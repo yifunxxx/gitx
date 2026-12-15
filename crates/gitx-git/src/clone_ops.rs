@@ -15,22 +15,22 @@ impl GitRunner {
         let cwd = std::env::temp_dir();
         let inv = GitInvocation::new(&cwd, ["ls-remote", "--heads", "--", url])
             .kind(OpKind::Network)
+            .stdout_limit(0)
             .timeout(Some(Duration::from_secs(10)))
             .git_bin(self.git_bin.clone());
-        match self.run(inv, cancel).await {
+        match self
+            .run(inv, cancel)
+            .await
+            .map_err(crate::sync_ops::map_network_err)
+        {
+            // An empty repository may have no heads. Only the exit status matters.
             Ok(_) => Ok(true),
-            Err(e) => {
-                let msg = e.message.to_lowercase();
-                if msg.contains("authentication")
-                    || msg.contains("could not read username")
-                    || msg.contains("permission denied")
-                {
-                    // Reachable but needs credentials — treat as found.
-                    Ok(true)
-                } else {
-                    Ok(false)
-                }
-            }
+            // Don't forward URLs or raw diagnostics from a background check.
+            Err(e) if e.code == ErrorCode::AuthRequired => Err(AppError::new(
+                ErrorCode::AuthRequired,
+                "authentication required to verify repository",
+            )),
+            Err(_) => Ok(false),
         }
     }
 

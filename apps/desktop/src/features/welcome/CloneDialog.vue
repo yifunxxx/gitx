@@ -7,6 +7,7 @@ import { handleAuthFailure } from "@/composables/useCredentials";
 import { Button } from "@/components/ui/button";
 import { closeDialog, useDialogState } from "@/composables/useDialog";
 import { useJobsStore } from "@/stores/jobsStore";
+import { isAuthError } from "@/lib/auth";
 import { getBackend } from "@/lib/backend";
 import { isTauri } from "@/lib/utils";
 import { toast } from "@/composables/useToast";
@@ -39,7 +40,7 @@ const invalidDepth = computed(() => shallow.value && (
 ));
 const canSubmit = computed(() => !busy.value && !choosingDirectory.value && !!url.value.trim() && !!destination.value && !invalidDepth.value);
 const openAfter = ref(true);
-const urlOk = ref<boolean | null>(null);
+const urlStatus = ref<"checking" | "found" | "checkAuth" | "checkFailed" | null>(null);
 let urlCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let cancelTimer: ReturnType<typeof setTimeout> | null = null;
 const activeJobId = ref<string | null>(null);
@@ -51,7 +52,7 @@ function invalidateUrlCheck() {
   ++generation;
   if (urlCheckTimer !== null) clearTimeout(urlCheckTimer);
   urlCheckTimer = null;
-  urlOk.value = null;
+  urlStatus.value = null;
 }
 
 function suggestDirectory() {
@@ -89,11 +90,12 @@ watch(url, (v) => {
   const gen = generation;
   urlCheckTimer = setTimeout(async () => {
     urlCheckTimer = null;
+    urlStatus.value = "checking";
     try {
       const found = await getBackend().cloneCheckUrl({ url: v.trim() });
-      if (alive && gen === generation) urlOk.value = found;
-    } catch {
-      if (alive && gen === generation) urlOk.value = false;
+      if (alive && gen === generation) urlStatus.value = found ? "found" : "checkFailed";
+    } catch (err) {
+      if (alive && gen === generation) urlStatus.value = isAuthError(err) ? "checkAuth" : "checkFailed";
     }
   }, 600);
 });
@@ -257,16 +259,21 @@ async function ok() {
       <input
         id="clone-url"
         v-model="url"
+        aria-describedby="clone-url-status"
+        :aria-busy="urlStatus === 'checking'"
         :disabled="busy"
         class="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm font-mono"
         autofocus
       />
       <p
-        class="mt-1 min-h-4 text-[11px]"
-        :class="urlOk === false ? 'text-destructive' : 'text-muted-foreground'"
+        id="clone-url-status"
+        aria-live="polite"
+        aria-atomic="true"
+        class="mt-1 flex min-h-4 items-center gap-1.5 text-[11px] leading-4"
+        :class="urlStatus === 'checkFailed' ? 'text-destructive' : 'text-muted-foreground'"
       >
-        <template v-if="urlOk === true">{{ t("clone.found") }}</template>
-        <template v-else-if="urlOk === false">{{ t("clone.checkFailed") }}</template>
+        <LoaderCircle v-if="urlStatus === 'checking'" aria-hidden="true" class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none" />
+        <template v-if="urlStatus">{{ t(`clone.${urlStatus}`) }}</template>
       </p>
       <label for="clone-directory" class="mt-3 block text-[11px] text-muted-foreground">{{
         t("clone.directory")

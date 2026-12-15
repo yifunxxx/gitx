@@ -146,6 +146,68 @@ it("submits only once while the first clone is pending", async () => {
   expect(mocks.close).toHaveBeenCalledWith("C:/qa/clone", 23);
 });
 
+it("shows a nonblocking check only after debounce and clears it on submit", async () => {
+  const probe = deferred<boolean>();
+  const clone = deferred<{ path: string }>();
+  mocks.cloneCheckUrl.mockReturnValue(probe.promise);
+  mocks.cloneRun.mockReturnValue(clone.promise);
+  const wrapper = mount(CloneDialog);
+  const field = wrapper.get("#clone-url");
+  await field.setValue("https://example.test/slow.git");
+  await wrapper.get("#clone-directory").setValue("C:/qa");
+  await vi.advanceTimersByTimeAsync(599);
+  expect(wrapper.text()).not.toContain("clone.checking");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(wrapper.text()).toContain("clone.checking");
+  expect(field.attributes("aria-describedby")).toBe("clone-url-status");
+  const status = wrapper.get("#clone-url-status");
+  expect(status.attributes("aria-live")).toBe("polite");
+  expect(status.get("svg").classes()).toContain("motion-reduce:animate-none");
+  expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(false);
+  await submit(wrapper);
+  expect(status.text()).toBe("");
+  probe.reject({ code: "authRequired" });
+  await flushPromises();
+  expect(status.text()).toBe("");
+  expect(wrapper.text()).toContain("clone.running");
+  clone.resolve({ path: "C:/qa/slow" });
+  await flushPromises();
+});
+
+it("distinguishes an authentication challenge without prompting or blocking clone", async () => {
+  mocks.cloneCheckUrl.mockRejectedValueOnce({ code: "authRequired" });
+  mocks.cloneRun.mockResolvedValueOnce({ path: "C:/qa/private" });
+  const wrapper = mount(CloneDialog);
+  await wrapper.get("#clone-url").setValue("https://example.test/private.git");
+  await wrapper.get("#clone-directory").setValue("C:/qa");
+  await vi.advanceTimersByTimeAsync(600);
+  expect(wrapper.text()).toContain("clone.checkAuth");
+  expect(wrapper.text()).not.toContain("clone.found");
+  expect(mocks.auth).not.toHaveBeenCalled();
+  await submit(wrapper);
+  await flushPromises();
+  expect(mocks.cloneRun).toHaveBeenCalledTimes(1);
+  expect(mocks.close).toHaveBeenCalledWith("C:/qa/private", 23);
+});
+
+it("clears a pending probe on edit and keeps the new failure when an old challenge arrives", async () => {
+  const old = deferred<boolean>();
+  mocks.cloneCheckUrl.mockReturnValueOnce(old.promise).mockResolvedValueOnce(false);
+  const wrapper = mount(CloneDialog);
+  const field = wrapper.get("#clone-url");
+  await field.setValue("https://example.test/old.git");
+  await vi.advanceTimersByTimeAsync(600);
+  await field.setValue("https://example.test/missing.git");
+  expect(wrapper.text()).not.toContain("clone.checking");
+  await vi.advanceTimersByTimeAsync(600);
+  old.reject({ code: "authRequired" });
+  await flushPromises();
+  expect(wrapper.text()).toContain("clone.checkFailed");
+  expect(wrapper.text()).not.toContain("clone.checkAuth");
+  await field.setValue("");
+  expect(wrapper.text()).not.toContain("clone.checkFailed");
+});
+
 it("drops a scheduled URL probe when the user starts cloning immediately", async () => {
   const pending = deferred<{ path: string }>();
   mocks.cloneRun.mockReturnValue(pending.promise);

@@ -995,7 +995,7 @@ impl GitRunner {
     }
 }
 
-fn map_network_err(e: AppError) -> AppError {
+pub(crate) fn map_network_err(e: AppError) -> AppError {
     let msg = e.message.to_lowercase();
     if msg.contains("could not resolve")
         || msg.contains("unable to access")
