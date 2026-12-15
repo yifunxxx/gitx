@@ -135,6 +135,56 @@ afterEach(() => {
 });
 
 describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
+  it("keeps newer paging focus and guards repeated requests while history is busy", async () => {
+    await create(mode);
+    log().startOffset = 200;
+    await render();
+    const previous = vi.spyOn(log(), "loadPrevious").mockImplementation(async () => {
+      log().loadingPrevious = true;
+    });
+    const button = wrapper.findAll("button").find((b) => b.text() === "log.loadNewer")!;
+    button.element.focus();
+    log().locating = true;
+    await render();
+    await button.trigger("click");
+    expect(previous).not.toHaveBeenCalled();
+    log().locating = false;
+    await render();
+    await button.trigger("click");
+    expect(button.element.disabled).toBe(false);
+    expect(button.attributes("aria-busy")).toBe("true");
+    expect(button.attributes("aria-disabled")).toBe("true");
+    expect(button.text()).toContain("log.loadingMore");
+    await button.trigger("click");
+    expect(previous).toHaveBeenCalledOnce();
+    log().loadingPrevious = false;
+    await render();
+    expect(document.activeElement === button.element).toBe(true);
+    expect(button.attributes("aria-disabled")).toBe("false");
+    await button.trigger("click");
+    expect(previous).toHaveBeenCalledTimes(2);
+    log().loadingPrevious = false;
+    log().startOffset = 0;
+    await render();
+    expect(button.element.isConnected).toBe(false);
+    expect(document.activeElement === port).toBe(true);
+  });
+
+  it.each(["log.backToLatest", "input"])(
+    "only moves focus inside the disappearing newer controls: %s",
+    async (target) => {
+      await create(mode);
+      log().startOffset = 50;
+      await render();
+      const input = wrapper.get<HTMLInputElement>("input").element;
+      const latest = wrapper.findAll("button").find((b) => b.text() === "log.backToLatest")!;
+      (target === "input" ? input : latest.element).focus();
+      log().startOffset = 0;
+      await render();
+      expect(document.activeElement === (target === "input" ? input : port)).toBe(true);
+    },
+  );
+
   it("keeps the paging control focused while busy and returns focus at the last page", async () => {
     await create(mode);
     log().truncated = true;

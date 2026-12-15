@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { ChevronDown, Eye, Filter, LoaderCircle, Search } from "@lucide/vue";
+import { ChevronDown, ChevronUp, Eye, Filter, LoaderCircle, Search } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -880,11 +880,18 @@ const commitListRef = ref<{
   isIndexInViewport?: (index: number) => boolean;
   scrollToIndex: (index: number, align?: "nearest" | "center") => void;
 } | null>(null);
+const newerControls = ref<HTMLDivElement | null>(null);
+const showNewer = computed(() => log.startOffset > 0);
 const loadMoreButton = ref<HTMLButtonElement | null>(null);
 const showLoadMore = computed(() => log.truncated || log.loadingMore);
 const pagingBlocked = computed(
   () => log.loading || log.loadingPrevious || log.loadingMore || log.locating,
 );
+watch(showNewer, (visible) => {
+  if (!visible && newerControls.value?.contains(document.activeElement)) {
+    commitListRef.value?.el?.focus({ preventScroll: true });
+  }
+});
 watch(showLoadMore, (visible) => {
   // Before the final page removes the footer, keep keyboard navigation in Log.
   if (!visible && loadMoreButton.value && document.activeElement === loadMoreButton.value) {
@@ -1233,18 +1240,44 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   </div>
                 </div>
                 <div
-                  v-if="log.startOffset > 0"
-                  class="flex shrink-0 items-center justify-center gap-3 border-b py-1 text-xs text-muted-foreground"
+                  v-if="showNewer"
+                  ref="newerControls"
+                  class="flex h-8 shrink-0 items-center justify-center gap-1 border-b text-xs text-muted-foreground"
                 >
                   <button
                     type="button"
-                    class="hover:text-foreground disabled:opacity-50"
-                    :disabled="pagingBlocked"
-                    @click="log.loadPrevious()"
+                    class="inline-grid h-6 min-w-0 items-center rounded px-2 transition-colors focus-visible:outline-ring motion-reduce:transition-none"
+                    :class="pagingBlocked ? 'cursor-default' : 'hover:bg-hover-surface hover:text-foreground'"
+                    :aria-disabled="pagingBlocked"
+                    :aria-busy="log.loadingPrevious"
+                    :title="t('log.loadNewer')"
+                    @click="!pagingBlocked && log.loadPrevious()"
                   >
-                    {{ log.loadingPrevious ? t("log.loadingMore") : t("log.loadNewer") }}
+                    <span
+                      class="col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-1"
+                      :class="{ invisible: log.loadingPrevious }"
+                      :aria-hidden="log.loadingPrevious"
+                    >
+                      <ChevronUp class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span class="truncate">{{ t("log.loadNewer") }}</span>
+                    </span>
+                    <span
+                      v-if="log.loadingPrevious"
+                      class="col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-1"
+                    >
+                      <LoaderCircle
+                        class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      <span class="truncate">{{ t("log.loadingMore") }}</span>
+                    </span>
                   </button>
-                  <button type="button" class="hover:text-foreground" @click="reloadFilters">
+                  <button
+                    type="button"
+                    class="h-6 min-w-0 truncate rounded px-2 transition-colors hover:bg-hover-surface hover:text-foreground focus-visible:outline-ring motion-reduce:transition-none"
+                    :title="t('log.backToLatest')"
+                    @click="reloadFilters"
+                  >
                     {{ t("log.backToLatest") }}
                   </button>
                 </div>
