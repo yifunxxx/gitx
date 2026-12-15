@@ -122,6 +122,48 @@ function graphWidth() {
   return parseFloat((header.element as HTMLElement).style.gridTemplateColumns);
 }
 
+it("traces only the current commit's direct parents across joins and reused lanes", async () => {
+  const trace = (sha: string) =>
+    wrapper.get(`[data-commit-sha="${sha}"]`).getComponent(CommitGraphCell).props("trace");
+  mocks.log.commits = [
+    commit("tip", ["merge", "side"]),
+    commit("merge", ["main", "side", "side", "other"]),
+    commit("main", ["root"]),
+    commit("side", ["root"]),
+    commit("other", ["root"]),
+    commit("root"),
+  ];
+  await vi.waitFor(() => expect(wrapper.findAllComponents(CommitGraphCell)).toHaveLength(6));
+  expect(trace("tip")).toBeUndefined();
+  expect(trace("merge")?.endByLane).toEqual(new Map([[0, 2], [1, 3], [2, 4]]));
+  expect(trace("other")).toBe(trace("merge"));
+  expect(trace("root")).toBeUndefined();
+  mocks.log.selectedShas = ["merge", "side"];
+  mocks.log.selectedSha = "side";
+  await flushPromises();
+  expect(trace("merge")).toBeUndefined();
+  expect(trace("side")?.endByLane).toEqual(new Map([[0, 5]]));
+  mocks.log.selectedSha = null;
+  await flushPromises();
+  expect(trace("root")).toBeUndefined();
+});
+
+it("follows the rendered parents across page completion, filtering and first-parent mode", async () => {
+  const merge = commit("merge", ["absent", "side"]);
+  const trace = () => wrapper.get('[data-commit-sha="merge"]').getComponent(CommitGraphCell).props("trace");
+  mocks.log.commits = [merge, commit("side")];
+  await vi.waitFor(() => expect(wrapper.findAllComponents(CommitGraphCell)).toHaveLength(2));
+  expect(trace()?.endByLane).toEqual(new Map([[0, Infinity], [1, 1]]));
+  mocks.log.filters = { text: "filtered" };
+  await vi.waitFor(() => expect(trace()?.endByLane).toEqual(new Map([[0, 1]])));
+  mocks.log.filters = { firstParent: true };
+  mocks.log.commits = [merge, commit("side"), commit("absent")];
+  await vi.waitFor(() => expect(trace()?.endByLane).toEqual(new Map([[0, 2]])));
+  mocks.log.filters = { firstParent: true, text: "filtered" };
+  mocks.log.commits = [merge, commit("side")];
+  await vi.waitFor(() => expect(trace()).toBeUndefined());
+});
+
 it("identifies a merge by distinct parents, not by the visible lanes", async () => {
   const merge = () => wrapper.get('[data-commit-sha="merge"]');
   const graph = () => merge().getComponent(CommitGraphCell);

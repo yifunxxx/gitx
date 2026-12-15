@@ -53,6 +53,15 @@ it("retains the node and short connections while leaving a gap in a collapsed th
   expect(w.find('path[d="M 13 11 L 13 22"]').exists()).toBe(true);
   expect(w.find("circle").exists()).toBe(true);
 });
+it.each([down, up])("traces the $direction arrow only within the selected span", async (jump) => {
+  const w = cell([jump]);
+  const arrow = () => w.get("[data-graph-jump] path");
+  const trace = { sourceRow: 1, lastRow: 35, endByLane: new Map([[1, 29], [0, 35]]) };
+  await w.setProps({ rowIndex: 2, trace });
+  expect(arrow().attributes("stroke-width")).toBe("3.5");
+  await w.setProps({ rowIndex: 31 });
+  expect(arrow().attributes("stroke-width")).toBe("2");
+});
 it.each([down, up])(
   "provides an arrow to $targetSha without adding a nested keyboard stop",
   async (jump) => {

@@ -30,6 +30,26 @@ const drawings = (wrapper: VueWrapper) =>
     stroke: path.attributes("stroke"),
   }));
 
+it("emphasizes only the outgoing strokes, then their spines and incoming endpoints", async () => {
+  const trace = { sourceRow: 2, lastRow: 5, endByLane: new Map([[0, 3], [2, 5]]) };
+  const wrapper = cell({
+    trace,
+    rowIndex: 2,
+    incoming: true,
+    graph: { lane: 0, color: 0, edges: [straight(1), straight(2), straight(0), { fromLane: 0, toLane: 2 }] },
+  });
+  const widths = () => wrapper.findAll("g > path").map((p) => p.attributes("stroke-width") ?? "2");
+  expect(widths()).toEqual(["2", "2", "3.5", "3.5", "2"]);
+  await wrapper.setProps({ rowIndex: 3 });
+  expect(widths()).toEqual(["2", "3.5", "2", "2", "3.5"]);
+  await wrapper.setProps({ rowIndex: 4 });
+  expect(widths()).toEqual(["2", "3.5", "2", "2", "2"]);
+  await wrapper.setProps({ rowIndex: 5, graph: { lane: 2, color: 2, edges: [straight(0), straight(2)] } });
+  expect(widths()).toEqual(["2", "2", "3.5"]);
+  await wrapper.setProps({ trace: undefined });
+  expect(widths()).toEqual(["2", "2", "2"]);
+});
+
 it("marks a merge even with no visible parent lines and clears the ring on reuse", async () => {
   const wrapper = cell({
     graph: { lane: 2, color: 7, edges: [straight(0)] },

@@ -26,6 +26,36 @@ export type GraphLayoutResult = {
 
 export type GraphLayoutOptions = { filtered?: boolean; firstParent?: boolean };
 
+export type ParentTrace = {
+  sourceRow: number;
+  lastRow: number;
+  endByLane: ReadonlyMap<number, number>;
+};
+
+/** Pending parents keep their lane until they are drawn. Match the published
+ * outgoing edges to their parents in layout order, without walking the gap. */
+export function traceParents(
+  cursor: GraphLayoutCursor,
+  sourceRow: number,
+  positions: ReadonlyMap<string, { rowIndex: number }>,
+): ParentTrace | undefined {
+  const row = cursor.rows[sourceRow]!;
+  const hidden = new Set(row.hiddenParents);
+  const parents = [...new Set(cursor.inputs[sourceRow]!.parents)].filter((sha) => !hidden.has(sha));
+  const endByLane = new Map<number, number>();
+  let lastRow = sourceRow;
+  let index = 0;
+  for (const edge of row.graph.edges) {
+    if (edge.fromLane !== row.graph.lane) continue;
+    const parent = parents[index++];
+    if (!parent) continue;
+    const end = positions.get(parent)?.rowIndex ?? Infinity;
+    endByLane.set(edge.toLane, end);
+    lastRow = Math.max(lastRow, end);
+  }
+  return endByLane.size ? { sourceRow, lastRow, endByLane } : undefined;
+}
+
 /** Opaque cursor so `loadMore` can validate inputs without relaying out prior rows. */
 export type GraphLayoutCursor = {
   optionsKey: string;

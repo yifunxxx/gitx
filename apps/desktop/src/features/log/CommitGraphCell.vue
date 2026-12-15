@@ -2,11 +2,14 @@
 import { computed } from "vue";
 import type { GraphRow } from "@/lib/backend";
 import { useI18n } from "vue-i18n";
+import type { ParentTrace } from "./graphLayout";
 import { describeGraphJump, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 const { t } = useI18n();
 
 const props = defineProps<{
   graph: GraphRow;
+  rowIndex?: number;
+  trace?: ParentTrace;
   /** Color index per edge, parallel to `graph.edges`. */
   edgeColors: number[];
   maxLane: number;
@@ -62,6 +65,18 @@ function tipForSegment(segment: Seg) {
   return tipForLane(segment.kind === "curve" ? segment.to : segment.lane);
 }
 
+const traceWidth = 3.5;
+function tracedSpine(lane: number) {
+  const { trace, rowIndex } = props;
+  return trace && rowIndex !== undefined && rowIndex > trace.sourceRow &&
+    rowIndex < (trace.endByLane.get(lane) ?? -1);
+}
+function tracedSegment(segment: Seg) {
+  if (!props.trace) return false;
+  if (segment.kind === "through") return tracedSpine(segment.lane);
+  return props.rowIndex === props.trace.sourceRow;
+}
+
 const segments = computed(() => {
   const segs: Seg[] = [];
   const node = props.graph.lane;
@@ -95,7 +110,7 @@ const visibleSegments = computed(() => {
     viewportWidth <= 0
   )
     return segments.value;
-  // Include the 2px stroke, round caps and a conservative antialiasing margin.
+  // Include round caps even on the emphasized 3.5px stroke.
   const minimum = left - 2;
   const maximum = left + viewportWidth + 2;
   return segments.value.filter((segment) => {
@@ -185,6 +200,7 @@ const hiddenParentPath = computed(() => {
         v-for="s in visibleSegments"
         :key="s.key"
         :stroke="laneColor(s.color)"
+        :stroke-width="tracedSegment(s) ? traceWidth : undefined"
         :d="
           s.kind === 'curve'
             ? curvePath(s.from, s.to)
@@ -198,6 +214,7 @@ const hiddenParentPath = computed(() => {
       <path
         v-if="incoming"
         :stroke="laneColor(graph.color)"
+        :stroke-width="trace && trace.endByLane.get(graph.lane) === rowIndex ? traceWidth : undefined"
         :d="`M ${cx(graph.lane)} 0 L ${cx(graph.lane)} ${cy()}`"
       >
         <title v-if="tip">{{ tip }}</title>
@@ -228,7 +245,7 @@ const hiddenParentPath = computed(() => {
       <path
         :d="jumpPath(jump)"
         :stroke="laneColor(jump.color)"
-        stroke-width="2"
+        :stroke-width="tracedSpine(jump.lane) ? traceWidth : 2"
         stroke-linecap="round"
         stroke-linejoin="round"
         fill="none"
@@ -254,7 +271,7 @@ const hiddenParentPath = computed(() => {
     fill: var(--color-hover-surface);
   }
 
-  .graph-jump:hover path {
+  .graph-jump:hover path[stroke-width="2"] {
     stroke-width: 3;
   }
 }

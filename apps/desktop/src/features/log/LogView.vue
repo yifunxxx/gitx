@@ -38,6 +38,7 @@ import { useLogParentLinks } from "./useLogParentLinks";
 import { collapseLongGraphEdges, describeGraphJump, type GraphJump, type LongEdgeRow } from "./longGraphEdges";
 import {
   layoutCommitGraphIncremental,
+  traceParents,
   type GraphLayoutCursor,
   type GraphLayoutResult,
 } from "./graphLayout";
@@ -462,11 +463,25 @@ const graphColumnWidth = computed(() =>
 const graphMaxOffset = computed(() =>
   Math.max(0, graphLayout.value.colPx - graphColumnWidth.value),
 );
+const selectedGraphRow = computed(() =>
+  showGraphColumn.value && log.selectedSha
+    ? commitNavigation.value.positions.get(log.selectedSha)?.rowIndex
+    : undefined,
+);
 const selectedNodeX = computed(() => {
-  if (!showGraphColumn.value || !log.selectedSha) return null;
-  const position = commitNavigation.value.positions.get(log.selectedSha);
-  return position ? 13 + (graphLayout.value.rows[position.rowIndex]?.graph.lane ?? 0) * 14 : null;
+  const index = selectedGraphRow.value;
+  return index === undefined ? null : 13 + (graphLayout.value.rows[index]?.graph.lane ?? 0) * 14;
 });
+const parentTrace = computed(() => {
+  const index = selectedGraphRow.value;
+  const cursor = graphCursor.value;
+  if (index === undefined || !cursor || cursor.rows !== graphLayout.value.rows) return;
+  return traceParents(cursor, index, commitNavigation.value.positions);
+});
+function traceForRow(index: number) {
+  const trace = parentTrace.value;
+  return trace && index >= trace.sourceRow && index <= trace.lastRow ? trace : undefined;
+}
 watch(graphPanel, (element, _, onCleanup) => {
   if (!element || typeof ResizeObserver === "undefined") return;
   const measure = () => {
@@ -1261,6 +1276,8 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         <CommitGraphCell
                           v-if="graphLayout.rows[idx]"
                           :graph="graphLayout.rows[idx]!.graph"
+                          :row-index="idx"
+                          :trace="traceForRow(idx)"
                           :edge-colors="graphLayout.rows[idx]!.edgeColors"
                           :incoming="graphLayout.rows[idx]!.incoming"
                           :hidden-parents="graphLayout.rows[idx]!.hiddenParents"
