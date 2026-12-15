@@ -31,6 +31,7 @@ const url = ref("");
 const dir = ref("");
 const parentFieldFocused = ref(false);
 const folderName = ref("");
+const invalidFolder = computed(() => !!folderName.value && !validCloneFolderName(folderName.value));
 const destination = computed(() => cloneDestination(dir.value, folderName.value));
 const shallow = ref(false);
 const depth = ref(1);
@@ -311,13 +312,18 @@ async function ok() {
         id="clone-folder-name"
         v-model="folderName"
         :disabled="busy"
-        :aria-invalid="!!folderName && !validCloneFolderName(folderName)"
+        :aria-invalid="invalidFolder"
         aria-describedby="clone-destination"
         class="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm font-mono"
       />
-      <p id="clone-destination" class="mt-2 break-all text-[11px] text-muted-foreground">
+      <p
+        id="clone-destination"
+        :title="destination || undefined"
+        class="mt-2 h-8 select-text overflow-y-auto break-all text-[11px] leading-4"
+        :class="invalidFolder ? 'text-destructive' : 'text-muted-foreground'"
+      >
         <template v-if="destination">{{ t("clone.destination", { path: destination }) }}</template>
-        <template v-else-if="folderName && !validCloneFolderName(folderName)">{{ t("clone.invalidFolderName") }}</template>
+        <template v-else-if="invalidFolder">{{ t("clone.invalidFolderName") }}</template>
       </p>
       <div class="mt-3 flex items-center gap-2 text-xs">
         <label class="flex items-center gap-2">

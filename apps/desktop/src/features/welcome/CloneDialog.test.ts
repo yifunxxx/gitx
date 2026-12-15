@@ -385,6 +385,28 @@ it("updates an inferred name after URL changes while preserving the chosen paren
   expect(wrapper.get<HTMLInputElement>("#clone-folder-name").element.value).toBe("my-work");
 });
 
+it("reserves the same preview area for empty, long and invalid destinations", async () => {
+  const wrapper = mount(CloneDialog);
+  const preview = wrapper.get("#clone-destination");
+  const folder = wrapper.get("#clone-folder-name");
+  expect(folder.attributes("aria-describedby")).toBe("clone-destination");
+  expect(preview.text()).toBe("");
+  expect(preview.classes()).toEqual(expect.arrayContaining(["h-8", "leading-4", "overflow-y-auto"]));
+  const parent = `C:/qa/${"nested directory/".repeat(12)}projects`;
+  await wrapper.get("#clone-directory").setValue(parent);
+  await wrapper.get("#clone-url").setValue("https://host/seed.git");
+  expect(preview.attributes("title")).toBe(`${parent}/seed`);
+  expect(preview.classes()).toContain("select-text");
+  await folder.setValue("../outside");
+  expect(preview.attributes("title")).toBeUndefined();
+  expect(preview.text()).toBe("clone.invalidFolderName");
+  expect(preview.classes()).toContain("text-destructive");
+  await folder.setValue("");
+  expect(preview.text()).toBe("");
+  expect(preview.classes()).not.toContain("text-destructive");
+  expect(preview.classes()).toContain("h-8");
+});
+
 it("never submits an invalid child name that could escape the parent directory", async () => {
   const wrapper = mount(CloneDialog);
   await wrapper.get("#clone-url").setValue("https://host/diss.git");
