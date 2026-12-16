@@ -338,6 +338,43 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     expect(document.activeElement).toBe(row(2000));
   });
 
+  it.each(["success", "error", "move focus"])(
+    "keeps Go to focus and guards repeat lookups during a slow %s",
+    async (outcome) => {
+      await create(mode);
+      const input = wrapper.get<HTMLInputElement>('input[placeholder="log.goToPlaceholder"]');
+      const request = vi.spyOn(log(), "goToHashOrRef");
+      let finish!: () => void;
+      m.backend.logLocate.mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            finish = () =>
+              outcome === "error" ? reject(new Error("unknown")) : resolve({ sha: "c2", offset: 2 });
+          }),
+      );
+      input.element.focus();
+      await input.setValue("main");
+      key(input.element, "Enter");
+      await render();
+      expect(input.element.disabled).toBe(false);
+      expect(input.element.readOnly).toBe(true);
+      expect(input.attributes("aria-busy")).toBe("true");
+      expect(document.activeElement === input.element).toBe(true);
+      expect(wrapper.text()).toContain("log.locating");
+      expect(key(input.element, "Enter").defaultPrevented).toBe(true);
+      expect(request).toHaveBeenCalledOnce();
+      if (outcome === "move focus") row(0).focus();
+      finish();
+      await render();
+      expect(input.element.readOnly).toBe(false);
+      expect(input.attributes("aria-busy")).toBe("false");
+      expect(input.element.value).toBe("main");
+      expect(document.activeElement === (outcome === "move focus" ? row(0) : input.element)).toBe(true);
+      expect(log().selectedSha).toBe(outcome === "error" ? "c0" : "c2");
+      expect(m.toast).toHaveBeenCalledTimes(outcome === "error" ? 1 : 0);
+    },
+  );
+
   it("unlocks Go to after selecting a row while parent lookup is unresolved", async () => {
     await create(mode);
     log().commits = [{ ...commit(0), parents: ["c2000"] }, ...log().commits.slice(1)];
@@ -346,11 +383,11 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     key(row(0), "ArrowLeft");
     await render();
     const input = wrapper.get<HTMLInputElement>('input[placeholder="log.goToPlaceholder"]');
-    expect(input.element.disabled).toBe(true);
+    expect(input.element.readOnly).toBe(true);
     row(1).click();
     await render();
     expect(log().selectedSha).toBe("c1");
-    expect(input.element.disabled).toBe(false);
+    expect(input.element.readOnly).toBe(false);
   });
 
   it.each(["click", "ctrl", "shift", "context", "keyboard", "keyboard-menu"])(

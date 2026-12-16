@@ -884,6 +884,7 @@ async function clearSearch() {
 }
 
 async function goToCommit(reveal = false) {
+  if (log.locating) return;
   const source = captureAction();
   try {
     const selected = await waitForAction(
@@ -1091,18 +1092,28 @@ function onCommitContext(sha: string, e: MouseEvent) {
           </Button>
         </Tip>
         <div class="flex flex-1 items-center gap-1">
-          <Search class="h-3.5 w-3.5 text-muted-foreground" />
+          <span
+            aria-live="polite"
+            class="inline-flex h-3.5 w-3.5 shrink-0 text-muted-foreground"
+            :title="log.locating ? t('log.locating') : undefined"
+          >
+            <LoaderCircle
+              v-if="log.locating"
+              class="h-full w-full animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            <Search v-else class="h-full w-full" aria-hidden="true" />
+            <span v-if="log.locating" class="sr-only">{{ t("log.locating") }}</span>
+          </span>
           <input
             v-model="log.goToInput"
             class="h-6 min-w-[8rem] flex-1 rounded border bg-background px-1.5"
             :placeholder="t('log.goToPlaceholder')"
-            :disabled="log.locating"
+            :readonly="log.locating"
+            :aria-busy="log.locating"
             @keydown.enter="onInputEnter($event, goToCommit)"
           />
         </div>
-        <span v-if="log.locating" role="status" class="text-muted-foreground">{{
-          t("log.locating")
-        }}</span>
         <span v-if="indexLabel" class="truncate text-muted-foreground" :title="indexLabel">
           {{ indexLabel }}
         </span>
