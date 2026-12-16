@@ -265,3 +265,48 @@ it("shares the graph viewport with every cell during pan, resize and selected-no
   assertViewport();
   expect(offset()).toBe(beforeListScroll);
 });
+
+it("recovers the left parent lane on selection and re-click, without fighting manual pan", async () => {
+  await slider().setValue("100");
+  mocks.log.selectedSha = "side-10";
+  await flushPromises();
+  expect(offset()).toBe(5); // root at x=13, with 8px padding
+  await slider().setValue("90");
+  mocks.log.commits = [...mocks.log.commits, commit("another")];
+  await vi.waitFor(() => expect(wrapper.find('[data-commit-sha="another"]').exists()).toBe(true));
+  expect(offset()).toBe(90);
+  mocks.log.select = vi.fn();
+  await wrapper.get('[data-commit-sha="side-10"]').trigger("click");
+  expect(offset()).toBe(5);
+});
+
+it("shows both merge parents when they fit and moves only as far as needed", async () => {
+  const commits = mocks.log.commits.slice();
+  commits[11] = commit("side-10", ["side-8-target", "side-20"]);
+  commits[9] = commit("side-8", ["side-8-target"]);
+  mocks.log.commits = commits;
+  await vi.waitFor(() =>
+    expect(wrapper.findAllComponents(CommitGraphCell)[11]!.props("graph").edges.at(-1)?.toLane).toBe(
+      20,
+    ),
+  );
+  mocks.log.selectedSha = "side-10";
+  await flushPromises();
+  expect(offset()).toBe(13 + 20 * 14 + 8 - graphWidth());
+  await slider().setValue("110");
+  mocks.log.selectedSha = "side-39";
+  await flushPromises();
+  expect(offset()).toBe(13 + 39 * 14 + 8 - graphWidth());
+  Observer.instances[0]!.resize(1800);
+  await flushPromises();
+  expect(wrapper.find('input[type="range"]').exists()).toBe(false);
+});
+
+it("reveals the parent on resize as soon as the full span fits", async () => {
+  mocks.log.selectedSha = "side-20";
+  await flushPromises();
+  expect(offset()).toBeGreaterThan(5);
+  Observer.instances[0]!.resize(1000);
+  await flushPromises();
+  expect(offset()).toBe(5);
+});

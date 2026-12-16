@@ -468,10 +468,6 @@ const selectedGraphRow = computed(() =>
     ? commitNavigation.value.positions.get(log.selectedSha)?.rowIndex
     : undefined,
 );
-const selectedNodeX = computed(() => {
-  const index = selectedGraphRow.value;
-  return index === undefined ? null : 13 + (graphLayout.value.rows[index]?.graph.lane ?? 0) * 14;
-});
 const parentTrace = computed(() => {
   const index = selectedGraphRow.value;
   const cursor = graphCursor.value;
@@ -492,16 +488,43 @@ watch(graphPanel, (element, _, onCleanup) => {
   observer.observe(element);
   onCleanup(() => observer.disconnect());
 });
+const laneWidth = 14;
+const selectedSpan = computed(() => {
+  const index = selectedGraphRow.value;
+  if (index === undefined) return;
+  const lane = graphLayout.value.rows[index]!.graph.lane;
+  let left = lane;
+  let right = lane;
+  // Only follow rendered outgoing connections, never unrelated passing lines.
+  for (const parent of parentTrace.value?.endByLane.keys() ?? []) {
+    left = Math.min(left, parent);
+    right = Math.max(right, parent);
+  }
+  const padding = 8;
+  if ((right - left) * laneWidth + 2 * padding > graphColumnWidth.value) left = right = lane;
+  const center = (n: number) => 6 + (n + 0.5) * laneWidth;
+  return { left: center(left) - padding, right: center(right) + padding };
+});
+
 function revealSelectedGraphNode() {
-  const node = selectedNodeX.value;
+  const span = selectedSpan.value;
   let offset = graphOffset.value;
-  if (node !== null) {
-    if (node < offset + 8) offset = node - 8;
-    else if (node > offset + graphColumnWidth.value - 8) offset = node - graphColumnWidth.value + 8;
+  if (span) {
+    offset = Math.max(span.right - graphColumnWidth.value, Math.min(offset, span.left));
   }
   graphOffset.value = Math.max(0, Math.min(graphMaxOffset.value, offset));
 }
-watch([() => log.selectedSha, selectedNodeX, graphColumnWidth, graphMaxOffset], revealSelectedGraphNode);
+// Watch coordinates so an equivalent layout refresh preserves manual panning.
+watch(
+  [
+    () => log.selectedSha,
+    () => selectedSpan.value?.left,
+    () => selectedSpan.value?.right,
+    graphColumnWidth,
+    graphMaxOffset,
+  ],
+  revealSelectedGraphNode,
+);
 const gridStyle = computed(() => {
   const graph = showGraphColumn.value ? `${graphColumnWidth.value}px ` : "";
   const message = showGraphColumn.value ? 140 : 160;
@@ -1329,7 +1352,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                           :lane-labels="graphLayout.rows[idx]!.laneLabels"
                           :node-label="graphLayout.rows[idx]!.nodeLabel"
                           :merge-label="mergeLabel(c)"
-                          :lane-width="14"
+                          :lane-width="laneWidth"
                           :viewport-left="graphOffset"
                           :viewport-width="graphColumnWidth"
                           :collapsed="graphPresentation.collapsed[idx]"
