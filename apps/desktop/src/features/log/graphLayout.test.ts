@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   layoutCommitGraph,
   layoutCommitGraphIncremental,
+  traceParents,
   type GraphLayoutResult,
 } from "./graphLayout";
 
@@ -100,6 +101,36 @@ describe("commit graph topology", () => {
     expect(rows[2]!.graph.edges).toContainEqual({ fromLane: 1, toLane: 0 });
     expect(rows[3]!.graph.edges).toEqual([]);
     expect(rows[3]!.incoming).toBe(true);
+  });
+
+  it("keeps consecutive three- and two-parent merges connected across partial pages", () => {
+    // Anonymized branch order from a real history. Parents arrive out of
+    // declaration order, and four separate lines continue beyond this window.
+    const commits = [
+      c("head", "merge", "b", "a"),
+      c("merge", "d", "c"),
+      c("a", "a1"),
+      c("a1", "a2"),
+      c("b", "b1"),
+      c("b1", "b2"),
+      c("c", "c1"),
+      c("c1", "c2"),
+      c("d", "d1"),
+    ];
+    const first = layoutCommitGraphIncremental(commits.slice(0, 3));
+    const { cursor, layout } = layoutCommitGraphIncremental(commits, {}, first.cursor);
+    const positions = new Map(commits.map(({ sha }, rowIndex) => [sha, { rowIndex }]));
+    expect(layout).toEqual(layoutCommitGraph(commits));
+    expect([...traceParents(cursor, 0, positions)!.endByLane.values()]).toEqual([1, 4, 2]);
+    expect([...traceParents(cursor, 1, positions)!.endByLane.values()]).toEqual([8, 6]);
+
+    const tails = ["a2", "b2", "c2", "d1"];
+    expect(cursor.lanes.flatMap((lane) => (lane ? [lane.sha] : [])).sort()).toEqual(tails);
+    const complete = [...commits, ...tails.map((sha) => c(sha))];
+    const next = layoutCommitGraphIncremental(complete, {}, cursor);
+    expect(drawnParents(complete, false, next.layout)).toEqual(
+      complete.map((commit) => [...commit.parents].sort()),
+    );
   });
 
   it("reserves distinct lanes immediately for an octopus merge", () => {
