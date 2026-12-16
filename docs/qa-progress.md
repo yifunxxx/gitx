@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-16 QA403–QA405 已合入 master（`codex/log-paging-1215` ff-only → `e86f86b`），准备发版 v0.1.103：目录不再是仓库后跳过历史导航、较新页控件稳定且可键盘操作，并记录认证历史与分页资源核对。不修 rust CI `m2_branches_sync.rs:712`。
+2026-12-16 QA403–QA405 已发布：v0.1.103 标签与 Release Windows 成功（tag run 49691114033，约 13m）；资源 `gitx_0.1.103_x64-setup.exe` / `gitx_0.1.103_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.103 。已 ff-only 合入 `codex/log-paging-1215`（tip `e86f86b`，无打开 PR）；rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。代码已修复、测试已通过、安装版已更新。远程分支仅保留 master。
 
 2026-12-15 QA405 提交前复核 GitHub 时出现连接重置、连接或低速超时和 Schannel 握手失败。重试恢复后，核对交付=`272d9ea6`，合入 master=`f59169c9` 新增的 QA402 发布记录，保留 QA403/404 台账，仅文档冲突，双语文档检查通过。与线上测试站已通过的认证读取无关。准备独立提交推送验证记录。
 
