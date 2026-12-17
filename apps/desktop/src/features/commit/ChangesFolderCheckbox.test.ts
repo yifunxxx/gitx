@@ -238,7 +238,8 @@ it("separates same-name file and folder checks, focus, context and range selecti
   expect(store.selectedPaths).toEqual(["src/replacement/new.txt"]);
   await tree.trigger("keydown", { key: "ArrowDown" });
   expect(store.selectedPaths).toEqual(["src/replacement"]);
-  expect(wrapper.emitted("openDiff")?.at(-1)).toEqual(["src/replacement", "changelist:default"]);
+  expect(wrapper.emitted("openDiff")).toBeUndefined();
+  expect(wrapper.emitted("followPreview")?.at(-1)).toEqual(["src/replacement", "changelist:default"]);
   mocks.settings.settings.git.changesListMode = "flat";
   await nextTick();
   expect(old().attributes("aria-checked")).toBe("true");

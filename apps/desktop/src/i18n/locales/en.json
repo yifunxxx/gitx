@@ -993,6 +993,10 @@
     "cannotRemoveLocked": "Unlock the worktree before removing"
   },
   "commitTw": {
+    "showOnDoubleClick": "Show on Double-Click",
+    "followInterface": "Follow the Interface",
+    "openActivationDiff": "Diff",
+    "openActivationSource": "Source",
     "previewDiff": "Preview Diff",
     "selectOpenedFile": "Select Opened File",
     "selectFileToPreview": "Select a file to preview its changes",

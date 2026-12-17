@@ -68,6 +68,7 @@ async function dropOnList(event: DragEvent, row: Row) {
 }
 const emit = defineEmits<{
   openDiff: [path: string, section: ChangesSection];
+  followPreview: [path: string, section: ChangesSection];
   openFile: [path: string, section: ChangesSection];
   context: [
     payload: {
@@ -427,7 +428,7 @@ function selectRow(
     changes.select(path, row.section, multi && !event.shiftKey);
     anchorKey.value = row.key;
   }
-  if (!props.previewDiff && !multi && !event.shiftKey) emit("openDiff", path, row.section);
+  if (!props.previewDiff && !multi && !event.shiftKey) emit("followPreview", path, row.section);
 }
 function onClick(row: Row, event: MouseEvent) {
   if (event.altKey) return;

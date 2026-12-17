@@ -19,6 +19,7 @@ const props = defineProps<{
   menuEpoch: number;
   /** Unsaved edits — show a dirty mark on the tab. */
   dirty?: boolean;
+  preview?: boolean;
   fileName?: string;
 }>();
 const emit = defineEmits<{
@@ -106,7 +107,7 @@ function close(scope: "current" | "others" | "right" | "all") {
         :name="fileName"
         class="size-3.5 shrink-0"
       />
-      <span class="truncate">{{ title }}</span>
+      <span class="truncate" :class="{ italic: preview }">{{ title }}</span>
     </button>
     <button
       v-if="closable"

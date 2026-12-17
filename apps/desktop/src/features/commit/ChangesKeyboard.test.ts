@@ -157,7 +157,8 @@ describe("Changes tree keyboard navigation", () => {
     await key("ArrowDown", { ctrlKey: true });
     expect(active()?.getAttribute("data-path")).toBe("b.txt");
     expect(store.selectedPaths).toEqual(["a.txt"]);
-    expect(wrapper.emitted("openDiff")).toEqual([["a.txt", "staged"]]);
+    expect(wrapper.emitted("openDiff")).toBeUndefined();
+    expect(wrapper.emitted("followPreview")).toEqual([["a.txt", "staged"]]);
     await key(" ", { ctrlKey: true });
     expect(store.selectedPaths).toEqual(["a.txt", "b.txt"]);
   });

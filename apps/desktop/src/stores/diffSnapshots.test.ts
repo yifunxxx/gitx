@@ -106,3 +106,24 @@ it("publishes loading, errors and display controls without mutating older tab sn
   expect(display).toEqual([false, null, true, false, "all", true, "updated full text"]);
   expect(first.result?.rightText).toBeNull();
 });
+
+it("replaces only the Commit preview and drops a superseded comparison response", async () => {
+  const store = useDiffStore();
+  let releaseFirst!: (data: DiffFileResult) => void;
+  mocks.backend.diffFile
+    .mockResolvedValueOnce(result(1))
+    .mockReturnValueOnce(new Promise<DiffFileResult>((resolve) => { releaseFirst = resolve; }))
+    .mockResolvedValueOnce({ ...result(2), path: "second.txt" });
+  await store.openFileDiff("large.txt");
+  const explicit = store.activeId;
+  const pending = store.openFileDiff("large.txt", "index", "worktree", { commitPreview: true });
+  expect(store.tabs.filter((tab) => tab.path === "large.txt")).toHaveLength(2);
+  await store.openFileDiff("second.txt", "head", "index", { commitPreview: true });
+  releaseFirst(result(99));
+  await pending;
+  expect(store.tabs).toHaveLength(2);
+  expect(store.tabs.find((tab) => tab.id === explicit)?.result).toEqual(result(1));
+  const active = store.tabs.find((tab) => tab.id === store.activeId);
+  expect(active).toMatchObject({ path: "second.txt", commitPreview: true, left: "head", right: "index" });
+  expect(active?.result?.path).toBe("second.txt");
+});

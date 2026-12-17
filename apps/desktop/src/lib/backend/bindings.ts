@@ -1307,6 +1307,7 @@ export type GitSettings = {
    */
   changesListMode?: ChangesListMode;
   commitMessage?: CommitMessageSettings;
+  doubleClickOpensDiff?: boolean | null;
   /**
    * Log Changed Files pane: directory tree or flat paths (independent of Changes).
    */

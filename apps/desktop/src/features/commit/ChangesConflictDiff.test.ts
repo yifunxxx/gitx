@@ -55,7 +55,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it.each(["click", "dblclick", "Enter", "Ctrl+D"])(
+it.each(["dblclick", "Enter", "Ctrl+D"])(
   "routes an actual conflict tree row through read-only diff on %s",
   async (entry) => {
     const wrapper = mount(ChangesTree, {
@@ -63,8 +63,10 @@ it.each(["click", "dblclick", "Enter", "Ctrl+D"])(
       global: { stubs: { Tip: { template: "<div><slot /></div>" } } },
     });
     const row = wrapper.findAll('[role="treeitem"][data-path="merge.txt"]')[0]!;
-    if (entry === "click" || entry === "dblclick") {
-      await row.trigger(entry);
+    if (entry === "dblclick") {
+      await row.trigger("click");
+      expect(m.openFileDiff).not.toHaveBeenCalled();
+      await row.trigger("dblclick");
     } else if (entry === "Enter") {
       await row.trigger("click", { ctrlKey: true });
       await wrapper.get('[role="tree"]').trigger("keydown", { key: "Enter" });

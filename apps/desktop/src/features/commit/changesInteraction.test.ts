@@ -100,7 +100,8 @@ describe("Changes selection ownership", () => {
       expect(store.selectedPaths).toEqual(["a.txt"]);
       expect(store.selectedSection).toBe("staged");
       // Multi-selection does not repeatedly replace the visible Diff.
-      expect(wrapper.emitted("openDiff")).toEqual([["a.txt", "staged"]]);
+      expect(wrapper.emitted("openDiff")).toBeUndefined();
+      expect(wrapper.emitted("followPreview")).toEqual([["a.txt", "staged"]]);
     },
   );
 

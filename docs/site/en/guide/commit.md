@@ -14,7 +14,7 @@ Use the gear in the Commit panel to set the author (`Name <email>`), author date
 
 **Run Commit Checks** checks whitespace in the exact candidate without making a commit or running hooks. Enable the pre-commit whitespace check to apply it automatically. OpenIDEA's language services, formatters, Ruff integration, and IDE test-run configurations are not included.
 
-Clicking a file **selects** it for a diff or context-menu operation. A **checkbox** controls the file scope of a changelist-mode commit. **Stage** writes content to Git's index. These are separate states.
+Clicking a file **selects** it without opening a new editor. An active Commit diff preview follows the selection. In the eye menu, choose **Show on Double-Click → Follow the Interface, Diff, or Source**. By default, activation in the Commit tool window opens a diff; Enter follows the same preference as double-click. The explicit **Show Diff** command always opens a diff. A **checkbox** controls the file scope of a changelist-mode commit. **Stage** writes content to Git's index. These are separate states.
 
 In Staging mode, press `F4` on a **Staged** row or right-click it and choose **Show Staged Version**. The separate **(Staged)** editor saves only to the Git index (`Ctrl+S` / `⌘+S`). **Show Local Version** opens the worktree copy, and **Compare** opens the comparison with HEAD or the local copy. If another Git action changes the staged version, saving is rejected and the draft stays open; review it before choosing **Reload Staged Version**. This editor supports regular UTF-8 text with native Git.
 

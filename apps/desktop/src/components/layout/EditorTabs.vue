@@ -52,6 +52,7 @@ type EditorTab = {
   id: string;
   title: string;
   dirty: boolean;
+  preview: boolean;
   source: object;
 };
 type CloseScope = "current" | "others" | "right" | "all";
@@ -63,13 +64,14 @@ const sameTab = (a: EditorTab, b: EditorTab) =>
   a.kind === b.kind && a.id === b.id && a.source === b.source;
 const tabEntries = (
   kind: EditorKind,
-  items: { id: string; title: string; dirty?: boolean }[] = [],
+  items: { id: string; title: string; dirty?: boolean; commitPreview?: boolean }[] = [],
   isDirty?: (id: string) => boolean,
 ): EditorTab[] =>
   items.map((source) => ({
     kind,
     id: source.id,
     title: source.title,
+    preview: !!source.commitPreview,
     dirty: isDirty ? isDirty(source.id) : !!source.dirty,
     source,
   }));
@@ -220,6 +222,7 @@ function showWorkspace() {
         :key="tabKey(tab)"
         :tab-key="tabKey(tab)"
         :title="tab.title"
+        :preview="tab.preview"
         :file-name="tab.kind === 'file' ? tab.title : undefined"
         :dirty="tab.dirty"
         :active="isActive(tab)"

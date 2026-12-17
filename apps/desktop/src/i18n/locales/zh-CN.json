@@ -993,6 +993,10 @@
     "cannotRemoveLocked": "请先解锁再移除"
   },
   "commitTw": {
+    "showOnDoubleClick": "双击时显示",
+    "followInterface": "跟随界面",
+    "openActivationDiff": "差异",
+    "openActivationSource": "源码",
     "previewDiff": "预览差异",
     "selectOpenedFile": "定位已打开的文件",
     "selectFileToPreview": "选择文件以预览差异",

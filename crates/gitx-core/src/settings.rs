@@ -147,6 +147,9 @@ pub struct GitSettings {
     pub changes_list_mode: ChangesListMode,
     #[serde(default)]
     pub commit_message: CommitMessageSettings,
+    /// None follows the commit interface; true opens Diff, false opens Source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub double_click_opens_diff: Option<bool>,
     /// Log Changed Files pane: directory tree or flat paths (independent of Changes).
     #[serde(default)]
     pub log_changed_files_list_mode: ChangesListMode,
@@ -196,6 +199,7 @@ impl Default for GitSettings {
             log_list_mode: LogListMode::Flat,
             changes_list_mode: ChangesListMode::Tree,
             commit_message: CommitMessageSettings::default(),
+            double_click_opens_diff: None,
             log_changed_files_list_mode: ChangesListMode::Tree,
         }
     }
@@ -290,6 +294,25 @@ mod file_tree_settings_tests {
         assert_eq!(message["limitBody"], true);
         assert_eq!(message["wrapAtMargin"], true);
         assert_eq!(message["showRightMargin"], true);
+    }
+
+    #[test]
+    fn commit_activation_preferences_round_trip_and_omit_the_default() {
+        for value in [None, Some(false), Some(true)] {
+            let git = GitSettings {
+                double_click_opens_diff: value,
+                ..GitSettings::default()
+            };
+            let saved = serde_json::to_value(git).unwrap();
+            assert_eq!(
+                saved
+                    .get("doubleClickOpensDiff")
+                    .and_then(|value| value.as_bool()),
+                value
+            );
+            let loaded = serde_json::from_value::<GitSettings>(saved).unwrap();
+            assert_eq!(loaded.double_click_opens_diff, value);
+        }
     }
 
     #[test]

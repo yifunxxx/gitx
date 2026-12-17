@@ -39,10 +39,14 @@ export function changeComparison(
   return { left: "index", right: "worktree" };
 }
 
-export function openChangeDiff(path: string, section: ChangesSection) {
+export function openChangeDiff(path: string, section: ChangesSection, commitPreview = false) {
   const { left, right, leftPath } = changeComparison(path, section);
   const diffs = useDiffStore();
-  return leftPath
-    ? diffs.openFileDiff(path, left, right, { leftPath })
+  const options = {
+    ...(leftPath ? { leftPath } : {}),
+    ...(commitPreview ? { commitPreview: true } : {}),
+  };
+  return leftPath || commitPreview
+    ? diffs.openFileDiff(path, left, right, options)
     : diffs.openFileDiff(path, left, right);
 }

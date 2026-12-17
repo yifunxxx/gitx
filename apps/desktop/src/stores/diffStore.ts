@@ -28,6 +28,7 @@ export type DiffTab = {
   ignoreWhitespace: IgnoreWhitespace;
   collapseUnchanged: boolean;
   kind: "file" | "combined" | "compare";
+  commitPreview?: boolean;
   /** Changes only when this tab receives different content. */
   contentVersion?: number;
 };
@@ -147,15 +148,19 @@ export const useDiffStore = defineStore("diff", () => {
     filePath: string,
     left: DiffSide = "index",
     right: DiffSide = "worktree",
-    opts?: { force?: boolean; leftPath?: string },
+    opts?: { force?: boolean; leftPath?: string; commitPreview?: boolean },
   ) {
     const workspace = useWorkspaceStore();
     if (!workspace.repoPath || !workspace.repoId) return;
 
     const leftPath = opts?.leftPath && opts.leftPath !== filePath ? opts.leftPath : undefined;
-    const id = leftPath
+    const fileId = leftPath
       ? `file:${JSON.stringify([left, right, filePath, leftPath])}`
       : `${left}:${right}:${filePath}`;
+    // An explicit Diff owns a durable tab. The Commit preview is replaceable,
+    // and cannot recycle or close an explicit tab for the same path and sides.
+    const id = opts?.commitPreview ? `commit-preview:${fileId}` : fileId;
+    const previousPreview = opts?.commitPreview ? tabs.value.find((entry) => entry.commitPreview) : undefined;
     const tab = ensureTab({
       id,
       path: filePath,
@@ -169,7 +174,9 @@ export const useDiffStore = defineStore("diff", () => {
       ignoreWhitespace: "none",
       collapseUnchanged: true,
       kind: "file",
+      ...(opts?.commitPreview ? { commitPreview: true } : {}),
     });
+    if (previousPreview && previousPreview.id !== id) closeTab(previousPreview.id);
     const refresh = !!opts?.force || staleTabs.has(id);
     const pending = refresh ? undefined : pendingReads.get(id);
     // This entry point owns the read; activation must not also start one.

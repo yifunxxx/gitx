@@ -57,6 +57,7 @@ import { openDialog } from "@/composables/useDialog";
 import StopTrackingDialog from "@/features/commit/StopTrackingDialog.vue";
 import RollbackChangesDialog from "@/features/commit/RollbackChangesDialog.vue";
 import CommitFilesDialog from "@/features/commit/CommitFilesDialog.vue";
+import CommitDoubleClickMenu from "@/features/commit/CommitDoubleClickMenu.vue";
 import MoveToChangelistDialog from "@/features/commit/MoveToChangelistDialog.vue";
 import { formatErrorMessage } from "@/lib/errors";
 import { commands } from "@/lib/backend/bindings";
@@ -214,7 +215,18 @@ function resizeCommitPanel(payload: { event?: Event; panes: { size: number }[] }
 const changesViewTrigger = ref<{ $el: HTMLButtonElement } | null>(null);
 const changesViewAnchor = ref<{ x: number; y: number } | null>(null);
 const groupByDirectory = computed(() => settings.settings?.git?.changesListMode !== "flat");
+const doubleClickOpensDiff = computed(() => settings.settings?.git?.doubleClickOpensDiff ?? null);
 const changingView = ref(false);
+async function saveActivationPreference(value: boolean | null) {
+  changesViewAnchor.value = null;
+  try {
+    await settings.save((current) => ({
+      ...current, git: { ...current.git, doubleClickOpensDiff: value },
+    }));
+  } catch (error) {
+    toast({ title: t("settings.saveFailed"), description: formatErrorMessage(error), tone: "error" });
+  }
+}
 function toggleChangesView() {
   const rect = changesViewTrigger.value?.$el.getBoundingClientRect();
   changesViewAnchor.value =
@@ -349,8 +361,19 @@ watch(
   },
 );
 
-function openDiff(path: string, section: ChangesSection) {
-  void openChangeDiff(path, section);
+function activateChange(path: string, section: ChangesSection) {
+  // The docked, floating and tool-window presentations are all non-modal.
+  // The separate Commit Files dialog keeps its own explicit Diff behavior.
+  if (section === "ignored" || (section !== "conflicts" && doubleClickOpensDiff.value === false))
+    void openFile(path, section);
+  else
+    void openChangeDiff(path, section, true);
+}
+
+function followCommitPreview(path: string, section: ChangesSection) {
+  if (showDiffPreview.value || section === "ignored" || layout.activeEditorKind !== "diff") return;
+  if (diffs.tabs.find((tab) => tab.id === diffs.activeId)?.commitPreview)
+    void openChangeDiff(path, section, true);
 }
 
 function canOpenChangeSource(path: string, section: ChangesSection) {
@@ -1029,7 +1052,7 @@ async function runCtx(action: string) {
               :anchor-x="changesViewAnchor?.x ?? 0"
               :anchor-y="changesViewAnchor?.y ?? 0"
               :width="224"
-              :estimated-height="135"
+              :estimated-height="163"
               :label="t('log.viewOptions')"
               prefer-below
               :resolve-return-focus="() => changesViewTrigger?.$el ?? null"
@@ -1074,6 +1097,8 @@ async function runCtx(action: string) {
                 /></span>
                 {{ t("settings.fields.showIgnoredFiles") }}
               </button>
+              <div role="separator" />
+              <CommitDoubleClickMenu :value="doubleClickOpensDiff" @select="saveActivationPreference" />
             </ContextMenuSurface>
             <Tip :text="t('commitTw.previewDiff')">
               <Button
@@ -1196,7 +1221,8 @@ async function runCtx(action: string) {
                         <ChangesTree
                           ref="changeTree"
                           :preview-diff="showDiffPreview"
-                          @open-diff="openDiff"
+                          @open-diff="activateChange"
+                          @follow-preview="followCommitPreview"
                           @open-file="openFile"
                           @context="onContext"
                         />
