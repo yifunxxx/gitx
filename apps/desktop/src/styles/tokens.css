@@ -31,6 +31,8 @@
   --selection: 37 99 235 / 0.38;
   --selection-foreground: 10 10 10;
   --hover-surface: 0 0 0 / 0.08;
+  --scrollbar-thumb: 0 0 0 / 0.2;
+  --scrollbar-thumb-hover: 0 0 0 / 0.5;
 
   /* Lightweight editor syntax, paragraph & search highlights (light) */
   --cm-tok-comment: #6a737d;
@@ -103,6 +105,8 @@
   --selection: 96 165 250 / 0.55;
   --selection-foreground: 248 250 252;
   --hover-surface: 255 255 255 / 0.12;
+  --scrollbar-thumb: 255 255 255 / 0.2;
+  --scrollbar-thumb-hover: 255 255 255 / 0.35;
 
   /* Lightweight editor syntax, paragraph & search highlights (dark) */
   --cm-tok-comment: #8b949e;

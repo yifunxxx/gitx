@@ -97,10 +97,8 @@ html[data-theme="liquid-glass"] aside.glass-chrome { width: 36px; }
 html[data-theme="liquid-glass"] .glass-workspace {
   margin: 0 8px 4px 0;
   overflow: hidden;
-  border: 1px solid rgb(var(--glass-rim));
   border-radius: var(--dbx-radius-lg);
   background: rgb(var(--dbx-content));
-  box-shadow: 0 8px 28px -14px rgb(var(--glass-shadow));
 }
 html[data-theme="liquid-glass"] [data-gitx-glass] {
   isolation: isolate;
