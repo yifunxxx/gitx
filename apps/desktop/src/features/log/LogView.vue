@@ -1546,6 +1546,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   :key="source.id"
                   :files="source.files"
                   :mode="changedFilesListMode"
+                  vcs-style
                   :selected-path="selectedFile?.path"
                   @select="(file) => selectFile(source, file)"
                   :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"

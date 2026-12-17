@@ -2,6 +2,8 @@
 
 ## Browse Log
 
+Changed Files compacts single-child directory chains and shows change counts beside folders. Flat mode shows file names and parent paths separately; renames also show their origin.
+
 Click the **Git** tool icon, then select **Log**. Graph lines show parent relationships; rows show messages, authors, dates, and branch/tag labels. Select a commit to read its full message, parents, and Changed Files. Open a changed file to inspect that commit's diff.
 
 **Go to hash / branch / tag** adds a task while resolving the target and reading its history window. Once found, the target is selected and scrolled into view while its details load independently. Slow or failed details do not block navigation; retry a failed read in the details area. The same applies when the left arrow key jumps to a parent that has not been loaded yet.

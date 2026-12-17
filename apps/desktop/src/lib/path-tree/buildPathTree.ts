@@ -43,7 +43,7 @@ function compareNodes<T extends PathTreeFileMeta>(a: PathTreeNode<T>, b: PathTre
  * Build a directory tree from flat file paths (Map insert + iterative materialize).
  * Paths ending with `/` become selectable folder leaves (unversioned dirs).
  */
-export function buildPathTree<T extends PathTreeFileMeta>(files: T[]): PathTreeNode<T>[] {
+export function buildPathTree<T extends PathTreeFileMeta>(files: T[], compact = false): PathTreeNode<T>[] {
   const root: FolderAcc<T> = { children: new Map() };
 
   for (const file of files) {
@@ -76,17 +76,29 @@ export function buildPathTree<T extends PathTreeFileMeta>(files: T[]): PathTreeN
     const { folder, nodes, id, depth } = frames.pop()!;
     for (const [name, child] of folder.children ?? []) {
       if (child.children?.size) {
-        const childId = id ? `${id}/${name}` : name;
+        let end = child;
+        let label = name;
+        if (compact) {
+          const segments = [name];
+          while (!end.directory && end.children?.size === 1) {
+            const [segment, next] = end.children.entries().next().value!;
+            if (next.file || !next.children?.size) break;
+            segments.push(segment);
+            end = next;
+          }
+          label = segments.join("/");
+        }
+        const childId = id ? `${id}/${label}` : label;
         const children: PathTreeNode<T>[] = [];
         nodes.push({
           id: childId,
-          name,
+          name: label,
           kind: "folder",
           depth,
           children,
-          file: child.directory,
+          file: end.directory,
         });
-        frames.push({ folder: child, nodes: children, id: childId, depth: depth + 1 });
+        frames.push({ folder: end, nodes: children, id: childId, depth: depth + 1 });
       } else if (child.directory) {
         nodes.push({
           id: child.directory.path,
@@ -115,6 +127,20 @@ export function buildPathTree<T extends PathTreeFileMeta>(files: T[]): PathTreeN
   }
 
   return roots;
+}
+
+/** Path text for list mode and renames; the path keys themselves stay unchanged. */
+export function splitDisplayPath(path: string) {
+  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  const base = normalized.lastIndexOf("/") + 1;
+  return { name: normalized.slice(base), parent: normalized.slice(0, Math.max(0, base - 1)) };
+}
+
+export function renameOrigin(path: string, original: string) {
+  const from = splitDisplayPath(original);
+  return from.parent === splitDisplayPath(path).parent
+    ? from.name
+    : original.replace(/\\/g, "/");
 }
 
 export type FlatTreeRow<T extends PathTreeFileMeta = PathTreeFileMeta> = {

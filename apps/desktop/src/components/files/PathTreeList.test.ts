@@ -172,3 +172,22 @@ it.each(["tree", "flat"] as const)("identifies both paths of a move in %s mode",
     wrapper.unmount();
   }
 });
+
+it("shows compact folder counts and keeps basename, parent and rename origin distinct in Log", async () => {
+  const files = [{ path: "src/nested/current.ts", origPath: "old/place.ts" }];
+  const wrapper = mount(PathTreeList, { props: { files, vcsStyle: true } });
+  try {
+    const folder = wrapper.get('[data-path-tree-key="folder:src/nested"]');
+    expect(folder.text()).toContain("src/nested");
+    expect(folder.text()).toContain("commitTw.pathCount");
+    await wrapper.setProps({ mode: "flat" });
+    const row = wrapper.get('[data-path-tree-file="src/nested/current.ts"]');
+    expect(row.get('.text-foreground').text()).toBe("current.ts");
+    expect(row.text()).toContain("src/nested");
+    expect(row.text()).toContain("pathTree.renameFrom");
+    await row.trigger("dblclick");
+    expect(wrapper.emitted("open")).toEqual([[files[0]]]);
+  } finally {
+    wrapper.unmount();
+  }
+});

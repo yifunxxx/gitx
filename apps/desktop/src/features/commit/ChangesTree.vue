@@ -10,6 +10,7 @@ import {
   type PathTreeFileMeta,
   type PathTreeNode,
 } from "@/lib/path-tree/buildPathTree";
+import { renameOrigin } from "@/lib/path-tree/buildPathTree";
 import FileTypeIcon from "@/components/files/FileTypeIcon.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import IndeterminateCheckbox from "@/components/common/IndeterminateCheckbox.vue";
@@ -594,7 +595,7 @@ function labelFor(row: FileRow) {
   const { node } = row;
   const file = node.file?.change;
   if (file?.origPath) {
-    const from = file.origPath.replace(/\\/g, "/").split("/").pop();
+    const from = renameOrigin(file.path, file.origPath);
     return `${from} → ${node.name}`;
   }
   return node.name;
@@ -685,7 +686,7 @@ function labelFor(row: FileRow) {
               @change="toggleCheck(row)"
             />
             <span class="truncate" :class="row.active ? 'font-semibold' : 'font-medium'">{{ row.label }}</span>
-            <span aria-hidden="true" class="shrink-0 text-[11px] text-muted-foreground">{{ t('commitTw.pathCount', row.count) }}</span>
+            <span aria-hidden="true" class="shrink-0 text-muted-foreground">{{ t('commitTw.pathCount', row.count) }}</span>
           </template>
           <template v-else>
             <IndeterminateCheckbox
@@ -698,15 +699,18 @@ function labelFor(row: FileRow) {
               @mousedown.prevent
               @change="toggleCheck(row)"
             />
-            <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" />
+            <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" class="!size-4" />
             <span
               class="min-w-0 truncate"
               :title="row.node.id"
               :class="row.node.file ? statusClass(row.node.file.change.kind) : 'text-foreground'"
             >
-              {{ labelFor(row) }}
+              {{ row.compactLabel ?? row.node.name }}
             </span>
-            <span v-if="row.count !== undefined" aria-hidden="true" class="shrink-0 text-[11px] text-muted-foreground">
+            <span v-if="row.node.file?.change.origPath" class="min-w-0 truncate text-muted-foreground">
+              {{ t('pathTree.renameFrom', { path: renameOrigin(row.node.file.change.path, row.node.file.change.origPath) }) }}
+            </span>
+            <span v-if="row.count !== undefined" aria-hidden="true" class="shrink-0 text-muted-foreground">
               {{ t('commitTw.pathCount', row.count) }}
             </span>
             <span

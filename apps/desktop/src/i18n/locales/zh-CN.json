@@ -114,6 +114,7 @@
     "noResults": "未找到匹配结果"
   },
   "pathTree": {
+    "renameFrom": "来自 {path}",
     "collapse": "折叠 {name}",
     "expand": "展开 {name}"
   },

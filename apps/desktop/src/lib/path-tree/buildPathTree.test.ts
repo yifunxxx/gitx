@@ -183,3 +183,23 @@ describe("buildPathTree", () => {
     },
   );
 });
+
+it("compacts only folder-only chains and preserves explicit entries and replacements", () => {
+  const tree = buildPathTree([
+    { path: "src/main/nested/file.ts" },
+    { path: "src/main/nested/replace" },
+    { path: "src/main/nested/replace/child.txt" },
+    { path: "vendor/deps/", directoryLeaf: true },
+    { path: "vendor/deps/bin/exe" },
+  ], true);
+  expect(flattenPathTree(tree, new Map()).map(({ node }) => [node.name, node.depth, node.file?.path])).toEqual([
+    ["src/main/nested", 0, undefined],
+    ["replace", 1, undefined],
+    ["child.txt", 2, "src/main/nested/replace/child.txt"],
+    ["file.ts", 1, "src/main/nested/file.ts"],
+    ["replace", 1, "src/main/nested/replace"],
+    ["vendor/deps", 0, "vendor/deps/"],
+    ["bin", 1, undefined],
+    ["exe", 2, "vendor/deps/bin/exe"],
+  ]);
+});

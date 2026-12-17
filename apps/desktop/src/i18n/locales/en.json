@@ -114,6 +114,7 @@
     "noResults": "No matching results"
   },
   "pathTree": {
+    "renameFrom": "from {path}",
     "collapse": "Collapse {name}",
     "expand": "Expand {name}"
   },

@@ -4,6 +4,8 @@ import { ChevronDown, ChevronRight } from "@lucide/vue";
 import {
   buildPathTree,
   flattenPathTree,
+  renameOrigin,
+  splitDisplayPath,
   type FlatTreeRow,
   type PathTreeFileMeta,
   type PathTreeNode,
@@ -22,6 +24,7 @@ const props = withDefaults(
     mode?: "tree" | "flat";
     /** Status/color class for a file row. */
     statusClass?: (file: T) => string;
+    vcsStyle?: boolean;
     selectedPath?: string | null;
     emptyText?: string;
   }>(),
@@ -57,13 +60,28 @@ const focused = ref(false);
 /** Explicit expand/collapse overrides; default = expanded. */
 const expanded = ref<Map<string, boolean>>(new Map());
 
-const tree = computed(() => (props.mode === "flat" ? [] : buildPathTree(props.files)));
+const tree = computed(() => (props.mode === "flat" ? [] : buildPathTree(props.files, props.vcsStyle)));
+const fileCounts = computed(() => {
+  const counts = new Map<string, number>();
+  if (!props.vcsStyle) return counts;
+  const nodes = tree.value.slice();
+  for (const node of nodes) if (node.children) for (const child of node.children) nodes.push(child);
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const node = nodes[i]!;
+    if (node.children) {
+      let count = node.file ? 1 : 0;
+      for (const child of node.children) count += counts.get(nodeKey(child)) ?? 1;
+      counts.set(nodeKey(node), count);
+    }
+  }
+  return counts;
+});
 const rows = computed((): FlatTreeRow<T>[] => {
   if (props.mode === "flat") {
     return [...props.files]
       .sort((a, b) => a.path.localeCompare(b.path))
       .map((file) => {
-        const name = file.path.replace(/\\/g, "/");
+        const name = props.vcsStyle ? splitDisplayPath(file.path).name : file.path.replace(/\\/g, "/");
         const node: PathTreeNode<T> = {
           id: file.path,
           name,
@@ -394,14 +412,17 @@ function labelFor(node: PathTreeNode<T>, fullPaths = false) {
           :aria-expanded="row.node.children?.length ? row.expanded : undefined"
           :aria-selected="row.node.file ? row.node.file.path === selectedPath : undefined"
           :aria-label="labelFor(row.node)"
-          class="flex h-[22px] cursor-pointer select-none items-center gap-0.5 pr-2 hover:bg-accent/50 focus-visible:outline focus-visible:outline-ring"
+          class="flex h-[22px] cursor-pointer select-none items-center pr-2 focus-visible:outline focus-visible:outline-ring"
           :class="[
-            selectedPath && row.node.file?.path === selectedPath ? 'bg-accent' : '',
+            vcsStyle ? 'mx-1 gap-1 rounded-md' : 'gap-0.5',
+            selectedPath && row.node.file?.path === selectedPath
+              ? (vcsStyle ? 'bg-selection text-selection-foreground' : 'bg-accent')
+              : (vcsStyle ? 'hover:bg-hover-surface' : 'hover:bg-accent/50'),
             focused && row.key === activeKey
               ? 'outline outline-1 -outline-offset-1 outline-ring'
               : '',
           ]"
-          :style="{ paddingLeft: `${8 + row.node.depth * 12}px` }"
+          :style="{ paddingLeft: `${(vcsStyle ? 6 : 8) + row.node.depth * (vcsStyle ? 14 : 12)}px` }"
           tabindex="-1"
           :data-path-tree-key="row.key"
           :data-path-tree-index="row.index"
@@ -426,13 +447,23 @@ function labelFor(node: PathTreeNode<T>, fullPaths = false) {
             <ChevronRight v-else class="h-3 w-3" />
           </button>
           <span v-else class="inline-block h-4 w-4 shrink-0" />
-          <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" />
+          <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" :class="vcsStyle ? '!size-4' : undefined" />
           <span
             class="min-w-0 truncate"
             :title="labelFor(row.node, true)"
             :class="row.node.file ? statusClass(row.node.file) : 'text-foreground'"
           >
-            {{ labelFor(row.node) }}
+            {{ vcsStyle ? row.node.name : labelFor(row.node) }}
+          </span>
+          <span
+            v-if="vcsStyle && mode === 'flat' && row.node.file && splitDisplayPath(row.node.file.path).parent"
+            class="min-w-0 truncate text-muted-foreground"
+          >{{ splitDisplayPath(row.node.file.path).parent }}</span>
+          <span v-if="vcsStyle && row.node.file?.origPath" class="min-w-0 truncate text-muted-foreground">
+            {{ t('pathTree.renameFrom', { path: renameOrigin(row.node.file.path, row.node.file.origPath) }) }}
+          </span>
+          <span v-if="fileCounts.has(row.key)" class="shrink-0 text-muted-foreground">
+            {{ t('commitTw.pathCount', fileCounts.get(row.key)!) }}
           </span>
         </div>
       </template>
