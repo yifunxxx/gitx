@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
-import { ChevronDown, Upload, History, Search, Settings } from "@lucide/vue";
+import { ChevronDown, History, Search, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useChangesStore } from "@/stores/changesStore";
@@ -454,10 +454,10 @@ async function submit(push = false) {
         {{ t("commit.reformatBody") }}
       </button>
     </div>
-    <div class="commit-actions flex min-w-0 shrink-0 items-center gap-1.5 px-2 py-2" data-commit-actions>
+    <div class="commit-actions flex min-w-0 shrink-0 flex-wrap items-center gap-1.5" data-commit-actions>
       <button
         type="button"
-        class="inline-flex h-7 min-w-min items-center justify-center rounded bg-[#2f64ce] px-2 text-center text-xs leading-none font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
+        class="inline-flex h-7 min-w-min shrink-0 items-center justify-center rounded bg-[#2f64ce] px-2 text-center text-xs leading-none font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
         :disabled="submitDisabled"
         :title="submitLabel"
         @click="submit()"
@@ -467,16 +467,14 @@ async function submit(push = false) {
       <Button
         size="sm"
         variant="outline"
-        class="commit-push h-7 min-w-0 border-border bg-background px-2 text-xs transition-colors hover:bg-accent"
-        :class="{ 'commit-push-extended': commit.amend || commitsAll }"
+        class="commit-push h-auto min-h-7 min-w-0 border-border bg-background px-2.5 py-1 text-xs leading-[1.3] transition-colors hover:bg-accent"
         data-commit-push
         :disabled="submitDisabled"
         :aria-label="pushLabel"
         :title="pushLabel"
         @click="submit(true)"
       >
-        <Upload class="commit-push-icon size-4" aria-hidden="true" />
-        <span class="commit-push-label min-w-0 truncate">{{ pushLabel }}</span>
+        <span class="min-w-0">{{ pushLabel }}</span>
       </Button>
       <PopoverRoot v-model:open="optionsOpen">
         <PopoverTrigger as-child>
@@ -564,36 +562,13 @@ async function submit(push = false) {
 
 <style scoped>
 .commit-actions {
-  container-type: inline-size;
+  padding: 8px 6px 10px 10px;
 }
 .commit-push {
-  flex: var(--commit-push-flex, 0 1 auto);
-  width: var(--commit-push-width, auto);
-  padding-inline: var(--commit-push-padding, 8px);
+  flex: 0 1 auto;
 }
-.commit-push-icon {
-  display: var(--commit-push-icon, none);
-}
-.commit-push-label {
-  display: var(--commit-push-label, block);
-}
-/* Keep a single 28px row. Longer Amend/Commit All labels need more room. */
-@container (max-width: 214px) {
-  .commit-push {
-    --commit-push-flex: none;
-    --commit-push-width: 28px;
-    --commit-push-padding: 0;
-    --commit-push-icon: block;
-    --commit-push-label: none;
-  }
-}
-@container (max-width: 256px) {
-  .commit-push-extended {
-    --commit-push-flex: none;
-    --commit-push-width: 28px;
-    --commit-push-padding: 0;
-    --commit-push-icon: block;
-    --commit-push-label: none;
-  }
+.commit-push > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>

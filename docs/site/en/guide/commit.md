@@ -50,7 +50,7 @@ The message editor warns if the subject exceeds 72 characters or runs directly i
 
 The history icon above the message restores a previous message from the current repository. Press `Ctrl+Enter` to commit, or `Ctrl+Alt+Enter` to commit and open Push (use `⌘` instead of `Ctrl` on macOS). The status legend counts included files by change type, not by the highlighted rows.
 
-**Commit and Push** connects the commit entry point to the Push dialog. You still need to inspect the push destination. A refresh warning after a successful commit does not mean the commit failed; check Log before retrying.
+**Commit and Push** connects the commit entry point to the Push dialog. In a narrow panel, the buttons can wrap while keeping their text labels. You still need to inspect the push destination. A refresh warning after a successful commit does not mean the commit failed; check Log before retrying.
 
 ## Organize work with changelists
 
