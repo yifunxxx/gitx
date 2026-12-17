@@ -81,7 +81,7 @@ it.each(["navigation", "selection"])("closes on %s and ignores a queued click", 
 });
 
 it.each(["textarea", "input", "readonly", "password", "editable", "plaintext", "inherited"])(
-  "leaves a %s text control to its native editing menu instead of Git actions",
+  "offers editing commands for a %s text control instead of Git actions",
   async (kind) => {
     const control = document.createElement(
       kind === "textarea" || kind === "readonly"
@@ -107,13 +107,14 @@ it.each(["textarea", "input", "readonly", "password", "editable", "plaintext", "
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     target.dispatchEvent(event);
     await flushPromises();
-    expect(event.defaultPrevented).toBe(false);
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.querySelectorAll('[data-edit-command]')).toHaveLength(4);
+    expect(document.querySelector('[data-edit-command="copy"]:disabled')).not.toBeNull();
     expect(mocks.run).not.toHaveBeenCalled();
   },
 );
 
-it("preserves text input routing outside the Changes surface and closes an old menu", async () => {
+it("replaces an old Git menu with the editing menu outside Changes", async () => {
   await openMenu();
   const input = document.createElement("input");
   document.body.append(input);
@@ -121,8 +122,9 @@ it("preserves text input routing outside the Changes surface and closes an old m
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     input.dispatchEvent(event);
     await flushPromises();
-    expect(event.defaultPrevented).toBe(false);
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.querySelectorAll('[data-edit-command]')).toHaveLength(4);
+    expect(document.querySelector('[data-edit-command="copy"]:disabled')).not.toBeNull();
   } finally {
     input.remove();
   }
