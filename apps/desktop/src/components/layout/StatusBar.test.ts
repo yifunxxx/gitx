@@ -41,7 +41,10 @@ it("opens and closes the jobs popup from the process indicator", async () => {
   jobs.started({ id: "1", title: "Busy" });
   const wrapper = mount(StatusBar);
   const button = wrapper.get('button[aria-label="status.jobsTitle"]');
-  expect(button.text()).toContain("Busy");
+  expect(button.attributes("title")).toContain("Busy");
+  expect(wrapper.findAll("footer button").at(-1)?.element).toBe(button.element);
+  expect(button.text()).toBe("");
+  expect(button.find("svg").exists()).toBe(true);
   await button.trigger("click");
   expect(jobs.popupOpen).toBe(true);
   await button.trigger("click");
@@ -55,15 +58,15 @@ it("shows the actual operation, concurrent count and returns to idle", async () 
   const second = jobs.begin("Committing", "C:/other");
   await wrapper.vm.$nextTick();
   const button = wrapper.get('button[aria-label="status.jobsTitle"]');
-  expect(button.text()).toContain("Checking out · feature");
-  expect(button.text()).toContain("(2)");
+  expect(wrapper.get('[role="status"]').text()).toContain("Checking out · feature");
+  expect(button.get("[data-job-count]").text()).toBe("2");
   expect(button.attributes("title")).toContain("C:/other");
   jobs.finished(first);
   await wrapper.vm.$nextTick();
-  expect(button.text()).toContain("Committing");
+  expect(wrapper.get('[role="status"]').text()).toContain("Committing");
   jobs.finished(second);
   await wrapper.vm.$nextTick();
-  expect(button.text()).toContain("status.idle");
+  expect(wrapper.get('[role="status"]').text()).toContain("status.idle");
 });
 
 it("shows cancellation in the status indicator until completion", async () => {
@@ -73,13 +76,13 @@ it("shows cancellation in the status indicator until completion", async () => {
   await jobs.cancel("native");
   await wrapper.vm.$nextTick();
   const button = wrapper.get('button[aria-label="status.jobsTitle"]');
-  expect(button.text()).toContain("Auto Fetch · status.jobCancelling");
+  expect(wrapper.get('[role="status"]').text()).toContain("Auto Fetch · status.jobCancelling");
   expect(button.attributes("title")).toContain("status.jobCancelling");
   expect(button.find("svg").exists()).toBe(true);
   jobs.finished("native");
   await wrapper.vm.$nextTick();
-  expect(button.text()).toContain("status.idle");
-  expect(button.find("svg").exists()).toBe(false);
+  expect(wrapper.get('[role="status"]').text()).toContain("status.idle");
+  expect(button.find("svg").exists()).toBe(true);
 });
 
 it("distinguishes checking and unavailable process status from idle", async () => {
@@ -93,17 +96,17 @@ it("distinguishes checking and unavailable process status from idle", async () =
   const wrapper = mount(StatusBar);
   const button = wrapper.get('button[aria-label="status.jobsTitle"]');
   await button.trigger("click");
-  expect(button.text()).toContain("status.jobsLoading");
-  expect(button.text()).not.toContain("status.idle");
+  expect(wrapper.get('[role="status"]').text()).toContain("status.jobsLoading");
+  expect(wrapper.get('[role="status"]').text()).not.toContain("status.idle");
   reject(new Error("queue unavailable"));
   await flushPromises();
-  expect(button.text()).toContain("status.jobsUnavailable");
+  expect(wrapper.get('[role="status"]').text()).toContain("status.jobsUnavailable");
   expect(button.attributes("title")).toContain("queue unavailable");
-  expect(button.find('[role="img"]').exists()).toBe(true);
+  expect(button.find("svg.text-destructive, [data-job-refresh-error]").exists()).toBe(true);
   await jobs.refresh();
   await flushPromises();
-  expect(button.text()).toContain("status.idle");
-  expect(button.find('[role="img"]').exists()).toBe(false);
+  expect(wrapper.get('[role="status"]').text()).toContain("status.idle");
+  expect(button.find("svg.text-destructive, [data-job-refresh-error]").exists()).toBe(false);
 });
 
 it("retains the running task title and indicates a failed queue refresh alongside it", async () => {
@@ -114,13 +117,13 @@ it("retains the running task title and indicates a failed queue refresh alongsid
   await expect(jobs.refresh()).rejects.toThrow("queue unavailable");
   await flushPromises();
   const button = wrapper.get('button[aria-label="status.jobsTitle"]');
-  expect(button.text()).toContain("Known operation");
-  expect(button.find('[role="img"]').exists()).toBe(true);
+  expect(wrapper.get('[role="status"]').text()).toContain("Known operation");
+  expect(button.find("svg.text-destructive, [data-job-refresh-error]").exists()).toBe(true);
   expect(button.attributes("title")).toContain("queue unavailable");
   jobs.finished("known");
   await flushPromises();
-  expect(button.text()).toContain("status.jobsUnavailable");
-  expect(button.text()).not.toContain("status.idle");
+  expect(wrapper.get('[role="status"]').text()).toContain("status.jobsUnavailable");
+  expect(wrapper.get('[role="status"]').text()).not.toContain("status.idle");
 });
 
 

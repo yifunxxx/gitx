@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, GitBranch, LoaderCircle, CircleAlert } from "@lucide/vue";
+import { Bell, GitBranch, LoaderCircle, CircleAlert, ListTodo } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useJobsStore, type JobUi } from "@/stores/jobsStore";
@@ -58,9 +58,12 @@ const busyText = computed(() =>
         : t("status.idle"),
 );
 const jobsTitle = computed(() => {
-  const titles = jobs.running.map(
-    (job) => jobTitle(job) + (job.message ? ` — ${job.message}` : ""),
-  );
+  const titles = jobs.running.map((job, index) => {
+    const percent = index === 0 && primaryPercent.value !== null
+      ? ` · ${t("status.jobPercent", { percent: primaryPercent.value })}`
+      : "";
+    return jobTitle(job) + percent + (job.message ? ` — ${job.message}` : "");
+  });
   if (jobs.refreshError) titles.push(`${t("status.jobsRefreshFailed")} ${jobs.refreshError}`);
   if (jobs.refreshing) titles.push(t("status.jobsLoading"));
   return titles.join("\n") || busyText.value;
@@ -89,33 +92,6 @@ function toggleJobsPopup(event: MouseEvent) {
   >
     <button
       type="button"
-      class="flex min-w-0 max-w-[45%] items-center gap-1.5 rounded px-1 hover:bg-accent/60 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-      :aria-expanded="jobs.popupOpen"
-      aria-haspopup="dialog"
-      :aria-label="t('status.jobsTitle')"
-      :title="jobsTitle"
-      @click="toggleJobsPopup"
-    >
-      <LoaderCircle
-        v-if="jobs.count || jobs.refreshing"
-        class="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
-      />
-      <CircleAlert
-        v-if="jobs.refreshError"
-        class="h-3 w-3 shrink-0 text-destructive"
-        :aria-label="t('status.jobsUnavailable')"
-        role="img"
-      />
-      <span class="truncate" role="status" aria-live="polite">{{ busyText }}</span>
-      <span v-if="primaryPercent !== null" class="hidden h-1 w-12 shrink-0 overflow-hidden rounded-full bg-muted sm:block" aria-hidden="true">
-        <span class="block h-full rounded-full bg-primary" :style="{ width: `${primaryPercent}%` }" />
-      </span>
-      <span v-if="primaryPercent !== null" class="shrink-0 tabular-nums">{{ t('status.jobPercent', { percent: primaryPercent }) }}</span>
-      <span v-if="jobs.count > 1" class="shrink-0 rounded bg-accent px-1 tabular-nums">({{ jobs.count }})</span>
-    </button>
-    <div class="h-3 w-px bg-border" />
-    <button
-      type="button"
       class="flex items-center gap-1 hover:text-foreground disabled:opacity-50"
       :disabled="!workspace.isRepo"
       @click="branches.openPopup()"
@@ -131,6 +107,28 @@ function toggleJobsPopup(event: MouseEvent) {
       <Bell class="size-3.5" aria-hidden="true" />
       <span v-if="unread" class="rounded bg-primary px-1 text-primary-foreground tabular-nums" data-notification-count>{{ unread }}</span>
     </button>
+    <button
+      type="button"
+      class="relative flex size-5 shrink-0 items-center justify-center rounded hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+      :aria-expanded="jobs.popupOpen"
+      aria-haspopup="dialog"
+      :aria-label="t('status.jobsTitle')"
+      :title="jobsTitle"
+      @click="toggleJobsPopup"
+    >
+      <LoaderCircle v-if="jobs.count || jobs.refreshing"
+        class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      <CircleAlert v-else-if="jobs.refreshError"
+        class="size-3.5 text-destructive" aria-hidden="true" />
+      <ListTodo v-else class="size-3.5" aria-hidden="true" />
+      <span v-if="jobs.refreshError && (jobs.count || jobs.refreshing)"
+        class="absolute right-0 top-0 size-1.5 rounded-full bg-destructive ring-1 ring-background"
+        data-job-refresh-error aria-hidden="true" />
+      <span v-else-if="jobs.count > 1"
+        class="absolute -top-0.5 right-0 min-w-2.5 rounded-full bg-primary px-0.5 text-center text-[8px] leading-none tabular-nums text-primary-foreground"
+        data-job-count aria-hidden="true">{{ jobs.count }}</span>
+    </button>
+    <span class="sr-only" role="status" aria-live="polite">{{ busyText }}</span>
   </footer>
   <ContextMenuSurface role="dialog" :label="t('notifications.title')" :open="notificationsOpen"
     :anchor-x="notificationAnchor.x" :anchor-y="notificationAnchor.y" :width="360"
