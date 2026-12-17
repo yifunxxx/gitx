@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ workspace: {} as any, settings: {} as any }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => ({}) }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string, count?: number) => key === "commitTw.pathCount" ? `${count} items` : key }) }));
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
@@ -288,4 +288,25 @@ it("isolates folder and header checks for the same partial file shown in two lis
   expect(store.checkedCommitSelection()).toEqual([
     { path: "src/a.ts", listIds: ["default"], expectedToken: "reviewed" },
   ]);
+});
+
+
+it("compacts single-child folders, counts paths and keeps checks when collapsing all", async () => {
+  const prefix = "src/server/resources";
+  const { wrapper, folder, store } = fixture([`${prefix}/a.ts`, `${prefix}/b.ts`, "src-other/d.ts"]);
+  const group = folder(prefix);
+  expect(group.attributes("aria-level")).toBe("2");
+  expect(group.text()).toContain("2 items");
+  store.checkedPaths = [`${prefix}/a.ts`];
+  await nextTick();
+  expect(group.attributes("aria-checked")).toBe("mixed");
+  await group.get("input").setValue(true);
+  expect(store.checkedPaths).toEqual([`${prefix}/a.ts`, `${prefix}/b.ts`]);
+  wrapper.vm.collapseAll();
+  await nextTick();
+  expect(wrapper.find('[data-path="src/server/resources/b.ts"]').exists()).toBe(false);
+  wrapper.vm.expandAll();
+  await nextTick();
+  expect(folder(prefix).attributes("aria-checked")).toBe("true");
+  expect(wrapper.get('[data-path="src/server/resources/b.ts"]').attributes("aria-level")).toBe("3");
 });

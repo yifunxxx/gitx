@@ -113,7 +113,7 @@ describe("Changes tree keyboard navigation", () => {
     expect(wrapper.findAll('[tabindex="0"]')).toHaveLength(1);
     expect(active()?.textContent).toContain("Staged");
     await key("ArrowRight");
-    expect(active()?.textContent).toBe("src");
+    expect(active()?.getAttribute("aria-label")).toBe("src");
     expect(active()?.getAttribute("aria-level")).toBe("2");
     await key("ArrowLeft");
     expect(active()?.getAttribute("aria-expanded")).toBe("false");
@@ -126,7 +126,7 @@ describe("Changes tree keyboard navigation", () => {
     await key("ArrowDown");
     expect(store.selectedPaths).toEqual(["src/b.txt"]);
     await key("ArrowLeft");
-    expect(active()?.textContent).toBe("src");
+    expect(active()?.getAttribute("aria-label")).toBe("src");
     await key("Home");
     expect(active()?.textContent).toContain("Staged");
     await key("Enter");
@@ -237,7 +237,7 @@ describe("Changes tree keyboard navigation", () => {
     setFiles(["src/a.txt", "z.txt"]);
     await nextTick();
     await key("ArrowRight");
-    expect(active()?.textContent).toBe("src");
+    expect(active()?.getAttribute("aria-label")).toBe("src");
     expect(active()?.getAttribute("aria-expanded")).toBe("true");
   });
 });

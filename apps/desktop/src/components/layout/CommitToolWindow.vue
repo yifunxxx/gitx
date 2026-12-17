@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Plus, Minus, RefreshCw, ListPlus, LoaderCircle } from "@lucide/vue";
+import { ChevronsDownUp, ChevronsUpDown, Plus, Minus, RefreshCw, ListPlus, LoaderCircle } from "@lucide/vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
 import Skeleton from "@/components/common/Skeleton.vue";
@@ -94,6 +94,7 @@ watch(
   },
 );
 
+const changeTree = ref<InstanceType<typeof ChangesTree> | null>(null);
 const showMessageEditor = computed(() => !layout.commitControlsHidden);
 
 const ctxIsStaged = computed(() => ctxMenu.value?.section === "staged");
@@ -646,6 +647,16 @@ async function runCtx(action: string) {
           </Button>
         </Tip>
         <FileListModeButton preference="changesListMode" />
+        <Tip v-if="changeTree" :text="t('commitTw.expandAll')">
+          <Button variant="ghost" size="icon" :aria-label="t('commitTw.expandAll')" @click="changeTree?.expandAll()">
+            <ChevronsUpDown aria-hidden="true" class="h-3.5 w-3.5" />
+          </Button>
+        </Tip>
+        <Tip v-if="changeTree" :text="t('commitTw.collapseAll')">
+          <Button variant="ghost" size="icon" :aria-label="t('commitTw.collapseAll')" @click="changeTree?.collapseAll()">
+            <ChevronsDownUp aria-hidden="true" class="h-3.5 w-3.5" />
+          </Button>
+        </Tip>
         <!-- Show Diff removed (GIT-38): left-click already opens Diff. -->
         <template v-if="changes.stagingMode">
           <Tip v-for="action in indexActions" :key="action" :text="t(`actions.${action}`)">
@@ -738,7 +749,7 @@ async function runCtx(action: string) {
             {{ warning }}
           </div>
         </div>
-        <ChangesTree @open-diff="openDiff" @open-file="openFile" @context="onContext" />
+        <ChangesTree ref="changeTree" @open-diff="openDiff" @open-file="openFile" @context="onContext" />
       </template>
       <CommitMessageEditor v-if="showMessageEditor" />
       <div v-else class="border-t px-2 py-1 text-[11px] text-muted-foreground">

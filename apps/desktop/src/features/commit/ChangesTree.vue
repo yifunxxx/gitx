@@ -80,7 +80,11 @@ const emit = defineEmits<{
 }>();
 type FileMeta = PathTreeFileMeta & { change: FileChange };
 type Section = { section: ChangesSection; label: string; files: FileChange[]; active?: boolean };
-type SectionModel = { readonly metas: FileMeta[]; readonly nodes: PathTreeNode<FileMeta>[] };
+type SectionModel = {
+  readonly metas: FileMeta[];
+  readonly nodes: PathTreeNode<FileMeta>[];
+  readonly counts: Map<PathTreeNode<FileMeta>, number>;
+};
 type ModeledSection = Section & { model: SectionModel };
 type Position = {
   key: string;
@@ -92,7 +96,12 @@ type Position = {
   expanded: boolean;
 };
 type HeaderRow = Position & { kind: "header"; label: string; count: number; active?: boolean };
-type FileRow = Position & { kind: "file"; node: PathTreeNode<FileMeta> };
+type FileRow = Position & {
+  kind: "file";
+  node: PathTreeNode<FileMeta>;
+  compactLabel?: string;
+  count?: number;
+};
 type Row = HeaderRow | FileRow;
 
 const ROW_H = 22;
@@ -117,6 +126,7 @@ function sectionModel(files: FileChange[]): SectionModel {
   // retaining a chain of previous sections or making collapsed sections eager.
   let metas: FileMeta[] | undefined;
   let nodes: PathTreeNode<FileMeta>[] | undefined;
+  let counts: Map<PathTreeNode<FileMeta>, number> | undefined;
   const getMetas = () =>
     (metas ??= files.map((file) => ({
       path: file.path,
@@ -130,6 +140,22 @@ function sectionModel(files: FileChange[]): SectionModel {
     },
     get nodes() {
       return (nodes ??= buildPathTree(getMetas()));
+    },
+    get counts() {
+      if (counts) return counts;
+      counts = new Map();
+      const pending = [...this.nodes];
+      for (let i = 0; i < pending.length; i++) {
+        for (const child of pending[i]!.children ?? []) pending.push(child);
+      }
+      for (let i = pending.length - 1; i >= 0; i--) {
+        const node = pending[i]!;
+        if (!node.children?.length) continue;
+        let count = node.file ? 1 : 0;
+        for (const child of node.children) count += counts.get(child) ?? 1;
+        counts.set(node, count);
+      }
+      return counts;
     },
   };
 }
@@ -213,8 +239,8 @@ const rows = computed<Row[]>(() => {
     }
 
     // Iterative DFS — preserve parent keys for ArrowLeft / collapse ancestry.
-    const stack: { nodes: PathTreeNode<FileMeta>[]; parent: string; index: number }[] = [
-      { nodes: group.model.nodes, parent: key, index: 0 },
+    const stack: { nodes: PathTreeNode<FileMeta>[]; parent: string; index: number; level: number }[] = [
+      { nodes: group.model.nodes, parent: key, index: 0, level: 2 },
     ];
     while (stack.length) {
       const frame = stack[stack.length - 1]!;
@@ -222,7 +248,15 @@ const rows = computed<Row[]>(() => {
         stack.pop();
         continue;
       }
-      const node = frame.nodes[frame.index]!;
+      let node = frame.nodes[frame.index]!;
+      let compactLabel: string | undefined;
+      // Keep actual path identity and never swallow a selectable directory entry.
+      while (!node.file && node.children?.length === 1) {
+        const child = node.children[0]!;
+        if (child.kind !== "folder" || child.file) break;
+        compactLabel = `${compactLabel ?? node.name}/${child.name}`;
+        node = child;
+      }
       const position = frame.index + 1;
       frame.index += 1;
       const rowKey = JSON.stringify([group.section, node.kind, node.id]);
@@ -233,14 +267,16 @@ const rows = computed<Row[]>(() => {
         key: rowKey,
         section: group.section,
         node,
+        compactLabel,
+        count: isFolder ? group.model.counts.get(node) : undefined,
         expanded,
         parent: frame.parent,
-        level: node.depth + 2,
+        level: frame.level,
         position,
         siblings: frame.nodes.length,
       });
       if (expanded) {
-        stack.push({ nodes: node.children!, parent: rowKey, index: 0 });
+        stack.push({ nodes: node.children!, parent: rowKey, index: 0, level: frame.level + 1 });
       }
     }
   }
@@ -329,6 +365,15 @@ function toggle(row: Row) {
   else next.delete(row.key);
   collapsed.value = next;
 }
+function expandAll() {
+  collapsed.value = new Set();
+}
+function collapseAll() {
+  collapsed.value = new Set(sections.value.filter((section) => section.files.length)
+    .map((section) => JSON.stringify([section.section])));
+}
+defineExpose({ expandAll, collapseAll });
+
 function filePath(row: Row) {
   return row.kind === "file" && !row.node.children?.length ? row.node.file?.change.path : undefined;
 }
@@ -544,7 +589,9 @@ function onKeydown(event: KeyboardEvent) {
     }
   } else toggleCheck(row);
 }
-function labelFor(node: PathTreeNode<FileMeta>) {
+function labelFor(row: FileRow) {
+  if (row.compactLabel) return row.compactLabel;
+  const { node } = row;
   const file = node.file?.change;
   if (file?.origPath) {
     const from = file.origPath.replace(/\\/g, "/").split("/").pop();
@@ -584,7 +631,7 @@ function labelFor(node: PathTreeNode<FileMeta>) {
         <div
           :id="rowId(row)"
           role="treeitem"
-          :aria-label="row.kind === 'header' ? `${row.label} (${row.count})` : labelFor(row.node)"
+          :aria-label="row.kind === 'header' ? `${row.label} (${row.count})` : labelFor(row)"
           :aria-level="row.level"
           :aria-posinset="row.position"
           :aria-setsize="row.siblings"
@@ -594,7 +641,7 @@ function labelFor(node: PathTreeNode<FileMeta>) {
           :data-current="row.key === current?.key"
           :data-path="filePath(row)"
           :data-section="row.section"
-          class="flex h-[22px] cursor-pointer items-center gap-0.5 pr-2"
+          class="mx-0.5 flex h-[22px] min-w-0 cursor-pointer items-center gap-1 rounded pr-2"
           :class="
             isSelected(row)
               ? 'bg-selection text-selection-foreground'
@@ -602,7 +649,7 @@ function labelFor(node: PathTreeNode<FileMeta>) {
           "
           :style="{
             paddingLeft: `${
-              row.kind === 'header' ? 8 : listMode === 'flat' ? 20 : 20 + row.node.depth * 12
+              6 + (row.level - 1) * 14
             }px`,
           }"
           @click="onClick(row, $event)"
@@ -617,7 +664,7 @@ function labelFor(node: PathTreeNode<FileMeta>) {
             v-if="expandable(row)"
             type="button"
             tabindex="-1"
-            :aria-label="row.kind === 'header' ? row.label : labelFor(row.node)"
+            :aria-label="row.kind === 'header' ? row.label : labelFor(row)"
             :aria-expanded="row.expanded"
             class="flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground"
             @mousedown.prevent
@@ -637,8 +684,8 @@ function labelFor(node: PathTreeNode<FileMeta>) {
               @mousedown.prevent
               @change="toggleCheck(row)"
             />
-            <span :class="row.active ? 'font-bold' : 'font-medium'">{{ row.label }}</span>
-            <span class="text-muted-foreground">({{ row.count }})</span>
+            <span class="truncate" :class="row.active ? 'font-semibold' : 'font-medium'">{{ row.label }}</span>
+            <span aria-hidden="true" class="shrink-0 text-[11px] text-muted-foreground">{{ t('commitTw.pathCount', row.count) }}</span>
           </template>
           <template v-else>
             <IndeterminateCheckbox
@@ -647,16 +694,20 @@ function labelFor(node: PathTreeNode<FileMeta>) {
               class="mr-0.5"
               :checked="checkState(row) === true"
               :indeterminate="checkState(row) === 'mixed'"
-              :aria-label="labelFor(row.node)"
+              :aria-label="labelFor(row)"
               @mousedown.prevent
               @change="toggleCheck(row)"
             />
             <FileTypeIcon :name="row.node.name" :kind="row.node.kind" :expanded="row.expanded" />
             <span
               class="min-w-0 truncate"
+              :title="row.node.id"
               :class="row.node.file ? statusClass(row.node.file.change.kind) : 'text-foreground'"
             >
-              {{ labelFor(row.node) }}
+              {{ labelFor(row) }}
+            </span>
+            <span v-if="row.count !== undefined" aria-hidden="true" class="shrink-0 text-[11px] text-muted-foreground">
+              {{ t('commitTw.pathCount', row.count) }}
             </span>
             <span
               v-if="filePath(row) && changes.partialForPath(filePath(row)!)"

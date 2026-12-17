@@ -889,6 +889,9 @@
     "cannotRemoveLocked": "请先解锁再移除"
   },
   "commitTw": {
+    "pathCount": "{count} 项",
+    "expandAll": "展开所有变更",
+    "collapseAll": "折叠所有变更",
     "viewMode": "视图模式",
     "docked": "停靠",
     "window": "独立面板",

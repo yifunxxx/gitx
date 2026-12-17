@@ -91,8 +91,8 @@ it.each([false, true])(
     store.selectedSection = "changelist:default";
     store.checkedPaths = ["src/nested/a.ts", "b.ts"];
     await nextTick();
-    if (collapsed) await folder("nested").get("button").trigger("click");
-    const nested = folder("nested");
+    if (collapsed) await folder("src/nested").get("button").trigger("click");
+    const nested = folder("src/nested");
     const event = new MouseEvent("contextmenu", {
       clientX: 42,
       clientY: 80,
@@ -132,7 +132,7 @@ it.each([{ key: "ContextMenu" }, { key: "F10", shiftKey: true }])(
     store.selectedPaths = ["b.ts", "c.ts"];
     store.selectedSection = "changelist:default";
     await tree.trigger("keydown", { key: "ArrowRight" });
-    const src = folder("src");
+    const src = folder("src/nested");
     vi.spyOn(src.element, "getBoundingClientRect").mockReturnValue({
       left: 50,
       bottom: 130,
@@ -144,7 +144,7 @@ it.each([{ key: "ContextMenu" }, { key: "F10", shiftKey: true }])(
     expect(wrapper.emitted("context")).toEqual([
       [
         {
-          path: "src",
+          path: "src/nested",
           section: "changelist:default",
           x: 70,
           y: 130,
@@ -197,9 +197,9 @@ it("identifies the correct staging section for a directory without replacing the
   const { wrapper, folder, store } = fixture();
   store.selectedPaths = ["b.ts", "c.ts"];
   store.selectedSection = "staged";
-  await folder("src", "unstaged").trigger("contextmenu");
+  await folder("src/nested", "unstaged").trigger("contextmenu");
   expect(wrapper.emitted("context")?.[0]?.[0]).toMatchObject({
-    path: "src",
+    path: "src/nested",
     section: "unstaged",
     header: false,
     directory: true,

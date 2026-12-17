@@ -889,6 +889,9 @@
     "cannotRemoveLocked": "Unlock the worktree before removing"
   },
   "commitTw": {
+    "pathCount": "{count} item | {count} items",
+    "expandAll": "Expand all changes",
+    "collapseAll": "Collapse all changes",
     "viewMode": "View Mode",
     "docked": "Docked",
     "window": "Window panel",
