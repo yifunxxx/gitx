@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-17 QA448–QA451 待发版 v0.2.1：已合入 `cursor/openidea-log-filters-57bd`（mirror `codex/openidea-log-filters` tip `152f23c`；含 QA448 分支过滤菜单、QA449 Commit 变更计数、QA450 工作台岛状 chrome、QA451 分支分组导航）。版本升至 **0.2.1**；发版证据见后续条目。
+2026-12-17 QA448–QA451 已发布 v0.2.1：合入 `cursor/openidea-log-filters-57bd`（mirror `codex/openidea-log-filters` tip `152f23c`；含 `796a291` QA448、`2b6c803` QA449、`fd46c3e` QA450、`181eaf9` QA451），删除远端交付头前 tip 未变。版本升至 **0.2.1**；tag run `50085081310` Release Windows 成功；资源 `gitx_0.2.1_x64-setup.exe` / `gitx_0.2.1_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.1 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 
 QA448（用户图 1 / 已复现布局问题）：Log 分支菜单宽度调整为 OpenIDEA 的 360px，增加 HEAD、收藏分支、Local / Remote 折叠分组、分支计数、路径边界搜索和命中高亮，保留「选择…」入口。修正定位：此菜单固定从触发按钮下方展开，按下方可用空间压缩列表高度，避免列表估算高度令菜单翻到窗口上部。分支过滤与定位定向回归 11 项、类型检查和桌面生产构建通过。原生调试窗口确认宽度、分组和搜索；首次原生截图复现了远离按钮的旧定位。修复后的原生窗口因前台切换未能重新截图确认，故不记为修复后原生界面已验证。提交 796a291 已推送到 origin/codex/openidea-log-filters。
 
