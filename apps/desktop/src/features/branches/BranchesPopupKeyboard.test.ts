@@ -355,7 +355,7 @@ it("anchors to the toolbar and filters commands alongside refs", async () => {
   expect(popup.get('[role="dialog"]').attributes("style")).toContain("39px");
   const current = popup.get('[data-branch-target][aria-current="true"]');
   expect(current.text()).toContain("origin/main");
-  expect(current.text()).toContain("↑2");
+  expect(current.get('[data-sync-direction="outgoing"]').text()).toBe("2");
   await input.setValue("worktree");
   expect(popup.find("[data-branch-target]").exists()).toBe(false);
   expect(popup.text()).not.toContain("Update Project…");

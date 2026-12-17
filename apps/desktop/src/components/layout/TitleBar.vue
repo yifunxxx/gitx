@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BranchSync from "@/features/branches/BranchSync.vue";
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import {
   ChevronDown,
@@ -64,15 +65,7 @@ const branchLabel = computed(() => {
   const b = workspace.branch;
   if (!b) return "…";
   if (b.detached) return `HEAD (${b.head})`;
-  const ahead = b.ahead ? ` ↑${b.ahead}` : "";
-  const behind = b.behind
-    ? branches.hasUnfetched
-      ? ` ↓${b.behind}•`
-      : ` ↓${b.behind}`
-    : branches.hasUnfetched
-      ? " ↓•"
-      : "";
-  return `${b.head}${behind}${ahead}`;
+  return b.head;
 });
 
 const branchTitle = computed(() => {
@@ -82,7 +75,7 @@ const branchTitle = computed(() => {
   const fetched = branches.lastFetchAt
     ? `${t("status.lastFetch")}: ${new Date(branches.lastFetchAt).toLocaleTimeString()}`
     : t("status.notFetched");
-  return `${up}\n${fetched}`;
+  return [up, fetched, b.behind && t("branchSync.incoming", { count: b.behind }), b.ahead && t("branchSync.outgoing", { count: b.ahead }), branches.hasUnfetched && t("branchSync.unfetched")].filter(Boolean).join("\n");
 });
 
 const isDark = computed(() => settings.appearanceDark);
@@ -140,6 +133,9 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         <LoaderCircle v-if="branches.checkingOut" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         <GitBranch v-else class="h-3.5 w-3.5" />
         <span>{{ branchLabel }}</span>
+        <BranchSync v-if="workspace.branch && !workspace.branch.detached && !branches.checkingOut"
+          :behind="workspace.branch.behind ?? 0" :ahead="workspace.branch.ahead ?? 0"
+          :unfetched="branches.hasUnfetched" :show-counts="false" />
         <ChevronDown aria-hidden="true" class="h-3 w-3" />
       </button>
     </Tip>

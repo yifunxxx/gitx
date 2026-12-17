@@ -1,4 +1,9 @@
 {
+  "branchSync": {
+    "incoming": "Incoming commits: {count}",
+    "outgoing": "Outgoing commits: {count}",
+    "unfetched": "Remote changes available to fetch"
+  },
   "terminal": {
     "selectAll": "Select all",
     "sessions": "Terminal sessions",

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BranchSync from "@/features/branches/BranchSync.vue";
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -564,13 +565,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
                 v-if="row.entry.isHead && row.section === 'local'"
                 class="shrink-0 rounded bg-accent px-1 text-[10px]"
               >{{ t('branches.current') }}</span>
-              <span
-                v-if="row.entry.behind || row.entry.ahead"
-                class="shrink-0 text-[10px] text-primary"
-              >
-                <template v-if="row.entry.behind">↓{{ row.entry.behind }}</template>
-                <template v-if="row.entry.ahead">↑{{ row.entry.ahead }}</template>
-              </span>
+              <BranchSync v-if="row.section === 'local'" :behind="row.entry.behind ?? 0" :ahead="row.entry.ahead ?? 0" :unfetched="row.entry.isHead && branches.hasUnfetched" />
               <span v-if="row.entry.upstream" class="ml-auto max-w-[36%] truncate text-xs text-muted-foreground">{{ row.entry.upstream }}</span>
             </button>
             <button

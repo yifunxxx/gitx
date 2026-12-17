@@ -1,4 +1,9 @@
 {
+  "branchSync": {
+    "incoming": "待拉取的提交：{count}",
+    "outgoing": "待推送的提交：{count}",
+    "unfetched": "远端有可获取的更新"
+  },
   "terminal": {
     "selectAll": "全选",
     "sessions": "终端会话",

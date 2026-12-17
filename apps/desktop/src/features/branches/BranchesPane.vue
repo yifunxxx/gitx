@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BranchSync from "@/features/branches/BranchSync.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Search } from "@lucide/vue";
@@ -337,10 +338,7 @@ function rowClass(entry: RefEntry | undefined) {
             <RefGlyph :kind="row.entry.kind === 'tag' ? 'tag' : 'branch'" />
             <span class="min-w-0 flex-1 truncate">{{ row.label }}</span>
             <RefGlyph v-if="row.entry.isHead" kind="check" />
-            <span v-if="row.section === 'local'" class="shrink-0 text-[10px] text-muted-foreground">
-              <template v-if="row.entry.behind">↓{{ row.entry.behind }}</template>
-              <template v-if="row.entry.ahead">↑{{ row.entry.ahead }}</template>
-            </span>
+            <BranchSync v-if="row.section === 'local'" :behind="row.entry.behind ?? 0" :ahead="row.entry.ahead ?? 0" :unfetched="row.entry.isHead && branches.hasUnfetched" />
           </button>
         </div>
         <button
