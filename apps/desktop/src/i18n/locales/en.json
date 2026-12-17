@@ -1238,6 +1238,7 @@
     "amendTargetTip": "Choose Commit to Amend",
     "amendSearch": "Search commits",
     "amendLast": "Amend Last Commit",
+    "amendListLoading": "Loading commits…",
     "amendListFailed": "Could not load earlier commits",
     "amendNoMatches": "No matching earlier commits",
     "runHooks": "Run Git hooks",

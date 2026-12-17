@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   workspace: {} as any,
   rewrite: {} as any,
   targets: vi.fn(),
+  details: vi.fn(),
   toast: vi.fn(),
   openDialog: vi.fn(),
   changes: {} as any,
@@ -31,7 +32,7 @@ vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => m.workspace,
 }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => m.rewrite }));
-vi.mock("@/lib/backend", () => ({ getBackend: () => ({ commitAmendTargets: m.targets }) }));
+vi.mock("@/lib/backend", () => ({ getBackend: () => ({ commitAmendTargets: m.targets, logCommitDetails: m.details }) }));
 vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -45,6 +46,7 @@ const deferred = <T>() => {
 let wrapper: ReturnType<typeof mount>;
 beforeEach(() => {
   vi.resetAllMocks();
+  m.details.mockResolvedValue({ sha: "2".repeat(40), subject: "Latest commit" });
   m.workspace = reactive({
     repoPath: "A",
     repoId: "A",
@@ -251,10 +253,36 @@ it("searches the anchored commit list and selecting an earlier commit does not w
   const popup = wrapper.get("[data-amend-target-list]");
   await popup.get("input").setValue("earlier");
   expect(popup.text()).not.toContain("Other");
-  await popup.findAll("button").find((button) => button.text() === previous.subject)!.trigger("click");
+  await popup.findAll('[role="option"]').find((option) => option.text() === previous.subject)!.trigger("click");
   expect(m.commit.selectEarlierAmend).toHaveBeenCalledExactlyOnceWith(previous);
   expect(m.commit.commit).not.toHaveBeenCalled();
   expect(wrapper.find("[data-amend-target-list]").exists()).toBe(false);
+});
+
+it("highlights matches and chooses the active option by keyboard, including HEAD", async () => {
+  m.targets.mockResolvedValue([previous]);
+  await openAmend();
+  await flushPromises();
+  const popup = wrapper.get("[data-amend-target-list]");
+  const search = popup.get('[role="combobox"]');
+  const options = popup.findAll('[role="option"]');
+  expect(options[0]!.text()).toContain("Latest commit");
+  expect(options[0]!.attributes("aria-selected")).toBe("true");
+  expect(search.attributes("aria-activedescendant")).toBe(options[0]!.attributes("id"));
+  await search.trigger("keydown", { key: "ArrowDown" });
+  expect(search.attributes("aria-activedescendant")).toBe(options[1]!.attributes("id"));
+  await search.trigger("keydown", { key: "Enter", isComposing: true });
+  expect(m.commit.selectEarlierAmend).not.toHaveBeenCalled();
+  await search.trigger("keydown", { key: "Enter" });
+  expect(m.commit.selectEarlierAmend).toHaveBeenCalledExactlyOnceWith(previous);
+  await openAmend();
+  await flushPromises();
+  const reopened = wrapper.get("[data-amend-target-list]");
+  await reopened.get("input").setValue("latest com");
+  expect(reopened.findAll('[role="option"]')).toHaveLength(1);
+  expect(reopened.findAll("mark").map(mark => mark.text())).toEqual(["com", "Latest", "com"]);
+  await reopened.get("input").trigger("keydown", { key: "Enter" });
+  expect(m.commit.setAmend).toHaveBeenCalledExactlyOnceWith(true);
 });
 
 it("discards amend candidates from a previous repository session", async () => {

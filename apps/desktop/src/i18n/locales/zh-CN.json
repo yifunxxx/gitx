@@ -1238,6 +1238,7 @@
     "amendTargetTip": "选择要修订的提交",
     "amendSearch": "搜索提交",
     "amendLast": "修订最近一次提交",
+    "amendListLoading": "正在加载提交…",
     "amendListFailed": "无法加载较早的提交",
     "amendNoMatches": "没有匹配的较早提交",
     "runHooks": "运行 Git hooks",

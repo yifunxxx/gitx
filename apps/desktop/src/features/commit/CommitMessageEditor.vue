@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
 import { ChevronDown, Upload, History, Search, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -102,12 +102,55 @@ const amendQuery = ref("");
 const amendCandidates = ref<AmendCandidate[]>([]);
 const amendListStatus = ref<"loading" | "error" | "ready">("loading");
 let amendListRequest = 0;
-const visibleAmendCandidates = computed(() => {
-  const query = amendQuery.value.trim().toLowerCase();
-  return amendCandidates.value.filter(({ subject, target }) =>
-    subject.toLowerCase().includes(query) || target.oid.startsWith(query),
-  );
+const amendListId = `amend-targets-${useId()}`;
+const lastTarget = "last";
+const amendInput = ref<HTMLInputElement>();
+const amendActive = ref<string>();
+const latestSubject = ref("");
+const latestOid = ref("");
+const amendTerms = computed(() => amendQuery.value.trim().toLowerCase().split(/\s+/).filter(Boolean));
+const visibleAmendTargets = computed(() => {
+  const items = [
+    { id: lastTarget, label: t("commit.amendLast"), detail: latestSubject.value, oid: latestOid.value, candidate: undefined },
+    ...amendCandidates.value.map(candidate => ({ id: candidate.target.oid,
+      label: candidate.subject || candidate.target.oid.slice(0, 7), detail: "", oid: candidate.target.oid, candidate })),
+  ];
+  return items.filter(item => amendTerms.value.every(term =>
+    item.label.toLowerCase().includes(term) || item.detail.toLowerCase().includes(term) || item.oid.startsWith(term),
+  ));
 });
+const selectedAmendTarget = computed(() => commit.earlierAmend?.target.oid ?? lastTarget);
+const activeAmendTarget = computed(() => visibleAmendTargets.value.find(item => item.id === amendActive.value) ??
+  visibleAmendTargets.value.find(item => item.id === selectedAmendTarget.value) ?? visibleAmendTargets.value[0]);
+const amendOptionId = (id: string) => `${amendListId}-${id}`;
+const amendPattern = computed(() => {
+  const terms = [...amendTerms.value].sort((a, b) => b.length - a.length);
+  return terms.length ? new RegExp(`(${terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi") : null;
+});
+function highlightAmend(text: string) { return amendPattern.value ? text.split(amendPattern.value) : [text]; }
+function navigateAmend(event: KeyboardEvent) {
+  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    if (activeAmendTarget.value) pickAmend(activeAmendTarget.value.candidate);
+    return;
+  }
+  if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  const items = visibleAmendTargets.value;
+  if (!items.length) return;
+  event.preventDefault();
+  const index = items.findIndex(item => item.id === activeAmendTarget.value?.id);
+  amendActive.value = items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]!.id;
+  void nextTick(() => amendInput.value?.ownerDocument.getElementById(amendOptionId(amendActive.value ?? ""))
+    ?.scrollIntoView({ block: "nearest" }));
+}
+function focusAmendSearch(event: Event) {
+  if (!amendInput.value) return;
+  event.preventDefault();
+  amendInput.value.focus();
+  const end = amendInput.value.value.length;
+  amendInput.value.setSelectionRange(end, end);
+}
 const captureOperation = useRepositoryAction(() => {
   ++amendListRequest;
   amendOpen.value = false;
@@ -128,12 +171,24 @@ async function onAmendMenuChange(open: boolean, initialQuery = "") {
   if (!source.path || !source.current()) return;
   amendQuery.value = initialQuery;
   amendCandidates.value = [];
+  amendActive.value = undefined;
+  latestSubject.value = latestOid.value = "";
   amendListStatus.value = "loading";
   const current = () => request === amendListRequest && source.current();
   try {
-    const candidates = await getBackend().commitAmendTargets({ path: source.path });
+    const backend = getBackend();
+    const path = source.path;
+    const [candidates, latest] = await Promise.all([
+      backend.commitAmendTargets({ path }),
+      backend.logCommitDetails({ path, sha: "HEAD" }).catch(() => null),
+    ]);
     if (!current()) return;
-    amendCandidates.value = candidates;
+    const expected = candidates[0]?.target.expectedHead.oid;
+    if (latest && (!expected || latest.sha === expected)) {
+      latestSubject.value = latest.subject;
+      latestOid.value = latest.sha;
+    }
+    amendCandidates.value = latest && expected && latest.sha !== expected ? [] : candidates;
     amendListStatus.value = "ready";
   } catch {
     if (current()) amendListStatus.value = "error";
@@ -224,6 +279,7 @@ async function submit(push = false) {
             :disabled="modeBusy"
             :title="commit.earlierAmend?.subject || t('commit.amendTargetTip')"
             :aria-label="t('commit.amendTargetTip')"
+            aria-haspopup="listbox"
             data-amend-target-trigger
             @keydown="onAmendTriggerKey"
           >
@@ -239,36 +295,53 @@ async function submit(push = false) {
             class="z-[70] flex w-max min-w-[min(280px,calc(100vw-16px))] max-w-[min(520px,calc(100vw-16px))] flex-col rounded-lg border border-border bg-popover p-1 text-xs text-popover-foreground shadow-md"
             :aria-label="t('commit.amendTargetTip')"
             data-amend-target-list
-            @keydown="navigateHistory"
+            @open-auto-focus="focusAmendSearch"
           >
             <label class="flex h-8 items-center gap-2 border-b border-border px-2 text-muted-foreground">
-              <Search :size="13" />
+              <Search :size="13" aria-hidden="true" />
               <input
+                ref="amendInput"
                 v-model="amendQuery"
+                role="combobox"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                :aria-controls="amendListId"
+                :aria-activedescendant="activeAmendTarget && amendOptionId(activeAmendTarget.id)"
                 :aria-label="t('commit.amendSearch')"
                 :placeholder="t('commit.amendSearch')"
                 class="min-w-0 flex-1 bg-transparent text-foreground outline-none"
-                @keydown.enter.prevent="visibleAmendCandidates.length && pickAmend(visibleAmendCandidates[0])"
-                @keydown.home.stop
-                @keydown.end.stop
+                @input="amendActive = undefined"
+                @keydown="navigateAmend"
               />
             </label>
-            <div class="max-h-[140px] overflow-y-auto" role="group" :aria-label="t('commit.amendTargetTip')">
-              <button type="button" class="block h-7 w-full truncate rounded px-2 text-left font-semibold hover:bg-accent focus-visible:bg-accent" @click="pickAmend()">
-                {{ t('commit.amendLast') }}
-              </button>
-              <button
-                v-for="candidate in visibleAmendCandidates"
-                :key="candidate.target.oid"
-                type="button"
-                class="block h-7 w-full truncate rounded px-2 text-left hover:bg-accent focus-visible:bg-accent"
-                :class="{ 'bg-accent': candidate.target.oid === commit.earlierAmend?.target.oid }"
-                :title="`${candidate.target.oid.slice(0, 7)} ${candidate.subject}`"
-                @click="pickAmend(candidate)"
-              >{{ candidate.subject || candidate.target.oid.slice(0, 7) }}</button>
+            <div :id="amendListId" class="max-h-[140px] overflow-y-auto py-0.5" role="listbox" :aria-label="t('commit.amendTargetTip')">
+              <div
+                v-for="item in visibleAmendTargets"
+                :id="amendOptionId(item.id)"
+                :key="item.id"
+                role="option"
+                :aria-selected="item.id === selectedAmendTarget"
+                :title="item.oid ? `${item.oid.slice(0, 7)} ${item.detail || item.label}` : item.label"
+                class="flex h-7 cursor-pointer items-center gap-2 rounded px-2"
+                :class="item.id === activeAmendTarget?.id ? 'bg-selection text-selection-foreground' : 'hover:bg-hover-surface'"
+                @pointermove="amendActive = item.id"
+                @mousedown.prevent
+                @click="pickAmend(item.candidate)"
+              >
+                <span class="min-w-0 truncate" :class="{ 'font-semibold': !item.candidate }">
+                  <template v-for="(piece, index) in highlightAmend(item.label)" :key="index">
+                    <mark v-if="index % 2" class="rounded-sm bg-amber-400/35 text-inherit">{{ piece }}</mark><template v-else>{{ piece }}</template>
+                  </template>
+                </span>
+                <span v-if="item.detail" class="min-w-0 truncate opacity-70">
+                  <template v-for="(piece, index) in highlightAmend(item.detail)" :key="index">
+                    <mark v-if="index % 2" class="rounded-sm bg-amber-400/35 text-inherit">{{ piece }}</mark><template v-else>{{ piece }}</template>
+                  </template>
+                </span>
+              </div>
             </div>
-            <div v-if="amendListStatus !== 'ready' || !visibleAmendCandidates.length" class="px-2 py-1 text-muted-foreground" role="status">
-              {{ t(amendListStatus === 'loading' ? 'commit.amendLoading' : amendListStatus === 'error' ? 'commit.amendListFailed' : 'commit.amendNoMatches') }}
+            <div v-if="amendListStatus !== 'ready' || !visibleAmendTargets.length" class="px-2 py-1 text-muted-foreground" role="status">
+              {{ t(amendListStatus === 'loading' ? 'commit.amendListLoading' : amendListStatus === 'error' ? 'commit.amendListFailed' : 'commit.amendNoMatches') }}
             </div>
           </PopoverContent>
         </PopoverPortal>
