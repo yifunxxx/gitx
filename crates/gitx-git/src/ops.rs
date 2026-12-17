@@ -4,8 +4,8 @@ use crate::runner::{read_prefix, GitInvocation, GitRunner, OpKind};
 use crate::status::parse_status_porcelain_v2;
 use gitx_core::{
     AppError, BlameLine, BlameResult, BlobContent, BranchInfo, ChangedFile, CommitDetails,
-    CommitResult, DiffSide, ErrorCode, HistoryCommit, HistoryPage, LogFilters, LogLocation,
-    LogOrder, StatusSnapshot, TreeEntry,
+    CommitOptions, CommitResult, DiffSide, ErrorCode, HistoryCommit, HistoryPage, LogFilters,
+    LogLocation, LogOrder, StatusSnapshot, TreeEntry,
 };
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
@@ -474,13 +474,67 @@ impl GitRunner {
         partial: Option<&[gitx_core::PartialFileSelection]>,
         cancel: &CancellationToken,
     ) -> Result<CommitResult, AppError> {
+        self.commit_create_with_options(
+            cwd,
+            message,
+            amend,
+            no_verify,
+            paths,
+            partial,
+            &CommitOptions::default(),
+            cancel,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn commit_create_with_options(
+        &self,
+        cwd: &Path,
+        message: &str,
+        amend: bool,
+        no_verify: bool,
+        paths: Option<&[String]>,
+        partial: Option<&[gitx_core::PartialFileSelection]>,
+        options: &CommitOptions,
+        cancel: &CancellationToken,
+    ) -> Result<CommitResult, AppError> {
         let trimmed = message.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() && !options.checks_only {
             return Err(AppError::new(
                 ErrorCode::EmptyCommitMessage,
                 "commit message is empty",
             ));
         }
+
+        let mut commit_all_paths = Vec::new();
+        if options.commit_all_when_nothing_staged && paths.is_none() && partial.is_none() {
+            let status = self.status_get(cwd, "", 0, cancel).await?;
+            use gitx_core::FileChangeKind::{Ignored, Unmerged, Untracked};
+            let tracked = |file: &&gitx_core::FileChange| !matches!(file.kind, Untracked | Ignored);
+            if !status
+                .files
+                .iter()
+                .filter(tracked)
+                .any(|file| file.index_status != "." || file.kind == Unmerged)
+            {
+                for file in status
+                    .files
+                    .iter()
+                    .filter(tracked)
+                    .filter(|file| file.worktree_status != ".")
+                {
+                    if let Some(from) = &file.orig_path {
+                        commit_all_paths.push(from.clone());
+                    }
+                    commit_all_paths.push(file.path.clone());
+                }
+                commit_all_paths.sort();
+                commit_all_paths.dedup();
+            }
+        }
+        let paths =
+            paths.or_else(|| (!commit_all_paths.is_empty()).then_some(commit_all_paths.as_slice()));
 
         if let Some(partial) = partial {
             // Do not fall back to committing the entire index for an empty
@@ -492,9 +546,9 @@ impl GitRunner {
                 ));
             }
             let result = self
-                .commit_partial(cwd, trimmed, amend, no_verify, partial, cancel)
+                .commit_partial(cwd, trimmed, amend, no_verify, partial, options, cancel)
                 .await?;
-            return if result.warning.is_some() {
+            return if options.checks_only || result.warning.is_some() {
                 Ok(result)
             } else {
                 Ok(self.restore_after_commit(cwd, result).await)
@@ -508,15 +562,32 @@ impl GitRunner {
                 .map(|path| crate::partial_commit::CommitSelection::Whole { path })
                 .collect::<Vec<_>>();
             let result = self
-                .commit_selections(cwd, trimmed, amend, no_verify, &selections, None, cancel)
+                .commit_selections(
+                    cwd,
+                    trimmed,
+                    amend,
+                    no_verify,
+                    &selections,
+                    None,
+                    options,
+                    cancel,
+                )
                 .await?;
-            return if result.warning.is_some() {
+            return if options.checks_only || result.warning.is_some() {
                 Ok(result)
             } else {
                 Ok(self.restore_after_commit(cwd, result).await)
             };
         }
 
+        if options.check_whitespace || options.checks_only {
+            self.check_commit_whitespace(GitInvocation::new(cwd, COMMIT_WHITESPACE_ARGS), cancel)
+                .await?;
+        }
+        if options.checks_only {
+            return Ok(checked_commit());
+        }
+        let extra = commit_metadata_args(options)?;
         // Linked worktrees have a `.git` *file*; always resolve the real git dir.
         let gitx_dir = self.git_dir(cwd, cancel).await?.join("gitx");
         std::fs::create_dir_all(&gitx_dir)
@@ -537,9 +608,27 @@ impl GitRunner {
         if no_verify {
             args.push("--no-verify".into());
         }
+        args.extend(extra);
         let result = self.run_commit_and_result(cwd, args, amend, cancel).await;
         let _ = std::fs::remove_file(&msg_path);
         Ok(self.restore_after_commit(cwd, result?).await)
+    }
+
+    pub(crate) async fn check_commit_whitespace(
+        &self,
+        invocation: GitInvocation,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        self.run(
+            invocation.error_from_stdout().stdout_limit(16 * 1024),
+            cancel,
+        )
+        .await
+        .map(|_| ())
+        .map_err(|mut error| {
+            error.message = format!("Commit whitespace check failed: {}", error.message);
+            error
+        })
     }
 
     async fn run_commit_and_result(
@@ -1604,4 +1693,58 @@ fn append_log_filters(args: &mut Vec<String>, filters: &LogFilters) {
                 .map(|path| format!(":(top,literal){path}")),
         );
     }
+}
+
+pub(crate) const COMMIT_WHITESPACE_ARGS: [&str; 5] =
+    ["diff", "--cached", "--check", "--no-ext-diff", "--"];
+
+pub(crate) fn checked_commit() -> CommitResult {
+    CommitResult {
+        sha: String::new(),
+        subject: String::new(),
+        amended: false,
+        warning: None,
+    }
+}
+
+pub(crate) fn commit_metadata_args(options: &CommitOptions) -> Result<Vec<String>, AppError> {
+    let mut args = Vec::new();
+    if let Some(author) = options
+        .author
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let valid = author
+            .strip_suffix('>')
+            .and_then(|s| s.split_once('<'))
+            .is_some_and(|(name, email)| {
+                !name.trim().is_empty()
+                    && !name.contains('>')
+                    && !email.is_empty()
+                    && email.contains('@')
+                    && !email.contains(['<', '>'])
+                    && !email.contains(char::is_whitespace)
+                    && !author.contains(char::is_control)
+            });
+        if !valid {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "Enter the author as Name <email@example.com>.",
+            ));
+        }
+        args.push(format!("--author={author}"));
+    }
+    if let Some(date) = options
+        .author_date
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        args.push(format!("--date={date}"));
+    }
+    if options.sign_off {
+        args.push("--signoff".into());
+    }
+    Ok(args)
 }

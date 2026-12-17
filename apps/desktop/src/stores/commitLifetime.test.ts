@@ -465,3 +465,39 @@ it("releases the commit after status refresh even if history and refs are still 
   history.resolve();
   await commit;
 });
+
+it("runs checks against the current changelist without changing the draft or recording a commit", async () => {
+  const store = useCommitStore();
+  store.message = "draft to keep";
+  mocks.backend.commitCreate.mockResolvedValue({ sha: "", subject: "", amended: false });
+  await store.runChecks();
+  expect(mocks.backend.commitCreate).toHaveBeenCalledWith(expect.objectContaining({
+    message: "draft to keep",
+    options: { checksOnly: true },
+  }));
+  expect(store.message).toBe("draft to keep");
+  expect(store.committing).toBe(false);
+});
+
+it("passes commit options only to the active repository", async () => {
+  const store = useCommitStore();
+  store.message = "identity test";
+  store.author = "Another Person <author@example.invalid>";
+  store.authorDate = "2005-04-03T02:01";
+  store.signOff = true;
+  store.checkWhitespace = true;
+  store.runHooks = false;
+  mocks.backend.commitCreate.mockResolvedValue(committed);
+  await store.commit();
+  expect(mocks.backend.commitCreate).toHaveBeenCalledWith(expect.objectContaining({
+    noVerify: true,
+    options: {
+      author: "Another Person <author@example.invalid>",
+      authorDate: new Date("2005-04-03T02:01").toISOString(),
+      signOff: true,
+      checkWhitespace: true,
+    },
+  }));
+  expect(store.author).toBe("");
+  expect(store.authorDate).toBe("");
+});

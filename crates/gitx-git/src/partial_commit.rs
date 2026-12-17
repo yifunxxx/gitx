@@ -1,10 +1,15 @@
 //! Prepare partial commits without mutating the user's index on failure.
 use crate::{
-    ops::{classify_commit_error, CommitIndexLock},
+    ops::{
+        checked_commit, classify_commit_error, commit_metadata_args, CommitIndexLock,
+        COMMIT_WHITESPACE_ARGS,
+    },
     partial_ops::{decode_partial_text, partial_is_link, validate_partial_path, PartialSelection},
     GitInvocation, GitRunner, OpKind,
 };
-use gitx_core::{AppError, ChangelistsState, CommitResult, ErrorCode, PartialFileSelection};
+use gitx_core::{
+    AppError, ChangelistsState, CommitOptions, CommitResult, ErrorCode, PartialFileSelection,
+};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -143,6 +148,7 @@ impl GitRunner {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn commit_partial(
         &self,
         cwd: &Path,
@@ -150,6 +156,7 @@ impl GitRunner {
         amend: bool,
         no_verify: bool,
         partial: &[PartialFileSelection],
+        options: &CommitOptions,
         cancel: &CancellationToken,
     ) -> Result<CommitResult, AppError> {
         let selected = partial
@@ -157,8 +164,10 @@ impl GitRunner {
             .cloned()
             .map(CommitSelection::Lines)
             .collect::<Vec<_>>();
-        self.commit_selections(cwd, message, amend, no_verify, &selected, None, cancel)
-            .await
+        self.commit_selections(
+            cwd, message, amend, no_verify, &selected, None, options, cancel,
+        )
+        .await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -170,6 +179,7 @@ impl GitRunner {
         no_verify: bool,
         partial: &[CommitSelection],
         expected_state: Option<&ChangelistsState>,
+        options: &CommitOptions,
         cancel: &CancellationToken,
     ) -> Result<CommitResult, AppError> {
         self.validate_partial_commit_backend(cwd)?;
@@ -239,6 +249,20 @@ impl GitRunner {
             cancel,
         )
         .await?;
+        if options.commit_all_when_nothing_staged {
+            let staged = self
+                .run(
+                    GitInvocation::new(cwd, ["diff", "--cached", "--name-only", "-z", "--"])
+                        .stdout_limit(1),
+                    cancel,
+                )
+                .await?;
+            if staged.stdout_bytes > 0 {
+                return Err(invalid(
+                    "Staging changed before Commit All; review the staged files and retry.",
+                ));
+            }
+        }
         if original_index.is_none() {
             self.run(
                 invocation(&result_index, vec!["read-tree".into(), "--empty".into()]),
@@ -467,6 +491,22 @@ impl GitRunner {
                 ));
             }
         }
+        if options.check_whitespace || options.checks_only {
+            self.check_commit_whitespace(
+                invocation(
+                    &commit_index,
+                    COMMIT_WHITESPACE_ARGS
+                        .iter()
+                        .map(|arg| (*arg).into())
+                        .collect(),
+                ),
+                cancel,
+            )
+            .await?;
+        }
+        if options.checks_only {
+            return Ok(checked_commit());
+        }
         let mut args = vec![
             "commit".into(),
             "-F".into(),
@@ -479,6 +519,7 @@ impl GitRunner {
         if no_verify {
             args.push("--no-verify".into());
         }
+        args.extend(commit_metadata_args(options)?);
         let outcome = self
             .run(
                 invocation(&commit_index, args).timeout(Some(std::time::Duration::from_secs(120))),

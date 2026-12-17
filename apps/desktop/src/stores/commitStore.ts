@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref, watch } from "vue";
-import { getBackend, type ChangelistCommitFile, type CommitResult } from "@/lib/backend";
+import { getBackend, type ChangelistCommitFile, type CommitOptions, type CommitResult } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useChangesStore } from "./changesStore";
 import { toast } from "@/composables/useToast";
@@ -17,6 +17,11 @@ export const useCommitStore = defineStore("commit", () => {
   const message = ref("");
   const amend = ref(false);
   const runHooks = ref(true);
+  const author = ref("");
+  const authorDate = ref("");
+  const signOff = ref(false);
+  const checkWhitespace = ref(false);
+  const commitAllWhenNothingStaged = ref(false);
   const amendLoading = ref(false);
   const amendError = ref("");
   const workspace = useWorkspaceStore();
@@ -93,6 +98,9 @@ export const useCommitStore = defineStore("commit", () => {
     amend.value = false;
     amendLoading.value = false;
     amendError.value = "";
+    author.value = "";
+    authorDate.value = "";
+    signOff.value = false;
     draftBeforeAmend = "";
     draftPath = workspace.isRepo ? workspace.repoPath : null;
     showMessage(draftPath ? readDraft(draftPath) : "");
@@ -182,7 +190,7 @@ export const useCommitStore = defineStore("commit", () => {
     }
   }
 
-  async function commit() {
+  async function submitCommit(checksOnly: boolean) {
     if (committing.value || amendLoading.value || amendError.value || useRewriteStore().busy)
       return;
     const source = captureOperation();
@@ -190,7 +198,7 @@ export const useCommitStore = defineStore("commit", () => {
       toast({ title: "No repository", description: "Open a git repository first" });
       return;
     }
-    if (!message.value.trim()) {
+    if (!checksOnly && !message.value.trim()) {
       toast({ title: "Empty message", description: "Enter a commit message" });
       return;
     }
@@ -209,18 +217,42 @@ export const useCommitStore = defineStore("commit", () => {
       toast({ title: i18n.global.t("changelist.selectBeforeCommit") });
       return;
     }
+    const date = authorDate.value ? new Date(authorDate.value) : null;
+    if (!checksOnly && date && Number.isNaN(date.valueOf())) {
+      toast({ title: i18n.global.t("commit.invalidAuthorDate"), tone: "error" });
+      return;
+    }
+    const all = changes.stagingMode && commitAllWhenNothingStaged.value
+      ? { commitAllWhenNothingStaged: true } : {};
+    const options: CommitOptions = checksOnly
+      ? { checksOnly: true, ...all }
+      : {
+          ...all,
+          ...(author.value.trim() ? { author: author.value.trim() } : {}),
+          ...(date ? { authorDate: date.toISOString() } : {}),
+          ...(signOff.value ? { signOff: true } : {}),
+          ...(checkWhitespace.value ? { checkWhitespace: true } : {}),
+        };
+    const hasOptions = Object.keys(options).length > 0;
     pendingPaths.add(source.path);
     try {
-      const result = await timedAsync("Git commit IPC", () => getBackend().commitCreate({
+      const result = await timedAsync(checksOnly ? "Git commit checks IPC" : "Git commit IPC", () => getBackend().commitCreate({
         repoId: source.repoId,
         path: source.path,
         message: message.value,
         amend: wasAmend,
         noVerify: !runHooks.value,
+        ...(hasOptions ? { options } : {}),
         ...(selections ? { changelistFiles: selections } : { paths }),
       }));
       if (!source.current()) return result;
+      if (checksOnly) {
+        toast({ title: i18n.global.t("commit.checksPassed"), tone: "success" });
+        return;
+      }
       notifyCommitted(result);
+      author.value = "";
+      authorDate.value = "";
       if (revision === messageRevision) {
         const nextDraft = wasAmend ? ordinaryDraft : "";
         showMessage(nextDraft);
@@ -234,7 +266,9 @@ export const useCommitStore = defineStore("commit", () => {
     } catch (e) {
       if (!source.current()) throw e;
       const err = e as { code?: string; message?: string; gitStderr?: string };
-      if (err.code === "hookFailed") {
+      if (checksOnly) {
+        toast({ title: i18n.global.t("commit.checksFailed"), description: formatErrorMessage(e), persistent: true, tone: "error" });
+      } else if (err.code === "hookFailed") {
         toast({
           title: "Hook failed",
           description: err.gitStderr ?? err.message ?? "pre-commit hook failed",
@@ -257,11 +291,17 @@ export const useCommitStore = defineStore("commit", () => {
     message,
     amend,
     runHooks,
+    author,
+    authorDate,
+    signOff,
+    checkWhitespace,
+    commitAllWhenNothingStaged,
     committing,
     amendLoading,
     amendError,
     setAmend,
-    commit,
+    commit: () => submitCommit(false),
+    runChecks: () => submitCommit(true),
     commitFiles,
   };
 });

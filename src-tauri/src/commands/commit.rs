@@ -16,6 +16,8 @@ pub struct CommitCreateReq {
     pub amend: bool,
     #[serde(default)]
     pub no_verify: bool,
+    #[serde(default)]
+    pub options: Option<gitx_core::CommitOptions>,
     /// Changelist / pathspec commit (#60/#66).
     #[serde(default)]
     pub paths: Option<Vec<String>>,
@@ -40,17 +42,20 @@ pub async fn commit_create(
     req: CommitCreateReq,
 ) -> Result<CommitResult, AppError> {
     let cwd = PathBuf::from(&req.path);
-    let _ = app.emit(
-        "console://line",
-        serde_json::json!({
-            "stream": "cmd",
-            "line": format!(
-                "git commit {}{} -F <msg>",
-                if req.amend { "--amend " } else { "" },
-                if req.no_verify { "--no-verify " } else { "" }
-            )
-        }),
-    );
+    let options = req.options.unwrap_or_default();
+    if !options.checks_only {
+        let _ = app.emit(
+            "console://line",
+            serde_json::json!({
+                "stream": "cmd",
+                "line": format!(
+                    "git commit {}{} -F <msg>",
+                    if req.amend { "--amend " } else { "" },
+                    if req.no_verify { "--no-verify " } else { "" }
+                )
+            }),
+        );
+    }
     let git = state.git.read().await;
     let cancel = CancellationToken::new();
     let _permits = state
@@ -64,20 +69,32 @@ pub async fn commit_create(
                 "choose a single commit selection mode",
             ));
         }
-        git.commit_changelist_files(&cwd, &req.message, req.amend, req.no_verify, files, &cancel)
-            .await?
+        git.commit_changelist_with_options(
+            &cwd,
+            &req.message,
+            req.amend,
+            req.no_verify,
+            files,
+            &options,
+            &cancel,
+        )
+        .await?
     } else {
-        git.commit_create_ex(
+        git.commit_create_with_options(
             &cwd,
             &req.message,
             req.amend,
             req.no_verify,
             req.paths.as_deref(),
             req.partial.as_deref(),
+            &options,
             &cancel,
         )
         .await?
     };
+    if options.checks_only {
+        return Ok(result);
+    }
     let _ = app.emit(
         "console://line",
         serde_json::json!({

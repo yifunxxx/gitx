@@ -4,6 +4,12 @@
 
 The commit tree compacts single-child directory chains and shows change counts beside folders. Renamed files show their origin in muted text.
 
+Use the gear in the Commit panel to set the author (`Name <email>`), author date, sign-off, and Git hooks. Leave the author and date blank in Amend mode to keep the original values. Sign-off adds a `Signed-off-by` trailer, not a GPG or SSH signature. In Staging mode, **Commit All when Nothing Is Staged** includes tracked changes only, and a nonempty index still commits only staged content.
+
+![Commit options in the Windows desktop app](/screenshots/commit-options-en.jpg)
+
+**Run Commit Checks** checks whitespace in the exact candidate without making a commit or running hooks. Enable the pre-commit whitespace check to apply it automatically. OpenIDEA's language services, formatters, Ruff integration, and IDE test-run configurations are not included.
+
 Clicking a file **selects** it for a diff or context-menu operation. A **checkbox** controls the file scope of a changelist-mode commit. **Stage** writes content to Git's index. These are separate states.
 
 **Batch Add to VCS:** Ctrl/⌘-click or Shift-click unversioned files, then right-click a selected row and choose **Add to VCS**. You can also check several unversioned files and right-click one of those checked files to add the checked group; the menu shows the count. An explicit selection of multiple rows takes priority. Right-clicking an unchecked, unselected file adds only that file. Checks in other groups are excluded. `Ctrl+Alt+A` (`⌘+Alt+A` on macOS) follows the same rules and uses checked unversioned files when there is no unversioned row selection. Other context-menu actions continue to use row selection.

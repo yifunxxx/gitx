@@ -994,6 +994,7 @@ export const mockBackend: Backend = {
     };
   },
   async commitCreate(req) {
+    if (req.options?.checksOnly) throw new Error("Git commit checks require the desktop application");
     if (req.changelistFiles?.some((file) => file.expectedToken != null))
       throw new Error("Partial changelist commits require the desktop application");
     if (!req.message.trim()) {

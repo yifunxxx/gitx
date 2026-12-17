@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
 import { Settings2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useChangesStore } from "@/stores/changesStore";
@@ -25,7 +26,8 @@ const commit = useCommitStore();
 const changes = useChangesStore();
 const optionsOpen = ref(false);
 const submitting = ref(false);
-const included = computed(() => changes.stagingMode ? changes.staged.length : changes.checkedPaths.length);
+const commitsAll = computed(() => changes.stagingMode && commit.commitAllWhenNothingStaged && !changes.staged.length && !!changes.unstaged.length);
+const included = computed(() => changes.stagingMode ? (commitsAll.value ? changes.unstaged.length : changes.staged.length) : changes.checkedPaths.length);
 const log = useLogStore();
 const rewrite = useRewriteStore();
 const amendTarget = ref("HEAD");
@@ -33,6 +35,7 @@ const choosingTarget = ref(false);
 const captureOperation = useRepositoryAction(() => {
   amendTarget.value = "HEAD";
   choosingTarget.value = false;
+  optionsOpen.value = false;
 });
 const modeBusy = computed(() => commit.committing || rewrite.busy || choosingTarget.value || submitting.value);
 const submitDisabled = computed(
@@ -82,6 +85,12 @@ async function onAmendTargetChange(value: string) {
   } finally {
     if (source.current()) choosingTarget.value = false;
   }
+}
+
+async function runChecks() {
+  if (modeBusy.value) return;
+  optionsOpen.value = false;
+  await commit.runChecks().catch(() => undefined);
 }
 
 async function submit(push = false) {
@@ -170,20 +179,67 @@ async function submit(push = false) {
       :aria-label="t('commit.messagePlaceholder')"
       spellcheck="false"
     />
-    <label v-if="optionsOpen" class="flex shrink-0 items-center gap-1.5 px-2 pt-1 text-xs text-muted-foreground">
-      <input v-model="commit.runHooks" type="checkbox" class="accent-foreground" :disabled="modeBusy" />
-      {{ t("commit.runHooks") }}
-    </label>
     <div class="flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1.5">
       <Button size="sm" :disabled="submitDisabled" @click="submit()">
-        {{ commit.amend ? t("commit.amendCommitAction") : t("actions.commit") }}
+        {{ commit.amend ? t("commit.amendCommitAction") : t(commitsAll ? "commit.commitAll" : "actions.commit") }}
       </Button>
       <Button size="sm" variant="outline" data-commit-push :disabled="submitDisabled" @click="submit(true)">
-        {{ commit.amend ? t("commit.amendAndPush") : t("actions.commitAndPush") }}
+        {{ commit.amend ? t("commit.amendAndPush") : t(commitsAll ? "commit.commitAllAndPush" : "actions.commitAndPush") }}
       </Button>
-      <Button size="icon" variant="ghost" class="ml-auto size-7" :disabled="modeBusy"
-        :aria-expanded="optionsOpen" :aria-label="t('commit.options')" :title="t('commit.options')"
-        @click="optionsOpen = !optionsOpen"><Settings2 class="size-4" aria-hidden="true" /></Button>
+      <PopoverRoot v-model:open="optionsOpen">
+        <PopoverTrigger as-child>
+          <Button size="icon" variant="ghost" class="ml-auto size-7" :disabled="modeBusy"
+            :aria-label="t('commit.options')" :title="t('commit.options')">
+            <Settings2 class="size-4" aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverPortal>
+          <PopoverContent
+            side="top"
+            align="start"
+            :side-offset="5"
+            :aria-label="t('commit.options')"
+            class="z-[70] grid w-80 max-w-[calc(100vw-16px)] gap-3 rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-lg outline-none"
+            @open-auto-focus.prevent
+          >
+            <fieldset class="grid gap-2" :disabled="modeBusy">
+              <legend class="mb-2 font-semibold">Git</legend>
+              <label class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
+                {{ t('commit.author') }}
+                <input v-model="commit.author" :placeholder="commit.amend ? t('commit.keepAuthor') : 'Name <email@example.com>'"
+                  class="w-full rounded-md border bg-background px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring" />
+              </label>
+              <label class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"
+                :title="commit.amend ? t('commit.keepAuthorDate') : undefined">
+                {{ t('commit.authorDate') }}
+                <input v-model="commit.authorDate" type="datetime-local" class="w-full rounded-md border bg-background px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring" />
+              </label>
+              <label class="flex items-center gap-2" :title="t('commit.signOffTip')">
+                <input v-model="commit.signOff" type="checkbox" class="accent-foreground" />
+                {{ t('commit.signOff') }}
+              </label>
+              <label v-if="changes.stagingMode" class="flex items-center gap-2">
+                <input v-model="commit.commitAllWhenNothingStaged" type="checkbox" class="accent-foreground" />
+                {{ t('commit.commitAllWhenNothingStaged') }}
+              </label>
+            </fieldset>
+            <fieldset class="grid gap-2 border-t pt-2" :disabled="modeBusy">
+              <legend class="pr-2 font-semibold">{{ t('commit.commitChecks') }}</legend>
+              <label class="flex items-center gap-2">
+                <input v-model="commit.runHooks" type="checkbox" class="accent-foreground" />
+                {{ t('commit.runHooks') }}
+              </label>
+              <label class="flex items-center gap-2">
+                <input v-model="commit.checkWhitespace" type="checkbox" class="accent-foreground" />
+                {{ t('commit.checkWhitespace') }}
+              </label>
+            </fieldset>
+            <button type="button" class="w-fit rounded text-primary hover:underline focus-visible:outline-ring" :disabled="modeBusy" @click="runChecks">
+              {{ t('commit.runChecks') }}
+            </button>
+          </PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
     </div>
   </div>
 </template>

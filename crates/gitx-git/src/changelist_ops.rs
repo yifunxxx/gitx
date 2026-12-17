@@ -6,7 +6,7 @@ use crate::{
 };
 use gitx_core::{
     AppError, AssignedHunk, ChangelistCommitFile, ChangelistFileState, ChangelistsState,
-    CommitResult, DiffHunk, DiffSide, ErrorCode, PathAssignment,
+    CommitOptions, CommitResult, DiffHunk, DiffSide, ErrorCode, PathAssignment,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -312,7 +312,30 @@ impl GitRunner {
         files: &[ChangelistCommitFile],
         cancel: &CancellationToken,
     ) -> Result<CommitResult, AppError> {
-        if message.trim().is_empty() || files.is_empty() {
+        self.commit_changelist_with_options(
+            cwd,
+            message,
+            amend,
+            no_verify,
+            files,
+            &CommitOptions::default(),
+            cancel,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn commit_changelist_with_options(
+        &self,
+        cwd: &Path,
+        message: &str,
+        amend: bool,
+        no_verify: bool,
+        files: &[ChangelistCommitFile],
+        options: &CommitOptions,
+        cancel: &CancellationToken,
+    ) -> Result<CommitResult, AppError> {
+        if (!options.checks_only && message.trim().is_empty()) || files.is_empty() {
             return Err(AppError::new(
                 ErrorCode::InvalidArgument,
                 "select changes and enter a commit message",
@@ -394,7 +417,16 @@ impl GitRunner {
                 .map(|file| file.path.clone())
                 .collect::<Vec<_>>();
             return self
-                .commit_create_ex(cwd, message, amend, no_verify, Some(&paths), None, cancel)
+                .commit_create_with_options(
+                    cwd,
+                    message,
+                    amend,
+                    no_verify,
+                    Some(&paths),
+                    None,
+                    options,
+                    cancel,
+                )
                 .await;
         }
         let result = self
@@ -405,10 +437,11 @@ impl GitRunner {
                 no_verify,
                 &selected,
                 Some(&state),
+                options,
                 cancel,
             )
             .await?;
-        if result.warning.is_some() {
+        if options.checks_only || result.warning.is_some() {
             Ok(result)
         } else {
             Ok(self.restore_after_commit(cwd, result).await)

@@ -321,6 +321,23 @@ pub struct ChangedFile {
     pub orig_path: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitOptions {
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub author_date: Option<String>,
+    #[serde(default)]
+    pub sign_off: bool,
+    #[serde(default)]
+    pub check_whitespace: bool,
+    #[serde(default)]
+    pub commit_all_when_nothing_staged: bool,
+    #[serde(default)]
+    pub checks_only: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitResult {

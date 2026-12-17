@@ -27,6 +27,8 @@ pub struct GitInvocation {
     /// Retain only this stdout prefix, while draining and counting the full stream.
     pub stdout_limit: Option<usize>,
     pub timeout: Option<Duration>,
+    /// Some read-only checks return their diagnostic on stdout.
+    pub error_from_stdout: bool,
     pub git_bin: String,
     pub env: Vec<(String, String)>,
 }
@@ -44,6 +46,7 @@ impl GitInvocation {
             stdin: None,
             stdout_limit: None,
             timeout: Some(Duration::from_secs(30)),
+            error_from_stdout: false,
             git_bin: "git".into(),
             env: Vec::new(),
         }
@@ -66,6 +69,11 @@ impl GitInvocation {
 
     pub fn stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());
+        self
+    }
+
+    pub fn error_from_stdout(mut self) -> Self {
+        self.error_from_stdout = true;
         self
     }
 
@@ -347,12 +355,19 @@ impl GitRunner {
 
         if exit_code != 0 {
             let stderr = String::from_utf8_lossy(&git_out.stderr).trim().to_string();
+            let stdout = if inv.error_from_stdout && stderr.is_empty() {
+                String::from_utf8_lossy(&git_out.stdout).trim().to_owned()
+            } else {
+                String::new()
+            };
             return Err(AppError::new(
                 ErrorCode::GitCommandFailed,
-                if stderr.is_empty() {
-                    format!("git exited with code {exit_code}")
-                } else {
+                if !stderr.is_empty() {
                     stderr.clone()
+                } else if !stdout.is_empty() {
+                    stdout
+                } else {
+                    format!("git exited with code {exit_code}")
                 },
             )
             .with_command(git_out.command.clone())

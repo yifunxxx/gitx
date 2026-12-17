@@ -49,6 +49,7 @@ beforeEach(() => {
     amendError: "",
     committing: false,
     runHooks: true,
+    runChecks: vi.fn().mockResolvedValue(undefined),
     commit: vi.fn(),
     setAmend: vi.fn(),
   });
@@ -56,6 +57,7 @@ beforeEach(() => {
   wrapper = mount(CommitMessageEditor, {
     global: {
       stubs: {
+        PopoverPortal: { template: "<slot />" },
         Tip: { template: "<div><slot /></div>" },
         Button: { template: "<button><slot /></button>" },
         Select: {
@@ -188,4 +190,16 @@ it.each(['no-result', 'rejected', 'navigated'])("does not push when commit submi
   else pending.resolve(outcome === 'navigated' ? { sha: 'abc123' } : undefined);
   await flushPromises();
   expect(m.openDialog).not.toHaveBeenCalled();
+});
+
+
+it("opens the commit options and runs checks without creating a commit", async () => {
+  await wrapper.get('button[aria-label="commit.options"]').trigger("click");
+  await flushPromises();
+  const options = wrapper.get('[aria-label="commit.options"][role="dialog"]');
+  await options.get('input[type="datetime-local"]').setValue("2005-04-03T02:01");
+  expect(m.commit.authorDate).toBe("2005-04-03T02:01");
+  await options.get("button").trigger("click");
+  expect(m.commit.runChecks).toHaveBeenCalledOnce();
+  expect(m.commit.commit).not.toHaveBeenCalled();
 });

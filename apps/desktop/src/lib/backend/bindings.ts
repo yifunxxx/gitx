@@ -823,12 +823,21 @@ export type CombinedDiffResult = {
   totalFiles: number;
   files: CombinedDiffFile[];
 };
+export type CommitOptions = {
+  author?: string | null;
+  authorDate?: string | null;
+  signOff?: boolean;
+  checkWhitespace?: boolean;
+  commitAllWhenNothingStaged?: boolean;
+  checksOnly?: boolean;
+};
 export type CommitCreateReq = {
   repoId: string;
   path: string;
   message: string;
   amend?: boolean;
   noVerify?: boolean;
+  options?: CommitOptions | null;
   /**
    * Changelist / pathspec commit (#60/#66).
    */
