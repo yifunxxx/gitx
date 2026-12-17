@@ -755,6 +755,8 @@
     "stagingNextFile": "比较下一个文件",
     "stagingContinuePrevious": "再点一次「上一处差异」比较上一个文件",
     "stagingContinueNext": "再点一次「下一处差异」比较下一个文件",
+    "saveStagingPane": "保存当前版本",
+    "stagingUnsaved": "未保存的改动",
     "stagingRefresh": "刷新三方差异",
     "stagingBinary": "无法按文本比较二进制内容。",
     "noDifferences": "无差异",

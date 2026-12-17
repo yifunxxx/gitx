@@ -21,6 +21,8 @@ export type FileViewerTab = {
   /** Present for files outside the active Git repository. */
   folderPath?: string;
   source?: "index";
+  /** An inline comparison owns this buffer until the user opens it as a file. */
+  comparisonOnly?: boolean;
   stagedVersion?: string;
   stagedSaveError?: string;
   title: string;
@@ -63,6 +65,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
   const workspace = useWorkspaceStore();
   const gutterQueues = new WeakMap<FileViewerTab, SavedGutterQueue>();
   const documents = new WeakMap<FileViewerTab, FileDocument>();
+  const comparisonOwners = new WeakMap<FileViewerTab, number>();
   let editorSnapshots = new WeakMap<FileViewerTab, FileEditorSnapshot>();
   let disposed = false;
   function cacheEditorSnapshot(tab: FileViewerTab, snapshot: FileEditorSnapshot) {
@@ -158,6 +161,13 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     filePath: string,
     source?: { folderPath: string | null; line?: number; column?: number; index?: boolean },
   ) {
+    await openDocument(filePath, source);
+  }
+
+  async function openDocument(
+    filePath: string,
+    source?: { folderPath: string | null; line?: number; column?: number; index?: boolean; comparison?: boolean },
+  ) {
     if (disposed || fileMutationPending.value) return;
     const workspace = useWorkspaceStore();
     const layout = useLayoutStore();
@@ -178,12 +188,15 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
 
     const index = source?.index ? "index" : undefined;
     if (index && (folderPath || !workspace.isRepo || !workspace.repoId)) return;
+    const comparison = source?.comparison === true;
     const existing = tabs.value.find((t) => t.path === filePath && t.folderPath === folderPath && t.source === index);
     if (existing) {
+      if (comparison) return existing;
+      existing.comparisonOnly = false;
       if (source?.line) existing.reveal = { line: source.line, column: source.column ?? 1 };
       activeId.value = existing.id;
       layout.activeEditorKind = "file";
-      return;
+      return existing;
     }
 
     const pathId = index ? `staged:${filePath}` : folderPath
@@ -198,6 +211,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       path: filePath,
       folderPath,
       ...(index ? { source: index } : {}),
+      comparisonOnly: comparison,
       title: index
         ? i18n.global.t("editor.stagedTitle", { file: filePath.split("/").pop() ?? filePath })
         : filePath.split("/").pop() ?? filePath,
@@ -216,9 +230,31 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     });
     documents.set(tab, document);
     tabs.value.push(tab);
-    activeId.value = id;
-    layout.activeEditorKind = "file";
-    await loadContent(tab, sourceRoot, sourceFilePath, navigation);
+    if (comparison) {
+      void loadContent(tab, sourceRoot, sourceFilePath, navigation);
+    } else {
+      activeId.value = id;
+      layout.activeEditorKind = "file";
+      await loadContent(tab, sourceRoot, sourceFilePath, navigation);
+    }
+    return tab;
+  }
+
+  async function attachComparison(path: string, index: boolean) {
+    const tab = await openDocument(path, { folderPath: null, index, comparison: true });
+    if (!tab || !tabs.value.includes(tab)) return;
+    comparisonOwners.set(tab, (comparisonOwners.get(tab) ?? 0) + 1);
+    let released = false;
+    return { tab, release() {
+      if (released) return;
+      released = true;
+      const remaining = (comparisonOwners.get(tab) ?? 1) - 1;
+      comparisonOwners.set(tab, remaining);
+      if (remaining || !tab.comparisonOnly || !tabs.value.includes(tab)) return;
+      // A draft survives navigation and is reachable through the regular tabs.
+      if (tab.dirty || tab.saving) tab.comparisonOnly = false;
+      else closeTab(tab.id);
+    } };
   }
 
   function openStaged(path: string) {
@@ -294,6 +330,12 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     }
   }
 
+  async function reloadComparison(id: string) {
+    const tab = tabs.value.find(entry => entry.id === id);
+    if (!tab || tab.dirty || tab.loading || tab.saving || tab.fileOperationPending || tab.folderPath || !workspace.repoPath) return;
+    await loadContent(tab, workspace.repoPath, tab.path, workspace.navigationToken());
+  }
+
   async function reloadStaged(id: string, confirmedDraft?: string) {
     const tab = tabs.value.find((entry) => entry.id === id && entry.source === "index");
     if (!tab || tab.loading || tab.saving || !workspace.repoPath || (tab.dirty && tab.text !== confirmedDraft)) return;
@@ -321,6 +363,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
   function setDocument(id: string, text: string) {
     const tab = tabs.value.find((t) => t.id === id);
     if (!tab || !tab.editable || tab.loading || tab.restorePending) return;
+    editorSnapshots.delete(tab);
     tab.text = text;
     tab.dirty = text !== tab.baseline;
   }
@@ -331,7 +374,10 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     const document = documents.get(tab);
     if (!document) return;
     if (attach) document.attach(source);
-    else document.update(source);
+    else {
+      editorSnapshots.delete(tab);
+      document.update(source);
+    }
     tab.dirty = document.dirty;
   }
 
@@ -519,7 +565,8 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     invalidateGutters(tabs.value[idx]!);
     tabs.value.splice(idx, 1);
     if (activeId.value === id) {
-      activeId.value = tabs.value[idx]?.id ?? tabs.value[idx - 1]?.id ?? null;
+      activeId.value = tabs.value.slice(idx).find(t => !t.comparisonOnly)?.id
+        ?? tabs.value.slice(0, idx).reverse().find(t => !t.comparisonOnly)?.id ?? null;
       if (!activeId.value && useLayoutStore().activeEditorKind === "file") {
         useLayoutStore().activeEditorKind = "welcome";
       }
@@ -533,6 +580,8 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     open,
     retryLoad,
     openStaged,
+    attachComparison,
+    reloadComparison,
     reloadStaged,
     setDocument,
     setEditorDocument,

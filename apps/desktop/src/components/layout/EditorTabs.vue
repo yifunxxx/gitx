@@ -83,7 +83,7 @@ const editorTabs = computed(() => [
   ...tabEntries("compare", compare.tabs),
   ...tabEntries("repoAtRev", repoAtRev.tabs),
   ...tabEntries("merge", conflicts.mergeTabs, (id) => conflicts.hasUnsavedMergeResult(id)),
-  ...tabEntries("file", fileViewer.tabs),
+  ...tabEntries("file", fileViewer.tabs.filter(tab => !tab.comparisonOnly)),
 ]);
 
 function storeFor(kind: Exclude<EditorKind, "merge">) {

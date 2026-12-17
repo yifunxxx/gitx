@@ -4,6 +4,8 @@ import { reactive } from "vue";
 import { useFileViewerStore } from "./fileViewerStore";
 const mocks = vi.hoisted(() => ({
   fsReadFile: vi.fn(),
+  stagedTextRead: vi.fn(),
+  stagedTextSave: vi.fn(),
   fsWriteFile: vi.fn(),
   diffFile: vi.fn(),
   fileWriteWorktree: vi.fn(),
@@ -362,3 +364,41 @@ it.each(["navigation", "reopen"])(
     });
   },
 );
+
+it("shares staged drafts between the comparison and file editor without writing the disk", async () => {
+  mocks.workspace.isRepo = true;
+  mocks.layout.activeEditorKind = "diff";
+  mocks.stagedTextRead.mockResolvedValue({ text: "before\r\nline\n", version: "v1" });
+  mocks.stagedTextSave.mockResolvedValue("v2");
+  const files = useFileViewerStore();
+  const comparison = (await files.attachComparison("tracked.txt", true))!;
+  expect(files.activeId).toBeNull();
+  expect(mocks.layout.activeEditorKind).toBe("diff");
+  expect(comparison.tab.comparisonOnly).toBe(true);
+  files.setDocument(comparison.tab.id, "staged draft\r\nline\n");
+  await files.openStaged("tracked.txt");
+  expect(files.tabs).toHaveLength(1);
+  expect(files.tabs[0]).toBe(comparison.tab);
+  expect(files.tabs[0]).toMatchObject({ comparisonOnly: false, text: "staged draft\r\nline\n", dirty: true });
+  expect(await files.saveActive()).toBe(true);
+  expect(mocks.stagedTextSave).toHaveBeenCalledExactlyOnceWith({ path: "C:/folder", filePath: "tracked.txt", version: "v1", text: "staged draft\r\nline\n" });
+  expect(mocks.fileWriteWorktree).not.toHaveBeenCalled();
+  comparison.release();
+  expect(files.tabs[0]).toBe(comparison.tab);
+});
+
+it("keeps a local comparison draft on release and drops an unused clean buffer", async () => {
+  mocks.workspace.isRepo = true;
+  const files = useFileViewerStore();
+  const local = (await files.attachComparison("local.txt", false))!;
+  const clean = (await files.attachComparison("clean.txt", false))!;
+  files.setDocument(local.tab.id, "keep this draft\n");
+  local.release();
+  clean.release();
+  expect(files.tabs).toEqual([local.tab]);
+  expect(local.tab).toMatchObject({ comparisonOnly: false, dirty: true, text: "keep this draft\n" });
+  await files.open("local.txt");
+  expect(await files.saveActive()).toBe(true);
+  expect(mocks.fileWriteWorktree).toHaveBeenCalledExactlyOnceWith({ repoId: "folder", path: "C:/folder", filePath: "local.txt", content: "keep this draft\n" });
+  expect(mocks.stagedTextSave).not.toHaveBeenCalled();
+});

@@ -4,11 +4,13 @@
 
 ## 当前进度
 
+2026-12-18 QA468（同屏编辑和共享草稿 / OpenIDEA `StagingDiff`、`ThreePaneDiff`、`stagedDocument`）：以三列编辑器呈现行间空位、区域及字符差异；HEAD 只读，现有可编辑的暂存和本地版本直接输入、撤销、保存。三方差异和独立文件编辑器共用缓冲区，切换或关闭比较时草稿可在文件标签找回。Gitx 此阶段有草稿时先保存再使用按块箭头，草稿内直接转移及用本地撤销还原仍待补齐。定向前端 6 文件 / 169 项、类型、生产前端和 Windows Debug 通过。Windows 原生实点中列和右列、输入并 Ctrl+S，验证 `alpha-index-stage-ui` 只写索引、`alpha-local-local-ui` 只写本地，HEAD `c9a1bb8` 和 `unrelated.txt` 的索引对象未变；QA 设置已恢复，安装版未替换。中英指南已更新，交付分支核对提交和推送。
+
 2026-12-18 QA467（完成 / OpenIDEA `comparisonsForPaths`、`chainNeighbour`）：Commit 树多选后打开三方差异，在同一标签按顺序切换文件，向前选中首处、向后选中末处；差异边界再点一次继续到相邻文件。前端 22 项（包括乱序 IPC 响应、重命名路径及不循环）、类型、生产前端和 Windows Debug 通过。Windows 原生用 `Shift+Down` 多选 `sample.txt` 与 `unrelated.txt`、`Shift+F10` 打开同一标签，实点文件导航与边界返回；第二个文件正确显示缺失 HEAD。夹具 HEAD、索引与工作区哈希不变，QA 设置已恢复，安装版未替换。中英指南已更新，本项独立提交、推送后以远端 SHA 核对。
 
 2026-12-18 QA466（完成 / OpenIDEA `abb3400` 的 `StagingDiff`）：三方差异可按块暂存、取消暂存或确认后还原本地变化。真实索引锁及两侧快照检查拒绝过期操作；同一个包含上下文的 hunk 中只处理目标块，保留其余字节。前端定向 19 项、Rust 22 项、类型、生产前端、Specta 签名与 Windows Debug 构建通过。Windows 原生在隔离仓 `c9a1bb8` 实点第二处的三个箭头，观察 `beta-local` 暂存、`beta-head` 取消暂存并还原，Git 核对第一处仍是 `alpha-index` / `alpha-local`、另一暂存项与 HEAD 未变。QA 设置恢复，安装版未替换。Windows Git 2.34.1 的 split index 写入可能复核同秒无关条目的 stat；必需的外部 clean filter 失败时仍会拒绝写入。中英指南已更新；`957a795` 已单独提交、推送并核对远端 SHA。
 
-2026-12-18 QA465（查看功能已交付 / `ce81cc8`）：对照 OpenIDEA `abb3400` 的 `StagingDiff`，Commit 右键和暂存编辑器 Compare 都可以打开同一张三列差异标签。以一次读取的索引内容对齐 HEAD／暂存／本地，显示差异区域、具体字符、缺失版本和跳转。定向前端 5 文件 / 118 通过；类型、生产前端、Specta 签名、Windows Debug、文档检查通过。原生在 `1e59ad8` 隔离仓实点两个入口，验证 `cat`／`bat`／`bet` 三版、删除/新增对齐、跳转和标签复用；HEAD、索引及工作区哈希不变，QA 设置恢复，安装版未替换。按块操作见 QA466，多文件导航见 QA467；同屏编辑与草稿联动仍需继续。
+2026-12-18 QA465（查看功能已交付 / `ce81cc8`）：对照 OpenIDEA `abb3400` 的 `StagingDiff`，Commit 右键和暂存编辑器 Compare 都可以打开同一张三列差异标签。以一次读取的索引内容对齐 HEAD／暂存／本地，显示差异区域、具体字符、缺失版本和跳转。定向前端 5 文件 / 118 通过；类型、生产前端、Specta 签名、Windows Debug、文档检查通过。原生在 `1e59ad8` 隔离仓实点两个入口，验证 `cat`／`bat`／`bet` 三版、删除/新增对齐、跳转和标签复用；HEAD、索引及工作区哈希不变，QA 设置恢复，安装版未替换。按块操作见 QA466，多文件导航见 QA467，同屏编辑和共享草稿见 QA468。
 
 2026-12-18 QA464（完成 / OpenIDEA `abb3400` 的 `offerAmendRecovery`、`keep_amend`）：历史 Amend 重放冲突时不改分支和索引，弹窗及右上通知提供「保留为 Amend 提交」。在真实索引锁下校验仓库、分支、HEAD 和相关路径；明确操作才追加一次 `amend! <目标哈希>`，不重复运行 hooks 或自动推送，保留后来暂存的无关文件和磁盘编辑。当 Git 未明确报告可恢复冲突时仍显示原错误。定向前端 6 文件 / 93 项、Rust 真仓 6 项、类型、生产前端、Specta 签名、Windows Debug、文档检查通过。Windows 原生隔离仓对 `3b78c35` 触发冲突，确认未先写入；后来暂存 `other.txt` 后实点通知恢复，Log 显示只追加 `afba435`、按钮消失、暂存仍留 `other.txt`、目标文件磁盘哈希保持。原生复现并修复同一分支的状态刷新误删操作按钮。QA 设置恢复，安装版未替换。中英指南已更新；本项单独提交推送，远端以交付分支 Git 引用核对。
 

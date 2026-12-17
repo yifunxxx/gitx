@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RefreshCw } from "@lucide/vue";
-import { computed, onScopeDispose, ref, watch } from "vue";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RefreshCw, Save } from "@lucide/vue";
+import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDiffStore } from "@/stores/diffStore";
-import { stagingLineParts, stagingModel, type StagingAnchor } from "./stagingRows";
+import { stagingModel, type StagingAnchor } from "./stagingRows";
 import { getBackend } from "@/lib/backend";
 import type { StagingBlockAction } from "@/lib/backend/bindings";
 import { useChangesStore } from "@/stores/changesStore";
@@ -13,6 +13,10 @@ import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { confirmDialog } from "@/composables/useConfirm";
 import { formatErrorMessage } from "@/lib/errors";
+import type { SourceSnapshot } from "@/components/common/preservedText";
+import StagingTextPane from "./StagingTextPane.vue";
+import { stagingDraft } from "./stagingDraft";
+import type { StagingDiffResult } from "@/lib/backend/bindings";
 
 const props = defineProps<{ tabId: string }>();
 const { t } = useI18n();
@@ -32,7 +36,90 @@ const unavailable = computed(() => {
   if (value.headToIndex.tooLarge || value.indexToLocal.tooLarge) return t("diff.tooLarge");
   return "";
 });
-const model = computed(() => result.value && !unavailable.value ? stagingModel(result.value) : null);
+type Attachment = NonNullable<Awaited<ReturnType<typeof files.attachComparison>>>;
+const indexDocument = shallowRef<Attachment>();
+const localDocument = shallowRef<Attachment>();
+const paneSides = [0, 1, 2] as const;
+type Pane = typeof paneSides[number];
+const focusedPane = ref<Pane>(1);
+const panes = new Map<Pane, InstanceType<typeof StagingTextPane>>();
+const showEditors = computed(() => !!result.value && !unavailable.value);
+const attachIndex = computed(() => showEditors.value && changesStore.stagingMode && !tab.value?.staging?.indexPath && result.value?.headToIndex.rightText != null);
+const attachLocal = computed(() => showEditors.value && result.value?.indexToLocal.rightText != null);
+function attachDocument(target: typeof indexDocument, eligible: typeof attachIndex, index: boolean) {
+  watch([() => tab.value?.path, eligible] as const, ([path, enable], _, cleanup) => {
+    target.value = undefined;
+    if (!path || !enable) return;
+    let active = true;
+    let attached: Attachment | undefined;
+    cleanup(() => { active = false; attached?.release(); });
+    const request = () => void files.attachComparison(path, index).then(value => {
+      attached = value;
+      if (active) target.value = value;
+      else value?.release();
+    });
+    if (files.fileMutationPending) {
+      const stop = watch(() => files.fileMutationPending, pending => {
+        if (!pending) { stop(); if (active) request(); }
+      }, { once: true });
+      cleanup(stop);
+    } else request();
+  }, { immediate: true });
+}
+attachDocument(indexDocument, attachIndex, true);
+attachDocument(localDocument, attachLocal, false);
+function documentFor(side: Pane) {
+  const file = (side === 1 ? indexDocument.value : side === 2 ? localDocument.value : undefined)?.tab;
+  return file && file.path === tab.value?.path && files.tabs.includes(file) ? file : undefined;
+}
+const texts = computed(() => paneSides.map(side => {
+  const value = result.value;
+  const file = documentFor(side);
+  const current = side === 0 ? value?.headToIndex.leftText : side === 1 ? value?.headToIndex.rightText : value?.indexToLocal.rightText;
+  return file?.dirty && !file.loading && !file.loadError ? file.text : current ?? null;
+}));
+watch(result, (value) => {
+  if (!value) return;
+  for (const side of [1, 2] as const) {
+    const file = documentFor(side);
+    const expected = side === 1 ? value.headToIndex.rightText : value.indexToLocal.rightText;
+    if (file && expected !== file.baseline && !file.dirty) void files.reloadComparison(file.id);
+  }
+});
+const hasDraft = computed(() => !!(documentFor(1)?.dirty || documentFor(2)?.dirty));
+const draftResult = shallowRef<StagingDiffResult>();
+watch(() => [result.value, texts.value] as const, ([base, [, index, local]], _, cleanup) => {
+  draftResult.value = undefined;
+  if (!base || index === undefined || local === undefined || (base.headToIndex.rightText === index && base.indexToLocal.rightText === local)) return;
+  const wait = setTimeout(() => { draftResult.value = stagingDraft(base, index, local); }, 85);
+  cleanup(() => clearTimeout(wait));
+}, { immediate: true });
+const model = computed(() => result.value && !unavailable.value ? stagingModel(draftResult.value ?? result.value) : null);
+function editable(side: Pane) {
+  const document = documentFor(side);
+  return !!document?.editable && !document.loading && !document.loadError && !document.restorePending && !document.fileOperationPending && !files.fileMutationPending && !busy.value && (document.dirty || document.baseline === texts.value[side]);
+}
+function edit(side: Pane, source: SourceSnapshot) {
+  const document = documentFor(side);
+  if (document && editable(side)) files.setEditorDocument(document.id, source);
+}
+function bindPane(side: Pane, value: unknown) {
+  if (value) panes.set(side, value as InstanceType<typeof StagingTextPane>);
+  else panes.delete(side);
+}
+function syncScroll(side: Pane, top: number) {
+  for (const [index, pane] of panes) if (index !== side) pane.scrollTo(top);
+}
+async function savePane(side: Pane) {
+  const document = documentFor(side);
+  if (!document?.dirty || document.saving || busy.value) return;
+  const id = tab.value?.id, path = document.path;
+  busy.value = true;
+  actionError.value = "";
+  try {
+    if (await files.save(document.id) && id && tab.value?.path === path) await store.reloadTab(id);
+  } finally { busy.value = false; }
+}
 const rows = computed(() => model.value?.rows ?? []);
 const actionLabels: Record<StagingBlockAction, string> = { stage: "diff.stageHunk", unstage: "diff.unstageHunk", revert: "diff.restoreBlock" };
 type Control = { action: StagingBlockAction; anchor: StagingAnchor; side: number };
@@ -41,7 +128,7 @@ const byRow = computed(() => {
   const actionRows = new Map<number, Control[]>();
   // Like OpenIDEA, transfers require an existing regular staged version. A
   // renamed or absent side is still visible; it is not a write target here.
-  if (!value || !source?.staging || !changesStore.stagingMode || source.staging.headPath || source.staging.indexPath
+  if (hasDraft.value || !value || !source?.staging || !changesStore.stagingMode || source.staging.headPath || source.staging.indexPath
       || value.headToIndex.rightText === null) return actionRows;
   const add = (anchor: StagingAnchor, action: StagingBlockAction, side: number) => {
     const controls = actionRows.get(anchor.row) ?? [];
@@ -57,7 +144,18 @@ const byRow = computed(() => {
   }
   return actionRows;
 });
-const controlsDisabled = computed(() => busy.value || !!tab.value?.loading || !!tab.value?.error || !!actionError.value);
+const controlsDisabled = computed(() => hasDraft.value || busy.value || !!tab.value?.loading || !!tab.value?.error || !!actionError.value);
+const paneButtons = computed(() => paneSides.map(side => {
+  const buttons = new Map<number, { label: string; action: string; disabled: boolean; run: () => void }[]>();
+  for (const [row, controls] of byRow.value) {
+    const here = controls.filter(control => control.side === side).map(control => ({
+      label: t(actionLabels[control.action]), action: control.action, disabled: controlsDisabled.value,
+      run: () => { void applyBlock(control); },
+    }));
+    if (here.length) buttons.set(row, here);
+  }
+  return buttons;
+}));
 async function refresh() {
   if (busy.value) return;
   actionError.value = "";
@@ -125,7 +223,7 @@ async function moveFile(direction: 1 | -1) {
   await store.moveStagingFile(props.tabId, direction);
 }
 const viewport = ref<HTMLElement>();
-const scroll = ref(0);
+
 const height = ref(320);
 const rowHeight = 21;
 let observer: ResizeObserver | undefined;
@@ -143,8 +241,7 @@ watch(() => tab.value?.path, () => {
   actionError.value = "";
   selected.value = -1;
   pendingFile.value = 0;
-  scroll.value = 0;
-  if (viewport.value) viewport.value.scrollTop = 0;
+  for (const pane of panes.values()) pane.scrollTo(0);
 });
 watch(result, (value, previous) => {
   selected.value = -1;
@@ -153,14 +250,10 @@ watch(result, (value, previous) => {
   const row = tab.value.staging.reveal === "first" ? changeBlocks.value[0] : changeBlocks.value.at(-1);
   if (row !== undefined) revealRow(row);
 }, { flush: "post" });
-const start = computed(() => Math.max(0, Math.min(rows.value.length, Math.floor(scroll.value / rowHeight)) - 12));
-const visible = computed(() => rows.value.slice(start.value, start.value + Math.ceil(height.value / rowHeight) + 28));
 function revealRow(row: number) {
-  const element = viewport.value;
-  if (!element) return;
   selected.value = row;
-  element.scrollTop = Math.max(0, row * rowHeight - Math.round(height.value / 3));
-  scroll.value = element.scrollTop;
+  const top = Math.max(0, row * rowHeight - Math.round(height.value / 3));
+  for (const pane of panes.values()) pane.scrollTo(top);
 }
 function jump(direction: 1 | -1) {
   const list = changeBlocks.value;
@@ -189,58 +282,32 @@ function jump(direction: 1 | -1) {
         <button type="button" class="staging-button" :title="t('diff.stagingNextFile')" :aria-label="t('diff.stagingNextFile')" :disabled="busy || tab.loading || !canMoveFile(1)" @click="moveFile(1)"><ArrowRight class="size-4" /></button>
       </template>
       <button type="button" class="staging-button" :title="t('diff.stagingRefresh')" :aria-label="t('diff.stagingRefresh')" :disabled="tab.loading || busy" @click="refresh"><RefreshCw class="size-4" /></button>
+      <button v-if="hasDraft" type="button" class="staging-button" :title="t('diff.saveStagingPane')" :aria-label="t('diff.saveStagingPane')" :disabled="busy || !documentFor(focusedPane)?.dirty" @click="savePane(focusedPane)"><Save class="size-4" /></button>
       <span class="truncate px-1 text-muted-foreground" role="status">{{ tab.loading ? t('diff.loading') : pendingFile ? t(pendingFile === 1 ? 'diff.stagingContinueNext' : 'diff.stagingContinuePrevious') : unavailable || (changes.length ? t('diff.stagingCount', { count: changes.length }) : t('diff.noDifferences')) }}</span>
     </div>
     <div class="staging-columns shrink-0 border-b bg-sidebar">
       <div v-for="(label, i) in labels" :key="label" class="min-w-0 overflow-hidden border-r px-2 py-1.5 last:border-r-0">
-        <div class="truncate font-semibold">{{ label }}</div>
+        <div class="flex items-center gap-1 truncate font-semibold">{{ label }}<span v-if="documentFor(paneSides[i]!)?.dirty" class="text-muted-foreground" :title="t('diff.stagingUnsaved')">●</span></div>
         <div class="truncate text-muted-foreground" :title="paths[i] ?? tab.path">{{ absent[i] ? t('diff.stagingAbsent') : paths[i] ?? tab.path }}</div>
       </div>
     </div>
     <p v-if="actionError" class="px-3 py-2 text-destructive" role="alert">{{ actionError }}</p>
     <p v-if="tab.error" class="px-3 py-2 text-destructive" role="alert">{{ tab.error }}</p>
-    <div v-if="rows.length" ref="viewport" class="min-h-0 flex-1 overflow-auto" tabindex="0" @scroll="scroll = ($event.currentTarget as HTMLElement).scrollTop">
-      <div :style="{ height: `${start * rowHeight}px` }" aria-hidden="true" />
-      <div v-for="(row, j) in visible" :key="start + j" class="staging-columns staging-row" :class="{ 'staging-selected': start + j === selected }">
-        <div v-for="(cell, i) in row" :key="i" class="staging-cell" :class="{ 'staging-added': cell?.added, 'staging-removed': cell?.removed, 'staging-gap': !cell }">
-          <span class="staging-line" aria-hidden="true">{{ cell?.number }}</span>
-          <code v-if="cell" :title="cell.text"><template v-for="(part, k) in stagingLineParts(cell)" :key="k"><mark v-if="part.marked">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></code>
-          <template v-for="control in byRow.get(start + j)" :key="control.action">
-            <button v-if="control.side === i" type="button" class="staging-transfer" :data-staging-action="control.action"
-              :title="t(actionLabels[control.action])" :aria-label="t(actionLabels[control.action])" :disabled="controlsDisabled"
-              @click="applyBlock(control)">
-              <ArrowLeft v-if="control.action === 'stage'" class="size-3.5" />
-              <ArrowRight v-else class="size-3.5" />
-            </button>
-          </template>
-        </div>
-      </div>
-      <div :style="{ height: `${(rows.length - start - visible.length) * rowHeight}px` }" aria-hidden="true" />
+    <p v-if="documentFor(1)?.stagedSaveError" class="px-3 py-2 text-destructive" role="alert">{{ documentFor(1)?.stagedSaveError }}</p>
+    <div v-if="showEditors" ref="viewport" class="staging-columns min-h-0 flex-1 overflow-hidden">
+      <StagingTextPane v-for="side in paneSides" :key="side" :ref="value => bindPane(side, value)"
+        class="border-r last:border-r-0" :side="side" :title="labels[side]!" :path="paths[side] ?? tab.path"
+        :text="texts[side] ?? null" :rows="rows" :selected="selected" :editable="editable(side)"
+        :buttons="paneButtons[side]!" @focus="focusedPane = side" @edit="source => edit(side, source)"
+        @save="savePane(side)" @scroll="top => syncScroll(side, top)" />
     </div>
+
   </section>
 </template>
 
 <style scoped>
 .staging-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.staging-row { height: 21px; }
-.staging-cell { display: flex; min-width: 0; overflow: hidden; border-inline-end: 1px solid rgb(var(--border)); }
-.staging-line { flex: 0 0 3.5ch; margin-inline-end: 0.5rem; color: rgb(var(--muted-foreground)); text-align: end; font-variant-numeric: tabular-nums; user-select: none; }
-.staging-cell code { flex: 1; overflow: hidden; white-space: pre; text-overflow: ellipsis; tab-size: 4; }
-.staging-cell:last-child { border-inline-end: 0; }
-.staging-gap { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(var(--muted-foreground) / 0.10) 4px 5px); }
-.staging-added { background: rgb(var(--diff-insert-bg)); }
-.staging-removed { background: rgb(var(--diff-delete-bg)); }
-.staging-added.staging-removed { background: rgb(var(--diff-modify-bg)); }
-.staging-cell mark { border-radius: 2px; color: inherit; background: rgb(var(--diff-word-insert)); }
-.staging-removed mark { background: rgb(var(--diff-word-delete)); }
-.staging-added.staging-removed mark { background: rgb(var(--diff-word-insert)); }
-.staging-selected { outline: 1px solid rgb(var(--ring)); outline-offset: -1px; }
 .staging-button { padding: 3px; border-radius: 4px; }
 .staging-button:hover:not(:disabled) { background: rgb(var(--hover-surface)); }
 .staging-button:disabled { opacity: .45; }
-.staging-transfer { flex: 0 0 21px; display: grid; place-items: center; color: rgb(var(--gutter-modified)); border-radius: 3px; margin-inline-start: auto; }
-.staging-transfer[data-staging-action="stage"] { color: rgb(var(--gutter-added)); }
-.staging-transfer[data-staging-action="revert"] { color: rgb(var(--gutter-deleted)); }
-.staging-transfer:hover:not(:disabled), .staging-transfer:focus-visible { background: rgb(var(--hover-surface)); outline: 1px solid currentColor; outline-offset: -1px; }
-.staging-transfer:disabled { opacity: .45; }
 </style>

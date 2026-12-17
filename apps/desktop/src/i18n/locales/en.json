@@ -755,6 +755,8 @@
     "stagingNextFile": "Compare Next File",
     "stagingContinuePrevious": "Click Previous Difference again to compare the previous file",
     "stagingContinueNext": "Click Next Difference again to compare the next file",
+    "saveStagingPane": "Save Focused Version",
+    "stagingUnsaved": "Unsaved changes",
     "stagingRefresh": "Refresh Three-Side Diff",
     "stagingBinary": "Binary content cannot be compared as text.",
     "noDifferences": "No differences",
