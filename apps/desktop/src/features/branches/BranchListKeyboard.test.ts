@@ -50,7 +50,7 @@ beforeEach(() => {
     filteredLocal: [entry("feature/a"), entry("feature/b"), entry("main")],
     filteredRemote: [entry("origin/main", "remoteBranch")],
     filteredTags: [entry("v1", "tag")],
-    refs: { recent: [] },
+    refs: { local: [entry("feature/a"), entry("feature/b"), entry("main")], recent: [] },
     popupOpen: true,
     search: "",
     refresh: vi.fn(),
@@ -105,6 +105,9 @@ describe.each([
   it("enters results from search and skips folders and headers", async () => {
     await create(component);
     const search = wrapper.get<HTMLInputElement>("input").element;
+    expect(search.getAttribute("aria-label")).toBe(
+      kind === "popup" ? "Search branches and actions…" : "Search branches…",
+    );
     search.focus();
     key(search, "ArrowDown");
     await flushPromises();

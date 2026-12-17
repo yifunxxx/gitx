@@ -457,8 +457,8 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
             ref="searchInput"
             v-model="branches.search"
             class="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-            :placeholder="t('branches.search')"
-            :aria-label="t('branches.search')"
+            :placeholder="t('branches.searchWithActions')"
+            :aria-label="t('branches.searchWithActions')"
             @keydown="onSearchKeydown"
           />
         </label>
