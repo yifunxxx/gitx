@@ -11,6 +11,8 @@ export function changeComparison(
   right: DiffSide;
   leftPath?: string;
 } {
+  // Index stages 1/2/3 lack the stage-zero blob used in the ordinary diff.
+  if (section === "conflicts") return { left: "head", right: "worktree" };
   const changes = useChangesStore();
   const stagedChange = changes.staged.find((file) => file.path === path);
   const unstagedChange = changes.unstaged.find((file) => file.path === path);

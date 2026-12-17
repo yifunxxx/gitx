@@ -3,6 +3,7 @@ import { flushPromises, shallowMount } from "@vue/test-utils";
 import { reactive } from "vue";
 import CommitToolWindow from "./CommitToolWindow.vue";
 import ChangesTree from "@/features/commit/ChangesTree.vue";
+import { runAction } from "@/actions";
 import { registerVcsActions } from "@/actions/definitions/vcs";
 import type { ActionDef } from "@/actions/types";
 import type { ChangesSection } from "@/stores/changesStore";
@@ -122,7 +123,7 @@ describe.each(["tree", "context", "shortcut"] as const)("%s change diff", (entry
       };
       mocks.changes.staged = [change];
       mocks.changes.unstaged = [change];
-      for (const section of ["staged", "unstaged", "changelist:default"] as const) {
+      for (const section of ["conflicts", "staged", "unstaged", "changelist:default"] as const) {
         mocks.openFileDiff.mockClear();
         await open(entry, section);
         expect(mocks.openFileDiff).toHaveBeenCalledExactlyOnceWith(
@@ -208,4 +209,24 @@ describe.each(["tree", "context", "shortcut"] as const)("%s change diff", (entry
     await open(entry, "unstaged");
     expect(mocks.openFileDiff).toHaveBeenLastCalledWith("中文 added.txt", "index", "worktree");
   });
+});
+
+it("offers the conflict resolver, not ordinary file writes, on a conflict row", async () => {
+  const path = mocks.changes.selectedPaths[0];
+  mocks.changes.selectedSection = "conflicts";
+  wrapper.findComponent(ChangesTree).vm.$emit("context", { path, section: "conflicts", x: 10, y: 10 });
+  await flushPromises();
+  const menu = wrapper.findAll('[role="menuitem"]');
+  const labels = menu.map((item) => item.text());
+  expect(labels).toContain("commitTw.showDiff");
+  expect(labels).not.toContain("commitTw.commitFiles");
+  expect(labels).not.toContain("commitTw.rollback");
+  expect(labels).not.toContain("actions.stage");
+  expect(labels).not.toContain("stash.create");
+  await menu.find((item) => item.text() === "actions.resolveConflicts")!.trigger("click");
+  expect(runAction).toHaveBeenCalledExactlyOnceWith("Git.ResolveConflicts", expect.objectContaining({
+    repoIds: ["repo"],
+    source: "context",
+    folderPath: "repo",
+  }));
 });

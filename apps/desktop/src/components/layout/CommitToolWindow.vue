@@ -178,9 +178,9 @@ const stashContentMode = computed(() =>
   activeCommitTab.value === "changes" ? null : activeCommitTab.value,
 );
 const canRollbackSelected = computed(
-  () => changes.selectedPaths.length > 0 && changes.selectedSection !== "ignored",
+  () => changes.selectedPaths.length > 0 && changes.selectedSection !== "ignored" && changes.selectedSection !== "conflicts",
 );
-const canSaveSelected = computed(() => changes.selectedPaths.length > 0 && !stashShelf.busy);
+const canSaveSelected = computed(() => changes.selectedPaths.length > 0 && changes.selectedSection !== "conflicts" && !stashShelf.busy);
 // OpenIDEA uses a 62/38 split with a 120px minimum for the message pane.
 const commitPanesHost = ref<HTMLDivElement | null>(null);
 const commitPanesHeight = ref(0);
@@ -309,7 +309,7 @@ function refreshStatus() {
 
 async function runSelectedToolbarAction(action: "rollback" | "shelve" | "stash") {
   const target = captureSelection();
-  if (!target.current() || !target.paths.length) return;
+  if (!target.current() || !target.paths.length || target.section === "conflicts") return;
   try {
     if (action === "rollback") await rollbackSelected(target);
     else if (action === "shelve") await shelveSelected(target);
@@ -733,7 +733,7 @@ async function runCtx(action: string) {
   if (!target.current()) return;
   if (
     menu.directory &&
-    !["openExplorer", "openTerminal", "copyPath", "copyRelative", "refresh"].includes(action)
+    !["openExplorer", "openTerminal", "copyPath", "copyRelative", "refresh", "resolveConflicts"].includes(action)
   )
     return;
   const path = target.paths[0];
@@ -757,6 +757,15 @@ async function runCtx(action: string) {
         }
         break;
       }
+      case "resolveConflicts":
+        await runAction("Git.ResolveConflicts", {
+          repoIds: target.repoId ? [target.repoId] : [],
+          selection: {},
+          source: "context",
+          place: "changes",
+          folderPath: workspace.folderPath,
+        });
+        break;
       case "showDiff":
         if (path && target.section) await openChangeDiff(path, target.section);
         break;
@@ -1234,6 +1243,17 @@ async function runCtx(action: string) {
       :estimated-height="420"
       @close="closeCtx"
     >
+      <template v-if="ctxMenu?.section === 'conflicts'">
+        <button
+          role="menuitem"
+          type="button"
+          class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          @click="runCtx('resolveConflicts')"
+        >
+          {{ t("actions.resolveConflicts") }}
+        </button>
+        <div role="separator" />
+      </template>
       <template v-if="ctxMenu && !ctxMenu.header">
         <button
           role="menuitem"
@@ -1280,7 +1300,7 @@ async function runCtx(action: string) {
         </button>
         <div role="separator" />
       </template>
-      <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
+      <template v-if="ctxMenu && ctxMenu.section !== 'conflicts' && !ctxMenu.header && !ctxMenu.directory">
         <button
           role="menuitem"
           v-if="ctxMenu.section !== 'ignored'"
@@ -1332,7 +1352,7 @@ async function runCtx(action: string) {
         </button>
       </template>
       <template
-        v-if="!ctxMenu?.directory && (ctxShowMoveChangelist || (!changes.stagingMode && ctxMenu))"
+        v-if="ctxMenu?.section !== 'conflicts' && !ctxMenu?.directory && (ctxShowMoveChangelist || (!changes.stagingMode && ctxMenu))"
       >
         <button
           role="menuitem"
@@ -1362,7 +1382,7 @@ async function runCtx(action: string) {
           {{ t("changelist.delete") }}
         </button>
       </template>
-      <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
+      <template v-if="ctxMenu && ctxMenu.section !== 'conflicts' && !ctxMenu.header && !ctxMenu.directory">
         <div role="separator" />
         <button
           role="menuitem"

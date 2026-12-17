@@ -1045,6 +1045,8 @@
     "deleteTitle": "Delete Changelist",
     "deleteConfirm": "Delete changelist “{name}”? Remaining files move to Changes.",
     "deleted": "Changelist deleted",
+    "conflicts": "Merge Conflicts",
+    "resolveBeforeCommit": "Resolve merge conflicts before committing.",
     "unversioned": "Unversioned Files",
     "ignored": "Ignored Files",
     "namePlaceholder": "Changelist name",

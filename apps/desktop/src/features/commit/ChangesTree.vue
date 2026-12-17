@@ -40,7 +40,7 @@ function draggedChanges() {
   return changes.snapshot.files
     .filter(
       (file) =>
-        file.kind !== "ignored" &&
+        file.kind !== "ignored" && file.kind !== "unmerged" &&
         selected.some((path) => file.path === path || file.path.startsWith(`${path}/`)),
     )
     .map((file) => file.path);
@@ -184,6 +184,8 @@ const sections = computed<ModeledSection[]>((previous) => {
     groups.push({ section: "unversioned", label: t("changelist.unversioned"), files: changes.unversioned });
   if (changes.showIgnoredFiles && changes.ignored.length)
     groups.push({ section: "ignored", label: t("changelist.ignored"), files: changes.ignored });
+  if (changes.conflicted.length)
+    groups.unshift({ section: "conflicts", label: t("changelist.conflicts"), files: changes.conflicted });
   const before = new Map(previous?.map((group) => [group.section, group]));
   const next = groups.filter((group) => group.files.length || (keepEmptyLists && group.section.startsWith("changelist:"))).map((group) => {
     const old = before.get(group.section);
@@ -440,7 +442,7 @@ function onDblClick(row: Row, event: MouseEvent) {
 function showCheckbox(row: Row) {
   return (
     !changes.stagingMode &&
-    row.section !== "ignored" &&
+    row.section !== "ignored" && row.section !== "conflicts" &&
     (row.kind === "header" ? row.count > 0 : !!row.node.file || !!row.node.children?.length)
   );
 }
@@ -731,7 +733,7 @@ function labelFor(row: FileRow) {
               {{ t('commitTw.pathCount', row.count) }}
             </span>
             <span
-              v-if="filePath(row) && changes.partialForPath(filePath(row)!)"
+              v-if="row.section !== 'conflicts' && filePath(row) && changes.partialForPath(filePath(row)!)"
               class="ml-auto shrink-0 text-[10px] text-muted-foreground"
               :title="t('changelist.partialHint')"
               >{{ t("changelist.partial") }}</span

@@ -1045,6 +1045,8 @@
     "deleteTitle": "删除变更列表",
     "deleteConfirm": "删除变更列表“{name}”？剩余文件将移回 Changes。",
     "deleted": "变更列表已删除",
+    "conflicts": "合并冲突",
+    "resolveBeforeCommit": "请先解决合并冲突，再提交。",
     "unversioned": "未版本控制的文件",
     "ignored": "已忽略的文件",
     "namePlaceholder": "变更列表名称",

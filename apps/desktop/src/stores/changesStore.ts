@@ -89,14 +89,19 @@ export type ChangesSection =
   | "unstaged"
   | "unversioned"
   | "ignored"
+  | "conflicts"
   | `changelist:${string}`;
 
 function isIgnored(f: FileChange): boolean {
   return f.kind === "ignored" || f.indexStatus === "!";
 }
 
+function isConflicted(f: FileChange): boolean {
+  return f.kind === "unmerged";
+}
+
 function isStaged(f: FileChange): boolean {
-  if (isIgnored(f)) return false;
+  if (isIgnored(f) || isConflicted(f)) return false;
   return f.indexStatus !== "." && f.indexStatus !== "?" && f.indexStatus !== "!";
 }
 
@@ -106,7 +111,7 @@ function isUntracked(f: FileChange): boolean {
 }
 
 function isUnstaged(f: FileChange): boolean {
-  if (isUntracked(f) || isIgnored(f)) return false;
+  if (isUntracked(f) || isIgnored(f) || isConflicted(f)) return false;
   return f.worktreeStatus !== "." && f.worktreeStatus !== "?" && f.worktreeStatus !== "!";
 }
 
@@ -205,6 +210,8 @@ export const useChangesStore = defineStore("changes", () => {
   // A refs-only refresh can update branch metadata while sharing the same files.
   // Depend on that stable array so classification and expanded trees stay cached.
   const files = computed(() => snapshot.value?.files ?? []);
+  const conflicted = computed(() => files.value.filter(isConflicted));
+  const conflictPaths = computed(() => new Set(conflicted.value.map((file) => file.path)));
   const staged = computed(() => files.value.filter(isStaged));
   const unstaged = computed(() => files.value.filter(isUnstaged));
   const unversioned = computed<FileChange[]>((previous) => {
@@ -269,7 +276,7 @@ export const useChangesStore = defineStore("changes", () => {
     return [listIdForPath(path)];
   }
   function isChecked(path: string, section?: ChangesSection): boolean {
-    if (!checkedSet.value.has(path)) return false;
+    if (conflictPaths.value.has(path) || !checkedSet.value.has(path)) return false;
     const selection = checkedSelections.value[path];
     return (
       !selection ||
@@ -288,7 +295,7 @@ export const useChangesStore = defineStore("changes", () => {
     });
   }
   function checkedCommitSelection(): ChangelistCommitFile[] {
-    return checkedPaths.value.map((path) => {
+    return checkedPaths.value.filter((path) => !conflictPaths.value.has(path)).map((path) => {
       const file = checkedSelections.value[path] ?? commitSelection([path])[0]!;
       return { ...file, listIds: [...file.listIds] };
     });
@@ -327,9 +334,10 @@ export const useChangesStore = defineStore("changes", () => {
     return filesByList.value.get(listId) ?? emptyFiles;
   }
 
-  /** Paths that show checkboxes in a Changes section (changelist mode). */
+  /** Current paths in a section, including read-only conflict selections. */
   function pathsForSection(section: ChangesSection): string[] {
     if (section === "ignored") return [];
+    if (section === "conflicts") return [...conflictPaths.value];
     if (section === "unversioned") return unversioned.value.map((f) => f.path);
     if (section === "staged") return staged.value.map((f) => f.path);
     if (section === "unstaged") return visibleUnstaged.value.map((f) => f.path);
@@ -364,6 +372,7 @@ export const useChangesStore = defineStore("changes", () => {
   }
 
   function toggleCheckSection(section: ChangesSection) {
+    if (section === "conflicts") return;
     const paths = pathsForSection(section);
     if (!paths.length) return;
     const state = checkStateForSection(section);
@@ -477,9 +486,9 @@ export const useChangesStore = defineStore("changes", () => {
       } else if (changelists.value !== null) {
         changelists.value = null;
       }
-      // Drop checks that no longer exist.
+      // Drop checks for files that disappeared or became conflicted.
       if (checkedPaths.value.length) {
-        const known = new Set(next.files.map((f) => f.path));
+        const known = new Set(next.files.filter((f) => !isConflicted(f)).map((f) => f.path));
         const selections = { ...checkedSelections.value };
         let pruned = false;
         const kept = checkedPaths.value.filter((path) => {
@@ -538,9 +547,10 @@ export const useChangesStore = defineStore("changes", () => {
   }
 
   function setChecked(paths: string[], section?: ChangesSection) {
-    checkedPaths.value = [...paths];
+    const eligible = paths.filter((path) => !conflictPaths.value.has(path));
+    checkedPaths.value = eligible;
     checkedSelections.value = Object.fromEntries(
-      commitSelection(paths, section).map((file) => [file.path, file]),
+      commitSelection(eligible, section).map((file) => [file.path, file]),
     );
   }
 
@@ -552,6 +562,7 @@ export const useChangesStore = defineStore("changes", () => {
     const next = new Set(checkedPaths.value);
     const selections = { ...checkedSelections.value };
     for (const path of paths) {
+      if (conflictPaths.value.has(path)) continue;
       if (section?.startsWith("changelist:")) {
         const id = section.slice(11);
         const ids = new Set(
@@ -734,6 +745,7 @@ export const useChangesStore = defineStore("changes", () => {
     showUnversionedSeparately,
     toggleShowUnversionedSeparately,
     visibleUnstaged,
+    conflicted,
     staged,
     unstaged,
     unversioned,

@@ -220,6 +220,10 @@ export const useCommitStore = defineStore("commit", () => {
       toast({ title: "Empty message", description: "Enter a commit message" });
       return;
     }
+    if (changes.conflicted?.length) {
+      toast({ title: i18n.global.t("changelist.resolveBeforeCommit"), tone: "error" });
+      return;
+    }
     const submittedMessage = message.value;
     const revision = messageRevision;
     const selection = selectionRevision;

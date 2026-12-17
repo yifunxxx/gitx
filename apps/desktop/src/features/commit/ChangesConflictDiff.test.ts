@@ -83,3 +83,31 @@ it.each(["click", "dblclick", "Enter", "Ctrl+D"])(
     expect(m.openFileDiff).toHaveBeenCalledExactlyOnceWith("merge.txt", "head", "worktree");
   },
 );
+
+it.each([false, true])("shows conflicts once, above all committable changes (staging=%s)", async (stagingMode) => {
+  m.settings.settings.stagingMode = stagingMode;
+  const changes = useChangesStore();
+  changes.snapshot = {
+    ...changes.snapshot!,
+    files: [
+      ...changes.snapshot!.files,
+      { path: "nested/both-added.txt", origPath: null, kind: "unmerged", indexStatus: "A", worktreeStatus: "A" },
+      { path: "ordinary.txt", origPath: null, kind: "modified", indexStatus: "M", worktreeStatus: "M" },
+    ],
+  };
+  const wrapper = mount(ChangesTree, {
+    global: { stubs: { Tip: { template: "<div><slot /></div>" } } },
+  });
+  const groups = wrapper.findAll('[role="treeitem"][aria-level="1"]');
+  expect(groups[0]!.text()).toContain("changelist.conflicts");
+  expect(groups[0]!.find('input[type="checkbox"]').exists()).toBe(false);
+  for (const path of ["merge.txt", "nested/both-added.txt"]) {
+    const rows = wrapper.findAll(`[role="treeitem"][data-path="${path}"]`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.find('input[type="checkbox"]').exists()).toBe(false);
+  }
+  expect(changes.pathsForSection("conflicts")).toEqual(["merge.txt", "nested/both-added.txt"]);
+  changes.setChecked(["merge.txt", "ordinary.txt"]);
+  changes.setCheckedInSection(["nested/both-added.txt"], undefined, true);
+  expect(changes.checkedCommitSelection().map((file) => file.path)).toEqual(["ordinary.txt"]);
+});
