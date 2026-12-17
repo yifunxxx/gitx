@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use gitx_core::{AppError, CommitResult, ErrorCode};
+use gitx_core::{AmendCandidate, AppError, CommitResult, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::path::PathBuf;
@@ -48,11 +48,15 @@ pub async fn commit_create(
             "console://line",
             serde_json::json!({
                 "stream": "cmd",
-                "line": format!(
-                    "git commit {}{} -F <msg>",
-                    if req.amend { "--amend " } else { "" },
-                    if req.no_verify { "--no-verify " } else { "" }
-                )
+                "line": if options.amend_target.is_some() {
+                    "Commit: amend earlier commit and replay descendants".to_owned()
+                } else {
+                    format!(
+                        "git commit {}{} -F <msg>",
+                        if req.amend { "--amend " } else { "" },
+                        if req.no_verify { "--no-verify " } else { "" }
+                    )
+                }
             }),
         );
     }
@@ -118,4 +122,15 @@ pub async fn commit_head_message(
     let git = state.git.read().await;
     let cancel = CancellationToken::new();
     git.head_message(&cwd, &cancel).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn commit_amend_targets(
+    state: State<'_, AppState>,
+    req: HeadMessageReq,
+) -> Result<Vec<AmendCandidate>, AppError> {
+    let git = state.git.read().await;
+    git.commit_amend_targets(&PathBuf::from(req.path), &CancellationToken::new())
+        .await
 }

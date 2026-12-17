@@ -17,7 +17,7 @@ use commands::changelist::{
     changelist_rename, changelist_set_active,
 };
 use commands::clone_cmd::{clone_check_url, clone_run, repo_state_get, unshallow_run};
-use commands::commit::{commit_create, commit_head_message};
+use commands::commit::{commit_amend_targets, commit_create, commit_head_message};
 use commands::compare::{diff_combined, diff_file_at, diff_refs};
 use commands::conflicts::{
     conflict_accept_side, conflict_mark_resolved, conflict_merge3, conflict_resolve_simple,
@@ -152,6 +152,7 @@ pub fn run() {
             diff_combined,
             commit_create,
             commit_head_message,
+            commit_amend_targets,
             log_query,
             log_users,
             log_locate,

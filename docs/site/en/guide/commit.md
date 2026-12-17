@@ -57,9 +57,11 @@ Partial commits retain unselected worktree content and compatible staged changes
 
 Choose **Commit Files** from a file context menu. Inspect the file list, enter a message, and submit. This dialog owns its message and selection; it does not replace the main panel's draft. A highlighted row does not mean every file has been checked.
 
-## Amend the latest commit
+## Amend a commit
 
 Enable **Amend**, wait for HEAD's full message to load, then edit the message or include additional files and commit. Turning Amend off restores the ordinary draft. Amend changes the commit ID. Coordinate with collaborators before replacing a published commit; the next push may require force-with-lease. See [history rewriting](./rewrite).
+
+Open the arrow beside **Amend** to search earlier commits by title or hash. The list is independent of Log filters: it checks up to 20 commits on the current first-parent chain and stops at a merge or known remote-tracking history. Selecting a commit only loads its message. **Amend Commit** applies the checked files or selected sections (the staged content in Staging mode) to the target and replays subsequent commits. If the replay conflicts or the branch has changed, the branch and index stay unchanged. Adjust the selection, or leave Amend mode and make a separate commit.
 
 ## Roll back, ignore, or stop tracking
 

@@ -555,7 +555,8 @@ impl GitRunner {
             };
         }
 
-        if let Some(paths) = paths.filter(|paths| !paths.is_empty()) {
+        if paths.is_some_and(|paths| !paths.is_empty()) || options.amend_target.is_some() {
+            let paths = paths.unwrap_or_default();
             let selections = paths
                 .iter()
                 .cloned()

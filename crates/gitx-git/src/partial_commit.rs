@@ -25,7 +25,7 @@ fn io(error: std::io::Error) -> AppError {
     AppError::new(ErrorCode::FsError, error.to_string())
 }
 
-fn index_bytes(path: &Path) -> Result<Option<Vec<u8>>, AppError> {
+pub(crate) fn index_bytes(path: &Path) -> Result<Option<Vec<u8>>, AppError> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -207,6 +207,11 @@ impl GitRunner {
                 ));
             }
         }
+        if let Some(target) = &options.amend_target {
+            if !amend || (target.use_staged && !partial.is_empty()) {
+                return Err(invalid("Choose one valid amend selection mode."));
+            }
+        }
         let index = git_dir.join("index");
         let _lock = CommitIndexLock::acquire(&git_dir)?;
         let gitx = git_dir.join("gitx");
@@ -238,17 +243,38 @@ impl GitRunner {
         };
         let head = self.partial_commit_head(cwd, cancel).await?;
         let reference = self.partial_commit_reference(cwd, cancel).await?;
-        self.run(
-            invocation(
-                &commit_index,
-                vec![
-                    "read-tree".into(),
-                    head.as_deref().unwrap_or("--empty").into(),
-                ],
-            ),
-            cancel,
-        )
-        .await?;
+        if let Some(target) = &options.amend_target {
+            self.validate_amend_target(cwd, &git_dir, target, cancel)
+                .await?;
+        }
+        if let Some(bytes) = original_index.as_ref().filter(|_| {
+            options
+                .amend_target
+                .as_ref()
+                .is_some_and(|target| target.use_staged)
+        }) {
+            fs::write(&commit_index, bytes).map_err(io)?;
+            self.run(
+                invocation(
+                    &commit_index,
+                    vec!["update-index".into(), "--no-split-index".into()],
+                ),
+                cancel,
+            )
+            .await?;
+        } else {
+            self.run(
+                invocation(
+                    &commit_index,
+                    vec![
+                        "read-tree".into(),
+                        head.as_deref().unwrap_or("--empty").into(),
+                    ],
+                ),
+                cancel,
+            )
+            .await?;
+        }
         if options.commit_all_when_nothing_staged {
             let staged = self
                 .run(
@@ -513,13 +539,37 @@ impl GitRunner {
             message_path.to_string_lossy().into_owned(),
             "--cleanup=strip".into(),
         ];
-        if amend {
+        if amend && options.amend_target.is_none() {
             args.push("--amend".into());
         }
         if no_verify {
             args.push("--no-verify".into());
         }
         args.extend(commit_metadata_args(options)?);
+        if let Some(target) = &options.amend_target {
+            return self
+                .publish_earlier_amend(
+                    cwd,
+                    &git_dir,
+                    target,
+                    &commit_index,
+                    result_index,
+                    original_index.as_deref(),
+                    &planned_tree,
+                    args,
+                    temporary,
+                    options
+                        .author
+                        .as_deref()
+                        .is_none_or(|v| v.trim().is_empty()),
+                    options
+                        .author_date
+                        .as_deref()
+                        .is_none_or(|v| v.trim().is_empty()),
+                    cancel,
+                )
+                .await;
+        }
         let outcome = self
             .run(
                 invocation(&commit_index, args).timeout(Some(std::time::Duration::from_secs(120))),

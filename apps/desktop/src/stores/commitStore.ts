@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref, watch } from "vue";
-import { getBackend, type ChangelistCommitFile, type CommitOptions, type CommitResult } from "@/lib/backend";
+import { getBackend, type AmendCandidate, type ChangelistCommitFile, type CommitOptions, type CommitResult } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useChangesStore } from "./changesStore";
 import { toast } from "@/composables/useToast";
@@ -18,6 +18,7 @@ export const useCommitStore = defineStore("commit", () => {
   const message = ref("");
   const messageHistory = ref<string[]>([]);
   const amend = ref(false);
+  const earlierAmend = ref<AmendCandidate | null>(null);
   const runHooks = ref(true);
   const author = ref("");
   const authorDate = ref("");
@@ -97,6 +98,7 @@ export const useCommitStore = defineStore("commit", () => {
 
   function resetSession() {
     ++amendRequest;
+    earlierAmend.value = null;
     amend.value = false;
     amendLoading.value = false;
     amendError.value = "";
@@ -166,10 +168,11 @@ export const useCommitStore = defineStore("commit", () => {
 
   async function setAmend(value: boolean) {
     if (committing.value || useRewriteStore().busy) return;
-    if (value === amend.value && (!value || !amendError.value)) return;
+    if (value === amend.value && !earlierAmend.value && (!value || !amendError.value)) return;
     const source = captureOperation();
     if (!source.current() || !source.path) return;
     const request = ++amendRequest;
+    earlierAmend.value = null;
     if (!value) {
       amend.value = false;
       amendLoading.value = false;
@@ -192,6 +195,17 @@ export const useCommitStore = defineStore("commit", () => {
     } finally {
       if (current()) amendLoading.value = false;
     }
+  }
+
+  function selectEarlierAmend(candidate: AmendCandidate) {
+    if (committing.value || useRewriteStore().busy || !captureOperation().current()) return;
+    ++amendRequest;
+    if (!amend.value) draftBeforeAmend = message.value;
+    amend.value = true;
+    amendLoading.value = false;
+    amendError.value = "";
+    earlierAmend.value = candidate;
+    showMessage(candidate.message);
   }
 
   async function submitCommit(checksOnly: boolean) {
@@ -227,12 +241,15 @@ export const useCommitStore = defineStore("commit", () => {
       toast({ title: i18n.global.t("commit.invalidAuthorDate"), tone: "error" });
       return;
     }
-    const all = changes.stagingMode && commitAllWhenNothingStaged.value
+    const all = changes.stagingMode && commitAllWhenNothingStaged.value && (!earlierAmend.value || !changes.staged?.length)
       ? { commitAllWhenNothingStaged: true } : {};
+    const target = wasAmend && earlierAmend.value
+      ? { amendTarget: { ...earlierAmend.value.target, useStaged: changes.stagingMode && !all.commitAllWhenNothingStaged } } : {};
     const options: CommitOptions = checksOnly
-      ? { checksOnly: true, ...all }
+      ? { checksOnly: true, ...all, ...target }
       : {
           ...all,
+          ...target,
           ...(author.value.trim() ? { author: author.value.trim() } : {}),
           ...(date ? { authorDate: date.toISOString() } : {}),
           ...(signOff.value ? { signOff: true } : {}),
@@ -265,6 +282,7 @@ export const useCommitStore = defineStore("commit", () => {
         saveDraft(source.path, nextDraft);
       }
       amend.value = false;
+      earlierAmend.value = null;
       ++amendRequest;
       if (selection === selectionRevision) changes.setChecked([]);
       await refreshAfterCommit(source);
@@ -307,6 +325,8 @@ export const useCommitStore = defineStore("commit", () => {
     amendLoading,
     amendError,
     setAmend,
+    earlierAmend,
+    selectEarlierAmend,
     commit: () => submitCommit(false),
     runChecks: () => submitCommit(true),
     commitFiles,

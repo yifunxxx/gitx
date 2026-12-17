@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   commit: {} as any,
   workspace: {} as any,
   rewrite: {} as any,
+  targets: vi.fn(),
   toast: vi.fn(),
   openDialog: vi.fn(),
   changes: {} as any,
@@ -27,9 +28,7 @@ vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => m.workspace,
 }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => m.rewrite }));
-vi.mock("@/stores/logStore", () => ({
-  useLogStore: () => ({ commits: [{ sha: "older", subject: "old subject" }] }),
-}));
+vi.mock("@/lib/backend", () => ({ getBackend: () => ({ commitAmendTargets: m.targets }) }));
 vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -63,8 +62,9 @@ beforeEach(() => {
     runChecks: vi.fn().mockResolvedValue(undefined),
     commit: vi.fn(),
     setAmend: vi.fn(),
+    selectEarlierAmend: vi.fn(),
   });
-  m.rewrite = reactive({ busy: false, fixupInto: vi.fn() });
+  m.rewrite = reactive({ busy: false });
   m.changes = reactive({
     stagingMode: false,
     checkedPaths: ["first.txt", "second.txt"],
@@ -78,19 +78,6 @@ beforeEach(() => {
         PopoverPortal: { template: "<slot />" },
         Tip: { template: "<div><slot /></div>" },
         Button: { template: "<button><slot /></button>" },
-        Select: {
-          name: "Select",
-          props: ["modelValue", "disabled"],
-          emits: ["update:modelValue"],
-          template:
-            '<select :value="modelValue" :disabled="disabled" @change="$emit(\'update:modelValue\', $event.target.value)"><slot /></select>',
-        },
-        SelectItem: {
-          props: ["value"],
-          template: '<option :value="value"><slot /></option>',
-        },
-        SelectContent: { template: "<slot />" },
-        SelectTrigger: { template: "<span />" },
       },
     },
   });
@@ -199,12 +186,12 @@ it("uses staged content for the message status when staging is enabled", async (
   expect(summary.attributes("title")).not.toContain("commit.statusModified");
 });
 
-it("shows loading, blocks submission and target selection, but allows cancel and typing", async () => {
+it("shows loading, blocks submission, but allows replacing or cancelling the target and typing", async () => {
   m.commit.amendLoading = true;
   await flushPromises();
   expect(wrapper.get('[role="status"]').text()).toBe("commit.amendLoading");
   expect(submit().attributes("disabled")).toBeDefined();
-  expect(wrapper.get("select").attributes("disabled")).toBeDefined();
+  expect(wrapper.get("[data-amend-target-trigger]").attributes("disabled")).toBeUndefined();
   expect(wrapper.get('input[type="checkbox"]').attributes("disabled")).toBeUndefined();
   setMessage("manual input");
   await flushPromises();
@@ -245,54 +232,40 @@ it("consumes a commit rejection already reported by the store", async () => {
   expect(m.toast).not.toHaveBeenCalled();
 });
 
-it("does not start fixup after navigation during the Amend transition", async () => {
-  const pending = deferred<void>();
-  m.commit.setAmend.mockReturnValue(pending.promise);
-  await wrapper.get("select").setValue("older");
+const previous = {
+  target: { oid: "1".repeat(40), expectedHead: { oid: "2".repeat(40), symbolicRef: "refs/heads/main" }, useStaged: false },
+  subject: "Earlier commit",
+  message: "Earlier commit\n\nFull message",
+};
+const openAmend = () => wrapper.get("[data-amend-target-trigger]").trigger("click");
+
+it("searches the anchored commit list and selecting an earlier commit does not write", async () => {
+  m.targets.mockResolvedValue([previous, { ...previous, target: { ...previous.target, oid: "3".repeat(40) }, subject: "Other" }]);
+  await openAmend();
+  await flushPromises();
+  expect(m.targets).toHaveBeenCalledExactlyOnceWith({ path: "A" });
+  const popup = wrapper.get("[data-amend-target-list]");
+  await popup.get("input").setValue("earlier");
+  expect(popup.text()).not.toContain("Other");
+  await popup.findAll("button").find((button) => button.text() === previous.subject)!.trigger("click");
+  expect(m.commit.selectEarlierAmend).toHaveBeenCalledExactlyOnceWith(previous);
+  expect(m.commit.commit).not.toHaveBeenCalled();
+  expect(wrapper.find("[data-amend-target-list]").exists()).toBe(false);
+});
+
+it("discards amend candidates from a previous repository session", async () => {
+  const pending = deferred<(typeof previous)[]>();
+  m.targets.mockReturnValueOnce(pending.promise).mockResolvedValueOnce([]);
+  await openAmend();
   ++m.workspace.navigation;
-  pending.resolve();
+  m.workspace.repoPath = "B";
   await flushPromises();
-  expect(m.rewrite.fixupInto).not.toHaveBeenCalled();
-  expect((wrapper.get("select").element as HTMLSelectElement).value).toBe("HEAD");
-});
-
-it("prevents duplicate fixup while its transition is pending", async () => {
-  const pending = deferred<void>();
-  m.commit.setAmend.mockReturnValue(pending.promise);
-  await wrapper.get("select").setValue("older");
-  wrapper.findComponent({ name: "Select" }).vm.$emit("update:modelValue", "older");
-  pending.resolve();
+  expect(wrapper.find("[data-amend-target-list]").exists()).toBe(false);
+  await openAmend();
+  pending.resolve([previous]);
   await flushPromises();
-  expect(m.commit.setAmend).toHaveBeenCalledOnce();
-  expect(m.rewrite.fixupInto).toHaveBeenCalledExactlyOnceWith("older", false);
+  expect(wrapper.get("[data-amend-target-list]").text()).not.toContain(previous.subject);
 });
-
-it.each(["navigate-success", "navigate-failure", "unmount"])(
-  "ignores a late fixup result after %s",
-  async (kind) => {
-    const pending = deferred<any>();
-    m.rewrite.fixupInto.mockReturnValue(pending.promise);
-    await wrapper.get("select").setValue("older");
-    await flushPromises();
-    expect(m.rewrite.fixupInto).toHaveBeenCalledOnce();
-    if (kind === "unmount") wrapper.unmount();
-    else ++m.workspace.navigation;
-    if (kind === "navigate-failure") pending.reject(new Error("old failure"));
-    else pending.resolve({ outcome: "ok" });
-    await flushPromises();
-    expect(m.toast).not.toHaveBeenCalled();
-  },
-);
-
-it.each([null, { outcome: "conflicts" }])(
-  "does not announce fixup success for a cancelled or conflicted result",
-  async (result) => {
-    m.rewrite.fixupInto.mockResolvedValue(result);
-    await wrapper.get("select").setValue("older");
-    await flushPromises();
-    expect(m.toast).not.toHaveBeenCalled();
-  },
-);
 
 it("opens the Push confirmation only after this repository records a successful commit", async () => {
   const pending = deferred<{ sha: string }>();

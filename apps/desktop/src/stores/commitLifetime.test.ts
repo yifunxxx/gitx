@@ -502,3 +502,38 @@ it("passes commit options only to the active repository", async () => {
   expect(store.author).toBe("");
   expect(store.authorDate).toBe("");
 });
+
+const earlier = {
+  target: { oid: "a".repeat(40), expectedHead: { oid: "b".repeat(40), symbolicRef: "refs/heads/main" }, useStaged: false },
+  subject: "Earlier subject",
+  message: "Earlier subject\n\nEarlier body",
+};
+
+it("loads an earlier subject and only writes the exact selection on explicit submission", async () => {
+  const store = useCommitStore();
+  store.message = "ordinary draft";
+  store.selectEarlierAmend(earlier);
+  expect(store.message).toBe(earlier.message);
+  expect(store.amend).toBe(true);
+  expect(mocks.backend.commitCreate).not.toHaveBeenCalled();
+  mocks.backend.commitCreate.mockResolvedValue({ ...committed, amended: true });
+  await store.commit();
+  expect(mocks.backend.commitCreate).toHaveBeenCalledExactlyOnceWith({
+    repoId: "id-A", path: "A", message: earlier.message, amend: true, noVerify: false,
+    changelistFiles: [{ path: "first.txt", listIds: ["default"] }],
+    options: { amendTarget: earlier.target },
+  });
+  expect(store.earlierAmend).toBeNull();
+  expect(store.message).toBe("ordinary draft");
+});
+
+it("keeps the earlier target, selection and draft after a conflict", async () => {
+  const store = useCommitStore();
+  store.selectEarlierAmend(earlier);
+  store.message = "my amendment";
+  mocks.backend.commitCreate.mockRejectedValue(new Error("conflict"));
+  await expect(store.commit()).rejects.toThrow("conflict");
+  expect(store.earlierAmend).toEqual(earlier);
+  expect(store.message).toBe("my amendment");
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+});

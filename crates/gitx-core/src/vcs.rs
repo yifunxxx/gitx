@@ -321,9 +321,27 @@ pub struct ChangedFile {
     pub orig_path: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AmendTarget {
+    pub oid: String,
+    pub expected_head: RewriteHead,
+    pub use_staged: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AmendCandidate {
+    pub target: AmendTarget,
+    pub subject: String,
+    pub message: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitOptions {
+    #[serde(default)]
+    pub amend_target: Option<AmendTarget>,
     #[serde(default)]
     pub author: Option<String>,
     #[serde(default)]

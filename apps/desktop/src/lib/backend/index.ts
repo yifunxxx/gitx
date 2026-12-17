@@ -43,6 +43,7 @@ import type {
   RemoteDeleteBranchReq,
   CombinedDiffReq,
   CombinedDiffResult,
+  AmendCandidate,
   CommitCreateReq,
   CommitDetails,
   CommitResult,
@@ -252,6 +253,7 @@ export type Backend = {
   diffCombined(req: CombinedDiffReq): Promise<CombinedDiffResult>;
   commitCreate(req: CommitCreateReq): Promise<CommitResult>;
   commitHeadMessage(req: HeadMessageReq): Promise<string>;
+  commitAmendTargets(req: HeadMessageReq): Promise<AmendCandidate[]>;
   logQuery(req: LogQueryReq): Promise<LogPage>;
   logUsers(path: string): Promise<LogUsers>;
   logLocate(req: LogLocateReq): Promise<LogLocation>;
@@ -436,6 +438,7 @@ export const tauriBackend: Backend = {
   diffCombined: (req) => commands.diffCombined(req),
   commitCreate: (req) => commands.commitCreate(req),
   commitHeadMessage: (req) => commands.commitHeadMessage(req),
+  commitAmendTargets: (req) => commands.commitAmendTargets(req),
   logQuery: (req) => commands.logQuery(req),
   logUsers: (path) => commands.logUsers(path),
   logLocate: (req) => commands.logLocate(req),

@@ -192,6 +192,9 @@ export const commands = {
   async commitHeadMessage(req: HeadMessageReq): Promise<string> {
     return await TAURI_INVOKE("commit_head_message", { req });
   },
+  async commitAmendTargets(req: HeadMessageReq): Promise<AmendCandidate[]> {
+    return await TAURI_INVOKE("commit_amend_targets", { req });
+  },
   async logQuery(req: LogQueryReq): Promise<LogPage> {
     return await TAURI_INVOKE("log_query", { req });
   },
@@ -600,6 +603,16 @@ export const commands = {
 /** user-defined types **/
 
 export type AddPathsReq = { repoId: string; path: string; paths: string[]; force: boolean };
+export type AmendCandidate = {
+  target: AmendTarget;
+  subject: string;
+  message: string;
+};
+export type AmendTarget = {
+  oid: string;
+  expectedHead: RewriteHead;
+  useStaged: boolean;
+};
 export type AppDownloadUpdateReq = { url: string; version: string };
 export type AppDownloadUpdateRes = { path: string; version: string };
 export type AppError = {
@@ -824,6 +837,7 @@ export type CombinedDiffResult = {
   files: CombinedDiffFile[];
 };
 export type CommitOptions = {
+  amendTarget?: AmendTarget | null;
   author?: string | null;
   authorDate?: string | null;
   signOff?: boolean;

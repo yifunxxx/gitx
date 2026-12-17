@@ -1021,6 +1021,9 @@ export const mockBackend: Backend = {
   async commitHeadMessage() {
     return amendMessage;
   },
+  async commitAmendTargets() {
+    return [];
+  },
   async logQuery(req) {
     let all = mockLog();
     const f = req.filters;

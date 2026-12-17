@@ -1,23 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
-import { History, Settings } from "@lucide/vue";
+import { ChevronDown, History, Search, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useChangesStore } from "@/stores/changesStore";
 import { useCommitStore } from "@/stores/commitStore";
-import { useLogStore } from "@/stores/logStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { Button } from "@/components/ui/button";
 import CommitChangeSummary from "./CommitChangeSummary.vue";
 import CommitMessageField from "./CommitMessageField.vue";
 import { Tip } from "@/components/ui/tooltip";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { getBackend, type AmendCandidate } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
 import { openDialog } from "@/composables/useDialog";
@@ -73,66 +66,69 @@ const includedFiles = computed(() => {
     return [{ ...file, kind } as typeof file];
   });
 });
-const log = useLogStore();
 const rewrite = useRewriteStore();
-const amendTarget = ref("HEAD");
-const choosingTarget = ref(false);
+const amendOpen = ref(false);
+const amendQuery = ref("");
+const amendCandidates = ref<AmendCandidate[]>([]);
+const amendListStatus = ref<"loading" | "error" | "ready">("loading");
+let amendListRequest = 0;
+const visibleAmendCandidates = computed(() => {
+  const query = amendQuery.value.trim().toLowerCase();
+  return amendCandidates.value.filter(({ subject, target }) =>
+    subject.toLowerCase().includes(query) || target.oid.startsWith(query),
+  );
+});
 const captureOperation = useRepositoryAction(() => {
-  amendTarget.value = "HEAD";
-  choosingTarget.value = false;
+  ++amendListRequest;
+  amendOpen.value = false;
   optionsOpen.value = false;
   historyOpen.value = false;
 });
-const modeBusy = computed(
-  () => commit.committing || rewrite.busy || choosingTarget.value || submitting.value,
-);
+const modeBusy = computed(() => commit.committing || rewrite.busy || submitting.value);
 const submitDisabled = computed(
   () => modeBusy.value || commit.amendLoading || !!commit.amendError || !commit.message.trim(),
 );
 
-const amendOptions = computed(() => [
-  { value: "HEAD", label: "HEAD" },
-  ...log.commits.slice(0, 12).map((c) => ({
-    value: c.sha,
-    label: `${c.sha.slice(0, 7)} ${c.subject.slice(0, 32)}`,
-  })),
-]);
+async function onAmendMenuChange(open: boolean, initialQuery = "") {
+  if (open && modeBusy.value) return;
+  amendOpen.value = open;
+  const request = ++amendListRequest;
+  if (!open) return;
+  const source = captureOperation();
+  if (!source.path || !source.current()) return;
+  amendQuery.value = initialQuery;
+  amendCandidates.value = [];
+  amendListStatus.value = "loading";
+  const current = () => request === amendListRequest && source.current();
+  try {
+    const candidates = await getBackend().commitAmendTargets({ path: source.path });
+    if (!current()) return;
+    amendCandidates.value = candidates;
+    amendListStatus.value = "ready";
+  } catch {
+    if (current()) amendListStatus.value = "error";
+  }
+}
+
+function onAmendTriggerKey(event: KeyboardEvent) {
+  if (amendOpen.value || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  const arrow = ["ArrowDown", "ArrowUp"].includes(event.key);
+  if (arrow || (event.key.length === 1 && event.key !== " ")) {
+    event.preventDefault();
+    void onAmendMenuChange(true, arrow ? "" : event.key);
+  }
+}
+
+function pickAmend(candidate?: AmendCandidate) {
+  if (modeBusy.value || !captureOperation().current()) return;
+  void onAmendMenuChange(false);
+  if (candidate) commit.selectEarlierAmend(candidate);
+  else void commit.setAmend(true);
+}
 
 async function onAmendChange(e: Event) {
   if (modeBusy.value) return;
-  const checked = (e.target as HTMLInputElement).checked;
-  if (!checked) amendTarget.value = "HEAD";
-  await commit.setAmend(checked);
-}
-
-async function onAmendTargetChange(value: string) {
-  if (modeBusy.value || commit.amendLoading || commit.amendError) return;
-  const source = captureOperation();
-  if (!source.current()) return;
-  amendTarget.value = value;
-  if (value === "HEAD" || !value) {
-    await commit.setAmend(true);
-    return;
-  }
-  choosingTarget.value = true;
-  try {
-    await commit.setAmend(false);
-    if (!source.current()) return;
-    // Early commit amend via fixup (#61 / #108).
-    const result = await rewrite.fixupInto(value, false);
-    if (source.current()) {
-      if (result?.outcome === "success") toast({ title: t("commit.fixupOk") });
-      amendTarget.value = "HEAD";
-    }
-  } catch (e: unknown) {
-    if (source.current())
-      toast({
-        title: t("commit.fixupFail"),
-        description: formatErrorMessage(e),
-      });
-  } finally {
-    if (source.current()) choosingTarget.value = false;
-  }
+  await commit.setAmend((e.target as HTMLInputElement).checked);
 }
 
 async function restoreMessage(message: string) {
@@ -190,6 +186,63 @@ async function submit(push = false) {
           {{ t("commit.amend") }}
         </label>
       </Tip>
+      <PopoverRoot :open="amendOpen" @update:open="onAmendMenuChange">
+        <PopoverTrigger as-child>
+          <button
+            type="button"
+            class="flex h-6 max-w-28 items-center gap-1 rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            :disabled="modeBusy"
+            :title="commit.earlierAmend?.subject || t('commit.amendTargetTip')"
+            :aria-label="t('commit.amendTargetTip')"
+            data-amend-target-trigger
+            @keydown="onAmendTriggerKey"
+          >
+            <span v-if="commit.earlierAmend" class="truncate">{{ commit.earlierAmend.subject || commit.earlierAmend.target.oid.slice(0, 7) }}</span>
+            <ChevronDown :size="13" class="shrink-0" />
+          </button>
+        </PopoverTrigger>
+        <PopoverPortal>
+          <PopoverContent
+            align="start"
+            :side-offset="4"
+            :collision-padding="8"
+            class="z-[70] flex w-max min-w-[min(280px,calc(100vw-16px))] max-w-[min(520px,calc(100vw-16px))] flex-col rounded-lg border border-border bg-popover p-1 text-xs text-popover-foreground shadow-md"
+            :aria-label="t('commit.amendTargetTip')"
+            data-amend-target-list
+            @keydown="navigateHistory"
+          >
+            <label class="flex h-8 items-center gap-2 border-b border-border px-2 text-muted-foreground">
+              <Search :size="13" />
+              <input
+                v-model="amendQuery"
+                :aria-label="t('commit.amendSearch')"
+                :placeholder="t('commit.amendSearch')"
+                class="min-w-0 flex-1 bg-transparent text-foreground outline-none"
+                @keydown.enter.prevent="visibleAmendCandidates.length && pickAmend(visibleAmendCandidates[0])"
+                @keydown.home.stop
+                @keydown.end.stop
+              />
+            </label>
+            <div class="max-h-[140px] overflow-y-auto" role="group" :aria-label="t('commit.amendTargetTip')">
+              <button type="button" class="block h-7 w-full truncate rounded px-2 text-left font-semibold hover:bg-accent focus-visible:bg-accent" @click="pickAmend()">
+                {{ t('commit.amendLast') }}
+              </button>
+              <button
+                v-for="candidate in visibleAmendCandidates"
+                :key="candidate.target.oid"
+                type="button"
+                class="block h-7 w-full truncate rounded px-2 text-left hover:bg-accent focus-visible:bg-accent"
+                :class="{ 'bg-accent': candidate.target.oid === commit.earlierAmend?.target.oid }"
+                :title="`${candidate.target.oid.slice(0, 7)} ${candidate.subject}`"
+                @click="pickAmend(candidate)"
+              >{{ candidate.subject || candidate.target.oid.slice(0, 7) }}</button>
+            </div>
+            <div v-if="amendListStatus !== 'ready' || !visibleAmendCandidates.length" class="px-2 py-1 text-muted-foreground" role="status">
+              {{ t(amendListStatus === 'loading' ? 'commit.amendLoading' : amendListStatus === 'error' ? 'commit.amendListFailed' : 'commit.amendNoMatches') }}
+            </div>
+          </PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
       <PopoverRoot v-model:open="historyOpen">
         <PopoverTrigger as-child>
           <Button
@@ -227,26 +280,6 @@ async function submit(push = false) {
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
-      <!-- Only when Amend is on: pick HEAD (default) or an earlier commit to fixup into. -->
-      <Tip v-if="commit.amend" :text="t('commit.amendTargetTip')">
-        <label class="flex items-center gap-1.5 text-muted-foreground">
-          <span class="shrink-0 whitespace-nowrap">{{ t("commit.amendTarget") }}</span>
-          <Select
-            :model-value="amendTarget"
-            :disabled="modeBusy || commit.amendLoading || !!commit.amendError"
-            @update:model-value="(v) => onAmendTargetChange(String(v ?? 'HEAD'))"
-          >
-            <SelectTrigger class="h-6 w-auto min-w-[4.5rem] max-w-[12rem] text-[11px]">
-              <SelectValue :placeholder="'HEAD'" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="opt in amendOptions" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </label>
-      </Tip>
       <span class="flex-1" />
       <span
         v-if="subjectLength > subjectLimit"
