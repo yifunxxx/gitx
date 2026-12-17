@@ -802,7 +802,7 @@ async function runCtx(action: string) {
         break;
       case "showThreeSideDiff":
         if (path && changes.stagingMode && target.section !== "conflicts" && target.section !== "ignored")
-          await openStagingDiff(path);
+          await openStagingDiff(path, target.paths);
         break;
       case "showHistory":
         if (path) await history.openFileHistory(path);

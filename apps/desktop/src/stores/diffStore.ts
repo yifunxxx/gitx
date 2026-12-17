@@ -10,6 +10,14 @@ import { sameDiffResult } from "@/features/diff/sameDiffResult";
 import { isLiveComparison } from "@/features/diff/comparisonSources";
 import { diffViewKey, type DiffPaneSide, type DiffPaneSnapshot, type DiffPaneViewState } from "@/features/diff/diffViewState";
 
+export type StagingFile = { path: string; headPath?: string; indexPath?: string };
+
+type StagingView = Omit<StagingFile, "path"> & {
+  result?: StagingDiffResult;
+  chain?: StagingFile[];
+  reveal?: "first" | "last";
+};
+
 export type DiffTab = {
   id: string;
   path: string;
@@ -28,7 +36,7 @@ export type DiffTab = {
   ignoreWhitespace: IgnoreWhitespace;
   collapseUnchanged: boolean;
   kind: "file" | "combined" | "compare";
-  staging?: { headPath?: string; indexPath?: string; result?: StagingDiffResult };
+  staging?: StagingView;
   commitPreview?: boolean;
   /** Changes only when this tab receives different content. */
   contentVersion?: number;
@@ -194,11 +202,12 @@ export const useDiffStore = defineStore("diff", () => {
     await reloadTab(id);
   }
 
-  async function openStagingDiff(path: string, headPath?: string, indexPath?: string) {
+  async function openStagingDiff(path: string, headPath?: string, indexPath?: string, chain?: StagingFile[]) {
     if (!workspace.repoPath || !workspace.repoId) return;
-    const id = `three-side:${JSON.stringify([path, headPath, indexPath])}`;
+    const grouped = chain && chain.length > 1 ? [...chain] : undefined;
+    const id = grouped ? `three-side-group:${JSON.stringify(grouped)}` : `three-side:${JSON.stringify([path, headPath, indexPath])}`;
     const tab = ensureTab({
-      id, path, left: "head", right: "worktree", kind: "file", staging: { headPath, indexPath },
+      id, path, left: "head", right: "worktree", kind: "file", staging: { headPath, indexPath, chain: grouped },
       title: path.split("/").at(-1) ?? path,
       result: null, loading: true, unified: false, ignoreWhitespace: "none", collapseUnchanged: false,
     });
@@ -208,6 +217,21 @@ export const useDiffStore = defineStore("diff", () => {
     const pending = pendingReads.get(id);
     if (pending && !stale) return pending;
     if (stale || !tab.staging?.result) await reloadTab(id);
+  }
+
+  async function moveStagingFile(id: string, direction: 1 | -1) {
+    const tab = liveTab(id);
+    const chain = tab?.staging?.chain;
+    if (!tab || !chain || activeId.value !== id) return;
+    const current = chain.findIndex((file) => file.path === tab.path);
+    const next = current < 0 ? undefined : chain[current + direction];
+    if (!next) return;
+    patchTab(id, {
+      path: next.path,
+      title: next.path.split("/").at(-1) ?? next.path,
+      staging: { headPath: next.headPath, indexPath: next.indexPath, chain, reveal: direction > 0 ? "first" : "last" },
+    });
+    await reloadTab(id);
   }
 
   async function openRevDiff(
@@ -422,6 +446,7 @@ export const useDiffStore = defineStore("diff", () => {
     getPaneViewState,
     openFileDiff,
     openStagingDiff,
+    moveStagingFile,
     openRevDiff,
     closeTab,
     setUnified,

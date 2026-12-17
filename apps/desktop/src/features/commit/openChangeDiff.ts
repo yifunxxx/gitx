@@ -1,6 +1,6 @@
 import { useChangesStore, type ChangesSection } from "@/stores/changesStore";
 import type { DiffSide } from "@/lib/backend";
-import { useDiffStore } from "@/stores/diffStore";
+import { useDiffStore, type StagingFile } from "@/stores/diffStore";
 
 /** Changelists own the complete HEAD-to-worktree change, independent of staging. */
 export function changeComparison(
@@ -52,13 +52,19 @@ export function openChangeDiff(path: string, section: ChangesSection, commitPrev
 }
 
 
-export function openStagingDiff(path: string) {
-  const changes = useChangesStore();
+function stagingFile(path: string, changes: ReturnType<typeof useChangesStore>): StagingFile {
   const staged = changes.staged.find((file) => file.path === path);
   const local = changes.unstaged.find((file) => file.path === path);
   // An unstaged rename uses the source name for both HEAD and index; a
   // staged rename already moved the stage-zero entry to the new name.
   const indexPath = !staged && local?.origPath ? local.origPath : undefined;
   const headPath = staged?.origPath ?? indexPath;
-  return useDiffStore().openStagingDiff(path, headPath ?? undefined, indexPath);
+  return { path, headPath: headPath ?? undefined, indexPath };
+}
+
+export function openStagingDiff(path: string, selection: readonly string[] = [path]) {
+  const changes = useChangesStore();
+  const chain = [...new Set(selection)].map((item) => stagingFile(item, changes));
+  const { headPath, indexPath } = stagingFile(path, changes);
+  return useDiffStore().openStagingDiff(path, headPath, indexPath, chain);
 }

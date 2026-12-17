@@ -113,6 +113,17 @@ const absent = computed(() => result.value && !unavailable.value ? [result.value
 const changes = computed(() => rows.value.flatMap((row, i) => row.some(cell => cell?.added || cell?.removed) ? [i] : []));
 const changeBlocks = computed(() => [...new Set(model.value?.anchors.map(anchor => anchor.row))]);
 const selected = ref(-1);
+const pendingFile = ref<1 | -1 | 0>(0);
+const chain = computed(() => tab.value?.staging?.chain ?? []);
+const filePosition = computed(() => chain.value.findIndex(file => file.path === tab.value?.path));
+function canMoveFile(direction: 1 | -1) {
+  return filePosition.value >= 0 && !!chain.value[filePosition.value + direction];
+}
+async function moveFile(direction: 1 | -1) {
+  if (busy.value || tab.value?.loading || !canMoveFile(direction)) return;
+  pendingFile.value = 0;
+  await store.moveStagingFile(props.tabId, direction);
+}
 const viewport = ref<HTMLElement>();
 const scroll = ref(0);
 const height = ref(320);
@@ -128,28 +139,57 @@ watch(viewport, (node) => {
   }
 });
 onScopeDispose(() => observer?.disconnect());
-watch(result, () => { selected.value = -1; });
+watch(() => tab.value?.path, () => {
+  actionError.value = "";
+  selected.value = -1;
+  pendingFile.value = 0;
+  scroll.value = 0;
+  if (viewport.value) viewport.value.scrollTop = 0;
+});
+watch(result, (value, previous) => {
+  selected.value = -1;
+  pendingFile.value = 0;
+  if (!value || previous || !tab.value?.staging?.reveal) return;
+  const row = tab.value.staging.reveal === "first" ? changeBlocks.value[0] : changeBlocks.value.at(-1);
+  if (row !== undefined) revealRow(row);
+}, { flush: "post" });
 const start = computed(() => Math.max(0, Math.min(rows.value.length, Math.floor(scroll.value / rowHeight)) - 12));
 const visible = computed(() => rows.value.slice(start.value, start.value + Math.ceil(height.value / rowHeight) + 28));
-function jump(direction: number) {
-  const list = changeBlocks.value;
+function revealRow(row: number) {
   const element = viewport.value;
-  if (!list.length || !element) return;
-  const current = selected.value >= 0 ? selected.value : Math.floor(element.scrollTop / rowHeight) - 1;
-  const index = direction > 0 ? list.find(row => row > current) ?? list[0]! : list.filter(row => row < current).at(-1) ?? list.at(-1)!;
-  selected.value = index;
-  element.scrollTop = Math.max(0, index * rowHeight - Math.round(height.value / 3));
+  if (!element) return;
+  selected.value = row;
+  element.scrollTop = Math.max(0, row * rowHeight - Math.round(height.value / 3));
   scroll.value = element.scrollTop;
+}
+function jump(direction: 1 | -1) {
+  const list = changeBlocks.value;
+  if (busy.value || tab.value?.loading) return;
+  const index = selected.value < 0 ? (direction > 0 ? 0 : list.length - 1) : list.indexOf(selected.value) + direction;
+  const row = list[index];
+  if (row !== undefined) {
+    pendingFile.value = 0;
+    revealRow(row);
+  } else if (canMoveFile(direction)) {
+    if (pendingFile.value === direction) void moveFile(direction);
+    else pendingFile.value = direction;
+  } else {
+    pendingFile.value = 0;
+  }
 }
 </script>
 
 <template>
   <section v-if="tab" class="flex h-full min-h-0 flex-col bg-background text-xs" :aria-label="t('diff.showThreeSide')" data-staging-diff>
     <div class="flex min-h-8 shrink-0 items-center gap-1 border-b px-2">
-      <button type="button" class="staging-button" :title="t('diff.stagingPrevious')" :aria-label="t('diff.stagingPrevious')" :disabled="!changeBlocks.length" @click="jump(-1)"><ArrowUp class="size-4" /></button>
-      <button type="button" class="staging-button" :title="t('diff.stagingNext')" :aria-label="t('diff.stagingNext')" :disabled="!changeBlocks.length" @click="jump(1)"><ArrowDown class="size-4" /></button>
+      <button type="button" class="staging-button" :title="t('diff.stagingPrevious')" :aria-label="t('diff.stagingPrevious')" :disabled="busy || tab.loading || (!changeBlocks.length && !canMoveFile(-1))" @click="jump(-1)"><ArrowUp class="size-4" /></button>
+      <button type="button" class="staging-button" :title="t('diff.stagingNext')" :aria-label="t('diff.stagingNext')" :disabled="busy || tab.loading || (!changeBlocks.length && !canMoveFile(1))" @click="jump(1)"><ArrowDown class="size-4" /></button>
+      <template v-if="chain.length">
+        <button type="button" class="staging-button" :title="t('diff.stagingPreviousFile')" :aria-label="t('diff.stagingPreviousFile')" :disabled="busy || tab.loading || !canMoveFile(-1)" @click="moveFile(-1)"><ArrowLeft class="size-4" /></button>
+        <button type="button" class="staging-button" :title="t('diff.stagingNextFile')" :aria-label="t('diff.stagingNextFile')" :disabled="busy || tab.loading || !canMoveFile(1)" @click="moveFile(1)"><ArrowRight class="size-4" /></button>
+      </template>
       <button type="button" class="staging-button" :title="t('diff.stagingRefresh')" :aria-label="t('diff.stagingRefresh')" :disabled="tab.loading || busy" @click="refresh"><RefreshCw class="size-4" /></button>
-      <span class="truncate px-1 text-muted-foreground" role="status">{{ tab.loading ? t('diff.loading') : unavailable || (changes.length ? t('diff.stagingCount', { count: changes.length }) : t('diff.noDifferences')) }}</span>
+      <span class="truncate px-1 text-muted-foreground" role="status">{{ tab.loading ? t('diff.loading') : pendingFile ? t(pendingFile === 1 ? 'diff.stagingContinueNext' : 'diff.stagingContinuePrevious') : unavailable || (changes.length ? t('diff.stagingCount', { count: changes.length }) : t('diff.noDifferences')) }}</span>
     </div>
     <div class="staging-columns shrink-0 border-b bg-sidebar">
       <div v-for="(label, i) in labels" :key="label" class="min-w-0 overflow-hidden border-r px-2 py-1.5 last:border-r-0">
