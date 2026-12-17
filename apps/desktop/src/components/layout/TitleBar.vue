@@ -74,7 +74,7 @@ const branchTitle = computed(() => {
   const up = b.upstream ? `${t("status.upstream")}: ${b.upstream}` : t("status.noUpstream");
   const fetched = branches.lastFetchAt
     ? `${t("status.lastFetch")}: ${new Date(branches.lastFetchAt).toLocaleTimeString()}`
-    : t("status.notFetched");
+    : null;
   return [up, fetched, b.behind && t("branchSync.incoming", { count: b.behind }), b.ahead && t("branchSync.outgoing", { count: b.ahead }), branches.hasUnfetched && t("branchSync.unfetched")].filter(Boolean).join("\n");
 });
 

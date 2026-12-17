@@ -767,8 +767,7 @@
     "noRepo": "无仓库",
     "upstream": "上游",
     "noUpstream": "无上游分支 — Push 以设置",
-    "lastFetch": "上次 Fetch",
-    "notFetched": "尚未 Fetch"
+    "lastFetch": "上次 Fetch"
   },
   "settings": {
     "title": "设置",

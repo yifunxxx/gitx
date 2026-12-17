@@ -767,8 +767,7 @@
     "noRepo": "no repo",
     "upstream": "Upstream",
     "noUpstream": "No upstream branch — Push to set",
-    "lastFetch": "Last fetch",
-    "notFetched": "Not fetched yet"
+    "lastFetch": "Last fetch"
   },
   "settings": {
     "title": "Settings",
