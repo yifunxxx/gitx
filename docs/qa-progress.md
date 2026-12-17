@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-17 QA445/QA446/QA447 已合入并发 v0.2.0：ff-only 合入 `codex/openidea-log-filters`（tip `a1d1ff0`，含 QA445–QA447；无打开 PR）。版本升至 **0.2.0**（非 0.1.107）。安装包与 Release 证据见后续条目；rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。
+
 QA447（用户反馈 / Commit 功能）：OpenIDEA Git 作者、日期、Signed-off-by、hooks、手动与提交前检查；核对 Staging / Changelist / 部分提交的统一入口。已接到原生 Git，空暂存的 Commit All 默认为关闭且仅选已跟踪改动；Run Commit Checks 检查实际待提交内容而不创建提交或运行钩子。组合前端回归 262 项、真实 Git 提交选项及局部提交安全回归 24 项、Windows 调试构建与生成绑定核对通过，原生确认选项弹层和手动检查入口，截图已放入英文指南；中英文均更新且站点构建通过。Windows 原生 Commit and Push 打开预览后成功推送至隔离裸仓库，双方 HEAD `5a531a8` 一致；`dba201a` 已推送。未移植依赖 IDE 的格式化、导入整理、Ruff、TODO 与测试运行配置，也未替换安装版。基础 master=d776f66、交付=62c8eb4；提交前合并纯文档的 master=d07677b。
 
 QA445（用户反馈 / 两处文件树）：Log 的 Changed Files 与 Commit 变更树按 OpenIDEA 调整。Log 使用压缩目录、目录计数、分离文件名与父路径、独立的改名来源及与 Commit 一致的行视觉；Compare 保留旧展示。保留文件身份、复选和 Diff。定向 143 项通过，新增两项后树专项 72 项通过，类型检查通过。原生已确认 Log 压缩目录、状态色和计数及 Commit 树显示；未替换旧树截图。`0354a4c` 已推送同名交付分支并核对远端 SHA。提交前同步 master=d776f66；旧交付分支已合并、远端已删除。
