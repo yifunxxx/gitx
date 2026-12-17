@@ -24,7 +24,9 @@ const historyOpen = ref(false);
 const messageField = ref<InstanceType<typeof CommitMessageField> | null>(null);
 const submitting = ref(false);
 const subjectLimit = 72;
-const subjectLength = computed(() => (commit.message.split(/\r?\n/, 1)[0] ?? "").length);
+const messageStart = computed(() => commit.message.split(/\r\n?|\n/, 2));
+const subjectLength = computed(() => (messageStart.value[0] ?? "").length);
+const needsSubjectSeparator = computed(() => !!messageStart.value[1]?.trim());
 
 function navigateHistory(event: KeyboardEvent) {
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -320,6 +322,21 @@ async function submit(push = false) {
           }
         "
       />
+    </div>
+    <div
+      v-if="needsSubjectSeparator"
+      role="status"
+      data-commit-message-inspection
+      class="flex h-6 min-w-0 shrink-0 items-center justify-between gap-1 px-2 text-[11px] text-amber-700 dark:text-amber-300"
+    >
+      <span class="min-w-0 truncate" :title="t('commit.missingBlankLine')">{{ t("commit.missingBlankLine") }}</span>
+      <button
+        type="button"
+        class="shrink-0 rounded text-primary hover:underline focus-visible:outline-ring"
+        @click="messageField?.addSubjectSeparator()"
+      >
+        {{ t("commit.addBlankLine") }}
+      </button>
     </div>
     <div class="commit-actions flex min-w-0 shrink-0 items-center gap-1.5 px-2 py-2" data-commit-actions>
       <button

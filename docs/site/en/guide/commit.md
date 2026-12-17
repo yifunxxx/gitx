@@ -27,6 +27,8 @@ Clicking a file **selects** it for a diff or context-menu operation. A **checkbo
 
 For a commit containing only part of one file, use [partial staging](./diff) and inspect Staged in staging mode.
 
+The message editor warns if the subject exceeds 72 characters or runs directly into the body. **Add blank line** inserts the separator; Undo removes it. These are editing hints, not commit blockers.
+
 ## Create a normal commit
 
 1. Open Commit with `Alt+0` or `Ctrl+K`.

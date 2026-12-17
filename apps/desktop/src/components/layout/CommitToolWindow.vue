@@ -181,12 +181,12 @@ const canRollbackSelected = computed(
   () => changes.selectedPaths.length > 0 && changes.selectedSection !== "ignored" && changes.selectedSection !== "conflicts",
 );
 const canSaveSelected = computed(() => changes.selectedPaths.length > 0 && changes.selectedSection !== "conflicts" && !stashShelf.busy);
-// OpenIDEA uses a 62/38 split with a 120px minimum for the message pane.
+// Keep the editor visible alongside a non-scrolling inspection row and actions.
 const commitPanesHost = ref<HTMLDivElement | null>(null);
 const commitPanesHeight = ref(0);
 const commitMessageMinSize = computed(() =>
   commitPanesHeight.value > 0
-    ? Math.min(67, (120 / Math.max(1, commitPanesHeight.value - 5)) * 100)
+    ? Math.min(67, (144 / Math.max(1, commitPanesHeight.value - 6)) * 100)
     : 0,
 );
 const preferredMessageSize = ref(38);

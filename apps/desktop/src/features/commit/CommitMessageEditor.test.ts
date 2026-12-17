@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { reactive } from "vue";
+import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import CommitMessageEditor from "./CommitMessageEditor.vue";
 
@@ -322,3 +323,28 @@ it("keeps the actions outside the scrollable message body with full accessible l
   expect(push.attributes("aria-label")).toBe("commit.commitAllAndPush");
   expect(actions.text()).toContain("commit.commitAll");
 });
+
+it("inspects the subject/body separator and inserts an undoable blank line only on request", async () => {
+  setMessage("Subject\nBody\n\nSigned-off-by: A <a@example.test>");
+  await flushPromises();
+  const alert = wrapper.get("[data-commit-message-inspection]");
+  expect(alert.text()).toContain("commit.missingBlankLine");
+  expect(m.commit.message).toBe("Subject\nBody\n\nSigned-off-by: A <a@example.test>");
+  await alert.get("button").trigger("click");
+  expect(m.commit.message).toBe("Subject\n\nBody\n\nSigned-off-by: A <a@example.test>");
+  expect(wrapper.find("[data-commit-message-inspection]").exists()).toBe(false);
+  const editor = EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)!;
+  expect(undo(editor)).toBe(true);
+  await flushPromises();
+  expect(m.commit.message).toBe("Subject\nBody\n\nSigned-off-by: A <a@example.test>");
+  expect(wrapper.find("[data-commit-message-inspection]").exists()).toBe(true);
+});
+
+it.each(["Subject", "Subject\n", "Subject\n  \nBody"])(
+  "does not flag a missing separator for %j",
+  async (message) => {
+    setMessage(message);
+    await flushPromises();
+    expect(wrapper.find("[data-commit-message-inspection]").exists()).toBe(false);
+  },
+);

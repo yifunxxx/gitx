@@ -1181,6 +1181,8 @@
     "statusDeleted": "{count} deleted",
     "includedFiles": "{count} file included | {count} files included",
     "options": "Commit options",
+    "missingBlankLine": "Separate the subject and body with a blank line.",
+    "addBlankLine": "Add blank line",
     "subjectLength": "Subject line length",
     "messageHistory": "Commit Message History",
     "amendAndPush": "Amend and Push…",

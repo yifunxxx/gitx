@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { EditorState, Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 
@@ -84,7 +84,19 @@ onBeforeUnmount(() => {
   view?.destroy();
   view = null;
 });
-defineExpose({ focus: () => view?.focus() });
+function addSubjectSeparator() {
+  if (!view || view.composing || view.state.doc.lines < 2 || !view.state.doc.line(2).text.trim())
+    return;
+  const start = view.state.doc.line(2).from;
+  view.dispatch({
+    changes: { from: start, insert: "\n" },
+    annotations: isolateHistory.of("full"),
+    userEvent: "input",
+  });
+  view.focus();
+}
+
+defineExpose({ focus: () => view?.focus(), addSubjectSeparator });
 </script>
 
 <template>

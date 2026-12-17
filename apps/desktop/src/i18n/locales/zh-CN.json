@@ -1181,6 +1181,8 @@
     "statusDeleted": "删除 {count} 个",
     "includedFiles": "已包含 {count} 个文件",
     "options": "提交选项",
+    "missingBlankLine": "请在标题和正文之间留一空行。",
+    "addBlankLine": "插入空行",
     "subjectLength": "标题行长度",
     "messageHistory": "提交说明历史",
     "amendAndPush": "修订并推送…",
