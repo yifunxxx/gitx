@@ -323,7 +323,7 @@ it("preserves defaults for old settings and saves valid commit message settings 
   await wrap.setValue(true);
   await button("Apply").trigger("click");
   await flushPromises();
-  expect(store.settings!.git.commitMessage).toMatchObject({
+  expect(store.settings?.git?.commitMessage).toMatchObject({
     limitBody: true, bodyLimit: 40, wrapAtMargin: true, limitSubject: true, subjectLimit: 72,
   });
 });
