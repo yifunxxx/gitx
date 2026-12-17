@@ -5,7 +5,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import {
   Plus,
-  Trash2,
+  ChevronDown,
+  X,
   Copy,
   ClipboardPaste,
   Eraser,
@@ -35,7 +36,29 @@ const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const host = ref<HTMLElement | null>(null);
 const activeId = ref(0);
-const profile = ref<TerminalShell>("default");
+const profileMenu = ref<{ x: number; y: number } | null>(null);
+const profileTrigger = ref<HTMLButtonElement | null>(null);
+const newTerminalButton = ref<HTMLButtonElement | null>(null);
+const profiles = [
+  { shell: "powershell", name: "PowerShell" },
+  { shell: "cmd", name: "Command Prompt" },
+] as const;
+
+function toggleProfiles() {
+  if (profileMenu.value) {
+    profileMenu.value = null;
+    return;
+  }
+  const trigger = profileTrigger.value;
+  if (!trigger || trigger.disabled) return;
+  const rect = trigger.getBoundingClientRect();
+  profileMenu.value = { x: rect.left, y: rect.bottom + 3 };
+}
+
+function launchProfile(shell: TerminalShell) {
+  profileMenu.value = null;
+  void create(undefined, undefined, shell);
+}
 const panelError = ref("");
 const pasting = ref(false);
 let pasteGeneration = 0;
@@ -158,7 +181,11 @@ async function activate(key: number, focus = true) {
   fitActive();
   if (focus && props.visible) active.value?.terminal.focus();
 }
-async function create(cwd = directory.value, current: () => boolean = () => true) {
+async function create(
+  cwd = directory.value,
+  current: () => boolean = () => true,
+  shell: TerminalShell = "default",
+) {
   if (!desktop || !cwd || !host.value || disposed || !current()) return;
   if (sessions.length >= 16) {
     panelError.value = t("terminal.sessionLimit");
@@ -166,7 +193,6 @@ async function create(cwd = directory.value, current: () => boolean = () => true
   }
   panelError.value = "";
   const element = document.createElement("div");
-  const shell = profile.value;
   element.className = "h-full min-h-0 overflow-hidden";
   host.value.append(element);
   const terminal = new Terminal({
@@ -189,7 +215,7 @@ async function create(cwd = directory.value, current: () => boolean = () => true
   const session = shallowReactive<Session>({
     key: ++serial,
     cwd,
-    label: windows ? (profile.value === "cmd" ? "cmd" : "PowerShell") : "Shell",
+    label: windows ? (shell === "cmd" ? "cmd" : "PowerShell") : "Shell",
     status: "starting",
     closeError: "",
     error: "",
@@ -317,8 +343,11 @@ async function removeSession(session: Session) {
   session.cancel.forEach((cancel) => cancel());
   session.terminal.dispose();
   session.element.remove();
-  if (!disposed && activeId.value === session.key)
-    await activate(sessions[Math.min(index, sessions.length - 1)]?.key ?? 0);
+  if (!disposed && activeId.value === session.key) {
+    const next = sessions[Math.min(index, sessions.length - 1)]?.key ?? 0;
+    await activate(next);
+    if (!next && props.visible) newTerminalButton.value?.focus();
+  }
 }
 async function copy(session = active.value) {
   if (!session || !isLive(session) || !session.terminal.hasSelection()) return;
@@ -414,7 +443,7 @@ function sessionKey(event: KeyboardEvent, index: number) {
   if (next === null) return;
   event.preventDefault();
   void activate(sessions[next]!.key, false);
-  (event.currentTarget as HTMLElement).parentElement
+  (event.currentTarget as HTMLElement).closest('[role="tablist"]')
     ?.querySelector<HTMLButtonElement>(`[data-session-key="${sessions[next]!.key}"]`)
     ?.focus();
 }
@@ -423,6 +452,7 @@ watch(
   () => {
     invalidatePaste();
     menu.value = null;
+    profileMenu.value = null;
   },
   { flush: "sync" },
 );
@@ -490,58 +520,72 @@ onBeforeUnmount(() => {
     data-terminal-panel
     @keydown="!isTerminalToggle($event) && $event.stopPropagation()"
   >
-    <div class="flex min-h-8 flex-wrap items-center gap-1 border-b px-2 py-1">
+    <div class="flex min-h-8 shrink-0 items-center gap-1 border-b px-2 py-1">
+      <span class="shrink-0 pr-1 font-medium">{{ t("toolWindows.terminal") }}</span>
       <div
-        class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        class="flex min-w-0 items-center gap-1 overflow-x-auto"
         role="tablist"
         :aria-label="t('terminal.sessions')"
       >
-        <button
+        <div
           v-for="(session, index) in sessions"
           :key="session.key"
-          type="button"
-          role="tab"
-          :data-session-key="session.key"
-          :aria-selected="activeId === session.key"
-          :tabindex="activeId === session.key ? 0 : -1"
-          :title="session.cwd"
-          class="flex shrink-0 items-center gap-1 rounded px-2 py-1 hover:bg-accent"
+          :data-terminal-tab="session.key"
+          class="flex shrink-0 items-center rounded-md hover:bg-accent"
           :class="activeId === session.key ? 'bg-accent' : 'text-muted-foreground'"
-          @click="activate(session.key)"
-          @keydown="sessionKey($event, index)"
         >
-          <TerminalIcon class="size-3.5" /> {{ session.key }}: {{ session.label }}
-          <span
-            v-if="sessionError(session)"
-            data-terminal-error
-            role="img"
-            :aria-label="t('terminal.hasError')"
-            :title="sessionError(session)"
-            class="text-destructive"
+          <button
+            type="button"
+            role="tab"
+            :data-session-key="session.key"
+            :aria-selected="activeId === session.key"
+            :tabindex="activeId === session.key ? 0 : -1"
+            :title="session.cwd"
+            class="flex shrink-0 items-center gap-1 rounded-l-md py-1 pl-2 pr-1"
+            @click="activate(session.key)"
+            @keydown="sessionKey($event, index)"
           >
-            <CircleAlert class="size-3.5" aria-hidden="true" />
-          </span>
-          <span v-if="session.status === 'exited'"
-            >({{ t("terminal.exited", { code: session.code ?? "?" }) }})</span
+            <TerminalIcon class="size-3.5" /> {{ session.key }}: {{ session.label }}
+            <span
+              v-if="sessionError(session)"
+              data-terminal-error
+              role="img"
+              :aria-label="t('terminal.hasError')"
+              :title="sessionError(session)"
+              class="text-destructive"
+            >
+              <CircleAlert class="size-3.5" aria-hidden="true" />
+            </span>
+            <span v-if="session.status === 'exited'"
+              >({{ t("terminal.exited", { code: session.code ?? "?" }) }})</span
+            >
+            <span v-else-if="session.status === 'starting'">…</span>
+            <span v-else-if="session.status === 'failed'">({{ t("terminal.failed") }})</span>
+            <span v-else-if="session.status === 'closing'">({{ t("terminal.closing") }})</span>
+            <span v-else-if="session.status === 'close-failed'"
+              >({{ t("terminal.closeFailed") }})</span
+            >
+          </button>
+          <button
+            type="button"
+            :title="t('terminal.close')"
+            :aria-label="activeId === session.key ? t('terminal.close') : t('terminal.closeSession', { name: `${session.key}: ${session.label}` })"
+            :aria-busy="session.status === 'closing'"
+            :disabled="session.status === 'closing'"
+            class="mr-0.5 rounded p-1 text-muted-foreground hover:bg-hover-surface hover:text-foreground disabled:opacity-40"
+            @click="close(session)"
           >
-          <span v-else-if="session.status === 'starting'">…</span>
-          <span v-else-if="session.status === 'failed'">({{ t("terminal.failed") }})</span>
-          <span v-else-if="session.status === 'closing'">({{ t("terminal.closing") }})</span>
-          <span v-else-if="session.status === 'close-failed'"
-            >({{ t("terminal.closeFailed") }})</span
-          >
-        </button>
+            <LoaderCircle
+              v-if="session.status === 'closing'"
+              class="size-3 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            <X v-else class="size-3" aria-hidden="true" />
+          </button>
+        </div>
       </div>
-      <select
-        v-if="windows"
-        v-model="profile"
-        :aria-label="t('terminal.profile')"
-        class="h-6 rounded border bg-background px-1"
-      >
-        <option value="default">PowerShell</option>
-        <option value="cmd">Command Prompt</option>
-      </select>
       <button
+        ref="newTerminalButton"
         type="button"
         :title="t('terminal.new')"
         :aria-label="t('terminal.new')"
@@ -551,6 +595,22 @@ onBeforeUnmount(() => {
       >
         <Plus class="size-4" />
       </button>
+      <button
+        v-if="windows"
+        ref="profileTrigger"
+        type="button"
+        :title="t('terminal.profile')"
+        :aria-label="t('terminal.profile')"
+        aria-haspopup="menu"
+        :aria-expanded="!!profileMenu"
+        :disabled="!desktop || !directory || sessions.length >= 16"
+        class="shrink-0 rounded p-1 hover:bg-accent disabled:opacity-40"
+        @click="toggleProfiles"
+        @keydown.down.prevent="!profileMenu && toggleProfiles()"
+      >
+        <ChevronDown class="size-3.5" aria-hidden="true" />
+      </button>
+      <span class="flex-1" />
       <button
         type="button"
         :title="t('terminal.copy')"
@@ -583,21 +643,6 @@ onBeforeUnmount(() => {
       >
         <Eraser class="size-3.5" />
       </button>
-      <button
-        type="button"
-        :title="t('terminal.close')"
-        :aria-label="t('terminal.close')"
-        :aria-busy="active?.status === 'closing'"
-        class="rounded p-1 hover:bg-accent disabled:opacity-40"
-        :disabled="!active || active.status === 'closing'"
-        @click="active && close(active)"
-      >
-        <LoaderCircle
-          v-if="active?.status === 'closing'"
-          class="size-3.5 animate-spin motion-reduce:animate-none"
-        />
-        <Trash2 v-else class="size-3.5" />
-      </button>
     </div>
     <p
       v-if="displayedError"
@@ -629,6 +674,28 @@ onBeforeUnmount(() => {
       @beforeinput.capture="invalidatePaste"
       @paste.capture="invalidatePaste"
     />
+    <ContextMenuSurface
+      :label="t('terminal.profile')"
+      :open="!!profileMenu"
+      :anchor-x="profileMenu?.x ?? 0"
+      :anchor-y="profileMenu?.y ?? 0"
+      :width="166"
+      :estimated-height="66"
+      min-width-class="min-w-40"
+      :resolve-return-focus="() => profileTrigger"
+      @close="profileMenu = null"
+    >
+      <button
+        v-for="item in profiles"
+        :key="item.shell"
+        type="button"
+        role="menuitem"
+        class="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none"
+        @click="launchProfile(item.shell)"
+      >
+        {{ item.name }}
+      </button>
+    </ContextMenuSurface>
     <ContextMenuSurface
       :label="t('toolWindows.terminal')"
       :open="!!menu"

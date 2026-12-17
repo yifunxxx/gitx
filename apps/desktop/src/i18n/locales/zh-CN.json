@@ -8,6 +8,7 @@
     "paste": "粘贴（Ctrl+Shift+V）",
     "clear": "清空终端",
     "close": "关闭终端并结束进程",
+    "closeSession": "关闭终端 {name} 并停止进程",
     "closing": "正在关闭…",
     "closeFailed": "关闭失败",
     "closeFailedDetail": "未能确认终端已关闭，请再次点击关闭终端重试。{error}",

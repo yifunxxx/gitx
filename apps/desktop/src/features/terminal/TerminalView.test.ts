@@ -344,6 +344,41 @@ async function runningTerminal() {
   return wrapper;
 }
 
+it("opens the selected shell without changing the default for the plus button", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows");
+  try {
+    const wrapper = await runningTerminal();
+    const trigger = wrapper.get('[aria-label="terminal.profile"]');
+    await trigger.trigger("click");
+    await flushPromises();
+    const item = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      .find((button) => button.textContent?.trim() === "Command Prompt");
+    expect(item).toBeDefined();
+    item!.click();
+    await flushPromises();
+    expect(mocks.connections[1].start).toHaveBeenCalledWith(expect.objectContaining({
+      cwd: "C:/first", shell: "cmd",
+    }));
+    expect(trigger.attributes("aria-expanded")).toBe("false");
+    await wrapper.get('[aria-label="terminal.new"]').trigger("click");
+    await flushPromises();
+    expect(mocks.connections[2].start).toHaveBeenCalledWith(expect.objectContaining({ shell: "default" }));
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it("closes a background tab by its own button without selecting it", async () => {
+  const wrapper = await runningTerminal();
+  await wrapper.get('[aria-label="terminal.new"]').trigger("click");
+  await flushPromises();
+  await wrapper.get('[data-terminal-tab="1"] button:not([role="tab"])').trigger("click");
+  await flushPromises();
+  expect(mocks.connections[0].close).toHaveBeenCalledOnce();
+  expect(mocks.connections[1].close).not.toHaveBeenCalled();
+  expect(wrapper.get('[role="tab"][aria-selected="true"]').attributes("data-session-key")).toBe("2");
+});
+
 it.each([undefined, "input"] as const)(
   "keeps background transport errors on their source terminal: %s",
   async (source) => {
