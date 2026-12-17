@@ -167,10 +167,10 @@ function sectionModel(files: FileChange[]): SectionModel {
   };
 }
 const sections = computed<ModeledSection[]>((previous) => {
-  const groups: Section[] = changes.stagingMode
+  const groups: Section[] = changes.showStagingGroups
     ? [
-        { section: "staged", label: "Staged", files: changes.staged },
-        { section: "unstaged", label: "Unstaged", files: changes.visibleUnstaged },
+        { section: "staged", label: changes.stagingMode ? "Staged" : t("commitTw.stagedChanges"), files: changes.staged },
+        { section: "unstaged", label: changes.stagingMode ? "Unstaged" : t("commitTw.unstagedChanges"), files: changes.visibleUnstaged },
       ]
     : (changes.changelists?.lists ?? [{ id: "default", name: "Changes", active: true }]).map(
         (item) => ({
@@ -180,11 +180,11 @@ const sections = computed<ModeledSection[]>((previous) => {
           active: item.active,
         }),
       );
-  if (!changes.stagingMode) {
+  if (!changes.showStagingGroups) {
     groups.sort((a, b) => Number(!!b.active) - Number(!!a.active) ||
       a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }));
   }
-  const keepEmptyLists = !changes.stagingMode && groups.length > 1;
+  const keepEmptyLists = !changes.showStagingGroups && groups.length > 1;
   if (changes.showUnversionedSeparately && changes.unversioned.length)
     groups.push({ section: "unversioned", label: t("changelist.unversioned"), files: changes.unversioned });
   if (changes.showIgnoredFiles && changes.ignored.length)

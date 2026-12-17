@@ -376,3 +376,59 @@ it("previews Amend history in the same tree without selecting or checking the li
   await wrapper.setProps({ amendTree: null });
   expect(wrapper.find('[data-section="amend"]').exists()).toBe(false);
 });
+
+it("groups the two sides without changing the commit mode or losing a reviewed checklist", async () => {
+  const { wrapper, store } = fixture(["src/a.ts", "src/b.ts"]);
+  setFiles([
+    change("src/a.ts"),
+    { ...change("src/b.ts"), indexStatus: "." },
+    change("new.txt", "untracked"),
+    change("conflict.txt", "unmerged"),
+  ]);
+  store.changelists = {
+    lists: [{ id: "default", name: "Changes", comment: "", active: true }],
+    assignments: [],
+    partialFiles: [{ path: "src/a.ts", contentToken: "reviewed", previewHunks: [], problem: null, hunks: [] }],
+  };
+  store.select("src/a.ts", "changelist:default");
+  store.setChecked(["src/a.ts"], "changelist:default");
+  const initial = store.checkedCommitSelection();
+  expect(store.showStagingGroups).toBe(false);
+  store.toggleGroupByStaging();
+  await nextTick();
+  const row = (section: string, path: string) => wrapper.get(`[data-section="${section}"][data-path="${path}"]`);
+  expect(store.stagingMode).toBe(false);
+  expect(store.selectedSection).toBe("unstaged");
+  expect(store.checkedCommitSelection()).toEqual(initial);
+  for (const section of ["staged", "unstaged"]) {
+    expect(row(section, "src/a.ts").attributes("aria-checked")).toBe("true");
+    await row(section, "src/a.ts").trigger("dblclick");
+  }
+  expect(wrapper.emitted("openDiff")).toEqual([["src/a.ts", "staged"], ["src/a.ts", "unstaged"]]);
+  expect(row("conflicts", "conflict.txt").find("input").exists()).toBe(false);
+  expect(row("unversioned", "new.txt").element).toBeTruthy();
+  store.toggleShowUnversionedSeparately();
+  await nextTick();
+  expect(row("unstaged", "new.txt").element).toBeTruthy();
+  store.toggleCheckSection("unstaged");
+  expect(store.checkedCommitSelection().find(({ path }) => path === "src/a.ts")).toEqual(initial[0]);
+  await row("staged", "src/a.ts").get("input").setValue(false);
+  expect(row("unstaged", "src/a.ts").attributes("aria-checked")).toBe("false");
+  expect(localStorage.getItem("gitx.commit.groupByStaging")).toBe("true");
+  store.toggleGroupByStaging();
+  await nextTick();
+  expect(store.selectedSection).toBe("changelist:default");
+  expect(store.changelists?.partialFiles?.[0]?.contentToken).toBe("reviewed");
+  expect(row("changelist:default", "src/a.ts").element).toBeTruthy();
+});
+
+it("restores staging grouping on startup independently of whether the staging area is enabled", () => {
+  localStorage.setItem("gitx.commit.groupByStaging", "true");
+  const store = useChangesStore();
+  expect(store.stagingMode).toBe(false);
+  expect(store.showStagingGroups).toBe(true);
+  mocks.settings.settings.stagingMode = true;
+  store.toggleGroupByStaging();
+  expect(store.groupByStaging).toBe(true);
+  expect(store.showStagingGroups).toBe(true);
+});

@@ -79,6 +79,8 @@ beforeEach(() => {
     unversioned: [],
     changelists: { lists: [] },
     refresh: vi.fn(),
+    groupByStaging: false,
+    toggleGroupByStaging: vi.fn(),
     showIgnoredFiles: false,
     showUnversionedSeparately: true,
     toggleShowUnversionedSeparately: vi.fn(),
@@ -158,17 +160,23 @@ it("opens Commit view settings at the trigger and wires its menu toggles", async
   const trigger = wrapper.get('button[aria-label="log.viewOptions"]');
   await trigger.trigger("click");
   expect(trigger.attributes("aria-expanded")).toBe("true");
-  const options = wrapper.findAll('[role="menuitemcheckbox"]');
-  expect(options.map((option) => option.attributes("aria-checked"))).toEqual(["true", "true", "false"]);
-  await options[0]!.trigger("click");
+  const options = () => wrapper.findAll('[role="menuitemcheckbox"]');
+  expect(options().map((option) => option.attributes("aria-checked"))).toEqual(["true", "false", "true", "false"]);
+  await options()[0]!.trigger("click");
   expect(mocks.settings.settings.git.changesListMode).toBe("flat");
   expect(trigger.attributes("aria-expanded")).toBe("false");
   await trigger.trigger("click");
-  await options[1]!.trigger("click");
+  await options()[1]!.trigger("click");
+  expect(mocks.changes.toggleGroupByStaging).toHaveBeenCalledOnce();
+  await trigger.trigger("click");
+  await options()[2]!.trigger("click");
   expect(mocks.changes.toggleShowUnversionedSeparately).toHaveBeenCalledOnce();
   await trigger.trigger("click");
-  await options[2]!.trigger("click");
+  await options()[3]!.trigger("click");
   expect(mocks.changes.toggleShowIgnored).toHaveBeenCalledOnce();
+  mocks.changes.stagingMode = true;
+  await trigger.trigger("click");
+  expect(options().some((option) => option.text().includes("commitTw.viewStagingState"))).toBe(false);
 });
 
 it("stages all tracked changes from the plus button without adding untracked files or duplicating a pending write", async () => {

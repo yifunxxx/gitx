@@ -6,6 +6,8 @@ The commit tree compacts single-child directory chains and shows change counts b
 
 Use the eye menu to toggle **Show Unversioned Files Separately**. Changelist mode separates untracked files by default; turn this off to show them in the active list. Staging mode puts them under **Unstaged** by default and saves its own preference. This changes where files appear, not what is staged or checked for commit.
 
+In Changelist mode, **Eye → Group By → Staging State** shows staged and unstaged changes separately. A partially staged file appears on both sides; open either row to compare that side. Switching the view keeps your commit checks and changelist assignments.
+
 Unresolved files appear once under **Merge Conflicts**, above both changelists and staging groups. They are not included by a checkbox or a normal stage command. Right-click the group or file and choose **Resolve Conflicts…** to open the merge tools. **Show Diff** still opens a read-only comparison.
 
 Use the gear in the Commit panel to set the author (`Name <email>`), author date, sign-off, and Git hooks. Leave the author and date blank in Amend mode to keep the original values. Sign-off adds a `Signed-off-by` trailer, not a GPG or SSH signature. In Staging mode, **Commit All when Nothing Is Staged** includes tracked changes only, and a nonempty index still commits only staged content.

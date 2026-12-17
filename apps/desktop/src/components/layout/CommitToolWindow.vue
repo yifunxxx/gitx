@@ -239,12 +239,13 @@ function toggleChangesView() {
   changesViewAnchor.value =
     changesViewAnchor.value || !rect ? null : { x: rect.left, y: rect.bottom + 3 };
 }
-async function changeView(option: "directory" | "ignored" | "unversioned") {
+async function changeView(option: "directory" | "staging" | "ignored" | "unversioned") {
   changesViewAnchor.value = null;
   if (changingView.value) return;
   changingView.value = true;
   try {
     if (option === "unversioned") changes.toggleShowUnversionedSeparately();
+    else if (option === "staging") changes.toggleGroupByStaging();
     else if (option === "ignored") await changes.toggleShowIgnored();
     else
       await settings.save((current) => ({
@@ -1012,7 +1013,7 @@ async function runCtx(action: string) {
               :anchor-x="changesViewAnchor?.x ?? 0"
               :anchor-y="changesViewAnchor?.y ?? 0"
               :width="224"
-              :estimated-height="163"
+              :estimated-height="changes.stagingMode ? 163 : 191"
               :label="t('log.viewOptions')"
               prefer-below
               :resolve-return-focus="() => changesViewTrigger?.$el ?? null"
@@ -1032,6 +1033,17 @@ async function runCtx(action: string) {
                   ><Check v-if="groupByDirectory" aria-hidden="true" class="size-3.5"
                 /></span>
                 {{ t("commitTw.viewDirectory") }}
+              </button>
+              <button
+                v-if="!changes.stagingMode"
+                type="button"
+                role="menuitemcheckbox"
+                :aria-checked="changes.groupByStaging"
+                class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px]"
+                @click="changeView('staging')"
+              >
+                <span class="size-3.5"><Check v-if="changes.groupByStaging" aria-hidden="true" class="size-3.5" /></span>
+                {{ t("commitTw.viewStagingState") }}
               </button>
               <div role="separator" />
               <button

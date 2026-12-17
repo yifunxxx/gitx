@@ -171,6 +171,43 @@ export const useChangesStore = defineStore("changes", () => {
   );
 
   const stagingMode = computed(() => useSettingsStore().settings?.stagingMode ?? false);
+  const groupByStagingKey = "gitx.commit.groupByStaging";
+  const groupByStaging = ref(false);
+  try {
+    groupByStaging.value = localStorage.getItem(groupByStagingKey) === "true";
+  } catch {
+    // This view option remains available for the current session.
+  }
+  const showStagingGroups = computed(() => stagingMode.value || groupByStaging.value);
+  function toggleGroupByStaging() {
+    if (stagingMode.value) return;
+    groupByStaging.value = !groupByStaging.value;
+    try {
+      localStorage.setItem(groupByStagingKey, String(groupByStaging.value));
+    } catch {
+      // This view option remains available for the current session.
+    }
+    const selected = selectedSection.value;
+    const paths = selectedPaths.value;
+    if (!paths.length || !selected) return;
+    if (groupByStaging.value && selected.startsWith("changelist:")) {
+      selectInSingleSection(paths, ["unstaged", "staged"]);
+    } else if (!groupByStaging.value && (selected === "staged" || selected === "unstaged")) {
+      selectInSingleSection(paths, listIdsForPath(paths[0]!).map<ChangesSection>((id) => `changelist:${id}`));
+    }
+  }
+
+  function selectInSingleSection(paths: string[], candidates: ChangesSection[]) {
+    for (const section of candidates) {
+      const available = new Set(pathsForSection(section));
+      if (paths.every((path) => available.has(path))) {
+        selectedSection.value = section;
+        return;
+      }
+    }
+    clearSelection();
+  }
+
   const unversionedPreferenceKey = (staging: boolean) =>
     `gitx.commit.showUnversionedSeparately${staging ? ".staging" : ""}`;
   function loadUnversionedPreference(staging: boolean) {
@@ -202,7 +239,9 @@ export const useChangesStore = defineStore("changes", () => {
       if (selectedPaths.value.every((path) => newPaths.has(path))) selectedSection.value = "unversioned";
       else clearSelection();
     } else if (selectedSection.value === "unversioned") {
-      selectedSection.value = staging ? "unstaged" : `changelist:${listIdForPath(selectedPaths.value[0]!)}`;
+      const paths = selectedPaths.value;
+      selectInSingleSection(paths, showStagingGroups.value
+        ? ["unstaged"] : [`changelist:${listIdForPath(paths[0]!)}`]);
     }
   }
   const showIgnoredFiles = computed(() => useSettingsStore().settings?.showIgnoredFiles ?? false);
@@ -221,8 +260,17 @@ export const useChangesStore = defineStore("changes", () => {
     );
     return sameFileReferences(previous, next) ? previous! : next;
   });
-  const visibleUnstaged = computed(() => showUnversionedSeparately.value || !unversioned.value.length
-    ? unstaged.value : [...unstaged.value, ...unversioned.value]);
+  const visibleUnstaged = computed<FileChange[]>((previous) => {
+    const separate = showUnversionedSeparately.value;
+    // Untracked files with assigned hunks stay in the changes group, even when
+    // ordinary untracked files are shown separately.
+    const additions = showStagingGroups.value && !stagingMode.value
+      ? files.value.filter((f) => isUntracked(f) && (!separate || partialFilesByPath.value.has(f.path)))
+      : separate ? [] : unversioned.value;
+    if (!additions.length) return unstaged.value;
+    const next = [...unstaged.value, ...additions];
+    return sameFileReferences(previous, next) ? previous! : next;
+  });
   const ignored = computed(() => files.value.filter(isIgnored));
   const changed = computed(() => files.value.filter(isChanged));
 
@@ -582,6 +630,10 @@ export const useChangesStore = defineStore("changes", () => {
           delete selections[path];
         }
       } else if (checked) {
+        // A batch check in this view must not expand a previously checked
+        // partial selection or replace the token the user reviewed.
+        if (!stagingMode.value && (section === "staged" || section === "unstaged") && next.has(path))
+          continue;
         next.add(path);
         selections[path] = commitSelection([path], section)[0]!;
       } else {
@@ -741,6 +793,9 @@ export const useChangesStore = defineStore("changes", () => {
     checkedCommitSelection,
     setCheckedInSection,
     stagingMode,
+    groupByStaging,
+    showStagingGroups,
+    toggleGroupByStaging,
     showIgnoredFiles,
     showUnversionedSeparately,
     toggleShowUnversionedSeparately,
