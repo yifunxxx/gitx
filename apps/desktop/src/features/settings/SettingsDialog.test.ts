@@ -265,3 +265,19 @@ it("saves File tree visibility independently from Commit ignored files", async (
     showIgnoredFiles: false,
   });
 });
+
+
+it("narrows the grouped navigation to matching settings and restores the previous page", async () => {
+  const search = host.get('input[type="search"]');
+  await button("Project Files").trigger("click");
+  await search.setValue("staging area");
+  expect(host.get('nav [aria-current="page"]').text()).toBe("Commit & Changes");
+  expect(host.get("fieldset").text()).toContain("Enable staging area");
+  expect(host.findAll("nav section")).toHaveLength(1);
+  await search.setValue("no matching settings key ");
+  expect(host.get('[role="status"]').text()).toBe("No matching settings");
+  expect(host.find("fieldset").exists()).toBe(false);
+  await search.setValue("");
+  expect(host.get('nav [aria-current="page"]').text()).toBe("Project Files");
+  expect(host.findAll("nav section")).toHaveLength(3);
+});

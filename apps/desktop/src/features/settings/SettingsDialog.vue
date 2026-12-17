@@ -2,6 +2,7 @@
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, reactive, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { ChevronRight, Search, X } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -17,6 +18,7 @@ import type { AppSettings } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
 import { formatErrorMessage, formatGitDetectError } from "@/lib/errors";
 import {
+  SETTINGS_GROUPS,
   SETTINGS_PAGES,
   getByPath,
   setByPath,
@@ -68,41 +70,39 @@ watch(
 );
 
 const pages = SETTINGS_PAGES;
+const query = computed(() => search.value.trim().toLocaleLowerCase());
+const groupLabels = computed(() => new Map(SETTINGS_GROUPS.map((group) => [group.id, t(group.titleKey)])));
 
 const activePage = computed(() => pages.find((p) => p.id === activePageId.value) ?? pages[0]!);
 
 const filteredFields = computed(() => {
   const page = activePage.value;
   if (page.id === "keymap" || page.id === "about") return [];
-  if (matchesPage(page.id, page.titleKey)) return page.fields;
-  return page.fields.filter((f) => matchField(f, search.value, t));
+  if (matchesPage(page)) return page.fields;
+  return page.fields.filter((field) => matchField(field, query.value, t));
 });
 
-function matchesPage(id: string, titleKey: string) {
-  const q = search.value.trim().toLowerCase();
-  return !q || t(titleKey).toLowerCase().includes(q) || id.includes(q);
+function matchesPage(page: (typeof pages)[number]) {
+  const q = query.value;
+  return !q || t(page.titleKey).toLocaleLowerCase().includes(q) || page.id.includes(q)
+    || groupLabels.value.get(page.group)?.toLocaleLowerCase().includes(q) === true;
 }
 
-const pageHits = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  if (!q) return new Set(pages.map((p) => p.id));
-  const hits = new Set<string>();
-  for (const page of pages) {
-    if (matchesPage(page.id, page.titleKey)) {
-      hits.add(page.id);
-      continue;
-    }
-    if (page.fields.some((f) => matchField(f, q, t))) hits.add(page.id);
+const pageHits = computed(() => pages.filter((page) =>
+  matchesPage(page) || page.fields.some((field) => matchField(field, query.value, t)),
+));
+const visibleGroups = computed(() => SETTINGS_GROUPS.map((group) => ({
+  ...group,
+  pages: pageHits.value.filter((page) => page.group === group.id),
+})).filter((group) => group.pages.length));
+let beforeSearch = "appearance";
+watch([query, pageHits], ([value, hits], [oldValue]) => {
+  if (!value) {
+    if (oldValue) activePageId.value = beforeSearch;
+    return;
   }
-  return hits;
-});
-
-watch(search, () => {
-  const hits = pageHits.value;
-  if (!hits.has(activePageId.value)) {
-    const first = pages.find((p) => hits.has(p.id));
-    if (first) activePageId.value = first.id;
-  }
+  if (!oldValue) beforeSearch = activePageId.value;
+  if (!hits.some((page) => page.id === activePageId.value) && hits[0]) activePageId.value = hits[0].id;
 });
 
 function markDirty() {
@@ -229,45 +229,52 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
   >
     <div
       data-gitx-glass="dialog"
-      class="flex h-[min(720px,90vh)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border bg-popover shadow-lg animate-in zoom-in-95 duration-100"
+      class="flex h-[min(720px,90vh)] w-full max-w-[980px] flex-col overflow-hidden rounded-lg border bg-popover shadow-lg animate-in zoom-in-95 duration-100"
       role="dialog"
       aria-modal="true"
       :aria-label="t('settings.title')"
       :aria-busy="saving"
     >
       <GlassMaterial kind="dialog" />
-      <div data-dialog-titlebar class="flex items-center gap-3 border-b px-4 py-3">
-        <h2 class="text-sm font-semibold">{{ t("settings.title") }}</h2>
-        <input
-          v-model="search"
-          type="search"
-          class="h-8 flex-1 rounded-md border bg-background px-2 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          :placeholder="t('settings.search')"
-          :aria-label="t('settings.search')"
-        />
+      <div data-dialog-titlebar class="flex h-10 shrink-0 items-center gap-3 border-b px-3">
+        <h2 class="flex-1 text-sm font-semibold">{{ t("settings.title") }}</h2>
+        <button type="button" class="rounded p-1 text-muted-foreground hover:bg-accent"
+          :aria-label="t('common.close')" :disabled="saving" @click="cancel">
+          <X class="size-4" aria-hidden="true" />
+        </button>
       </div>
 
       <div class="flex min-h-0 flex-1">
-        <nav class="w-48 shrink-0 overflow-auto border-r bg-muted/30 p-2 text-xs">
-          <button
-            v-for="page in pages"
-            :key="page.id"
-            type="button"
-            class="mb-0.5 flex w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent disabled:opacity-40"
-            :class="activePageId === page.id ? 'bg-accent font-medium' : ''"
-            :disabled="!pageHits.has(page.id)"
-            :aria-current="activePageId === page.id ? 'page' : undefined"
-            @click="activePageId = page.id"
-          >
-            {{ t(page.titleKey) }}
-          </button>
-        </nav>
+        <aside class="flex w-[clamp(136px,25vw,220px)] shrink-0 flex-col border-r bg-muted/30">
+          <label class="mx-2 my-2 flex shrink-0 items-center gap-1.5 rounded border border-input bg-background px-2 focus-within:border-ring">
+            <Search class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <input v-model="search" type="search" class="h-7 w-full min-w-0 bg-transparent text-xs outline-none"
+              :placeholder="t('settings.search')" :aria-label="t('settings.search')" />
+          </label>
+          <nav :aria-label="t('settings.title')" class="min-h-0 flex-1 overflow-auto pb-2 text-xs">
+            <section v-for="group in visibleGroups" :key="group.id" :aria-label="t(group.titleKey)" class="mb-2">
+              <h3 class="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold text-muted-foreground">{{ t(group.titleKey) }}</h3>
+              <button v-for="page in group.pages" :key="page.id" type="button"
+                class="flex w-full items-start px-2.5 py-1 pl-5 text-left leading-5 hover:bg-accent focus-visible:outline-1 focus-visible:outline-offset-[-1px] focus-visible:outline-ring"
+                :class="activePageId === page.id ? 'bg-selection font-medium text-selection-foreground' : ''"
+                :aria-current="activePageId === page.id ? 'page' : undefined"
+                @click="activePageId = page.id">
+                {{ t(page.titleKey) }}
+              </button>
+            </section>
+          </nav>
+        </aside>
 
-        <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-4">
-          <h3 class="mb-3 text-sm font-medium">{{ t(activePage.titleKey) }}</h3>
+        <div :key="activePage.id" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-4 py-3">
+          <div v-if="pageHits.length" class="mb-3 flex min-w-0 items-center gap-1.5 text-xs">
+            <span class="truncate text-muted-foreground">{{ groupLabels.get(activePage.group) }}</span>
+            <ChevronRight class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <h3 class="truncate font-semibold">{{ t(activePage.titleKey) }}</h3>
+          </div>
+          <p v-if="!pageHits.length" role="status" class="text-xs text-muted-foreground">{{ t('settings.noMatches') }}</p>
 
           <KeymapPanel
-            v-if="activePage.id === 'keymap'"
+            v-else-if="activePage.id === 'keymap'"
             :draft="draft"
             :disabled="saving"
             @patch="onKeymapPatch"
@@ -429,12 +436,6 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
               </div>
             </div>
 
-            <p
-              v-if="search && !filteredFields.length"
-              class="text-xs text-muted-foreground"
-            >
-              {{ t("settings.noMatches") }}
-            </p>
           </fieldset>
         </div>
       </div>

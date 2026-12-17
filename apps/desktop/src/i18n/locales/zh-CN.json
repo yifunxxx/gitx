@@ -753,7 +753,14 @@
     "gitTestOk": "Git 可执行文件可用",
     "gitTestFail": "Git 检测失败",
     "gitNotFound": "未找到 git，请安装 Git for Windows 或在下方填写 git.exe 完整路径",
+    "groups": {
+      "workbench": "工作台",
+      "versionControl": "版本控制",
+      "application": "应用"
+    },
     "pages": {
+      "commitChanges": "提交与变更",
+      "history": "Git 历史",
       "projectFiles": "项目文件",
       "appearance": "外观",
       "git": "版本控制 · Git",

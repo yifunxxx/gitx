@@ -20,16 +20,23 @@ export type SettingField = {
   scope?: "app" | "repo" | "shared";
 };
 
+export const SETTINGS_GROUPS = [
+  { id: "workbench", titleKey: "settings.groups.workbench" },
+  { id: "version-control", titleKey: "settings.groups.versionControl" },
+  { id: "application", titleKey: "settings.groups.application" },
+] as const;
+
 export type SettingPage = {
   id: string;
   titleKey: string;
-  parentId?: string;
+  group: (typeof SETTINGS_GROUPS)[number]["id"];
   fields: SettingField[];
 };
 
 export const SETTINGS_PAGES: SettingPage[] = [
   {
     id: "appearance",
+    group: "workbench",
     titleKey: "settings.pages.appearance",
     fields: [
       {
@@ -97,6 +104,7 @@ export const SETTINGS_PAGES: SettingPage[] = [
   },
   {
     id: "project-files",
+    group: "workbench",
     titleKey: "settings.pages.projectFiles",
     fields: [
       {
@@ -126,6 +134,7 @@ export const SETTINGS_PAGES: SettingPage[] = [
   },
   {
     id: "vcs-git",
+    group: "version-control",
     titleKey: "settings.pages.git",
     fields: [
       {
@@ -134,22 +143,6 @@ export const SETTINGS_PAGES: SettingPage[] = [
         keywords: ["git", "path", "executable", "可执行"],
         path: "gitExecutable",
         control: { kind: "path", testAction: "gitExecutable" },
-        scope: "app",
-      },
-      {
-        id: "stagingMode",
-        titleKey: "settings.fields.stagingMode",
-        keywords: ["staging", "changelist", "暂存区"],
-        path: "stagingMode",
-        control: { kind: "boolean" },
-        scope: "app",
-      },
-      {
-        id: "showIgnored",
-        titleKey: "settings.fields.showIgnoredFiles",
-        keywords: ["ignored", "忽略"],
-        path: "showIgnoredFiles",
-        control: { kind: "boolean" },
         scope: "app",
       },
       {
@@ -246,19 +239,42 @@ export const SETTINGS_PAGES: SettingPage[] = [
         scope: "app",
       },
       {
-        id: "allowPerHunk",
-        titleKey: "settings.fields.allowPerHunkChangelists",
-        keywords: ["hunk", "changelist"],
-        path: "git.allowPerHunkChangelists",
-        control: { kind: "boolean" },
-        scope: "app",
-      },
-      {
         id: "forkParent",
         titleKey: "settings.fields.forkParentRemote",
         keywords: ["upstream", "fork", "sync"],
         path: "git.forkParentRemote",
         control: { kind: "text", placeholder: "upstream" },
+        scope: "app",
+      },
+    ],
+  },
+  {
+    id: "vcs-commit",
+    group: "version-control",
+    titleKey: "settings.pages.commitChanges",
+    fields: [
+      {
+        id: "stagingMode",
+        titleKey: "settings.fields.stagingMode",
+        keywords: ["staging", "changelist", "暂存区"],
+        path: "stagingMode",
+        control: { kind: "boolean" },
+        scope: "app",
+      },
+      {
+        id: "showIgnored",
+        titleKey: "settings.fields.showIgnoredFiles",
+        keywords: ["ignored", "忽略"],
+        path: "showIgnoredFiles",
+        control: { kind: "boolean" },
+        scope: "app",
+      },
+      {
+        id: "allowPerHunk",
+        titleKey: "settings.fields.allowPerHunkChangelists",
+        keywords: ["hunk", "changelist"],
+        path: "git.allowPerHunkChangelists",
+        control: { kind: "boolean" },
         scope: "app",
       },
       {
@@ -276,6 +292,27 @@ export const SETTINGS_PAGES: SettingPage[] = [
         },
         scope: "app",
       },
+      {
+        id: "changesListMode",
+        titleKey: "settings.fields.changesListMode",
+        keywords: ["changes", "flat", "tree", "更改", "列表", "树"],
+        path: "git.changesListMode",
+        control: {
+          kind: "select",
+          options: [
+            { value: "tree", labelKey: "commitTw.listModeTree" },
+            { value: "flat", labelKey: "commitTw.listModeFlat" },
+          ],
+        },
+        scope: "app",
+      },
+    ],
+  },
+  {
+    id: "vcs-log",
+    group: "version-control",
+    titleKey: "settings.pages.history",
+    fields: [
       {
         id: "logIndexing",
         titleKey: "settings.fields.logIndexing",
@@ -299,20 +336,6 @@ export const SETTINGS_PAGES: SettingPage[] = [
         scope: "app",
       },
       {
-        id: "changesListMode",
-        titleKey: "settings.fields.changesListMode",
-        keywords: ["changes", "flat", "tree", "更改", "列表", "树"],
-        path: "git.changesListMode",
-        control: {
-          kind: "select",
-          options: [
-            { value: "tree", labelKey: "commitTw.listModeTree" },
-            { value: "flat", labelKey: "commitTw.listModeFlat" },
-          ],
-        },
-        scope: "app",
-      },
-      {
         id: "logChangedFilesListMode",
         titleKey: "settings.fields.logChangedFilesListMode",
         keywords: ["log", "changed", "files", "flat", "tree", "更改文件", "列表", "树"],
@@ -330,6 +353,7 @@ export const SETTINGS_PAGES: SettingPage[] = [
   },
   {
     id: "vcs-confirmation",
+    group: "version-control",
     titleKey: "settings.pages.confirmation",
     fields: [
       {
@@ -384,11 +408,13 @@ export const SETTINGS_PAGES: SettingPage[] = [
   },
   {
     id: "keymap",
+    group: "application",
     titleKey: "settings.pages.keymap",
     fields: [],
   },
   {
     id: "about",
+    group: "application",
     titleKey: "settings.pages.about",
     fields: [],
   },

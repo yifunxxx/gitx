@@ -753,7 +753,14 @@
     "gitTestOk": "Git executable OK",
     "gitTestFail": "Git detection failed",
     "gitNotFound": "Git not found. Install Git for Windows, or enter the full path to git.exe below.",
+    "groups": {
+      "workbench": "Workbench",
+      "versionControl": "Version Control",
+      "application": "Application"
+    },
     "pages": {
+      "commitChanges": "Commit & Changes",
+      "history": "Git History",
       "projectFiles": "Project Files",
       "appearance": "Appearance",
       "git": "Version Control · Git",
