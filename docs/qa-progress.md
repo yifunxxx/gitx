@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-17 QA448–QA451 待发版 v0.2.1：已合入 `cursor/openidea-log-filters-57bd`（mirror `codex/openidea-log-filters` tip `152f23c`；含 QA448 分支过滤菜单、QA449 Commit 变更计数、QA450 工作台岛状 chrome、QA451 分支分组导航）。版本升至 **0.2.1**；发版证据见后续条目。
+
 QA448（用户图 1 / 已复现布局问题）：Log 分支菜单宽度调整为 OpenIDEA 的 360px，增加 HEAD、收藏分支、Local / Remote 折叠分组、分支计数、路径边界搜索和命中高亮，保留「选择…」入口。修正定位：此菜单固定从触发按钮下方展开，按下方可用空间压缩列表高度，避免列表估算高度令菜单翻到窗口上部。分支过滤与定位定向回归 11 项、类型检查和桌面生产构建通过。原生调试窗口确认宽度、分组和搜索；首次原生截图复现了远离按钮的旧定位。修复后的原生窗口因前台切换未能重新截图确认，故不记为修复后原生界面已验证。提交 796a291 已推送到 origin/codex/openidea-log-filters。
 
 QA449（用户图 2、3 / Commit 功能改进）：Commit 工作区工具栏显示新增、修改、删除计数并排除 ignored 文件；消息工具栏按本次实际勾选或暂存的文件统计，不把未选内容计入。窄栏改用 + / ~ / − 计数并保留可访问说明；Commit 使用主按钮底色，Commit and Push 使用次级描边。组件定向回归 35 项、desktop 类型检查、Vite 生产构建通过。原生桌面界面未验证；暂不记为原生界面验收。基线 master=9c22ccf、交付=796a291；功能提交 `2b6c803` 已推送；origin/codex/openidea-log-filters 经 ls-remote 核对为 `2b6c803e5bb51121dbd1e477836097dc96d1c92f`。
