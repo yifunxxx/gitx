@@ -23,9 +23,14 @@ Use **Page Up / Page Down** to move the selection by the current viewport height
 ## Filter and locate commits
 
 1. Use **Text or hash** for a message or hash; the adjacent buttons toggle regular expressions and case matching.
-2. Use the **Branch**, **User**, **Date**, and **Paths** menus to narrow the results. Enter applies text fields; the checkmark applies the filters and the cross clears them.
-3. Additional controls include date/topological ordering, First parent, and hiding merge commits.
-4. Enter a revision in **Go to Hash / Branch / Tag** and press Enter to locate it. If it is outside the loaded window, related history is loaded. Use the return-to-latest entry point to return to the current tip.
+2. **Branch** offers HEAD, favorites, and searchable local/remote references. **Select…** combines branches and accepts comma-separated glob patterns (`feature/*`), exclusions (`-feature/old`), or revision ranges (`main..feature`).
+3. **User** offers authors from the repository history and **Me** (the configured Git email). **Select…** combines people or accepts custom names and emails.
+4. **Date** offers the last 24 hours, 7 days, 30 days, or year. **Select…** sets either or both inclusive dates. **Paths** accepts one repository-relative path per line or lets you select multiple files and folders in the tree. Use typed paths for files that no longer exist.
+5. The pickers apply their changes to the current query. Use the small × beside a filter to clear just that condition, the toolbar × to clear all, or **Recent Filters** (clock icon) to restore a previous combination in the current Log view.
+6. Additional controls include date/topological ordering, First parent, and hiding merge commits.
+7. Enter a revision in **Go to Hash / Branch / Tag** and press Enter to locate it. If it is outside the loaded window, related history is loaded. Use the return-to-latest entry point to return to the current tip.
+
+![Git Log toolbar with the date picker open](/screenshots/history-filters-en.jpg)
 
 Confirming an input-method candidate does not apply filters or navigate; press Enter again after completing the text. Holding Enter or adding Ctrl, Alt, Shift, or Meta does not repeat these actions. Commit rows support continuous Up/Down navigation and Shift selection; ordinary Enter opens the commit's diff.
 

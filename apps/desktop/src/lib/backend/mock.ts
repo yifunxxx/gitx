@@ -1046,6 +1046,9 @@ export const mockBackend: Backend = {
       nextOffset: offset + slice.length,
     };
   },
+  async logUsers() {
+    return { identities: ["Gitx Demo <demo@example.com>"], email: "demo@example.com" };
+  },
   async logLocate(req) {
     const hits = mockLog().filter(
       (c) =>

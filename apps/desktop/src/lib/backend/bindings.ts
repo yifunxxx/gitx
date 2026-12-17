@@ -195,6 +195,9 @@ export const commands = {
   async logQuery(req: LogQueryReq): Promise<LogPage> {
     return await TAURI_INVOKE("log_query", { req });
   },
+  async logUsers(path: string): Promise<LogUsers> {
+    return await TAURI_INVOKE("log_users", { path });
+  },
   async logLocate(req: LogLocateReq): Promise<LogLocation> {
     return await TAURI_INVOKE("log_locate", { req });
   },
@@ -1430,6 +1433,7 @@ export type LogLocation = {
 /**
  * Log commit order (#102 Graph Options).
  */
+export type LogUsers = { identities: string[]; email: string | null };
 export type LogOrder = "date" | "topo";
 export type LogPage = { commits: LogCommit[]; truncated: boolean; nextOffset: number };
 export type LogQueryReq = {

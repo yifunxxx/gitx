@@ -5,6 +5,7 @@ import { nextTick, reactive, ref } from "vue";
 import { useLogStore } from "@/stores/logStore";
 import { useJobsStore } from "@/stores/jobsStore";
 import LogView from "./LogView.vue";
+import LogToolbarFilters from "./LogToolbarFilters.vue";
 
 const mocks = vi.hoisted(() => ({
   backend: {
@@ -145,7 +146,7 @@ it("keeps filter inputs and an accessible retry when the first history query fai
   const view = mountView();
   await settle();
   expect(view.find('input[placeholder="log.searchPlaceholder"]').exists()).toBe(true);
-  expect(view.find('input[placeholder="log.branchPlaceholder"]').exists()).toBe(true);
+  expect(view.findComponent(LogToolbarFilters).exists()).toBe(true);
   expect(view.get('[role="alert"]').text()).toContain("cannot read repository");
   expect(view.text()).not.toContain("log.noMatchesTitle");
   button("log.retryLoadMore");
@@ -155,23 +156,21 @@ it("corrects an invalid branch in place without exposing stale rows as matching 
   mocks.backend.logQuery.mockResolvedValueOnce(page("previous history"));
   const view = mountView();
   await settle();
-  await field("branch").setValue("missing-branch");
   mocks.backend.logQuery.mockRejectedValueOnce(new Error("bad revision missing-branch"));
-  await button("common.apply").trigger("click");
+  view.getComponent(LogToolbarFilters).vm.$emit("change", { revisions: ["missing-branch"] });
   await settle();
-  expect(field("branch").element.value).toBe("missing-branch");
+  expect(useLogStore().filters.revisions).toEqual(["missing-branch"]);
   expect(view.findAll('[role="option"]')).toHaveLength(0);
   expect(view.get('[role="alert"]').text()).toContain("bad revision");
   mocks.backend.logQuery.mockResolvedValueOnce(page("correct history"));
-  await field("branch").setValue("main");
-  await field("branch").trigger("keydown", { key: "Enter" });
+  view.getComponent(LogToolbarFilters).vm.$emit("change", { revisions: ["main"] });
   await settle();
   expect(mocks.backend.logQuery.mock.lastCall![0].filters.revisions).toEqual(["main"]);
   expect(view.find('[role="alert"]').exists()).toBe(false);
   expect(view.get('[role="option"]').text()).toContain("correct history");
 });
 
-it.each(["search", "user", "branch", "paths"])(
+it.each(["search"])(
   "keeps %s drafts local during composition, consumed, repeated and modified Enter",
   async (name) => {
     mocks.backend.logQuery.mockResolvedValue(page("existing"));
@@ -219,13 +218,12 @@ it.each(["search", "user", "branch", "paths"])(
   },
 );
 
-it("applies all four completed drafts once on ordinary Enter and permits a later query", async () => {
-  mountView();
+it("applies text once per Enter, combines picker selections, and accepts a later query", async () => {
+  const view = mountView();
   await settle();
   await field("search").setValue("修复");
-  await field("user").setValue("QA");
-  await field("branch").setValue("main");
-  await field("paths").setValue("src/中文.ts");
+  view.getComponent(LogToolbarFilters).vm.$emit("change", { authors: ["QA"], revisions: ["main"], paths: ["src/a.ts"] });
+  await settle();
   mocks.backend.logQuery.mockClear();
   await field("search").trigger("keydown", { key: "Enter" });
   await settle();
@@ -234,14 +232,13 @@ it("applies all four completed drafts once on ordinary Enter and permits a later
     text: "修复",
     authors: ["QA"],
     revisions: ["main"],
-    paths: ["src/中文.ts"],
+    paths: ["src/a.ts"],
   });
   await field("search").trigger("keydown", { key: "Enter", repeat: true });
   await field("search").trigger("keydown", { key: "Enter", repeat: true });
   await settle();
   expect(mocks.backend.logQuery).toHaveBeenCalledTimes(1);
-  await field("user").setValue("Other author");
-  await field("user").trigger("keydown", { key: "Enter" });
+  view.getComponent(LogToolbarFilters).vm.$emit("change", { authors: ["Other author"] });
   await settle();
   expect(mocks.backend.logQuery).toHaveBeenCalledTimes(2);
   expect(mocks.backend.logQuery.mock.lastCall![0].filters.authors).toEqual(["Other author"]);
@@ -276,7 +273,7 @@ it.each(["clear", "chip"])("recovers a failed filter using %s", async (action) =
   await button(action === "clear" ? "log.clear" : "log.chipBranch ×").trigger("click");
   await settle();
   expect(useLogStore().filters.revisions).toEqual([]);
-  expect(field("branch").element.value).toBe("");
+  expect(wrapper!.getComponent(LogToolbarFilters).props("filters").revisions).toEqual([]);
   expect(useLogStore().selectedSha).toBe("unfiltered history");
 });
 

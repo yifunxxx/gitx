@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { reactive, ref } from "vue";
 import { useLogStore } from "@/stores/logStore";
 import LogView from "./LogView.vue";
+import LogToolbarFilters from "./LogToolbarFilters.vue";
 
 const mocks = vi.hoisted(() => ({
   backend: {
@@ -234,7 +235,7 @@ it("shows a pending index rebuild and enables retry after failure", async () => 
 });
 
 function logFields(wrapper: ReturnType<typeof mountView>) {
-  return ["search", "user", "branch", "paths"].map(name => wrapper.get<HTMLInputElement>(`input[placeholder="log.${name}Placeholder"]`));
+  return [wrapper.get<HTMLInputElement>('input[placeholder="log.searchPlaceholder"]')];
 }
 
 it("clears applied filters and stale drafts in the query sent by the Clear button", async () => {
@@ -242,9 +243,8 @@ it("clears applied filters and stale drafts in the query sent by the Clear butto
   await flushPromises();
   const fields = logFields(wrapper);
   await fields[0]!.setValue("old message");
-  await fields[1]!.setValue("old author");
-  await fields[2]!.setValue("old branch");
-  await fields[3]!.setValue("old/path");
+  wrapper.getComponent(LogToolbarFilters).vm.$emit("change", { authors: ["old author"], revisions: ["old-branch"], paths: ["old/path"] });
+  await flushPromises();
   await wrapper
     .findAll("button")
     .find((b) => b.text() === "common.apply")!
@@ -269,26 +269,19 @@ it("clears applied filters and stale drafts in the query sent by the Clear butto
   wrapper.unmount();
 });
 
-it("keeps other filter drafts when removing a chip and only sends them on Apply", async () => {
+it("keeps the message draft when removing a chip and sends it on Apply", async () => {
   const log = useLogStore();
   log.setAuthorFilter("applied author");
   const wrapper = mountDetailsView();
   await flushPromises();
   const fields = logFields(wrapper);
   await fields[0]!.setValue("new message");
-  await fields[2]!.setValue("feature");
-  await fields[3]!.setValue("path with spaces");
   await wrapper
     .findAll("button")
     .find((b) => b.text().includes("log.chipUser"))!
     .trigger("click");
   await flushPromises();
-  expect(fields.slice(0, 4).map((field) => field.element.value)).toEqual([
-    "new message",
-    "",
-    "feature",
-    "path with spaces",
-  ]);
+  expect(fields[0]!.element.value).toBe("new message");
   expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
     text: null,
     authors: [],
@@ -300,8 +293,8 @@ it("keeps other filter drafts when removing a chip and only sends them on Apply"
   expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
     text: "new message",
     authors: [],
-    revisions: ["feature"],
-    paths: ["path with spaces"],
+    revisions: [],
+    paths: [],
   });
   wrapper.unmount();
 });
@@ -315,11 +308,11 @@ it("discards unapplied drafts on Clear and on workspace change", async () => {
     .findAll("button")
     .find((b) => b.text() === "log.clear")!
     .trigger("click");
-  expect(fields.map((field) => field.element.value)).toEqual(["", "", "", ""]);
+  expect(fields.map((field) => field.element.value)).toEqual([""]);
   for (const field of fields) await field.setValue("repository A");
   mocks.ws.repoPath = "B";
   await flushPromises();
-  expect(fields.map((field) => field.element.value)).toEqual(["", "", "", ""]);
+  expect(fields.map((field) => field.element.value)).toEqual([""]);
   wrapper.unmount();
 });
 
@@ -338,13 +331,10 @@ it("retains individual filter arguments when editing another field", async () =>
   expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
     text: "fix", authors, revisions, paths,
   });
-  await fields[1]!.setValue("Doe, Jane");
-  await fields[2]!.setValue("main");
-  await fields[3]!.setValue(" docs/Release Notes.md ");
-  await wrapper.findAll("button").find((b) => b.text() === "common.apply")!.trigger("click");
+  wrapper.getComponent(LogToolbarFilters).vm.$emit("change", { revisions: ["main"] });
   await flushPromises();
   expect(mocks.backend.logQuery.mock.lastCall![0].filters).toMatchObject({
-    text: "fix", authors: ["Doe, Jane"], revisions: ["main"], paths: ["docs/Release Notes.md"],
+    text: "fix", authors, revisions: ["main"], paths,
   });
   wrapper.unmount();
 });
@@ -379,10 +369,10 @@ it("restores filter controls on remount and reflects the selected date preset", 
   const wrapper = mountView();
   await flushPromises();
   expect(wrapper.get<HTMLInputElement>("input").element.value).toBe("saved filter");
-  expect(wrapper.findComponent({ name: "Select" }).props("modelValue")).toBe("7d");
+  expect(wrapper.getComponent(LogToolbarFilters).props("filters").since).toBe("7.days");
   log.clearAllFilters();
   await flushPromises();
-  expect(wrapper.findComponent({ name: "Select" }).props("modelValue")).toBe("all");
+  expect(wrapper.getComponent(LogToolbarFilters).props("filters").since).toBeNull();
   wrapper.unmount();
 });
 

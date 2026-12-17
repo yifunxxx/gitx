@@ -332,3 +332,70 @@ async fn file_history_blame_diff_refs_and_tree() {
         .expect("filtered log");
     assert!(page.iter().any(|c| c.subject.contains("second")));
 }
+
+#[tokio::test]
+async fn log_toolbar_filters_match_literal_identities_and_paths_and_locate_the_same_rows() {
+    use gitx_git::GitInvocation;
+    let repo = FixtureBuilder::new().build("empty").unwrap();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let cwd = repo.path();
+    let commands: &[&[&str]] = &[
+        &["add", "--", "note [1].txt"],
+        &[
+            "commit",
+            "--author=Casey <a+b@example.invalid>",
+            "-m",
+            "fix [log]",
+        ],
+        &["switch", "-c", "topic"],
+        &[
+            "commit",
+            "--allow-empty",
+            "--author=Other <other@example.invalid>",
+            "-m",
+            "fix other",
+        ],
+        &["switch", "main"],
+    ];
+    std::fs::write(cwd.join("note [1].txt"), "one\n").unwrap();
+    for args in commands {
+        runner
+            .run(GitInvocation::new(cwd, args.iter().copied()), &cancel)
+            .await
+            .unwrap();
+    }
+    let (users, me) = runner.log_users(cwd, &cancel).await.unwrap();
+    assert!(users.contains(&"Casey <a+b@example.invalid>".into()));
+    assert!(users.contains(&"Other <other@example.invalid>".into()));
+    assert_eq!(me.as_deref(), Some("gitx@test.local"));
+    for (text, regex) in [("fix [log]", false), ("fix \\[log\\]", true)] {
+        let filters = LogFilters {
+            text: Some(text.into()),
+            regex,
+            authors: vec!["<a+b@example.invalid>".into(), "missing".into()],
+            paths: vec!["note [1].txt".into(), "no match.txt".into()],
+            revisions: vec!["refs/heads/main".into(), "refs/heads/topic".into()],
+            since: Some("2023-12-31T00:00:00Z".into()),
+            until: Some("2024-01-02T00:00:00Z".into()),
+            ..Default::default()
+        };
+        let (page, more) = runner
+            .log_page(cwd, 0, 50, &filters, &cancel)
+            .await
+            .unwrap();
+        assert!(!more);
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].author_email, "a+b@example.invalid");
+        let matching = runner
+            .log_locate(cwd, "main", &filters, &cancel)
+            .await
+            .unwrap();
+        assert_eq!(matching.offset, Some(0));
+        let excluded = runner
+            .log_locate(cwd, "topic", &filters, &cancel)
+            .await
+            .unwrap();
+        assert_eq!(excluded.offset, None);
+    }
+}

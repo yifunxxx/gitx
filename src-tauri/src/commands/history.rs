@@ -27,6 +27,23 @@ fn default_limit() -> u32 {
     100
 }
 
+#[derive(Debug, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LogUsers {
+    pub identities: Vec<String>,
+    pub email: Option<String>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn log_users(state: State<'_, AppState>, path: String) -> Result<LogUsers, AppError> {
+    let git = state.git.read().await;
+    let (identities, email) = git
+        .log_users(&PathBuf::from(path), &CancellationToken::new())
+        .await?;
+    Ok(LogUsers { identities, email })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LogLocateReq {

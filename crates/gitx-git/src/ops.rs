@@ -590,6 +590,45 @@ impl GitRunner {
         })
     }
 
+    /// Aggregate identities in Git rather than transferring one line per commit.
+    pub async fn log_users(
+        &self,
+        cwd: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<(Vec<String>, Option<String>), AppError> {
+        let users = self.run(
+            GitInvocation::new(
+                cwd,
+                [
+                    "shortlog",
+                    "--summary",
+                    "--email",
+                    "--exclude=refs/gitx/*",
+                    "--exclude=refs/stash",
+                    "--all",
+                ],
+            )
+            .timeout(Some(std::time::Duration::from_secs(60))),
+            cancel,
+        );
+        let identity = self.run(
+            GitInvocation::new(cwd, ["config", "--get", "user.email"]),
+            cancel,
+        );
+        let (users, identity) = tokio::join!(users, identity);
+        let identities = String::from_utf8_lossy(&users?.stdout)
+            .lines()
+            .filter_map(|line| line.split_once('\t').map(|(_, user)| user.to_owned()))
+            .collect();
+        let email = match identity {
+            Ok(result) => Some(String::from_utf8_lossy(&result.stdout).trim().to_owned())
+                .filter(|s| !s.is_empty()),
+            Err(err) if err.exit_code == Some(1) => None,
+            Err(err) => return Err(err),
+        };
+        Ok((identities, email))
+    }
+
     /// Locate using one hash-only walk, without loading every page's metadata or graph.
     pub async fn log_locate(
         &self,
@@ -1513,24 +1552,35 @@ fn append_log_filters(args: &mut Vec<String>, filters: &LogFilters) {
             args.push(format!("--until={until}"));
         }
     }
-    for author in &filters.authors {
-        if !author.is_empty() {
+    let active_text = filters.text.as_deref().filter(|text| !text.is_empty());
+    let regex = filters.regex && active_text.is_some();
+    if filters.authors.iter().any(|author| !author.is_empty()) || active_text.is_some() {
+        args.push(if regex { "-E".into() } else { "-F".into() });
+        if !filters.match_case {
+            args.push("-i".into());
+        }
+    }
+    for author in filters.authors.iter().filter(|author| !author.is_empty()) {
+        if regex {
+            let literal: String = author
+                .chars()
+                .flat_map(|c| {
+                    if "\\.^$|()[]{}*+?".contains(c) {
+                        Some('\\')
+                    } else {
+                        None
+                    }
+                    .into_iter()
+                    .chain(std::iter::once(c))
+                })
+                .collect();
+            args.push(format!("--author={literal}"));
+        } else {
             args.push(format!("--author={author}"));
         }
     }
-    if let Some(text) = &filters.text {
-        if !text.is_empty() {
-            if filters.regex {
-                args.push(format!("--grep={text}"));
-                args.push("-E".into());
-            } else {
-                args.push(format!("--grep={text}"));
-                args.push("-F".into());
-            }
-            if !filters.match_case {
-                args.push("-i".into());
-            }
-        }
+    if let Some(text) = active_text {
+        args.push(format!("--grep={text}"));
     }
     if filters.revisions.is_empty() {
         args.push("--exclude=refs/gitx/*".into());
@@ -1547,6 +1597,11 @@ fn append_log_filters(args: &mut Vec<String>, filters: &LogFilters) {
     }
     if !filters.paths.is_empty() {
         args.push("--".into());
-        args.extend(filters.paths.iter().cloned());
+        args.extend(
+            filters
+                .paths
+                .iter()
+                .map(|path| format!(":(top,literal){path}")),
+        );
     }
 }

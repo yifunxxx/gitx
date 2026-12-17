@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { reactive, ref } from "vue";
 import { useLogStore } from "@/stores/logStore";
 import LogView from "./LogView.vue";
+import LogToolbarFilters from "./LogToolbarFilters.vue";
 
 const mocks = vi.hoisted(() => ({
   backend: {
@@ -174,11 +175,10 @@ it("offers explicit filter clearing for hidden targets even when the current lis
 it("clears applied filters and stale drafts in the query sent by the Clear button", async () => {
   const wrapper = mountView();
   await flushPromises();
-  const fields = wrapper.findAll("input");
+  const fields = [wrapper.get('input[placeholder="log.searchPlaceholder"]')];
   await fields[0]!.setValue("old message");
-  await fields[1]!.setValue("old author");
-  await fields[2]!.setValue("old branch");
-  await fields[3]!.setValue("old/path");
+  wrapper.getComponent(LogToolbarFilters).vm.$emit("change", { authors: ["old author"], revisions: ["old-branch"], paths: ["old/path"] });
+  await flushPromises();
   await wrapper
     .findAll("button")
     .find((b) => b.text() === "common.apply")!
@@ -210,10 +210,10 @@ it("restores filter controls on remount and reflects the selected date preset", 
   const wrapper = mountView();
   await flushPromises();
   expect(wrapper.get<HTMLInputElement>("input").element.value).toBe("saved filter");
-  expect(wrapper.findComponent({ name: "Select" }).props("modelValue")).toBe("7d");
+  expect(wrapper.getComponent(LogToolbarFilters).props("filters").since).toBe("7.days");
   log.clearAllFilters();
   await flushPromises();
-  expect(wrapper.findComponent({ name: "Select" }).props("modelValue")).toBe("all");
+  expect(wrapper.getComponent(LogToolbarFilters).props("filters").since).toBeNull();
   wrapper.unmount();
 });
 

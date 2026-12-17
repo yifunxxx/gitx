@@ -261,6 +261,12 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     closeMenus();
     await run({ ...menu, file: { ...resolved } }, fileDiff);
   }
+  const canCherryPick = computed(() => !rewrite.busy && !!log.selectedSha && selectedRevisions.value.length > 0);
+  async function cherryPickSelection() {
+    if (!canCherryPick.value || !log.selectedSha) return;
+    const menu = snapshot(log.selectedSha, selectedRevisions.value);
+    if (menu && canRun(menu, "write")) await run(menu, ctxCherryPick);
+  }
   async function ctxCherryPick(menu: LogMenuTarget) {
     await rewrite.cherryPick({ shas: [...menu.shas] });
   }
@@ -339,6 +345,8 @@ export function useLogContextMenus(partialChanges?: PartialChanges) {
     fileDiff,
     fileHistory,
     ctxCherryPick,
+    canCherryPick,
+    cherryPickSelection,
     ctxRevert,
     ctxUncommit,
     ctxReword,

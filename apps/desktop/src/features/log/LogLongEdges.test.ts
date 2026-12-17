@@ -304,7 +304,7 @@ it.each(["Merge feature into main", "  "])("offers a single keyboard jump with s
 
 it("toggles full lines without reading Git or changing selection and retains the preference on remount", async () => {
   await create();
-  log().showGraphOptions = true;
+  await wrapper.get('button[title="log.viewOptions"]').trigger("click");
   await render();
   const reads = m.backend.logCommitDetails.mock.calls.length;
   const option = wrapper.findAll("label").find((l) => l.text().includes("log.showLongEdges"))!;

@@ -33,7 +33,7 @@ use commands::filesystem_ops::fs_mutate;
 use commands::filesystem_search::{fs_cancel_search, fs_search_files};
 use commands::history::{
     blame_file, blob_read, checkout_path_from_rev, file_history, list_refs, log_changed_files,
-    log_commit_details, log_index_rebuild, log_index_status, log_locate, log_query,
+    log_commit_details, log_index_rebuild, log_index_status, log_locate, log_query, log_users,
     revision_resolve, rollback_new_file, tree_list,
 };
 use commands::ignore::{exclude_open, ignore_add, ignore_suggest_patterns, rm_cached};
@@ -153,6 +153,7 @@ pub fn run() {
             commit_create,
             commit_head_message,
             log_query,
+            log_users,
             log_locate,
             log_commit_details,
             log_changed_files,
