@@ -1028,6 +1028,7 @@
     "menuGapNote": "Delete to trash not wired (IDEA Delete parity deferred)",
     "changesTree": "Changed files",
     "viewGroupBy": "Group By",
+    "showUnversionedSeparately": "Show Unversioned Files Separately",
     "viewDirectory": "Directory",
     "listModeTip": "Show changed files as a directory tree or a flat path list",
     "listModeToggleTipTree": "Tree — click for flat list",

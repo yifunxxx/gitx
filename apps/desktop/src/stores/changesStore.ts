@@ -166,6 +166,40 @@ export const useChangesStore = defineStore("changes", () => {
   );
 
   const stagingMode = computed(() => useSettingsStore().settings?.stagingMode ?? false);
+  const unversionedPreferenceKey = (staging: boolean) =>
+    `gitx.commit.showUnversionedSeparately${staging ? ".staging" : ""}`;
+  function loadUnversionedPreference(staging: boolean) {
+    try {
+      return (localStorage.getItem(unversionedPreferenceKey(staging)) ?? String(!staging)) === "true";
+    } catch {
+      return !staging;
+    }
+  }
+  const separateChangelistFiles = ref(loadUnversionedPreference(false));
+  const separateStagingFiles = ref(loadUnversionedPreference(true));
+  const showUnversionedSeparately = computed(() =>
+    stagingMode.value ? separateStagingFiles.value : separateChangelistFiles.value,
+  );
+  function toggleShowUnversionedSeparately() {
+    const staging = stagingMode.value;
+    const value = !showUnversionedSeparately.value;
+    (staging ? separateStagingFiles : separateChangelistFiles).value = value;
+    try {
+      localStorage.setItem(unversionedPreferenceKey(staging), String(value));
+    } catch {
+      // This view option remains available for the current session.
+    }
+    // Preserve file selection/preview if it still belongs to a single group.
+    if (!selectedPaths.value.length) return;
+    const newPaths = new Set(unversioned.value.map((file) => file.path));
+    if (!selectedPaths.value.some((path) => newPaths.has(path))) return;
+    if (value) {
+      if (selectedPaths.value.every((path) => newPaths.has(path))) selectedSection.value = "unversioned";
+      else clearSelection();
+    } else if (selectedSection.value === "unversioned") {
+      selectedSection.value = staging ? "unstaged" : `changelist:${listIdForPath(selectedPaths.value[0]!)}`;
+    }
+  }
   const showIgnoredFiles = computed(() => useSettingsStore().settings?.showIgnoredFiles ?? false);
 
   // A refs-only refresh can update branch metadata while sharing the same files.
@@ -180,6 +214,8 @@ export const useChangesStore = defineStore("changes", () => {
     );
     return sameFileReferences(previous, next) ? previous! : next;
   });
+  const visibleUnstaged = computed(() => showUnversionedSeparately.value || !unversioned.value.length
+    ? unstaged.value : [...unstaged.value, ...unversioned.value]);
   const ignored = computed(() => files.value.filter(isIgnored));
   const changed = computed(() => files.value.filter(isChanged));
 
@@ -265,7 +301,8 @@ export const useChangesStore = defineStore("changes", () => {
   const filesByList = computed<Map<string, FileChange[]>>((previous) => {
     const groups = new Map<string, FileChange[]>();
     for (const file of files.value.filter(
-      (file) => isChanged(file) || (isUntracked(file) && partialFilesByPath.value.has(file.path)),
+      (file) => isChanged(file) || (isUntracked(file) &&
+        (!showUnversionedSeparately.value || partialFilesByPath.value.has(file.path))),
     )) {
       for (const id of listIdsForPath(file.path)) {
         let files = groups.get(id);
@@ -295,7 +332,7 @@ export const useChangesStore = defineStore("changes", () => {
     if (section === "ignored") return [];
     if (section === "unversioned") return unversioned.value.map((f) => f.path);
     if (section === "staged") return staged.value.map((f) => f.path);
-    if (section === "unstaged") return unstaged.value.map((f) => f.path);
+    if (section === "unstaged") return visibleUnstaged.value.map((f) => f.path);
     if (section.startsWith("changelist:")) {
       return filesForChangelist(section.slice("changelist:".length)).map((f) => f.path);
     }
@@ -318,7 +355,7 @@ export const useChangesStore = defineStore("changes", () => {
     for (const [id, files] of filesByList.value) summarize(`changelist:${id}`, files);
     summarize("unversioned", unversioned.value);
     summarize("staged", staged.value);
-    summarize("unstaged", unstaged.value);
+    summarize("unstaged", visibleUnstaged.value);
     return states;
   });
 
@@ -694,6 +731,9 @@ export const useChangesStore = defineStore("changes", () => {
     setCheckedInSection,
     stagingMode,
     showIgnoredFiles,
+    showUnversionedSeparately,
+    toggleShowUnversionedSeparately,
+    visibleUnstaged,
     staged,
     unstaged,
     unversioned,

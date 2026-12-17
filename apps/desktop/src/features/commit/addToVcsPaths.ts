@@ -4,6 +4,7 @@ type AddSelection = {
   selectedSection: string | null;
   checkedPaths: readonly string[];
   stagingMode: boolean;
+  showUnversionedSeparately?: boolean;
 };
 
 // Add alone accepts commit checkboxes; other context-menu actions still use row selection.
@@ -13,7 +14,8 @@ export function addToVcsPaths(changes: AddSelection, contextPath?: string): stri
     ...new Set(paths.filter((path) => available.has(path))),
   ];
   const checked = changes.stagingMode ? [] : valid(changes.checkedPaths);
-  const selected = changes.selectedSection === "unversioned" ? valid(changes.selectedPaths) : [];
+  const selected = changes.selectedSection === "unversioned" || changes.showUnversionedSeparately === false
+    ? valid(changes.selectedPaths) : [];
 
   if (contextPath !== undefined) {
     if (!available.has(contextPath)) return [];

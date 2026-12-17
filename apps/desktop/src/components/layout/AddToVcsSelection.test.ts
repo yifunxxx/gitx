@@ -97,7 +97,8 @@ function fixture(files = [change("a.txt"), change("b.txt"), change("c.txt")]) {
       },
     },
   });
-  const file = (path: string, section = "unversioned") =>
+  const file = (path: string, section = store.showUnversionedSeparately ? "unversioned" :
+    (store.stagingMode ? "unstaged" : "changelist:default")) =>
     wrapper.get(`[data-path="${path}"][data-section="${section}"]`);
   async function clickAdd() {
     const action = wrapper

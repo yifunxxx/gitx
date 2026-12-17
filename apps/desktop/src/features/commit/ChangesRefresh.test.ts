@@ -99,7 +99,6 @@ it.each([
     expect(wrapper.find('[data-path="src/new.ts"]').exists()).toBe(true);
     expect(store.selectedPaths).toEqual(["src/a.ts"]);
     await tree.trigger("keydown", { key: "End" });
-    await tree.trigger("keydown", { key: "ArrowUp" });
     expect(store.selectedPaths).toEqual(["src/new.ts"]);
   },
 );

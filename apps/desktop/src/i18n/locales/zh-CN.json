@@ -1028,6 +1028,7 @@
     "menuGapNote": "删除到回收站未接（与 IDEA Delete 对齐待办）",
     "changesTree": "更改文件树",
     "viewGroupBy": "分组依据",
+    "showUnversionedSeparately": "单独显示未版本控制文件",
     "viewDirectory": "目录",
     "listModeTip": "以目录树或平铺路径显示更改文件",
     "listModeToggleTipTree": "树形 — 点击切换为平铺",

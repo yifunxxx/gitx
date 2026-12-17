@@ -79,6 +79,8 @@ beforeEach(() => {
     changelists: { lists: [] },
     refresh: vi.fn(),
     showIgnoredFiles: false,
+    showUnversionedSeparately: true,
+    toggleShowUnversionedSeparately: vi.fn(),
     toggleShowIgnored: vi.fn().mockResolvedValue(undefined),
     createChangelist: vi.fn().mockResolvedValue(created),
     moveToChangelist: vi.fn().mockResolvedValue(created),
@@ -151,17 +153,20 @@ it("keeps change counts in the commit message toolbar instead of duplicating the
   expect(toolbar.find('button[aria-label="log.viewOptions"]').exists()).toBe(true);
 });
 
-it("opens Commit view settings at the trigger and wires both menu toggles", async () => {
+it("opens Commit view settings at the trigger and wires its menu toggles", async () => {
   const trigger = wrapper.get('button[aria-label="log.viewOptions"]');
   await trigger.trigger("click");
   expect(trigger.attributes("aria-expanded")).toBe("true");
   const options = wrapper.findAll('[role="menuitemcheckbox"]');
-  expect(options.map((option) => option.attributes("aria-checked"))).toEqual(["true", "false"]);
+  expect(options.map((option) => option.attributes("aria-checked"))).toEqual(["true", "true", "false"]);
   await options[0]!.trigger("click");
   expect(mocks.settings.settings.git.changesListMode).toBe("flat");
   expect(trigger.attributes("aria-expanded")).toBe("false");
   await trigger.trigger("click");
   await options[1]!.trigger("click");
+  expect(mocks.changes.toggleShowUnversionedSeparately).toHaveBeenCalledOnce();
+  await trigger.trigger("click");
+  await options[2]!.trigger("click");
   expect(mocks.changes.toggleShowIgnored).toHaveBeenCalledOnce();
 });
 

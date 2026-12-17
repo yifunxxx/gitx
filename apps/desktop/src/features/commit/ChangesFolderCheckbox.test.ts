@@ -14,6 +14,7 @@ vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string, count?: number) 
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
+  localStorage.clear();
   setActivePinia(createPinia());
   mocks.workspace = reactive({ repoPath: "fixture" });
   mocks.settings = reactive({
@@ -309,4 +310,42 @@ it("compacts single-child folders, counts paths and keeps checks when collapsing
   await nextTick();
   expect(folder(prefix).attributes("aria-checked")).toBe("true");
   expect(wrapper.get('[data-path="src/server/resources/b.ts"]').attributes("aria-level")).toBe("3");
+});
+
+
+it("moves unversioned files into the active list without losing checked paths or their status", async () => {
+  const { wrapper, store } = fixture(["tracked.txt"]);
+  setFiles([change("tracked.txt"), change("new.txt", "untracked")]);
+  await nextTick();
+  await wrapper.get('[data-path="new.txt"]').get("input").setValue(true);
+  store.select("new.txt", "unversioned");
+  expect(wrapper.get('[data-path="new.txt"]').attributes("data-section")).toBe("unversioned");
+  const before = store.checkedCommitSelection();
+  store.toggleShowUnversionedSeparately();
+  await nextTick();
+  expect(wrapper.find('[data-section="unversioned"]').exists()).toBe(false);
+  expect(wrapper.get('[data-path="new.txt"]').attributes("data-section")).toBe("changelist:default");
+  expect(wrapper.get('[data-path="new.txt"]').attributes("aria-selected")).toBe("true");
+  expect(store.checkedCommitSelection()).toEqual(before);
+  expect(store.unversioned[0]?.kind).toBe("untracked");
+  expect(wrapper.get('[aria-label="Changes (2)"]').attributes("aria-checked")).toBe("mixed");
+  await wrapper.get('[aria-label="Changes (2)"]').get("input").setValue(true);
+  expect([...store.checkedPaths].sort()).toEqual(["new.txt", "tracked.txt"]);
+});
+
+it("places unversioned files in Unstaged by default without treating them as tracked", async () => {
+  mocks.settings.settings.stagingMode = true;
+  const { wrapper, store } = fixture([]);
+  setFiles([change("new.txt", "untracked")]);
+  await nextTick();
+  expect(wrapper.get('[data-path="new.txt"]').attributes("data-section")).toBe("unstaged");
+  expect(wrapper.find('[data-section="staged"]').exists()).toBe(false);
+  expect(store.unstaged).toEqual([]);
+  expect(store.pathsForSection("unstaged")).toEqual(["new.txt"]);
+  store.toggleShowUnversionedSeparately();
+  await nextTick();
+  expect(wrapper.get('[data-path="new.txt"]').attributes("data-section")).toBe("unversioned");
+  expect(wrapper.find('[data-section="unstaged"]').exists()).toBe(false);
+  expect(localStorage.getItem("gitx.commit.showUnversionedSeparately.staging")).toBe("true");
+  expect(localStorage.getItem("gitx.commit.showUnversionedSeparately")).toBeNull();
 });

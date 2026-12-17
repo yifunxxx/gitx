@@ -165,7 +165,7 @@ const sections = computed<ModeledSection[]>((previous) => {
   const groups: Section[] = changes.stagingMode
     ? [
         { section: "staged", label: "Staged", files: changes.staged },
-        { section: "unstaged", label: "Unstaged", files: changes.unstaged },
+        { section: "unstaged", label: "Unstaged", files: changes.visibleUnstaged },
       ]
     : (changes.changelists?.lists ?? [{ id: "default", name: "Changes", active: true }]).map(
         (item) => ({
@@ -175,15 +175,17 @@ const sections = computed<ModeledSection[]>((previous) => {
           active: item.active,
         }),
       );
-  groups.push({
-    section: "unversioned",
-    label: t("changelist.unversioned"),
-    files: changes.unversioned,
-  });
-  if (changes.showIgnoredFiles)
+  if (!changes.stagingMode) {
+    groups.sort((a, b) => Number(!!b.active) - Number(!!a.active) ||
+      a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }));
+  }
+  const keepEmptyLists = !changes.stagingMode && groups.length > 1;
+  if (changes.showUnversionedSeparately && changes.unversioned.length)
+    groups.push({ section: "unversioned", label: t("changelist.unversioned"), files: changes.unversioned });
+  if (changes.showIgnoredFiles && changes.ignored.length)
     groups.push({ section: "ignored", label: t("changelist.ignored"), files: changes.ignored });
   const before = new Map(previous?.map((group) => [group.section, group]));
-  const next = groups.map((group) => {
+  const next = groups.filter((group) => group.files.length || (keepEmptyLists && group.section.startsWith("changelist:"))).map((group) => {
     const old = before.get(group.section);
     const sameFiles = old?.files === group.files;
     if (sameFiles && old.label === group.label && old.active === group.active) return old;
@@ -193,7 +195,7 @@ const sections = computed<ModeledSection[]>((previous) => {
     ? previous
     : next;
 });
-const isEmpty = computed(() => sections.value.every((section) => !section.files.length));
+const isEmpty = computed(() => !sections.value.length);
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
   const flat = listMode.value === "flat";

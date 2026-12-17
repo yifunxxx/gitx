@@ -210,8 +210,7 @@ describe("Changes tree keyboard navigation", () => {
       Array.from({ length: 5000 }, (_, i) => `f${String(i).padStart(4, "0")}.txt`),
     );
     await key("End");
-    expect(active()?.textContent).toContain("changelist.unversioned");
-    await key("ArrowUp");
+    expect(active()?.getAttribute("data-path")).toBe("f4999.txt");
     expect(store.selectedPaths).toEqual(["f4999.txt"]);
     expect(store.selectedSection).toBe("unstaged");
     expect(active()?.getAttribute("aria-posinset")).toBe("5000");
@@ -296,14 +295,13 @@ it.each(["tree", "flat"])(
       });
     }
     await nextTick();
-    expect(wrapper.findAll('[role="treeitem"]')).toHaveLength(3);
+    expect(wrapper.findAll('[role="treeitem"]')).toHaveLength(2);
     expect(wrapper.get('[data-section="unstaged"]').attributes("aria-label")).toBe(
       "Unstaged (2000)",
     );
     expect(reads, "hidden section path reads during refresh").toBe(0);
     await key("ArrowRight"); // reveal newest snapshot
     await key("End");
-    await key("ArrowUp");
     expect(active()?.getAttribute("data-path")).toBe("src/f1999.txt");
     expect(store.selectedPaths).toEqual(["src/f1999.txt"]);
     expect(wrapper.findAll('[role="treeitem"]').length).toBeLessThan(65);

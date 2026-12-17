@@ -252,7 +252,7 @@ it("changes untracked membership and updates file status after a reused refresh"
   );
 });
 
-it("updates list order and removes deleted groups without retaining their rows", async () => {
+it("keeps the active list first even if backend order changes, and removes deleted groups", async () => {
   const { files, store, rows } = await fixture();
   const reverse = state(files);
   reverse.lists.reverse();
@@ -263,7 +263,7 @@ it("updates list order and removes deleted groups without retaining their rows",
     rows()
       .filter((row) => row.kind === "header")
       .map((row) => row.section),
-  ).toEqual(["changelist:other", "changelist:default", "unversioned"]);
+  ).toEqual(["changelist:default", "changelist:other"]);
   const removed = state(files);
   removed.lists.splice(1, 1);
   removed.assignments[0]!.listId = "default";

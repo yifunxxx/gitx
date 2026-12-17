@@ -98,7 +98,7 @@ watch(() => [changes.selectedSection, changes.stagingMode, ...changes.selectedPa
 watch(
   () => [...changes.checkedPaths],
   () => {
-    if (ctxMenu.value?.section === "unversioned") closeCtx();
+    if (ctxMenu.value?.addPaths.length) closeCtx();
   },
   { flush: "sync" },
 );
@@ -219,12 +219,13 @@ function toggleChangesView() {
   changesViewAnchor.value =
     changesViewAnchor.value || !rect ? null : { x: rect.left, y: rect.bottom + 3 };
 }
-async function changeView(option: "directory" | "ignored") {
+async function changeView(option: "directory" | "ignored" | "unversioned") {
   changesViewAnchor.value = null;
   if (changingView.value) return;
   changingView.value = true;
   try {
-    if (option === "ignored") await changes.toggleShowIgnored();
+    if (option === "unversioned") changes.toggleShowUnversionedSeparately();
+    else if (option === "ignored") await changes.toggleShowIgnored();
     else
       await settings.save((current) => ({
         ...current,
@@ -242,7 +243,13 @@ async function changeView(option: "directory" | "ignored") {
 }
 
 const ctxIsStaged = computed(() => ctxMenu.value?.section === "staged");
-const ctxIsUnversioned = computed(() => ctxMenu.value?.section === "unversioned");
+const unversionedPaths = computed(() => new Set(changes.unversioned.map((file) => file.path)));
+const ctxIsUnversioned = computed(() => {
+  const menu = ctxMenu.value;
+  if (!menu) return false;
+  return menu.section === "unversioned" || (!!menu.path && !!menu.target.paths.length &&
+    menu.target.paths.every((path) => unversionedPaths.value.has(path)));
+});
 function onlyDeletedAdditions(paths: string[]) {
   const files = changes.snapshot?.files ?? [];
   return (
@@ -268,7 +275,7 @@ const ctxIsTrackedChange = computed(
     !!ctxMenu.value &&
     !ctxMenu.value.header &&
     !ctxMenu.value.directory &&
-    ctxMenu.value.section !== "unversioned" &&
+    !ctxIsUnversioned.value &&
     ctxMenu.value.section !== "ignored",
 );
 const ctxChangelistId = computed(() => {
@@ -485,7 +492,8 @@ async function stashSelected(target: ChangesTarget) {
   if (!target.current() || !target.paths.length) return;
   const ok = await stashShelf.promptStash({
     paths: target.paths,
-    includeUntracked: target.section === "unversioned",
+    includeUntracked: target.section === "unversioned" ||
+      target.paths.some((path) => unversionedPaths.value.has(path)),
   });
   if (!ok || !target.current()) return;
   layout.bottomOpen = true;
@@ -707,7 +715,7 @@ function onContext(payload: {
     directory: !!payload.directory,
     target,
     addPaths:
-      payload.section === "unversioned" && !header && !payload.directory && payload.path
+      !header && !payload.directory && payload.path
         ? addToVcsPaths(changes, payload.path)
         : [],
   };
@@ -1004,7 +1012,7 @@ async function runCtx(action: string) {
               :anchor-x="changesViewAnchor?.x ?? 0"
               :anchor-y="changesViewAnchor?.y ?? 0"
               :width="224"
-              :estimated-height="100"
+              :estimated-height="135"
               :label="t('log.viewOptions')"
               prefer-below
               :resolve-return-focus="() => changesViewTrigger?.$el ?? null"
@@ -1026,6 +1034,16 @@ async function runCtx(action: string) {
                 {{ t("commitTw.viewDirectory") }}
               </button>
               <div role="separator" />
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                :aria-checked="changes.showUnversionedSeparately"
+                class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px]"
+                @click="changeView('unversioned')"
+              >
+                <span class="size-3.5"><Check v-if="changes.showUnversionedSeparately" aria-hidden="true" class="size-3.5" /></span>
+                {{ t("commitTw.showUnversionedSeparately") }}
+              </button>
               <button
                 type="button"
                 role="menuitemcheckbox"
@@ -1302,9 +1320,8 @@ async function runCtx(action: string) {
         </button>
         <button
           role="menuitem"
-          v-if="ctxIsUnversioned"
+          v-if="ctxMenu.addPaths.length"
           type="button"
-          :disabled="!ctxMenu.addPaths.length"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
           @click="runCtx('add')"
         >
