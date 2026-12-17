@@ -830,3 +830,12 @@ it('rejects preview for absent or hidden deleted entries', async () => {
   await store.previewShelf('missing'); await store.previewShelf('deleted', true);
   expect(mocks.dialog).not.toHaveBeenCalled();
 });
+
+it('identifies a named multi-file stash and describes an unnamed repository stash', async () => {
+  const store = useStashShelfStore();
+  mocks.dialog.mockResolvedValue({ message: 'Review later', paths: ['a.txt', 'b.txt'], includeUntracked: false, keepIndex: false });
+  await expect(store.promptStash()).resolves.toBe(true);
+  expect(mocks.toast).toHaveBeenLastCalledWith({ title: 'stash.created', tone: 'success', description: 'Review later' });
+  await expect(store.createStash('')).resolves.toBe(true);
+  expect(mocks.toast).toHaveBeenLastCalledWith({ title: 'stash.created', tone: 'success', description: 'stash.savedChanges' });
+});

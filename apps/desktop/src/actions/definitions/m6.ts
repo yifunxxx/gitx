@@ -6,6 +6,7 @@ import { useLayoutStore } from "@/stores/layoutStore";
 import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { getBackend } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
+import { describeGitPaths } from "@/features/commit/gitOperationNotices";
 import { promptDialog } from "@/composables/useConfirm";
 
 function hasRepo() {
@@ -76,7 +77,7 @@ export function registerM6Actions() {
     async run() {
       const changes = useChangesStore();
       await changes.ignore(changes.selectedPaths);
-      toast({ title: "Ignored", description: `${changes.selectedPaths.length} path(s)` });
+      toast({ title: "Ignored", description: describeGitPaths(changes.selectedPaths) });
     },
   });
 

@@ -730,6 +730,7 @@
     "rollbackCheckout": "正在恢复原分支"
   },
   "notifications": {
+    "filesAffected": "{count} 个文件",
     "timeline": "时间线",
     "dismiss": "移除此通知",
     "close": "关闭通知",
@@ -988,6 +989,8 @@
     "selectBeforeCommit": "请先勾选要提交的变更列表文件。"
   },
   "stash": {
+    "savedSelection": "已将所选更改保存到搁置。",
+    "savedChanges": "已将本地更改保存到搁置。",
     "section": "Stash 列表",
     "create": "Stash…",
     "apply": "应用",
@@ -1087,6 +1090,8 @@
     "workspaceTab": "工作区"
   },
   "commit": {
+    "succeeded": "已提交更改",
+    "amended": "已修订提交",
     "indexLocked": "无法取得 Git 索引锁（index.lock）。请等待其他 Git 操作结束后重试；若仍失败，请检查仓库权限和锁文件状态。",
     "amend": "Amend",
     "amendTip": "修改最近一次提交（需工作区干净，或配合已暂存改动；会覆盖上次提交说明与内容）",

@@ -10,6 +10,7 @@ import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useBranchesStore } from "./branchesStore";
 import { useLogStore } from "./logStore";
 import { i18n } from "@/i18n";
+import { commitNotice } from "@/features/commit/gitOperationNotices";
 
 export const useCommitStore = defineStore("commit", () => {
   const message = ref("");
@@ -99,11 +100,7 @@ export const useCommitStore = defineStore("commit", () => {
   resetSession();
 
   function notifyCommitted(result: CommitResult) {
-    toast({
-      title: result.amended ? "Amended" : "Committed",
-      description: result.warning || `${result.sha.slice(0, 7)} ${result.subject}`,
-      persistent: !!result.warning,
-    });
+    toast(commitNotice(result));
   }
 
   async function refreshAfterCommit(source: ReturnType<typeof captureOperation>) {

@@ -26,6 +26,7 @@ import { useRepoAtRevStore } from "@/stores/repoAtRevStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { getBackend } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
+import { describeGitPaths } from "@/features/commit/gitOperationNotices";
 import { promptDialog } from "@/composables/useConfirm";
 import { createWorkspaceOpen, isWorkspaceOpening } from "@/composables/useWorkspaceOpen";
 import { i18n } from "@/i18n";
@@ -166,7 +167,7 @@ export function registerVcsActions() {
         workspace.repoId === repoId &&
         workspace.navigationToken() === navigation
       )
-        toast({ title: i18n.global.t("actions.addToVcs"), description: `${paths.length}` });
+        toast({ title: i18n.global.t("actions.addToVcs"), description: describeGitPaths(paths) });
     },
   });
 

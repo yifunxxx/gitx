@@ -138,7 +138,7 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
 
   async function mutate(
     operation: (path: string, current: () => boolean) => Promise<unknown>,
-    successKey?: string,
+    successKey?: string | (() => void),
     emptyKey = "stash.noChanges",
     refreshAfter = true,
   ) {
@@ -156,7 +156,10 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
       if ((await operation(path, current)) === false) return false;
       if (!current()) return false;
       if (refreshAfter) await refreshRelated();
-      if (current() && successKey) toast({ title: t(successKey) });
+      if (current() && successKey) {
+        if (typeof successKey === "function") successKey();
+        else toast({ title: t(successKey) });
+      }
       return current();
     } catch (e) {
       if (current()) {
@@ -184,9 +187,16 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
     ]);
   }
 
+  function notifyStash(message: string, selected: boolean) {
+    toast({ title: t("stash.created"), tone: "success", description:
+      message.trim() || t(selected ? "stash.savedSelection" : "stash.savedChanges"),
+    });
+  }
+
   async function promptStash(options: { paths?: string[]; includeUntracked?: boolean } = {}) {
     const initialPaths = options.paths ? [...options.paths] : [];
     const includeUntracked = options.includeUntracked ?? false;
+    let message = "";
     return mutate(async (path, current) => {
       const result = await openDialog<{
         message: string;
@@ -195,6 +205,7 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
         paths: string[];
       } | null>(StashDialog, { includeUntracked, initialPaths });
       if (!result?.paths.length || !current()) return false;
+      message = result.message;
       await getBackend().stashCreate({
         path,
         message: result.message,
@@ -202,7 +213,7 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
         keepIndex: result.keepIndex,
         paths: [...result.paths],
       });
-    }, "stash.created");
+    }, () => notifyStash(message, true));
   }
 
   async function createStash(
@@ -221,7 +232,7 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
           keepIndex,
           paths: selectedPaths,
         }),
-      "stash.created",
+      () => notifyStash(message, !!selectedPaths?.length),
     );
   }
 

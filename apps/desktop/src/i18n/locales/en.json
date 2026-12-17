@@ -730,6 +730,7 @@
     "rollbackCheckout": "Restoring previous branches"
   },
   "notifications": {
+    "filesAffected": "{count} file | {count} files",
     "timeline": "Timeline",
     "dismiss": "Dismiss notification",
     "close": "Close notifications",
@@ -988,6 +989,8 @@
     "selectBeforeCommit": "Select changelist files before committing."
   },
   "stash": {
+    "savedSelection": "Selected changes were saved to the stash.",
+    "savedChanges": "Local changes were saved to the stash.",
     "section": "Stashes",
     "create": "Stash…",
     "apply": "Apply",
@@ -1087,6 +1090,8 @@
     "workspaceTab": "Workspace"
   },
   "commit": {
+    "succeeded": "Changes committed",
+    "amended": "Commit amended",
     "indexLocked": "Could not acquire the Git index lock (index.lock). Wait for other Git operations to finish, then retry. If it persists, check repository permissions and the lock file.",
     "amend": "Amend",
     "amendTip": "Rewrite the latest commit (clean worktree, or with staged changes; replaces the previous message and content)",

@@ -24,6 +24,7 @@ import { useFileTreeStore } from "@/stores/fileTreeStore";
 import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 import { useHistoryStore } from "@/stores/historyStore";
 import { toast } from "@/composables/useToast";
+import { describeGitPaths } from "@/features/commit/gitOperationNotices";
 import { confirmDialog, promptDialog } from "@/composables/useConfirm";
 import { getBackend } from "@/lib/backend";
 import { runAction } from "@/actions";
@@ -199,14 +200,14 @@ async function addSelected(target: ChangesTarget) {
   if (target.paths.some((path) => !available.has(path))) return;
   await changes.add(target.paths);
   if (target.current())
-    toast({ title: t("actions.addToVcs"), description: `${target.paths.length}` });
+    toast({ title: t("actions.addToVcs"), description: describeGitPaths(target.paths) });
 }
 
 async function stageSelected(target = captureSelection()) {
   if (!target.current() || !target.paths.length) return;
   if (target.section === "unversioned") await changes.add(target.paths);
   else await changes.stage(target.paths);
-  if (target.current()) toast({ title: t("actions.stage"), description: `${target.paths.length}` });
+  if (target.current()) toast({ title: t("actions.stage"), description: describeGitPaths(target.paths) });
 }
 
 async function unstageSelected(target = captureSelection()) {
@@ -214,7 +215,7 @@ async function unstageSelected(target = captureSelection()) {
   if (!target.stagingMode && !onlyDeletedAdditions(target.paths)) return;
   await changes.unstage(target.paths);
   if (target.current())
-    toast({ title: t("actions.unstage"), description: `${target.paths.length}` });
+    toast({ title: t("actions.unstage"), description: describeGitPaths(target.paths) });
 }
 
 const indexActions = ["stage", "unstage"] as const;
@@ -274,7 +275,7 @@ async function ignoreSelected(target: ChangesTarget) {
   if (!target.current() || !target.paths.length) return;
   await changes.ignore(target.paths);
   if (target.current())
-    toast({ title: t("commitTw.ignored"), description: `${target.paths.length}` });
+    toast({ title: t("commitTw.ignored"), description: describeGitPaths(target.paths) });
 }
 
 async function stopTrackingSelected(target: ChangesTarget) {
@@ -285,7 +286,7 @@ async function stopTrackingSelected(target: ChangesTarget) {
   if (!choice || !target.current()) return;
   await changes.rmCached(target.paths, choice.addToGitignore);
   if (target.current())
-    toast({ title: t("commitTw.untracked"), description: `${target.paths.length}` });
+    toast({ title: t("commitTw.untracked"), description: describeGitPaths(target.paths) });
 }
 
 async function stashSelected(target: ChangesTarget) {
@@ -369,7 +370,7 @@ async function rollbackSelected(target: ChangesTarget) {
     }
   }
   if (!target.current()) return;
-  toast({ title: t("commitTw.rollbackDone"), description: `${paths.length}` });
+  toast({ title: t("commitTw.rollbackDone"), description: describeGitPaths(paths) });
 }
 
 async function moveToChangelistSelected(target: ChangesTarget) {
