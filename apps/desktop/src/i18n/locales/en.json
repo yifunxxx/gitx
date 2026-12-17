@@ -261,6 +261,7 @@
     "filterSearch": "Search choices",
     "filterSelect": "Select…",
     "filterSelectTree": "Select in Tree…",
+    "noMatchingBranches": "No matching branches",
     "filterHead": "HEAD (Current Branch)",
     "filterRecent": "Recent",
     "filterAll": "All",
@@ -836,7 +837,14 @@
       "keymap": "Keymap",
       "about": "About & Updates"
     },
-    "accentColor": {"theme": "Theme default", "blue": "Blue", "teal": "Teal", "purple": "Purple", "orange": "Orange", "custom": "Custom accent color"},
+    "accentColor": {
+      "theme": "Theme default",
+      "blue": "Blue",
+      "teal": "Teal",
+      "purple": "Purple",
+      "orange": "Orange",
+      "custom": "Custom accent color"
+    },
     "fields": {
       "accentColor": "Accent color",
       "showIgnoredInFileTree": "Show ignored files in File tool window",
@@ -1159,6 +1167,10 @@
     "runChecks": "Run Commit Checks",
     "checksPassed": "Commit whitespace check passed",
     "checksFailed": "Commit checks failed",
+    "changesSummary": "Commit changes",
+    "statusAdded": "{count} added",
+    "statusModified": "{count} modified",
+    "statusDeleted": "{count} deleted",
     "includedFiles": "{count} file included | {count} files included",
     "options": "Commit options",
     "amendAndPush": "Amend and Push…",
@@ -1315,6 +1327,7 @@
     "toggleFavorite": "Toggle favorite branch {name}",
     "search": "Search branches…",
     "searchWithActions": "Search branches and actions…",
+    "head": "HEAD (Current Branch)",
     "local": "Local",
     "remote": "Remote",
     "tags": "Tags",

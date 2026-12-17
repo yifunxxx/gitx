@@ -4,6 +4,14 @@
 
 ## 当前进度
 
+QA448（用户图 1 / 已复现布局问题）：Log 分支菜单宽度调整为 OpenIDEA 的 360px，增加 HEAD、收藏分支、Local / Remote 折叠分组、分支计数、路径边界搜索和命中高亮，保留「选择…」入口。修正定位：此菜单固定从触发按钮下方展开，按下方可用空间压缩列表高度，避免列表估算高度令菜单翻到窗口上部。分支过滤与定位定向回归 11 项、类型检查和桌面生产构建通过。原生调试窗口确认宽度、分组和搜索；首次原生截图复现了远离按钮的旧定位。修复后的原生窗口因前台切换未能重新截图确认，故不记为修复后原生界面已验证。提交 796a291 已推送到 origin/codex/openidea-log-filters。
+
+QA449（用户图 2、3 / Commit 功能改进）：Commit 工作区工具栏显示新增、修改、删除计数并排除 ignored 文件；消息工具栏按本次实际勾选或暂存的文件统计，不把未选内容计入。窄栏改用 + / ~ / − 计数并保留可访问说明；Commit 使用主按钮底色，Commit and Push 使用次级描边。组件定向回归 35 项、desktop 类型检查、Vite 生产构建通过。原生桌面界面未验证；暂不记为原生界面验收。基线 master=9c22ccf、交付=796a291；功能提交 `2b6c803` 已推送；origin/codex/openidea-log-filters 经 ls-remote 核对为 `2b6c803e5bb51121dbd1e477836097dc96d1c92f`。
+
+
+QA450（用户反馈 / 视觉改进）：按 OpenIDEA 移除 Liquid Glass 工作区外围亮边和投影；统一滚动条 10px 轨道、6px 圆角、32px 最小滑块及明暗主题透明度。既有工作区卡片 6px 间隔、10px 圆角与 OpenIDEA 一致，保留不变。WorkspacePanels 与 GlassMaterial 定向回归 9 项、desktop 类型检查、Vite 生产构建通过。原生窗口未验收，启动窗口的自动化动作被策略拒绝。基线 master=9c22ccf、交付=96a6b97；功能提交 `fd46c3e` 已推送；origin/codex/openidea-log-filters 经 ls-remote 核对为 `fd46c3edc0e1f5332142972573717d651d2479a7`。
+QA451（用户截图 / Git Log 分支导航改进）：按 OpenIDEA branchTree.ts / BranchesPanel.tsx 将左侧列表改为 HEAD、Local、Remote › 各远端、Tags 分类树；当前分支与收藏分支优先，目录、分类及远端节点可折叠，折叠状态按仓库保存；搜索时默认展开匹配项且仍可手动折叠，标签按版本号倒序，尊重“按目录分组”设置。HEAD 点击筛选 HEAD，分支单击筛选、双击检出、右键菜单和空仓库“配置远端”保留。BranchesPane、键盘导航、弹窗兼容、树模型定向回归 101 项/5 文件通过，desktop 类型检查和 Vite 生产构建通过。Windows 原生调试构建因环境缺少 cargo/rustc 无法启动；原生窗口和安装版未验收/更新。基线 master=9c22ccf、交付=615beb5；功能提交 `181eaf99ea22b366fdd87c9fbede135951558f97` 已推送，首次 HTTPS 推送超时后以 HTTP/1.1 重试成功；QA 记录提交 `85ce4461e677b8476483daca1a20ad3d5ff85b3a` 已推送，ls-remote 已核对远端 SHA。
+
 2026-12-17 QA445/QA446/QA447 已发布 v0.2.0：ff-only 合入 `codex/openidea-log-filters`（tip `a1d1ff0`，含 `0354a4c` QA445、`62c8eb4` QA446、`dba201a` QA447；无打开 PR），删除远端交付头前 tip 未变。版本升至 **0.2.0**（非 0.1.107）；tag run `50038945461` Release Windows 成功；资源 `gitx_0.2.0_x64-setup.exe` / `gitx_0.2.0_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.0 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 
 QA447（用户反馈 / Commit 功能）：OpenIDEA Git 作者、日期、Signed-off-by、hooks、手动与提交前检查；核对 Staging / Changelist / 部分提交的统一入口。已接到原生 Git，空暂存的 Commit All 默认为关闭且仅选已跟踪改动；Run Commit Checks 检查实际待提交内容而不创建提交或运行钩子。组合前端回归 262 项、真实 Git 提交选项及局部提交安全回归 24 项、Windows 调试构建与生成绑定核对通过，原生确认选项弹层和手动检查入口，截图已放入英文指南；中英文均更新且站点构建通过。Windows 原生 Commit and Push 打开预览后成功推送至隔离裸仓库，双方 HEAD `5a531a8` 一致；`dba201a` 已推送。未移植依赖 IDE 的格式化、导入整理、Ruff、TODO 与测试运行配置，也未替换安装版。基础 master=d776f66、交付=62c8eb4；提交前合并纯文档的 master=d07677b。

@@ -11,6 +11,8 @@ export type PlaceMenuOptions = {
   width?: number;
   /** Natural / estimated menu height before clamping. */
   estimatedHeight?: number;
+  /** Keep a picker next to its trigger and cap its height instead of flipping above. */
+  preferBelow?: boolean;
   margin?: number;
 };
 
@@ -52,6 +54,10 @@ export function placeContextMenu(x: number, y: number, opts: PlaceMenuOptions = 
 
   const spaceBelow = Math.max(0, vh - margin - y);
   const spaceAbove = Math.max(0, y - margin);
+
+  if (opts.preferBelow) {
+    return { x: left, y, maxHeight: Math.max(0, vh - margin - y) };
+  }
 
   let top: number;
   let maxHeight: number;
@@ -103,6 +109,7 @@ export function refineMenuPlacement(
   anchorX: number,
   anchorY: number,
   margin = 10,
+  preferBelow = false,
 ): MenuPlacement {
   const prevMax = el.style.maxHeight;
   el.style.maxHeight = "none";
@@ -115,6 +122,7 @@ export function refineMenuPlacement(
   return placeContextMenu(anchorX, anchorY, {
     width,
     estimatedHeight: height,
+    preferBelow,
     margin,
   });
 }

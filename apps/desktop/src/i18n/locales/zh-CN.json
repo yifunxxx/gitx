@@ -261,6 +261,7 @@
     "filterSearch": "搜索选项",
     "filterSelect": "选择…",
     "filterSelectTree": "在树中选择…",
+    "noMatchingBranches": "没有匹配的分支",
     "filterHead": "HEAD（当前分支）",
     "filterRecent": "最近",
     "filterAll": "全部",
@@ -836,7 +837,14 @@
       "keymap": "快捷键",
       "about": "关于与更新"
     },
-    "accentColor": {"theme": "跟随主题", "blue": "蓝色", "teal": "青色", "purple": "紫色", "orange": "橙色", "custom": "自定义强调色"},
+    "accentColor": {
+      "theme": "跟随主题",
+      "blue": "蓝色",
+      "teal": "青色",
+      "purple": "紫色",
+      "orange": "橙色",
+      "custom": "自定义强调色"
+    },
     "fields": {
       "accentColor": "强调色",
       "showIgnoredInFileTree": "在文件工具窗中显示被忽略的文件",
@@ -1159,6 +1167,10 @@
     "runChecks": "运行提交检查",
     "checksPassed": "提交空白字符检查通过",
     "checksFailed": "提交检查失败",
+    "changesSummary": "提交更改状态",
+    "statusAdded": "新增 {count} 个",
+    "statusModified": "修改 {count} 个",
+    "statusDeleted": "删除 {count} 个",
     "includedFiles": "已包含 {count} 个文件",
     "options": "提交选项",
     "amendAndPush": "修订并推送…",
@@ -1315,6 +1327,7 @@
     "toggleFavorite": "收藏或取消收藏分支 {name}",
     "search": "搜索分支…",
     "searchWithActions": "搜索分支和操作…",
+    "head": "HEAD (当前分支)",
     "local": "本地",
     "remote": "远程",
     "tags": "标签",

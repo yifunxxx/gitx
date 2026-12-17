@@ -28,6 +28,14 @@ describe("placeContextMenu", () => {
     expect(p.y + p.maxHeight).toBeLessThanOrEqual(500 - 10);
   });
 
+  it("keeps an anchored picker below its trigger and caps it to the remaining room", () => {
+    vi.stubGlobal("window", { innerWidth: 1000, innerHeight: 600 });
+    const p = placeContextMenu(200, 440, { width: 360, estimatedHeight: 416, preferBelow: true });
+    expect(p.y).toBe(440);
+    expect(p.maxHeight).toBe(150);
+    expect(p.y + p.maxHeight).toBe(590);
+  });
+
   it("opens below when the menu fits under the cursor", () => {
     vi.stubGlobal("window", { innerWidth: 1000, innerHeight: 800 });
     const p = placeContextMenu(40, 100, { width: 200, estimatedHeight: 200, margin: 10 });

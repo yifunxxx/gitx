@@ -76,6 +76,7 @@ beforeEach(() => {
         Splitpanes: { template: "<div><slot /></div>" },
         Pane: { template: "<div><slot /></div>" },
         FileListModeButton: false,
+        CommitChangeSummary: false,
         Button: { template: "<button><slot /></button>" },
         Tip: { template: "<div><slot /></div>" },
         ContextMenuSurface: { template: "<div><slot /></div>" },
@@ -85,6 +86,25 @@ beforeEach(() => {
 });
 afterEach(() => wrapper.unmount());
 
+it("shows workspace status counts beside the Changes toolbar and skips ignored paths", async () => {
+  mocks.changes.snapshot = {
+    files: [
+      { path: "new.txt", origPath: null, indexStatus: "?", worktreeStatus: "?", kind: "untracked" },
+      { path: "edit.txt", origPath: null, indexStatus: ".", worktreeStatus: "M", kind: "modified" },
+      { path: "gone.txt", origPath: null, indexStatus: ".", worktreeStatus: "D", kind: "deleted" },
+      { path: "vendor.txt", origPath: null, indexStatus: "!", worktreeStatus: "!", kind: "ignored" },
+    ],
+  };
+  await flushPromises();
+  const toolbar = wrapper.get('[data-commit-toolbar]');
+  const summary = toolbar.get('[data-commit-change-summary]');
+  expect(summary.text()).toContain("+1");
+  expect(summary.text()).toContain("~1");
+  expect(summary.text()).toContain("−1");
+  expect(summary.text()).not.toContain("vendor");
+  expect(toolbar.element.lastElementChild).toBe(summary.element);
+});
+
 it("shares the toolbar write guard with Stage All and retries its exact paths after failure", async () => {
   mocks.changes.stagingMode = true;
   mocks.changes.selectedSection = "unstaged";
@@ -92,10 +112,14 @@ it("shares the toolbar write guard with Stage All and retries its exact paths af
   mocks.changes.unstaged = [{ path: "first.txt" }];
   mocks.changes.unversioned = [{ path: "new.txt" }];
   let reject!: (error: Error) => void;
-  const write = vi.fn().mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  const write = vi.fn().mockReturnValueOnce(
+    new Promise((_, fail) => {
+      reject = fail;
+    }),
+  );
   mocks.changes.stage = write;
   await flushPromises();
-  const all = wrapper.findAll("button").find(b => b.text() === "commitTw.stageAll")!;
+  const all = wrapper.findAll("button").find((b) => b.text() === "commitTw.stageAll")!;
   const stage = wrapper.get('button[aria-label="actions.stage"]');
   await all.trigger("click");
   await all.trigger("click");
@@ -149,7 +173,9 @@ it("only stages a live unstaged selection and suppresses repeated toolbar writes
 it("guards manual status refresh while loading and when there is no repository", async () => {
   const button = wrapper.get('button[aria-label="actions.refreshStatus"]');
   const refresh = mocks.changes.refresh;
-  refresh.mockClear().mockImplementation(() => { mocks.changes.loading = true; });
+  refresh.mockClear().mockImplementation(() => {
+    mocks.changes.loading = true;
+  });
   await button.trigger("click");
   await button.trigger("click");
   expect(refresh).toHaveBeenCalledOnce();
@@ -172,14 +198,21 @@ it("guards pending file mode changes and retries without changing the Log prefer
   const button = wrapper.get('button[aria-label="commitTw.listModeToggleTipTree"]');
   const save = mocks.settings.save;
   let reject!: (error: Error) => void;
-  save.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  save.mockReturnValueOnce(
+    new Promise((_, fail) => {
+      reject = fail;
+    }),
+  );
   await button.trigger("click");
   await button.trigger("click");
   expect(save).toHaveBeenCalledOnce();
   expect(button.attributes("aria-busy")).toBe("true");
   reject(new Error("write failed"));
   await flushPromises();
-  expect(mocks.toast).toHaveBeenCalledWith({ title: "settings.saveFailed", description: "write failed" });
+  expect(mocks.toast).toHaveBeenCalledWith({
+    title: "settings.saveFailed",
+    description: "write failed",
+  });
   expect(button.attributes("aria-pressed")).toBe("true");
   expect(button.attributes("aria-busy")).toBe("false");
   const current = { git: { changesListMode: "tree", logChangedFilesListMode: "tree" } };

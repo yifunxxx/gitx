@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ChevronDown, ChevronRight, Clock3, Folder, X } from "@lucide/vue";
+import { Check, ChevronDown, ChevronRight, Clock3, Folder, GitBranch, Star, X } from "@lucide/vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { getBackend, type FsEntry, type LogCommit, type LogFilters, type LogUsers } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
-import { authorToken, branchArguments, dateBound, dateInput, presets, rememberQuery, splitValues } from "./logFilterValues";
+import { authorToken, branchArguments, dateBound, dateInput, presets, rememberQuery, splitValues, wordMatchIndices } from "./logFilterValues";
 
 const props = defineProps<{ filters: LogFilters; commits: readonly LogCommit[] }>();
 const emit = defineEmits<{ change: [filters: Partial<LogFilters>]; restore: [filters: LogFilters] }>();
@@ -19,6 +19,7 @@ type Editor = "branches" | "authors" | "date" | "paths" | "tree";
 const popup = ref<Popup | null>(null);
 const editor = ref<Editor | null>(null);
 const group = ref<"local" | "remote" | null>(null);
+const branchListMaxHeight = ref(320);
 const anchor = shallowRef<HTMLElement>();
 const point = ref({ x: 0, y: 0 });
 const recent = shallowRef<LogFilters[]>([]);
@@ -93,6 +94,10 @@ async function open(kind: Popup, event: MouseEvent) {
   anchor.value = event.currentTarget;
   const rect = anchor.value.getBoundingClientRect();
   point.value = { x: rect.left, y: rect.bottom + 3 };
+  if (kind === "branch") {
+    const roomBelow = Math.max(0, window.innerHeight - point.value.y - 10);
+    branchListMaxHeight.value = Math.max(0, Math.min(320, roomBelow - 96));
+  }
   popup.value = kind;
   editor.value = null;
   group.value = null;
@@ -143,8 +148,12 @@ const people = computed(() => {
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 });
 const matchingRefs = computed(() => {
-  const needle = draft.value.trim().toLocaleLowerCase();
-  return refs.value.filter((branch) => branch.name.toLocaleLowerCase().includes(needle));
+  const query = draft.value.trim();
+  return refs.value
+    .map((branch) => ({ branch, matches: wordMatchIndices(branch.name, query) }))
+    .filter((entry) => entry.matches !== null)
+    .sort((left, right) => Number(right.branch.isFavorite) - Number(left.branch.isFavorite) ||
+      left.branch.name.localeCompare(right.branch.name, undefined, { numeric: true, sensitivity: "base" }));
 });
 const displayLimit = ref(200);
 const options = computed(() => {
@@ -235,7 +244,6 @@ function recentChoices<T>(extract: (item: LogFilters) => T, nonEmpty: (item: T) 
   }
   return [...distinct.values()];
 }
-const recentBranches = computed(() => recentChoices((item) => item.revisions ?? [], (item) => !!item.length));
 const recentUsers = computed(() => recentChoices((item) => item.authors ?? [], (item) => !!item.length));
 const recentDates = computed(() => recentChoices(({ since, until }) => ({ since, until }), (item) => !!(item.since || item.until)));
 const recentPaths = computed(() => recentChoices((item) => item.paths ?? [], (item) => !!item.length));
@@ -253,9 +261,9 @@ function describe(item: LogFilters) {
   </span>
   <button ref="root" type="button" class="filter-recent" aria-haspopup="menu" :aria-expanded="popup === 'recent'" :title="t('log.recentFilters')" :aria-label="t('log.recentFilters')" @click="open('recent', $event)"><Clock3 class="size-3.5" /></button>
 
-  <ContextMenuSurface :open="!!popup" :anchor-x="point.x" :anchor-y="point.y" :width="editor ? 420 : 290"
-    :min-width-class="editor ? 'w-[min(420px,calc(100vw-20px))]' : 'w-[min(290px,calc(100vw-20px))]'"
-    :estimated-height="editor ? 450 : 300" :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
+  <ContextMenuSurface :open="!!popup" :anchor-x="point.x" :anchor-y="point.y" :width="editor ? 420 : popup === 'branch' ? 360 : 290"
+    :min-width-class="editor ? 'w-[min(420px,calc(100vw-20px))]' : popup === 'branch' ? 'w-[min(360px,calc(100vw-20px))]' : 'w-[min(290px,calc(100vw-20px))]'"
+    :estimated-height="editor ? 450 : popup === 'branch' ? branchListMaxHeight + 96 : 300" :prefer-below="popup === 'branch'" :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
     :resolve-return-focus="() => anchor ?? null" @close="close">
     <form v-if="editor" id="gitx-log-filter-editor" class="grid gap-2 px-2 py-1 text-xs" @submit.prevent="save">
       <strong>{{ t(`log.filterEdit_${editor}`) }}</strong>
@@ -289,23 +297,36 @@ function describe(item: LogFilters) {
       <div class="flex justify-end gap-2"><button type="button" class="action" @click="close">{{ t('common.cancel') }}</button><button type="submit" class="action primary">{{ t('common.apply') }}</button></div>
     </form>
     <template v-else-if="popup === 'branch'">
-      <div class="grid gap-1 px-1 text-xs">
-        <input ref="branchSearch" v-model="draft" class="field" :placeholder="t('branches.search')" :aria-label="t('branches.search')" />
-        <button class="menu-row" type="button" @click="edit('branches')">{{ t('log.filterSelect') }}</button>
-        <button v-if="!draft || 'head'.includes(draft.toLowerCase())" class="menu-row" type="button" @click="applyBranches(['HEAD'])">{{ t('log.filterHead') }}</button>
-        <template v-if="!draft">
-          <span v-if="refs.some((r) => r.isFavorite)" class="menu-caption">{{ t('log.filterFavorites') }}</span>
-          <button v-for="r in refs.filter((r) => r.isFavorite)" :key="`favorite-${r.fullName}`" type="button" class="menu-row" @click="applyBranches([r.fullName])">★ {{ r.name }}</button>
-          <span v-if="recentBranches.length" class="menu-caption">{{ t('log.filterRecent') }}</span>
-          <button v-for="value in recentBranches" :key="value.join('\0')" type="button" class="menu-row" @click="apply({ revisions: value })">{{ value.map(refLabel).join(', ') }}</button>
+      <input ref="branchSearch" v-model="draft" class="field branch-search" :placeholder="t('branches.search')" :aria-label="t('branches.search')" />
+      <div class="branch-list" :style="{ maxHeight: `${branchListMaxHeight}px` }">
+        <button type="button" class="menu-row branch-ref" :aria-current="branchValues.includes('HEAD') ? 'true' : undefined" @click="applyBranches(['HEAD'])">
+          <GitBranch class="branch-icon" /><span class="branch-label">{{ t('log.filterHead') }}</span>
+          <Check v-if="branchValues.includes('HEAD')" class="branch-check" />
+        </button>
+        <template v-if="!draft.trim()">
+          <span v-if="refs.some((item) => item.isFavorite)" class="menu-caption branch-caption">{{ t('log.filterFavorites') }}</span>
+          <button v-for="item in matchingRefs.filter(({ branch: entry }) => entry.isFavorite)" :key="`favorite-${item.branch.fullName}`" type="button" class="menu-row branch-ref" @click="applyBranches([item.branch.fullName])">
+            <Star class="branch-star" /><span class="branch-label">{{ item.branch.name }}</span>
+            <Check v-if="branchValues.includes(item.branch.fullName)" class="branch-check" />
+          </button>
         </template>
         <template v-for="kind in (['local', 'remote'] as const)" :key="kind">
-          <button v-if="!draft && refs.some((r) => r.kind === `${kind}Branch`)" type="button" class="menu-row group-row" :aria-expanded="group === kind" @click="group = group === kind ? null : kind" @keydown.right.prevent="group = kind">{{ t(`branches.${kind}`) }} <ChevronRight class="size-3" /></button>
-          <template v-if="draft || group === kind">
-            <button v-for="r in matchingRefs.filter((r) => r.kind === `${kind}Branch`)" :key="r.fullName" type="button" class="menu-row pl-4" @click="applyBranches([r.fullName])">{{ r.isHead ? '✓ ' : '' }}{{ r.name }}</button>
+          <span v-if="draft.trim() && matchingRefs.some(({ branch: entry }) => entry.kind === `${kind}Branch`)" class="menu-caption branch-caption">{{ t(`branches.${kind}`) }}</span>
+          <button v-else-if="!draft.trim() && refs.some((item) => item.kind === `${kind}Branch`)" type="button" class="menu-row group-row branch-group" :aria-expanded="group === kind" @click="group = group === kind ? null : kind" @keydown.right.prevent="group = kind" @keydown.left.prevent="group === kind && (group = null)">
+            <ChevronDown v-if="group === kind" class="branch-chevron" /><ChevronRight v-else class="branch-chevron" />
+            <span>{{ t(`branches.${kind}`) }}</span><span class="branch-count">{{ refs.filter((item) => item.kind === `${kind}Branch`).length }}</span>
+          </button>
+          <template v-if="draft.trim() || group === kind">
+            <button v-for="item in matchingRefs.filter(({ branch: entry }) => entry.kind === `${kind}Branch` && (draft.trim() || !entry.isFavorite))" :key="item.branch.fullName" type="button" class="menu-row branch-ref" :class="{ 'branch-ref-nested': !draft.trim() }" @click="applyBranches([item.branch.fullName])">
+              <GitBranch class="branch-icon" />
+              <span class="branch-label"><template v-for="(char, index) in item.branch.name" :key="index"><mark v-if="item.matches?.includes(index)" class="branch-match">{{ char }}</mark><template v-else>{{ char }}</template></template></span>
+              <Check v-if="branchValues.includes(item.branch.fullName)" class="branch-check" />
+            </button>
           </template>
         </template>
+        <span v-if="draft.trim() && matchingRefs.length === 0" class="branch-empty">{{ t('log.noMatchingBranches') }}</span>
       </div>
+      <button type="button" class="branch-select" @click="edit('branches')">{{ t('log.filterSelect') }} <ChevronRight class="size-3" /></button>
     </template>
     <template v-else-if="popup === 'user'">
       <button type="button" role="menuitem" class="menu-row" @click="edit('authors')">{{ t('log.filterSelect') }}</button>
@@ -344,6 +365,22 @@ function describe(item: LogFilters) {
 .menu-row { display: block; width: 100%; min-height: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 3px 7px; border-radius: 5px; font-size: 12px; }
 .menu-row:disabled { opacity: .45; }
 .group-row { display: flex; justify-content: space-between; align-items: center; }
+.branch-search { display: block; width: 100%; margin-bottom: 4px; }
+.branch-list { overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
+.branch-caption { padding: 5px 8px 2px; }
+.branch-group { min-height: 28px; gap: 7px; padding: 4px 8px; }
+.branch-chevron, .branch-icon, .branch-star, .branch-check { width: 14px; height: 14px; flex: none; }
+.branch-chevron, .branch-icon { color: rgb(var(--muted-foreground)); }
+.branch-star { color: #d99b22; fill: color-mix(in srgb, currentColor 18%, transparent); }
+.branch-count { margin-left: auto; color: rgb(var(--muted-foreground)); font-size: 11px; font-variant-numeric: tabular-nums; }
+.branch-ref { display: flex; align-items: center; gap: 8px; min-height: 27px; padding-inline: 9px; }
+.branch-ref-nested { padding-left: 28px; }
+.branch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branch-check { margin-left: auto; color: rgb(var(--primary)); }
+.branch-match { border-radius: 2px; background: color-mix(in srgb, rgb(var(--primary)) 18%, transparent); color: inherit; }
+.branch-empty { display: block; padding: 8px; color: rgb(var(--muted-foreground)); font-size: 12px; }
+.branch-select { display: flex; align-items: center; justify-content: space-between; width: calc(100% + 8px); min-height: 34px; margin: 5px -4px -4px; padding: 5px 9px; border-top: 1px solid rgb(var(--border)); text-align: left; font-size: 12px; }
+.branch-select:hover { background: rgb(var(--hover-surface)); }
 .menu-caption { display: block; padding: 3px 7px; font-size: 11px; color: rgb(var(--muted-foreground)); }
 .option-list { max-height: 230px; overflow: auto; }
 .option { display: flex; align-items: center; min-height: 22px; gap: 5px; border-radius: 4px; }

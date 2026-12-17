@@ -1,28 +1,28 @@
 import { computed, nextTick, onScopeDispose, watch, type Ref } from "vue";
 import type { RefEntry } from "@/lib/backend";
-import type { BranchListRow } from "./branchListRows";
 
 export type BranchListHandle = {
   el?: HTMLElement;
   scrollToIndex(index: number): void;
 };
-type RefRow = Extract<BranchListRow, { kind: "ref" }>;
+type NavigableRow = { key: string; kind: "ref"; entry: RefEntry };
+type ListRow = NavigableRow | { key: string; kind: string };
 
 /** Navigate the full row model; only the destination's bounded DOM window mounts. */
-export function useBranchListKeyboard(
-  rows: Ref<BranchListRow[]>,
+export function useBranchListKeyboard<TRow extends ListRow>(
+  rows: { readonly value: readonly TRow[] },
   list: Ref<BranchListHandle | null>,
   search: Ref<HTMLInputElement | null>,
   capture: () => { current(): boolean },
   openMenu: (entry: RefEntry, point: { x: number; y: number }) => void,
 ) {
   const navigation = computed(() => {
-    const refs: { row: RefRow; index: number }[] = [];
+    const refs: { row: Extract<TRow, NavigableRow>; index: number }[] = [];
     const positions = new Map<string, number>();
     rows.value.forEach((row, index) => {
       if (row.kind !== "ref") return;
       positions.set(row.key, refs.length);
-      refs.push({ row, index });
+      refs.push({ row: row as Extract<TRow, NavigableRow>, index });
     });
     return { refs, positions };
   });

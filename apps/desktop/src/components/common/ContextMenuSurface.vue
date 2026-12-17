@@ -15,6 +15,8 @@ const props = withDefaults(
     anchorY: number;
     width?: number;
     estimatedHeight?: number;
+    /** Keep compact pickers attached to their trigger; let their content shrink to the space below. */
+    preferBelow?: boolean;
     minWidthClass?: string;
     label?: string;
     panelId?: string;
@@ -327,6 +329,7 @@ const place = ref<MenuPlacement>(
   placeContextMenu(props.anchorX, props.anchorY, {
     width: props.width,
     estimatedHeight: props.estimatedHeight,
+    preferBelow: props.preferBelow,
   }),
 );
 
@@ -335,6 +338,7 @@ async function syncPlacement() {
   place.value = placeContextMenu(props.anchorX, props.anchorY, {
     width: props.width,
     estimatedHeight: props.estimatedHeight,
+    preferBelow: props.preferBelow,
   });
   await nextTick();
   const el = panel.value;
@@ -367,7 +371,7 @@ function onViewportResize() {
 }
 
 watch(
-  () => [props.open, props.anchorX, props.anchorY, props.estimatedHeight] as const,
+  () => [props.open, props.anchorX, props.anchorY, props.estimatedHeight, props.preferBelow] as const,
   ([open]) => {
     if (open) void syncPlacement();
   },

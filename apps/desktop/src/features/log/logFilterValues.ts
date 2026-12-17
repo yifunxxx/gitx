@@ -8,6 +8,28 @@ export function splitValues(value: string) {
   return [...new Set(value.split(/[,\n]/).map((part) => part.trim()).filter(Boolean))];
 }
 
+/** OpenIDEA-style speed search: substring first, then word and path boundaries. */
+export function wordMatchIndices(text: string, query: string): number[] | null {
+  if (!query) return [];
+  const lower = text.toLocaleLowerCase();
+  const needle = query.toLocaleLowerCase();
+  const at = lower.indexOf(needle);
+  if (at >= 0) return Array.from({ length: needle.length }, (_, index) => at + index);
+  const matches: number[] = [];
+  let next = 0;
+  for (let index = 0; index < lower.length && next < needle.length; index++) {
+    const previous = index > 0 ? text[index - 1]! : " ";
+    const current = text[index]!;
+    const boundary = index === 0 || /[\s_./:-]/.test(previous) ||
+      (current !== current.toLocaleLowerCase() && previous === previous.toLocaleLowerCase());
+    if (lower[index] === needle[next] && (next === 0 ? boundary : matches.at(-1) === index - 1 || boundary)) {
+      matches.push(index);
+      next++;
+    }
+  }
+  return next === needle.length ? matches : null;
+}
+
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Convert the picker syntax to explicit revision arguments, never Git flags. */

@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { nextTick, reactive } from "vue";
 import type { LogFilters, RefEntry } from "@/lib/backend";
 import LogToolbarFilters from "./LogToolbarFilters.vue";
-import { branchArguments, dateBound } from "./logFilterValues";
+import { branchArguments, dateBound, wordMatchIndices } from "./logFilterValues";
 
 const m = vi.hoisted(() => ({
   ws: {} as { repoPath: string; repoId: string; isRepo: boolean; token: number; navigationToken(): number },
@@ -60,7 +60,11 @@ async function apply() {
 it("selects local or remote references without mutating branches and expands combinations", async () => {
   await open("branch");
   expect(document.activeElement?.tagName).toBe("INPUT");
-  await click("branches.remote");
+  const remoteGroup = [...document.querySelectorAll<HTMLButtonElement>(".branch-group")]
+    .find((item) => item.textContent?.includes("branches.remote"));
+  expect(remoteGroup).toBeDefined();
+  remoteGroup!.click();
+  await flushPromises();
   await click("origin/main");
   expect(filters.revisions).toEqual(["refs/remotes/origin/main"]);
   await open("branch");
@@ -71,6 +75,30 @@ it("selects local or remote references without mutating branches and expands com
   await apply();
   expect(filters.revisions).toEqual(["refs/heads/feature/ui", "refs/heads/feature/parser", "refs/heads/main..refs/remotes/origin/main", "^refs/heads/feature/parser"]);
   expect(branchArguments(["no-match-*"], m.branches.refs.local)).toEqual(["HEAD", "^HEAD"]);
+});
+
+
+it("uses the wider IDEA-style branch picker with collapsible groups and boundary search", async () => {
+  await open("branch");
+  const panel = document.querySelector<HTMLElement>(".context-menu-panel")!;
+  expect(panel.className).toContain("360px");
+  expect(document.querySelector(".branch-group")?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".branch-select")).not.toBeNull();
+
+  const localGroup = [...document.querySelectorAll<HTMLButtonElement>(".branch-group")]
+    .find((item) => item.textContent?.includes("branches.local"));
+  localGroup!.click();
+  await flushPromises();
+  expect(localGroup!.getAttribute("aria-expanded")).toBe("true");
+  expect([...document.querySelectorAll(".branch-ref")].some((item) => item.textContent?.includes("feature/parser"))).toBe(true);
+
+  await input('input[placeholder="branches.search"]', "fpa");
+  expect([...document.querySelectorAll(".branch-ref")].some((item) => item.textContent?.includes("feature/parser"))).toBe(true);
+  expect(document.querySelectorAll(".branch-match").length).toBeGreaterThan(0);
+  await click("feature/parser");
+  expect(filters.revisions).toEqual(["refs/heads/feature/parser"]);
+  expect(wordMatchIndices("feature/parser", "fpa")).toEqual([0, 8, 9]);
+  expect(wordMatchIndices("feature/parser", "missing")).toBeNull();
 });
 
 it("combines full-history authors, Me, inclusive dates and a lazy path tree, then restores the query", async () => {
