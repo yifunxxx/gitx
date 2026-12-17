@@ -3,10 +3,12 @@
 更新日期：2026-12-17。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
 
 ## 当前进度
-QA442（文档改进，完成）：同步中英文 README 和使用手册的停靠工具窗、分支与同步入口、Log、提交、Diff、终端、通知、任务队列和强调色；首次使用补充已合入的启动恢复。Windows 调试版用隔离示例仓库拍摄 8 张截图并检查内容和尺寸，文件树截图遮盖本机路径。基于最新 master 验证站点构建；旧交付分支已合入，文档单独通过 codex/git-workbench-docs 提交推送。
 
+2026-12-17 QA442 文档已合入 master（merge `85b646a`，来源 tip `53e491a`）：纯文档（README、中英指南、截图、台账），无产品代码；未升版本、未打 tag、未发版。删除 `codex/git-workbench-docs` 前 tip 未变。安装版仍为 v0.1.105。
 
-2026-12-17 QA441 已发布：v0.1.105 标签与 Release Windows 成功（tag run 50013102458，约 11m53s；此前 50011723256 因 Windows HANDLE 比较失败，已用 `is_null` 修复后重打同名 tag）；资源 `gitx_0.1.105_x64-setup.exe` / `gitx_0.1.105_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.105 。已 ff-only 合入 `codex/git-workbench`（tip `93f3a9b`，OpenIDEA 风格 Git 工作台 QA409–QA440，无打开 PR）并删除该远端头。新增会话恢复：关闭 gitx 后下次启动恢复上次打开的全部项目；路径不存在则跳过并提示。前端 310 文件 4759 通过、4 跳过；`gitx-meta` session 6 项通过。rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。本环境未测 Windows 原生多窗口关闭/重启。打 tag 后新出现 `codex/git-workbench-docs`（本轮不发下一版、不删除）。代码已修复、测试已通过、安装版已更新。
+QA442（文档改进，完成）：同步中英文 README 和使用手册的停靠工具窗、分支与同步入口、Log、提交、Diff、终端、通知、任务队列和强调色；首次使用补充已合入的启动恢复。Windows 调试版用隔离示例仓库拍摄 8 张截图并检查内容和尺寸，文件树截图遮盖本机路径。基于最新 master 验证站点构建；旧交付分支已合入，文档单独通过 codex/git-workbench-docs 提交推送，现已合进 master。
+
+2026-12-17 QA441 已发布：v0.1.105 标签与 Release Windows 成功（tag run 50013102458，约 11m53s；此前 50011723256 因 Windows HANDLE 比较失败，已用 `is_null` 修复后重打同名 tag）；资源 `gitx_0.1.105_x64-setup.exe` / `gitx_0.1.105_x64_en-US.msi`；中英双语 Release notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.105 。已 ff-only 合入 `codex/git-workbench`（tip `93f3a9b`，OpenIDEA 风格 Git 工作台 QA409–QA440，无打开 PR）并删除该远端头。新增会话恢复：关闭 gitx 后下次启动恢复上次打开的全部项目；路径不存在则跳过并提示。前端 310 文件 4759 通过、4 跳过；`gitx-meta` session 6 项通过。rust CI 仍为已知 `m2_branches_sync.rs:712` team/mirror，按约定不阻塞。本环境未测 Windows 原生多窗口关闭/重启。打 tag 后曾出现 `codex/git-workbench-docs`，已按纯文档合入且不发版。代码已修复、测试已通过、安装版已更新。
 
 2026-12-17 登记 QA441（功能改进 / 启动恢复上次打开的项目）：用户要求打开项目后关闭 gitx，下次启动自动重开；同时开着多个项目时全部恢复。现有 `recent_workspaces` 只是最近列表，多窗口各自进程，无会话快照。实现：`session.json` 按 PID 登记打开路径，关闭时更新；冷启动无 `--open` 时恢复列表，首个本窗、其余新窗；缺失路径 toast 跳过。来源：用户反馈。不修 rust CI `m2_branches_sync.rs:712`。
 
