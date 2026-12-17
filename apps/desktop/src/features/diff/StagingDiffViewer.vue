@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RefreshCw, Save } from "@lucide/vue";
-import { computed, onScopeDispose, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDiffStore } from "@/stores/diffStore";
 import { stagingModel, type StagingAnchor } from "./stagingRows";
@@ -8,14 +8,13 @@ import { getBackend } from "@/lib/backend";
 import type { StagingBlockAction } from "@/lib/backend/bindings";
 import { useChangesStore } from "@/stores/changesStore";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
-import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useLayoutStore } from "@/stores/layoutStore";
-import { confirmDialog } from "@/composables/useConfirm";
 import { formatErrorMessage } from "@/lib/errors";
 import type { SourceSnapshot } from "@/components/common/preservedText";
 import StagingTextPane from "./StagingTextPane.vue";
 import { stagingDraft } from "./stagingDraft";
+import { stagingBlockEdit } from "./stagingBlockEdit";
 import type { StagingDiffResult } from "@/lib/backend/bindings";
 
 const props = defineProps<{ tabId: string }>();
@@ -94,7 +93,11 @@ watch(() => [result.value, texts.value] as const, ([base, [, index, local]], _, 
   const wait = setTimeout(() => { draftResult.value = stagingDraft(base, index, local); }, 85);
   cleanup(() => clearTimeout(wait));
 }, { immediate: true });
-const model = computed(() => result.value && !unavailable.value ? stagingModel(draftResult.value ?? result.value) : null);
+const displayedResult = computed(() => {
+  const view = draftResult.value ?? result.value;
+  return view && view.headToIndex.rightText === texts.value[1] && view.indexToLocal.rightText === texts.value[2] ? view : undefined;
+});
+const model = computed(() => result.value && !unavailable.value ? stagingModel(displayedResult.value ?? result.value) : null);
 function editable(side: Pane) {
   const document = documentFor(side);
   return !!document?.editable && !document.loading && !document.loadError && !document.restorePending && !document.fileOperationPending && !files.fileMutationPending && !busy.value && (document.dirty || document.baseline === texts.value[side]);
@@ -122,15 +125,20 @@ async function savePane(side: Pane) {
 }
 const rows = computed(() => model.value?.rows ?? []);
 const actionLabels: Record<StagingBlockAction, string> = { stage: "diff.stageHunk", unstage: "diff.unstageHunk", revert: "diff.restoreBlock" };
-type Control = { action: StagingBlockAction; anchor: StagingAnchor; side: number };
+type Control = { action: StagingBlockAction; anchor: StagingAnchor; side: Pane };
+function destinationAvailable(side: 1 | 2) {
+  const doc = documentFor(side);
+  return !!doc?.editable && !doc.loadError && !doc.loading && !doc.saving && !doc.fileOperationPending
+    && !doc.restorePending && !doc.deletedOnDisk && doc.text === texts.value[side];
+}
 const byRow = computed(() => {
-  const value = result.value, source = tab.value;
+  const value = displayedResult.value, source = tab.value;
   const actionRows = new Map<number, Control[]>();
   // Like OpenIDEA, transfers require an existing regular staged version. A
   // renamed or absent side is still visible; it is not a write target here.
-  if (hasDraft.value || !value || !source?.staging || !changesStore.stagingMode || source.staging.headPath || source.staging.indexPath
+  if (!value || !source?.staging || !changesStore.stagingMode || source.staging.headPath || source.staging.indexPath
       || value.headToIndex.rightText === null) return actionRows;
-  const add = (anchor: StagingAnchor, action: StagingBlockAction, side: number) => {
+  const add = (anchor: StagingAnchor, action: StagingBlockAction, side: Pane) => {
     const controls = actionRows.get(anchor.row) ?? [];
     controls.push({ anchor, action, side });
     actionRows.set(anchor.row, controls);
@@ -138,19 +146,23 @@ const byRow = computed(() => {
   for (const anchor of model.value?.anchors ?? []) {
     if (anchor.pair === "head" && value.headToIndex.leftText !== null) add(anchor, "unstage", 0);
     if (anchor.pair === "local" && value.indexToLocal.rightText !== null) {
-      add(anchor, "revert", 1);
+      if (destinationAvailable(2)) add(anchor, "revert", 1);
       add(anchor, "stage", 2);
     }
   }
   return actionRows;
 });
-const controlsDisabled = computed(() => hasDraft.value || busy.value || !!tab.value?.loading || !!tab.value?.error || !!actionError.value);
+const controlsDisabled = computed(() => busy.value || files.fileMutationPending || !!tab.value?.loading || !!tab.value?.error || !!actionError.value);
+function canApply(control: Control) {
+  return !controlsDisabled.value && (control.action === "revert" ? destinationAvailable(2) : destinationAvailable(1));
+}
 const paneButtons = computed(() => paneSides.map(side => {
   const buttons = new Map<number, { label: string; action: string; disabled: boolean; run: () => void }[]>();
   for (const [row, controls] of byRow.value) {
+    const displayed = displayedResult.value;
     const here = controls.filter(control => control.side === side).map(control => ({
-      label: t(actionLabels[control.action]), action: control.action, disabled: controlsDisabled.value,
-      run: () => { void applyBlock(control); },
+      label: t(actionLabels[control.action]), action: control.action, disabled: !canApply(control),
+      run: () => { void applyBlock(control, displayed); },
     }));
     if (here.length) buttons.set(row, here);
   }
@@ -161,47 +173,78 @@ async function refresh() {
   actionError.value = "";
   await store.reloadTab(props.tabId);
 }
-async function applyBlock(control: Control) {
-  const source = tab.value, displayed = result.value;
-  if (!source || !displayed || controlsDisabled.value) return;
+async function applyBlock(control: Control, displayed: StagingDiffResult | undefined) {
+  const source = tab.value, baseline = result.value;
+  if (!source || !baseline || !displayed || displayed !== displayedResult.value || !canApply(control)) return;
   const owner = capture();
   const path = owner.path;
   if (!path || !owner.current()) return;
-  const current = () => owner.current() && tab.value?.id === source.id && store.activeId === source.id && layout.activeEditorKind === "diff";
+  const current = () => owner.current() && tab.value?.id === source.id && tab.value.path === source.path
+    && store.activeId === source.id && layout.activeEditorKind === "diff";
+  if (!current()) return;
   const pair = control.anchor.pair === "head" ? displayed.headToIndex : displayed.indexToLocal;
   if (pair.leftText === null || pair.rightText === null) return;
   const action = control.action;
+  const destinationSide = action === "revert" ? 2 : 1;
+  const destination = documentFor(destinationSide);
+  const staged = documentFor(1);
+  const version = staged?.stagedVersion;
+  if (!destination || !staged || !version) return;
+  const wasDirty = destination.dirty;
+  const inline = action === "revert" || hasDraft.value;
+  const expected = action === "stage" ? pair.leftText : pair.rightText;
   busy.value = true;
   let applied = false;
   try {
-    if (action === "revert" && !await confirmDialog({ title: t("diff.revertHunk"),
-      message: t("diff.revertHunkConfirm", { path: source.path, block: control.anchor.block + 1 }),
-      destructive: true })) return;
-    if (!current()) return;
-    if (result.value !== displayed || tab.value?.loading) {
-      actionError.value = t("diff.hunkPreviewChanged");
-      return;
-    }
-    const editors = files.tabs.filter(item => item.source === "index" && item.path === source.path);
-    const lock = action === "revert" ? beginWorktreeRestore(path, [source.path]) : undefined;
-    try {
-      if (!lock && editors.some(item => item.dirty || item.saving || item.loading)) throw new Error(t("diff.stagingDraft"));
-      await getBackend().stagingBlock({ path, filePath: source.path, action, block: control.anchor.block,
+    const backend = getBackend();
+    if (inline) {
+      const local = documentFor(2);
+      const localWasDirty = !!local?.dirty;
+      // Clean sources come from Git/disk; dirty sources come from the shared
+      // editor. Check both possibilities before editing the destination.
+      const [index, sourceText] = await Promise.all([
+        backend.stagedTextRead({ path, filePath: source.path }),
+        action === "unstage"
+          ? backend.stagingDiff({ path, filePath: source.path, headPath: null, indexPath: null })
+            .then(current => current.headToIndex.leftText)
+          : action === "stage"
+            ? (localWasDirty ? local?.text : backend.fsReadFile({ folderPath: path, filePath: source.path }))
+            : pair.leftText,
+      ]);
+      if (!current()) return;
+      if (!destinationAvailable(destinationSide) || staged !== documentFor(1) || staged.stagedVersion !== version
+          || index.version !== version || displayedResult.value !== displayed || destination !== documentFor(destinationSide)
+          || destination.text !== expected || sourceText !== (action === "stage" ? pair.rightText : pair.leftText)
+          || (action === "stage" && (local !== documentFor(2) || localWasDirty !== !!local?.dirty)))
+        throw new Error(t("diff.hunkPreviewChanged"));
+      const change = stagingBlockEdit(pair, control.anchor.block, action === "stage" ? "right" : "left");
+      const snapshot = change && panes.get(destinationSide)?.transfer(expected, change);
+      if (!snapshot) throw new Error(t("diff.hunkPreviewChanged"));
+      files.setEditorDocument(destination.id, snapshot);
+      applied = true;
+      // As in OpenIDEA, keep a pre-existing staged draft unsaved, and keep
+      // worktree rollback in its editor so it can be undone before saving.
+      if (action === "revert" || wasDirty) return;
+      if (!await files.save(destination.id)) return; // Keep the draft and save error on an index race.
+    } else {
+      await backend.stagingBlock({ path, filePath: source.path, action, block: control.anchor.block,
         leftText: pair.leftText, rightText: pair.rightText });
       applied = true;
-      if (lock) await lock.refresh(source.path);
       if (!owner.current()) return;
-      if (!lock) await Promise.all(editors.map(item => files.reloadStaged(item.id)));
-      await Promise.all([changesStore.refresh(true), store.reloadTab(source.id)]);
-      const error = changesStore.error || store.tabs.find(item => item.id === source.id)?.error;
-      if (error) throw new Error(error);
-    } finally {
-      lock?.release();
+      await files.reloadStaged(staged.id);
     }
+    if (!owner.current()) return;
+    await Promise.all([changesStore.refresh(true), store.reloadTab(source.id)]);
+    const error = changesStore.error || store.tabs.find(item => item.id === source.id)?.error;
+    if (error) throw new Error(error);
   } catch (error) {
     if (current()) actionError.value = `${t(applied ? "diff.hunkRefreshFailed" : "diff.hunkFailed")}: ${formatErrorMessage(error)}`;
   } finally {
     busy.value = false;
+    if (inline && applied) {
+      await nextTick();
+      if (current() && documentFor(destinationSide) === destination) panes.get(destinationSide)?.focus();
+    }
   }
 }
 const labels = computed(() => ["HEAD", t("diff.stagingIndex"), t("diff.stagingLocal")]);

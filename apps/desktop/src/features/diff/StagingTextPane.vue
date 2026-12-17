@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Compartment, EditorState, StateEffect, Transaction } from "@codemirror/state";
-import { historyKeymap, indentWithTab } from "@codemirror/commands";
+import { Compartment, EditorState, RangeSet, StateEffect, Transaction } from "@codemirror/state";
+import { historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
 import { Decoration, EditorView, keymap, lineNumbers, WidgetType } from "@codemirror/view";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { createFileEditorState } from "@/features/file/fileEditorState";
@@ -8,6 +8,7 @@ import { editorEditing, fileDefaultKeymap } from "@/features/editor/editorEditin
 import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
 import { fileTheme } from "@/features/editor/editorThemes";
 import { parseSource, restoreEndings, sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
+import type { StagingEdit } from "./stagingBlockEdit";
 import type { StagingCell, StagingRow } from "./stagingRows";
 
 type Button = { label: string; action: string; disabled: boolean; run: () => void };
@@ -155,7 +156,25 @@ const appendConfig = StateEffect.appendConfig;
 function scrollTo(top: number) {
   if (view && Math.abs(view.scrollDOM.scrollTop - top) > 0.5) view.scrollDOM.scrollTop = top;
 }
-defineExpose({ scrollTo });
+/** Keep a transfer in the destination's undo stack, with exact line breaks. */
+function transfer(expected: string, edit: StagingEdit): SourceSnapshot | undefined {
+  if (!view || sourceSnapshot(view.state).text !== expected) return;
+  const { doc, endings } = parseSource(edit.insert);
+  const mapped = [];
+  for (const cursor = endings.iter(); cursor.value; cursor.next())
+    mapped.push(cursor.value.range(edit.from + cursor.from, edit.from + cursor.to));
+  syncing = true;
+  try {
+    view.dispatch({
+      changes: { from: edit.from, to: edit.to, insert: doc },
+      effects: restoreEndings.of(RangeSet.of(mapped)),
+      annotations: isolateHistory.of("full"),
+      userEvent: "input.git",
+    });
+    return sourceSnapshot(view.state);
+  } finally { syncing = false; }
+}
+defineExpose({ scrollTo, transfer, focus: () => view?.focus() });
 watch(host, mount, { flush: "post" });
 watch(() => props.path, mount);
 watch(() => [props.text, props.rows, props.selected, props.buttons] as const, syncText);

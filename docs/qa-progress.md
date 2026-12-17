@@ -4,7 +4,9 @@
 
 ## 当前进度
 
-2026-12-18 QA468（同屏编辑和共享草稿 / OpenIDEA `StagingDiff`、`ThreePaneDiff`、`stagedDocument`）：以三列编辑器呈现行间空位、区域及字符差异；HEAD 只读，现有可编辑的暂存和本地版本直接输入、撤销、保存。三方差异和独立文件编辑器共用缓冲区，切换或关闭比较时草稿可在文件标签找回。Gitx 此阶段有草稿时先保存再使用按块箭头，草稿内直接转移及用本地撤销还原仍待补齐。定向前端 6 文件 / 169 项、类型、生产前端和 Windows Debug 通过。Windows 原生实点中列和右列、输入并 Ctrl+S，验证 `alpha-index-stage-ui` 只写索引、`alpha-local-local-ui` 只写本地，HEAD `c9a1bb8` 和 `unrelated.txt` 的索引对象未变；QA 设置已恢复，安装版未替换。中英指南已更新，交付分支核对提交和推送。
+2026-12-18 QA469（完成 / OpenIDEA `applyChange`）：三方差异有草稿时仍可按块暂存、取消暂存和还原。已有暂存草稿不自动保存；还原只更新本地编辑器草稿，可以撤销。读取已保存的来源时重新检查，防止把旧对比写进草稿；索引比较采用当前版本。定向前端 45 项、类型、生产前端、Windows Debug 及文档检查通过。原生在 `6ee3dd0` 隔离仓修改第一处暂存草稿后，实点第二处暂存、取消暂存、还原和 `Ctrl+Z`；第一处草稿一直保留，索引 blob `252e995`、磁盘原文与 HEAD 均未变。QA 设置恢复，安装版未替换。中英文指南已更新，本项单独提交并推送至交付分支。
+
+2026-12-18 QA468（同屏编辑和共享草稿 / OpenIDEA `StagingDiff`、`ThreePaneDiff`、`stagedDocument`）：以三列编辑器呈现行间空位、区域及字符差异；HEAD 只读，现有可编辑的暂存和本地版本直接输入、撤销、保存。三方差异和独立文件编辑器共用缓冲区，切换或关闭比较时草稿可在文件标签找回。当时有草稿时须保存再使用按块箭头；草稿内转移及可撤销的本地还原已由 QA469 补齐。定向前端 6 文件 / 169 项、类型、生产前端和 Windows Debug 通过。Windows 原生实点中列和右列、输入并 Ctrl+S，验证 `alpha-index-stage-ui` 只写索引、`alpha-local-local-ui` 只写本地，HEAD `c9a1bb8` 和 `unrelated.txt` 的索引对象未变；QA 设置已恢复，安装版未替换。中英指南已更新，交付分支核对提交和推送。
 
 2026-12-18 QA467（完成 / OpenIDEA `comparisonsForPaths`、`chainNeighbour`）：Commit 树多选后打开三方差异，在同一标签按顺序切换文件，向前选中首处、向后选中末处；差异边界再点一次继续到相邻文件。前端 22 项（包括乱序 IPC 响应、重命名路径及不循环）、类型、生产前端和 Windows Debug 通过。Windows 原生用 `Shift+Down` 多选 `sample.txt` 与 `unrelated.txt`、`Shift+F10` 打开同一标签，实点文件导航与边界返回；第二个文件正确显示缺失 HEAD。夹具 HEAD、索引与工作区哈希不变，QA 设置已恢复，安装版未替换。中英指南已更新，本项独立提交、推送后以远端 SHA 核对。
 

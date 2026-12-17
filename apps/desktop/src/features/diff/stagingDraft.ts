@@ -22,8 +22,12 @@ function preview(pair: DiffFileResult, leftText: string | null, rightText: strin
   const hunks: DiffHunk[] = Chunk.build(a, b, { scanLimit: 1000, timeout: 35 }).flatMap((chunk, index) => {
     const old = lines(a, chunk.fromA, chunk.toA, "-");
     const next = lines(b, chunk.fromB, chunk.toB, "+");
-    const oldStart = a.lineAt(Math.min(a.length, chunk.fromA)).number;
-    const newStart = b.lineAt(Math.min(b.length, chunk.fromB)).number;
+    // A zero-length side records the number of preceding lines, not the next
+    // one-based line. An empty document has zero preceding lines.
+    const start = (doc: Text, from: number, count: number) => from > doc.length
+      ? doc.lines : doc.lineAt(from).number - (count ? 0 : 1);
+    const oldStart = start(a, chunk.fromA, old.length);
+    const newStart = start(b, chunk.fromB, next.length);
     return old.length || next.length ? [{ index, header: "", oldStart, newStart, oldLines: old.length,
       newLines: next.length, lines: [...old, ...next] }] : [];
   });
