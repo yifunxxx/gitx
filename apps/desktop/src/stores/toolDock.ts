@@ -13,12 +13,15 @@ const vcsToolTabs = {
   stashesShelves: "stashesShelves",
   stash: "stash",
   shelf: "shelf",
-  worktrees: "worktrees",
-  console: "console",
   terminal: "terminal",
 } as const;
 export type VcsToolId = keyof typeof vcsToolTabs;
-export type VcsToolTab = (typeof vcsToolTabs)[VcsToolId];
+export const gitTabs = ["log", "console", "worktrees"] as const;
+export type GitTab = (typeof gitTabs)[number];
+export type VcsToolTab = (typeof vcsToolTabs)[VcsToolId] | GitTab;
+export function isGitTab(tab: unknown): tab is GitTab {
+  return gitTabs.some((gitTab) => gitTab === tab);
+}
 export type ToolWindowId = "file" | "commit" | VcsToolId;
 export function isVcsTool(id: ToolWindowId): id is VcsToolId {
   return id !== "file" && id !== "commit";
@@ -28,7 +31,7 @@ export function tabForVcsTool(id: VcsToolId): VcsToolTab {
 }
 export function vcsToolForTab(tab: VcsToolTab | undefined): VcsToolId {
   if (tab === "update") return "updateInfo";
-  if (!tab || tab === "log") return "git";
+  if (!tab || isGitTab(tab)) return "git";
   return tab;
 }
 export const defaultToolDock: Record<ToolWindowId, DockSlot> = {
@@ -39,8 +42,6 @@ export const defaultToolDock: Record<ToolWindowId, DockSlot> = {
   stashesShelves: "bottomLeft",
   stash: "bottomLeft",
   shelf: "bottomLeft",
-  worktrees: "bottomLeft",
-  console: "bottomRight",
   terminal: "bottomRight",
 };
 export function isDockSlot(value: unknown): value is DockSlot {

@@ -1012,7 +1012,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col bg-background" @click="closeMenus">
+  <div class="flex h-full min-h-0 flex-col bg-sidebar" @click="closeMenus">
     <EmptyState
       v-if="!workspace.isRepo"
       :title="t('log.noRepoTitle')"
@@ -1026,7 +1026,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
         <Pane :size="50" min-size="30" data-log-history class="relative flex min-h-0 flex-col">
           <div
             data-log-filter-bar
-            class="flex shrink-0 flex-wrap items-center gap-1 border-b bg-dbx-chrome px-1.5 py-1 text-[11px]"
+            class="flex min-h-8 shrink-0 flex-wrap items-center gap-1 bg-sidebar px-1.5 py-0.5 text-[11px]"
           >
             <Filter class="h-3.5 w-3.5 text-muted-foreground" />
             <input
@@ -1252,7 +1252,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
           <div v-else ref="graphPanel" class="flex min-h-0 flex-1 flex-col" :aria-busy="log.loading">
             <div class="shrink-0 overflow-hidden">
               <div
-                class="grid h-7 shrink-0 items-center border-b px-2 text-[11px] text-muted-foreground"
+                class="grid h-7 shrink-0 items-center border-b bg-sidebar px-2 text-[11px] text-muted-foreground"
                 :style="[gridStyle, { transform: `translateX(${-scrollLeft}px)` }]"
               >
                 <span v-if="showGraphColumn" class="flex min-w-0 items-center gap-2 pr-3">
@@ -1538,7 +1538,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
             <Pane :size="58" min-size="20">
               <div class="flex h-full min-h-0 flex-col" :aria-busy="log.detailsLoading">
                 <div
-                  class="flex items-center justify-between border-b px-2 py-1 text-[11px] font-medium"
+                  class="flex min-h-8 items-center justify-between bg-sidebar px-2 py-1 text-[11px] font-medium"
                 >
                   <span class="flex min-w-0 items-center gap-1.5">
                     <span class="truncate">{{ t("log.changedFiles") }}</span>

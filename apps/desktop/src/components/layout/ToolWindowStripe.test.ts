@@ -225,3 +225,26 @@ it("selects and reopens each independent VCS tool through its stripe entry", asy
   expect(layout.activeBottomTab).toBe("log");
   expect(layout.bottomOpen).toBe(true);
 });
+
+it("keeps Console and Worktrees on the same movable Git stripe and restores the last Git tab", async () => {
+  const left = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
+  const right = mount(ToolWindowStripe, { props: { side: "right" }, global: { plugins: [i18n] } });
+  const layout = useLayoutStore();
+  layout.activeBottomTab = "console";
+  layout.moveTool("git", "rightTop");
+  await left.vm.$nextTick();
+  expect(left.find('[data-tool="git"]').exists()).toBe(false);
+  const git = right.get('[data-tool="git"][data-dock="rightTop"]');
+  expect(git.attributes("aria-pressed")).toBe("true");
+  expect(right.find('[data-tool="console"]').exists()).toBe(false);
+  layout.activeBottomTab = "worktrees";
+  await git.trigger("click");
+  expect(layout.bottomOpen).toBe(false);
+  layout.showTool("terminal");
+  await git.trigger("click");
+  expect(layout.bottomOpen).toBe(true);
+  expect(layout.activeBottomTab).toBe("worktrees");
+  expect(layout.toolDock[layout.activeVcsTool]).toBe("rightTop");
+  left.unmount();
+  right.unmount();
+});

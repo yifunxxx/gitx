@@ -479,6 +479,11 @@
     "rightBottom": "Right bottom",
     "rightTop": "Right top"
   },
+  "toolTabs": {
+    "log": "Log",
+    "console": "Console",
+    "worktrees": "Worktrees"
+  },
   "toolWindows": {
     "file": "File",
     "commit": "Commit",

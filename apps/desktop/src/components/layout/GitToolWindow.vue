@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { defineAsyncComponent, ref, watch } from "vue";
+import { defineAsyncComponent, nextTick, ref, watch } from "vue";
 import { Maximize2, Minimize2 } from "@lucide/vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { useI18n } from "vue-i18n";
-import type { DockSlot } from "@/stores/toolDock";
+import { gitTabs, type DockSlot, type GitTab } from "@/stores/toolDock";
 import LogView from "@/features/log/LogView.vue";
 import UpdateInfoView from "@/features/sync/UpdateInfoView.vue";
 import StashShelfView from "@/features/stash/StashShelfView.vue";
@@ -18,10 +18,23 @@ const consoleStore = useConsoleStore();
 const { t } = useI18n();
 
 const terminalOpened = ref(false);
+const logOpened = ref(layout.activeBottomTab === "log");
+const tablist = ref<HTMLElement>();
+function onTabKey(event: KeyboardEvent, tab: GitTab) {
+  const index = gitTabs.indexOf(tab);
+  const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+  const next = offset ? gitTabs[(index + offset + gitTabs.length) % gitTabs.length]
+    : event.key === "Home" ? gitTabs[0] : event.key === "End" ? gitTabs[gitTabs.length - 1] : undefined;
+  if (!next) return;
+  event.preventDefault();
+  layout.activeBottomTab = next;
+  void nextTick(() => tablist.value?.querySelector<HTMLElement>(`#git-tab-${next}`)?.focus());
+}
 watch(
   () => layout.activeBottomTab,
   (tab) => {
     if (tab === "terminal") terminalOpened.value = true;
+    if (tab === "log") logOpened.value = true;
   },
   { immediate: true },
 );
@@ -29,8 +42,17 @@ watch(
 
 <template>
   <div class="flex h-full min-h-0 flex-col bg-sidebar">
-    <div class="flex h-8 shrink-0 items-center gap-1 border-b px-2" data-vcs-tool-header>
-      <span class="truncate text-xs font-medium">{{ t(`toolWindows.${layout.activeVcsTool}`) }}</span>
+    <div class="flex h-8 shrink-0 items-center gap-1 px-2" data-vcs-tool-header>
+      <div v-if="layout.activeVcsTool === 'git'" ref="tablist" role="tablist"
+        :aria-label="t('toolWindows.git')" class="git-tabs">
+        <button v-for="tab in gitTabs" :id="`git-tab-${tab}`" :key="tab" role="tab" type="button"
+          :aria-selected="layout.activeBottomTab === tab" :aria-controls="`git-panel-${tab}`"
+          :tabindex="layout.activeBottomTab === tab ? 0 : -1"
+          @click="layout.activeBottomTab = tab" @keydown="onTabKey($event, tab)">
+          {{ t(`toolTabs.${tab}`) }}
+        </button>
+      </div>
+      <span v-else class="truncate text-xs font-medium">{{ t(`toolWindows.${layout.activeVcsTool}`) }}</span>
       <div class="flex-1" />
       <button
         v-if="dockSlot.startsWith('bottom')"
@@ -59,8 +81,13 @@ watch(
       class="min-h-0 flex-1"
       :visible="layout.bottomOpen && layout.activeBottomTab === 'terminal'"
     />
-    <ConsoleView v-if="layout.activeBottomTab === 'console'" />
-    <div v-else-if="layout.activeBottomTab === 'update'" class="min-h-0 flex-1">
+    <div v-for="tab in gitTabs" v-show="layout.activeBottomTab === tab" :id="`git-panel-${tab}`" :key="tab"
+      :aria-labelledby="`git-tab-${tab}`" class="flex min-h-0 flex-1 flex-col" role="tabpanel">
+      <LogView v-if="tab === 'log' && logOpened" />
+      <ConsoleView v-if="tab === 'console' && layout.activeBottomTab === tab" />
+      <WorktreesView v-if="tab === 'worktrees' && layout.activeBottomTab === tab" />
+    </div>
+    <div v-if="layout.activeBottomTab === 'update'" class="min-h-0 flex-1">
       <UpdateInfoView />
     </div>
     <div v-else-if="layout.activeBottomTab === 'stashesShelves'" class="min-h-0 flex-1">
@@ -72,11 +99,30 @@ watch(
     <div v-else-if="layout.activeBottomTab === 'shelf'" class="min-h-0 flex-1">
       <StashShelfView mode="shelf" />
     </div>
-    <div v-else-if="layout.activeBottomTab === 'worktrees'" class="min-h-0 flex-1">
-      <WorktreesView />
-    </div>
-    <div v-else-if="layout.activeBottomTab === 'log'" class="min-h-0 flex-1">
-      <LogView />
-    </div>
   </div>
 </template>
+
+<style scoped>
+.git-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.git-tabs > button {
+  flex: none;
+  height: 25px;
+  border-radius: 6px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.git-tabs > button:hover { background: var(--hover-surface); }
+.git-tabs > button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--primary) 15%, var(--sidebar));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.git-tabs > button:focus-visible { outline-offset: -2px; }
+</style>

@@ -6,10 +6,12 @@ import {
   defaultToolDock,
   dockSide,
   isDockSlot,
+  isGitTab,
   isVcsTool,
   tabForVcsTool,
   vcsToolForTab,
   type DockSlot,
+  type GitTab,
   type ToolWindowId,
   type VcsToolTab,
 } from "./toolDock";
@@ -29,6 +31,10 @@ export const useLayoutStore = defineStore("layout", () => {
   const showToolNames = ref(false);
   const floatingCommitClosed = ref(false);
   const activeBottomTab = ref<VcsToolTab>("log");
+  const lastGitTab = ref<GitTab>("log");
+  watch(activeBottomTab, (tab) => {
+    if (isGitTab(tab)) lastGitTab.value = tab;
+  }, { flush: "sync" });
   const activeVcsTool = computed(() => vcsToolForTab(activeBottomTab.value));
   watch(
     () => dockSide(toolDock.value[activeVcsTool.value]),
@@ -55,7 +61,7 @@ export const useLayoutStore = defineStore("layout", () => {
   function showTool(id: ToolWindowId) {
     hiddenTools.value = hiddenTools.value.filter((tool) => tool !== id);
     if (isVcsTool(id)) {
-      activeBottomTab.value = tabForVcsTool(id);
+      activeBottomTab.value = id === "git" ? lastGitTab.value : tabForVcsTool(id);
       bottomOpen.value = true;
     } else showLeftTab(id);
   }

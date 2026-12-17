@@ -479,6 +479,11 @@
     "rightBottom": "右侧下方",
     "rightTop": "右侧上方"
   },
+  "toolTabs": {
+    "log": "日志",
+    "console": "控制台",
+    "worktrees": "工作树"
+  },
   "toolWindows": {
     "file": "文件",
     "commit": "提交",
