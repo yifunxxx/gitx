@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-18 QA452–QA479 已发布 v0.2.2：合入 `cursor/openidea-commit-f3c3`（mirror `codex/openidea-commit` tip `adac3dc`；OpenIDEA Commit 工作台重组、三方暂存差异、早期 Amend、提交说明历史/格式/补全、作者覆盖与检查反馈等），删除远端交付头前 tip 未变。版本升至 **0.2.2**；tag 触发 Release Windows；资源 `gitx_0.2.2_x64-setup.exe` / `gitx_0.2.2_x64_en-US.msi`；中英双语 notes 写入 Release 与 docs/release-notes-v0.2.2.md。打 tag 后清理已合入远端分支。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版随 Release 更新。
+
 2026-12-18 QA479（代码和自动验证完成，原生交互待复测 / OpenIDEA `CommitMessageCompletion`、`commitFileCompletion`）：Commit 消息编辑器为纳入提交的文件提供自动文件名提示，Ctrl+Space 在光标附近打开相对路径补全，支持键盘选择、匹配高亮、单步撤销和切仓清理。未选择自动提示时 Enter 仍换行。Commit 定向 208 项通过、1 跳过，另复跑左侧分支分类相关 `BranchHierarchy` 21 项通过；类型、Vite、Windows Debug、文档检查通过。系统更新窗口仍在前台，原生补全位置和深浅主题待实测；安装版未替换。中英文指南已更新。Git trailer 作者补全、检查阻止后的显式「仍然提交」以及全套布局与状态的逐项视觉核对仍待完成。本项独立提交到交付分支。
 
 2026-12-18 QA478（代码和自动验证完成，原生交互待复测 / OpenIDEA `CommitCheckFeedback`、`CommitCheckSummary`）：消息下方显示检查进度、通过、失败原因和文件行号，可重跑。独立检查不提交或运行 hooks；普通提交被空白检查阻止时也显示原因。切仓丢弃结果，内容、勾选项或 Git 选项变更后将结果标为过期，避免继续展示过时结论。定向前端 134 项、全量 321 文件 / 4846 通过、4 跳过，Rust 提交选项与早期 Amend 共 10 项，类型、Vite、Windows Debug 和文档检查通过。Windows 隔离应用已启动并读到控件树；系统更新窗口 `PickerHost.exe` 拦住点击，未操作系统更新，未核实原生重跑链路，待前台可用后复测。测试仓 HEAD `b2dfc42`、索引 `a84c609` 不变，隔离设置已恢复，安装版未替换。中英指南已更新。本项独立提交到交付分支，提交前复核主分支与交付分支基线。
