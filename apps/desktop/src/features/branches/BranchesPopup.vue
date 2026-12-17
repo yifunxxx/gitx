@@ -84,10 +84,14 @@ function openRefMenu(entry: RefEntry | null, e: MouseEvent) {
   menuFor.value = entry;
 }
 
-function openRowActions(entry: RefEntry, event: MouseEvent) {
+function openRowActions(entry: RefEntry, event: MouseEvent | KeyboardEvent) {
   if (!(event.currentTarget instanceof HTMLElement)) return;
-  const rect = event.currentTarget.getBoundingClientRect();
-  menuPos.value = { x: rect.right, y: rect.bottom };
+  if (event instanceof KeyboardEvent) {
+    if (event.isComposing || event.keyCode === 229 || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+  }
+  const rect = (event.currentTarget.closest("[data-branch-key]") ?? event.currentTarget).getBoundingClientRect();
+  menuPos.value = { x: rect.right, y: rect.top };
   menuFor.value = entry;
 }
 
@@ -556,8 +560,10 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
               :aria-label="row.entry.name"
               :title="row.entry.upstream ? `${row.entry.name} → ${row.entry.upstream}` : row.entry.name"
               :aria-current="row.entry.isHead ? 'true' : undefined"
+              aria-haspopup="menu"
               data-branch-target
-              @click="$event.detail < 2 && onCheckout(row.entry)"
+              @click="$event.detail < 2 && openRowActions(row.entry, $event)"
+              @keydown.right="openRowActions(row.entry, $event)"
             >
               <RefGlyph :kind="row.entry.kind === 'tag' ? 'tag' : 'branch'" />
               <span class="min-w-0 truncate text-xs">{{ row.label }}</span>
@@ -573,7 +579,8 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
               class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               aria-haspopup="menu"
               :aria-label="t('branches.refActions', { name: row.entry.name })"
-              @click.stop="openRowActions(row.entry, $event)"
+              @click.stop="$event.detail < 2 && openRowActions(row.entry, $event)"
+              @keydown.right="openRowActions(row.entry, $event)"
             >
               <ChevronRight aria-hidden="true" class="size-3" />
             </button>

@@ -377,6 +377,32 @@ it("opens the row's action menu separately from checkout", async () => {
   expect(document.activeElement).toBe(actions.element);
 });
 
+it.each(["main", "topic"])("opens actions from the %s branch name and checks out only on command", async (name) => {
+  await open();
+  mocks.backend.branchCheckout.mockResolvedValue(undefined);
+  const row = popup.get<HTMLButtonElement>(`[data-branch-target][aria-label="${name}"]`);
+  row.element.focus();
+  await row.trigger("click", { detail: 1 });
+  await row.trigger("click", { detail: 2 });
+  await flushPromises();
+  expect(mocks.backend.branchCheckout).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  key(document.activeElement!, "Escape");
+  await flushPromises();
+  expect(document.activeElement).toBe(row.element);
+  expect(key(row.element, "ArrowRight").defaultPrevented).toBe(true);
+  await flushPromises();
+  const checkout = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    .find((item) => item.textContent?.trim() === "Checkout");
+  expect(checkout).toBeDefined();
+  expect(mocks.backend.branchCheckout).not.toHaveBeenCalled();
+  if (name === "topic") {
+    checkout!.click();
+    await flushPromises();
+    expect(mocks.backend.branchCheckout).toHaveBeenCalledTimes(1);
+  }
+});
+
 it("compares the current branch with its upstream using the existing comparison dialog", async () => {
   mocks.backend.compareBranches.mockResolvedValue({ leftOnly: [], rightOnly: [] });
   await open();
