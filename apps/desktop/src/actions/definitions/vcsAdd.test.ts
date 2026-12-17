@@ -59,7 +59,7 @@ it("adds checked unversioned files without requiring a highlighted row", async (
   expect(enabled()).toBe(true);
   await run();
   expect(m.changes.add).toHaveBeenCalledExactlyOnceWith(["a.txt", "b.txt"]);
-  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "2" }));
+  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "2 files" }));
 });
 
 it("uses checked files when the single highlighted unversioned row is checked", async () => {
@@ -179,5 +179,5 @@ it("freezes the paths before an asynchronous Add yields", async () => {
   resolve();
   await pending;
   expect(m.changes.add).toHaveBeenCalledExactlyOnceWith(["a.txt", "b.txt"]);
-  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "2" }));
+  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: "2 files" }));
 });

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { Settings2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { useChangesStore } from "@/stores/changesStore";
 import { useCommitStore } from "@/stores/commitStore";
 import { useLogStore } from "@/stores/logStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
@@ -15,10 +17,15 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
+import { openDialog } from "@/composables/useDialog";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 
 const { t } = useI18n();
 const commit = useCommitStore();
+const changes = useChangesStore();
+const optionsOpen = ref(false);
+const submitting = ref(false);
+const included = computed(() => changes.stagingMode ? changes.staged.length : changes.checkedPaths.length);
 const log = useLogStore();
 const rewrite = useRewriteStore();
 const amendTarget = ref("HEAD");
@@ -27,7 +34,7 @@ const captureOperation = useRepositoryAction(() => {
   amendTarget.value = "HEAD";
   choosingTarget.value = false;
 });
-const modeBusy = computed(() => commit.committing || rewrite.busy || choosingTarget.value);
+const modeBusy = computed(() => commit.committing || rewrite.busy || choosingTarget.value || submitting.value);
 const submitDisabled = computed(
   () => modeBusy.value || commit.amendLoading || !!commit.amendError || !commit.message.trim(),
 );
@@ -77,19 +84,33 @@ async function onAmendTargetChange(value: string) {
   }
 }
 
-async function submit() {
+async function submit(push = false) {
   if (submitDisabled.value) return;
+  const source = captureOperation();
+  if (!source.current()) return;
+  submitting.value = true;
   try {
-    await commit.commit();
-  } catch {
-    // The store reports current-session failures and preserves the draft.
+    let result;
+    try {
+      result = await commit.commit();
+    } catch {
+      // The store reports current-session failures and preserves the draft.
+      return;
+    }
+    if (!push || !result?.sha || !source.current()) return;
+    const { default: PushDialog } = await import("@/features/sync/PushDialog.vue");
+    if (source.current()) await openDialog(PushDialog, {});
+  } catch (error) {
+    if (source.current()) toast({ title: formatErrorMessage(error), tone: "error" });
+  } finally {
+    submitting.value = false;
   }
 }
 </script>
 
 <template>
-  <div class="flex shrink-0 flex-col border-t bg-sidebar">
-    <div class="flex flex-wrap items-center gap-3 border-b px-2 py-1.5 text-xs">
+  <div class="flex h-full min-h-0 flex-col bg-sidebar" data-commit-composer>
+    <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 text-xs">
       <Tip :text="t('commit.amendTip')">
         <label class="flex cursor-pointer items-center gap-1.5">
           <input
@@ -122,15 +143,9 @@ async function submit() {
           </Select>
         </label>
       </Tip>
-      <label class="flex items-center gap-1.5 text-muted-foreground">
-        <input
-          v-model="commit.runHooks"
-          type="checkbox"
-          class="accent-foreground"
-          :disabled="modeBusy"
-        />
-        {{ t("commit.runHooks") }}
-      </label>
+      <span v-if="included" class="ml-auto shrink-0 text-muted-foreground" aria-live="polite">
+        {{ t("commit.includedFiles", included) }}
+      </span>
     </div>
     <div v-if="commit.amendLoading" role="status" class="px-2 py-1.5 text-xs text-muted-foreground">
       {{ t("commit.amendLoading") }}
@@ -150,15 +165,25 @@ async function submit() {
     <textarea
       v-model="commit.message"
       data-gitx-commit-message
-      class="min-h-[88px] resize-none bg-transparent px-2 py-1.5 font-mono text-[12.5px] outline-none placeholder:text-muted-foreground"
+      class="mx-2 min-h-0 flex-1 resize-none rounded-md border bg-background px-2 py-1.5 font-mono text-[12.5px] outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
       :placeholder="t('commit.messagePlaceholder')"
       :aria-label="t('commit.messagePlaceholder')"
       spellcheck="false"
     />
-    <div class="flex items-center justify-end gap-2 border-t px-2 py-1.5">
-      <Button size="sm" :disabled="submitDisabled" @click="submit">
+    <label v-if="optionsOpen" class="flex shrink-0 items-center gap-1.5 px-2 pt-1 text-xs text-muted-foreground">
+      <input v-model="commit.runHooks" type="checkbox" class="accent-foreground" :disabled="modeBusy" />
+      {{ t("commit.runHooks") }}
+    </label>
+    <div class="flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1.5">
+      <Button size="sm" :disabled="submitDisabled" @click="submit()">
         {{ commit.amend ? t("commit.amendCommitAction") : t("actions.commit") }}
       </Button>
+      <Button size="sm" variant="outline" data-commit-push :disabled="submitDisabled" @click="submit(true)">
+        {{ commit.amend ? t("commit.amendAndPush") : t("actions.commitAndPush") }}
+      </Button>
+      <Button size="icon" variant="ghost" class="ml-auto size-7" :disabled="modeBusy"
+        :aria-expanded="optionsOpen" :aria-label="t('commit.options')" :title="t('commit.options')"
+        @click="optionsOpen = !optionsOpen"><Settings2 class="size-4" aria-hidden="true" /></Button>
     </div>
   </div>
 </template>

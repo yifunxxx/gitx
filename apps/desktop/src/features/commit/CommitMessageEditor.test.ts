@@ -8,8 +8,12 @@ const m = vi.hoisted(() => ({
   workspace: {} as any,
   rewrite: {} as any,
   toast: vi.fn(),
+  openDialog: vi.fn(),
 }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => ({ stagingMode: false, checkedPaths: ["first.txt", "second.txt"] }) }));
+vi.mock("@/composables/useDialog", () => ({ openDialog: m.openDialog }));
+vi.mock("@/features/sync/PushDialog.vue", () => ({ default: { name: "PushDialog", template: "<div />" } }));
 vi.mock("@/stores/commitStore", () => ({ useCommitStore: () => m.commit }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => m.rewrite }));
@@ -164,3 +168,24 @@ it.each([null, { outcome: "conflicts" }])(
     expect(m.toast).not.toHaveBeenCalled();
   },
 );
+
+it('opens the Push confirmation only after this repository records a successful commit', async () => {
+  const pending = deferred<{ sha: string }>();
+  m.commit.commit.mockReturnValue(pending.promise);
+  await wrapper.get('[data-commit-push]').trigger('click');
+  expect(m.openDialog).not.toHaveBeenCalled();
+  expect(wrapper.get('[data-commit-push]').attributes('disabled')).toBeDefined();
+  pending.resolve({ sha: 'abc123' });
+  await vi.waitFor(() => expect(m.openDialog).toHaveBeenCalledOnce());
+});
+
+it.each(['no-result', 'rejected', 'navigated'])("does not push when commit submission %s", async (outcome) => {
+  const pending = deferred<{ sha: string } | undefined>();
+  m.commit.commit.mockReturnValue(pending.promise);
+  await wrapper.get('[data-commit-push]').trigger('click');
+  if (outcome === 'navigated') ++m.workspace.navigation;
+  if (outcome === 'rejected') pending.reject(new Error('hook failed'));
+  else pending.resolve(outcome === 'navigated' ? { sha: 'abc123' } : undefined);
+  await flushPromises();
+  expect(m.openDialog).not.toHaveBeenCalled();
+});

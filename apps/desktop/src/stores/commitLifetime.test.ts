@@ -380,7 +380,7 @@ it("handles synchronous refresh failures without reporting a committed change as
   });
   expect(await store.commit()).toEqual(committed);
   expect(mocks.toast).toHaveBeenCalledOnce();
-  expect(mocks.toast.mock.calls[0][0].title).toBe("Committed");
+  expect(mocks.toast.mock.calls[0][0].title).toBe("Changes committed");
 });
 
 it("dialog commits use their own message and files while preserving panel drafts and selection", async () => {

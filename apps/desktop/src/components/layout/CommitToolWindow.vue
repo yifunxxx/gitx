@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { Pane, Splitpanes } from "splitpanes";
 import { useI18n } from "vue-i18n";
 import { ChevronsDownUp, ChevronsUpDown, Plus, Minus, RefreshCw, ListPlus, LoaderCircle } from "@lucide/vue";
 import EmptyState from "@/components/common/EmptyState.vue";
@@ -97,6 +98,11 @@ watch(
 
 const changeTree = ref<InstanceType<typeof ChangesTree> | null>(null);
 const showMessageEditor = computed(() => !layout.commitControlsHidden);
+const commitMessageSize = ref(37);
+function resizeCommitPanel(payload: { event?: Event; panes: { size: number }[] }) {
+  if (payload.event && showMessageEditor.value && payload.panes[1])
+    commitMessageSize.value = Math.max(22, Math.min(67, payload.panes[1].size));
+}
 
 const ctxIsStaged = computed(() => ctxMenu.value?.section === "staged");
 const ctxIsUnversioned = computed(() => ctxMenu.value?.section === "unversioned");
@@ -627,9 +633,11 @@ async function runCtx(action: string) {
       'border-l-2 border-l-primary': layout.commitTwMode === 'window',
     }"
   >
-    <div class="flex h-8 items-center justify-between border-b px-2 text-xs font-medium">
+    <header class="flex h-8 shrink-0 items-center px-2.5 text-xs font-medium" data-commit-header>
       <span>{{ t("toolWindows.commit") }}</span>
-      <div class="flex items-center gap-0.5">
+    </header>
+    <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-0.5 px-1.5"
+      role="toolbar" :aria-label="t('commitTw.changesTree')" data-commit-toolbar>
         <Tip :text="refreshStatusLabel">
           <Button
             variant="ghost"
@@ -696,7 +704,6 @@ async function runCtx(action: string) {
             {{ t("changelist.new") }}
           </Button>
         </template>
-      </div>
     </div>
 
     <EmptyState
@@ -730,30 +737,40 @@ async function runCtx(action: string) {
     </ErrorState>
     <template v-else>
       <RepoStateBanner />
-      <div v-if="changes.loading && !changes.snapshot" class="space-y-2 p-2">
-        <Skeleton class="h-4 w-2/3" />
-        <Skeleton class="h-4 w-1/2" />
-        <Skeleton class="h-4 w-3/4" />
-      </div>
-      <template v-else>
-        <div
-          v-if="changes.changelists?.warnings?.length"
-          role="status"
-          class="max-h-28 shrink-0 overflow-auto border-b px-3 py-2 text-xs text-amber-600 dark:text-amber-400"
-        >
-          {{ t("changelist.reviewRequired") }}
-          <div
-            v-for="warning in changes.changelists.warnings"
-            :key="warning"
-            class="mt-1 break-words"
-          >
-            {{ warning }}
+      <Splitpanes horizontal class="commit-panes min-h-0 flex-1" :class="{ 'without-message': !showMessageEditor }"
+        :maximize-panes="false" @resized="resizeCommitPanel">
+        <Pane :size="showMessageEditor ? 100 - commitMessageSize : 100" :min-size="33">
+          <div class="flex h-full min-h-0 flex-col bg-sidebar">
+            <div v-if="changes.loading && !changes.snapshot" class="space-y-2 p-2">
+              <Skeleton class="h-4 w-2/3" />
+              <Skeleton class="h-4 w-1/2" />
+              <Skeleton class="h-4 w-3/4" />
+            </div>
+            <template v-else>
+              <div
+                v-if="changes.changelists?.warnings?.length"
+                role="status"
+                class="max-h-28 shrink-0 overflow-auto border-b px-3 py-2 text-xs text-amber-600 dark:text-amber-400"
+              >
+                {{ t("changelist.reviewRequired") }}
+                <div
+                  v-for="warning in changes.changelists.warnings"
+                  :key="warning"
+                  class="mt-1 break-words"
+                >
+                  {{ warning }}
+                </div>
+              </div>
+              <ChangesTree ref="changeTree" @open-diff="openDiff" @open-file="openFile" @context="onContext" />
+            </template>
           </div>
-        </div>
-        <ChangesTree ref="changeTree" @open-diff="openDiff" @open-file="openFile" @context="onContext" />
-      </template>
-      <CommitMessageEditor v-if="showMessageEditor" />
-      <div v-else class="border-t px-2 py-1 text-[11px] text-muted-foreground">
+        </Pane>
+        <Pane :size="showMessageEditor ? commitMessageSize : 0" :min-size="showMessageEditor ? 22 : 0"
+          :max-size="showMessageEditor ? 67 : 0" :aria-hidden="!showMessageEditor || undefined">
+          <CommitMessageEditor v-if="showMessageEditor" />
+        </Pane>
+      </Splitpanes>
+      <div v-if="!showMessageEditor" class="shrink-0 px-2 py-1 text-[11px] text-muted-foreground">
         {{ t("commitTw.controlsHidden") }}
       </div>
     </template>
@@ -974,3 +991,15 @@ async function runCtx(action: string) {
     </ContextMenuSurface>
   </div>
 </template>
+
+<style scoped>
+.commit-panes { overflow: hidden; }
+.commit-panes > :deep(.splitpanes__pane) { min-width: 0; overflow: hidden; }
+.commit-panes > :deep(.splitpanes__splitter) {
+  height: 5px;
+  border: 0;
+  background: rgb(var(--hover-surface));
+}
+.commit-panes > :deep(.splitpanes__splitter:hover) { background: rgb(var(--workbench-accent) / 0.45); }
+.commit-panes.without-message > :deep(.splitpanes__splitter) { display: none; }
+</style>

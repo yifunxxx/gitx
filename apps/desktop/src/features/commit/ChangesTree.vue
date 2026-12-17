@@ -641,7 +641,7 @@ function labelFor(row: FileRow) {
           :data-current="row.key === current?.key"
           :data-path="filePath(row)"
           :data-section="row.section"
-          class="mx-0.5 flex h-[22px] min-w-0 cursor-pointer items-center gap-1 rounded pr-2"
+          class="mx-1 flex h-[22px] min-w-0 cursor-pointer items-center gap-1 rounded-md pr-2"
           :class="
             isSelected(row)
               ? 'bg-selection text-selection-foreground'

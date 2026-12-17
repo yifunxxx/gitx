@@ -76,6 +76,8 @@ beforeEach(() => {
   wrapper = shallowMount(CommitToolWindow, {
     global: {
       stubs: {
+        Splitpanes: { template: "<div><slot /></div>" },
+        Pane: { template: "<div><slot /></div>" },
         Button: { template: "<button><slot /></button>" },
         Tip: { template: "<div><slot /></div>" },
         ContextMenuSurface: { template: "<div><slot /></div>" },

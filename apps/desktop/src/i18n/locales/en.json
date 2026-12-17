@@ -1092,6 +1092,9 @@
     "workspaceTab": "Workspace"
   },
   "commit": {
+    "includedFiles": "{count} file included | {count} files included",
+    "options": "Commit options",
+    "amendAndPush": "Amend and Push…",
     "succeeded": "Changes committed",
     "amended": "Commit amended",
     "indexLocked": "Could not acquire the Git index lock (index.lock). Wait for other Git operations to finish, then retry. If it persists, check repository permissions and the lock file.",

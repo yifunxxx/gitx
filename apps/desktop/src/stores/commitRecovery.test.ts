@@ -45,8 +45,9 @@ it("retains successful commit identity and shows a persistent recovery warning",
   store.message = "merge";
   expect(await store.commit()).toEqual(result);
   expect(mocks.toast).toHaveBeenCalledExactlyOnceWith({
-    title: "Committed",
-    description: result.warning,
+    title: "Changes committed",
+    description: `merged · 1234567\n${result.warning}`,
+    tone: "warning",
     persistent: true,
   });
   expect(store.message).toBe("");
@@ -63,7 +64,7 @@ it("does not report a committed operation as failed when status refresh fails", 
   store.message = "merge";
   expect(await store.commit()).toEqual(result);
   expect(mocks.toast).toHaveBeenCalledOnce();
-  expect(mocks.toast.mock.calls[0][0].title).toBe("Committed");
+  expect(mocks.toast.mock.calls[0][0].title).toBe("Changes committed");
 });
 
 it("keeps the draft on a failed commit without starting recovery refresh", async () => {

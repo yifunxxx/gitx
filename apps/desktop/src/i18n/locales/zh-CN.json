@@ -1092,6 +1092,9 @@
     "workspaceTab": "工作区"
   },
   "commit": {
+    "includedFiles": "已包含 {count} 个文件",
+    "options": "提交选项",
+    "amendAndPush": "修订并推送…",
     "succeeded": "已提交更改",
     "amended": "已修订提交",
     "indexLocked": "无法取得 Git 索引锁（index.lock）。请等待其他 Git 操作结束后重试；若仍失败，请检查仓库权限和锁文件状态。",
