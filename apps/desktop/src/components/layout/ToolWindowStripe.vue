@@ -8,7 +8,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import {
   Archive, ArrowDownToLine, Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal,
-  GitFork, Layers, List, Terminal,
+  GitFork, Layers, ScrollText, Terminal,
 } from "@lucide/vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { markContextHandled } from "@/lib/contextMenu";
@@ -62,7 +62,7 @@ const count = computed(() => changes.changed.length + changes.unversioned.length
 const settings = useSettingsStore();
 const icons = {
   file: Folder, commit: GitCommitHorizontal, git: GitBranch, updateInfo: ArrowDownToLine,
-  stashesShelves: Layers, stash: Archive, shelf: Layers, worktrees: GitFork, console: List, terminal: Terminal,
+  stashesShelves: Layers, stash: Archive, shelf: Layers, worktrees: GitFork, console: ScrollText, terminal: Terminal,
 };
 const tools = computed(() => (Object.keys(icons) as ToolWindowId[]).filter((id) => {
   if (id === layout.activeVcsTool && layout.bottomOpen) return true;
