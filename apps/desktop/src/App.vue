@@ -379,45 +379,34 @@ onUnmounted(() => {
 .workbench-island > :is(.bg-sidebar, .bg-dbx-content) {
   background: rgb(var(--dbx-content));
 }
-.workbench-islands .workspace-panels > .splitpanes__pane,
-.workbench-islands .editor-panels > .splitpanes__pane {
-  background: transparent;
-}
-.workbench-islands .workspace-panels > .splitpanes__splitter,
-.workbench-islands .editor-panels > .splitpanes__splitter {
-  background: transparent;
-  border: 0 !important;
+/* Top-level islands have an empty resize gutter; nested panes have one
+   hairline, not Splitpanes' default light background and double grips. */
+.workbench-frame .splitpanes > .splitpanes__splitter {
+  --divider-color: rgb(var(--border));
   flex: 0 0 var(--workbench-gap);
+  position: relative;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-image: linear-gradient(var(--divider-color), var(--divider-color));
 }
-.workbench-islands :is(.workspace-panels, .editor-panels) > .splitpanes__splitter:not(:hover)::before,
-.workbench-islands :is(.workspace-panels, .editor-panels) > .splitpanes__splitter:not(:hover)::after {
-  background: transparent;
+.workbench-frame .splitpanes--vertical > .splitpanes__splitter {
+  background-size: 1px 100%;
+}
+.workbench-frame .splitpanes--horizontal > .splitpanes__splitter {
+  background-size: 100% 1px;
+}
+.workbench-frame .splitpanes > .splitpanes__splitter:is(:hover, :active) {
+  --divider-color: rgb(var(--muted-foreground) / 0.6);
+}
+.workbench-frame :is(.workspace-panels, .editor-panels) > .splitpanes__splitter {
+  background-image: none;
+}
+.workbench-frame .splitpanes > .splitpanes__splitter:focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: -2px;
 }
 .editor-panels > .splitpanes__pane {
   transition: none;
-}
-/* Override splitpanes default-theme hard-coded #f2f2f2 / #fff so dark mode
-   does not leave light "islands" in Log / nested panes (GIT-37). */
-.default-theme.splitpanes .splitpanes__pane {
-  background-color: rgb(var(--background));
-}
-.default-theme.splitpanes .splitpanes__splitter {
-  background-color: rgb(var(--border));
-  border-color: rgb(var(--border)) !important;
-}
-.default-theme.splitpanes .splitpanes__splitter:hover {
-  background-color: rgb(var(--ring));
-}
-.default-theme.splitpanes .splitpanes__splitter:before,
-.default-theme.splitpanes .splitpanes__splitter:after,
-.default-theme .splitpanes .splitpanes__splitter:before,
-.default-theme .splitpanes .splitpanes__splitter:after {
-  background-color: rgb(var(--muted-foreground) / 0.35);
-}
-.default-theme.splitpanes .splitpanes__splitter:hover:before,
-.default-theme.splitpanes .splitpanes__splitter:hover:after,
-.default-theme .splitpanes .splitpanes__splitter:hover:before,
-.default-theme .splitpanes .splitpanes__splitter:hover:after {
-  background-color: rgb(var(--muted-foreground) / 0.55);
 }
 </style>

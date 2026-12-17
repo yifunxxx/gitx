@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
-import { ChevronDown, History, Search, Settings } from "@lucide/vue";
+import { ChevronDown, Upload, History, Search, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useChangesStore } from "@/stores/changesStore";
 import { useCommitStore } from "@/stores/commitStore";
@@ -51,6 +51,10 @@ const commitsAll = computed(
     !changes.staged.length &&
     !!changes.unstaged.length,
 );
+const submitLabel = computed(() => t(commit.amend
+  ? "commit.amendCommitAction" : commitsAll.value ? "commit.commitAll" : "actions.commit"));
+const pushLabel = computed(() => t(commit.amend
+  ? "commit.amendAndPush" : commitsAll.value ? "commit.commitAllAndPush" : "actions.commitAndPush"));
 const includedFiles = computed(() => {
   const paths = changes.stagingMode
     ? (commitsAll.value ? changes.unstaged : changes.staged).map((file) => file.path)
@@ -315,39 +319,35 @@ async function submit(push = false) {
         }
       "
     />
-    <div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-2">
+    <div class="commit-actions flex min-w-0 shrink-0 items-center gap-1.5 px-2 py-2" data-commit-actions>
       <button
         type="button"
-        class="inline-flex h-7 min-w-[72px] items-center justify-center rounded bg-[#2f64ce] px-3 text-xs font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
+        class="inline-flex min-h-7 min-w-min items-center justify-center rounded bg-[#2f64ce] px-2 py-0.5 text-center text-xs font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
         :disabled="submitDisabled"
+        :title="submitLabel"
         @click="submit()"
       >
-        {{
-          commit.amend
-            ? t("commit.amendCommitAction")
-            : t(commitsAll ? "commit.commitAll" : "actions.commit")
-        }}
+        {{ submitLabel }}
       </button>
       <Button
         size="sm"
         variant="outline"
-        class="min-h-7 border-border bg-background transition-colors hover:bg-accent"
+        class="commit-push h-auto min-h-7 min-w-0 border-border bg-background px-2 py-0.5 text-xs transition-colors hover:bg-accent"
         data-commit-push
         :disabled="submitDisabled"
+        :aria-label="pushLabel"
+        :title="pushLabel"
         @click="submit(true)"
       >
-        {{
-          commit.amend
-            ? t("commit.amendAndPush")
-            : t(commitsAll ? "commit.commitAllAndPush" : "actions.commitAndPush")
-        }}
+        <Upload class="commit-push-icon size-4" aria-hidden="true" />
+        <span class="commit-push-label whitespace-normal leading-tight">{{ pushLabel }}</span>
       </Button>
       <PopoverRoot v-model:open="optionsOpen">
         <PopoverTrigger as-child>
           <Button
             size="icon"
             variant="ghost"
-            class="ml-auto size-7"
+            class="ml-auto size-7 shrink-0"
             :disabled="modeBusy"
             :aria-label="t('commit.options')"
             :title="t('commit.options')"
@@ -425,3 +425,26 @@ async function submit(push = false) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.commit-actions {
+  container-type: inline-size;
+}
+.commit-push-icon {
+  display: none;
+}
+/* Keep the primary action legible and the gear reachable in a very narrow dock. */
+@container (max-width: 174px) {
+  .commit-push {
+    width: 28px;
+    flex: none;
+    padding-inline: 0;
+  }
+  .commit-push-icon {
+    display: block;
+  }
+  .commit-push-label {
+    display: none;
+  }
+}
+</style>

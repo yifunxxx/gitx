@@ -1446,25 +1446,9 @@ async function runCtx(action: string) {
 .commit-panes {
   overflow: hidden;
 }
-.commit-preview-layout > :deep(.splitpanes__splitter) {
-  width: 5px;
-  border-left: 1px solid rgb(var(--border));
-  background: rgb(var(--sidebar));
-}
-.commit-preview-layout > :deep(.splitpanes__splitter:hover) {
-  background: rgb(var(--accent));
-}
 .commit-panes > :deep(.splitpanes__pane) {
   min-width: 0;
   overflow: hidden;
-}
-.commit-panes > :deep(.splitpanes__splitter) {
-  height: 5px;
-  border: 0;
-  background: rgb(var(--hover-surface));
-}
-.commit-panes > :deep(.splitpanes__splitter:hover) {
-  background: rgb(var(--workbench-accent) / 0.45);
 }
 .commit-panes.without-message > :deep(.splitpanes__splitter) {
   display: none;
