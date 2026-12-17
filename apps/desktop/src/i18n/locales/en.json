@@ -1246,6 +1246,8 @@
     "amendCommitAction": "Amend Commit",
     "fixupOk": "Fixed up into selected commit",
     "fixupFail": "Fixup failed",
+    "amendFilesLoading": "Loading amended commit files…",
+    "amendFilesFailed": "Could not load amended commit files",
     "amendLoading": "Loading the latest commit message…",
     "amendLoadFailed": "Could not load the latest commit message. Retry or uncheck Amend.",
     "amendRetry": "Retry",

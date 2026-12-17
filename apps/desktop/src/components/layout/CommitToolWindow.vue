@@ -31,6 +31,7 @@ import CommitDiffPreview from "@/features/commit/CommitDiffPreview.vue";
 import { useDiffStore } from "@/stores/diffStore";
 import { relativeToRoot } from "@/lib/projectFilePath";
 import ChangesTree from "@/features/commit/ChangesTree.vue";
+import { useAmendTree } from "@/features/commit/useAmendTree";
 import CommitMessageEditor from "@/features/commit/CommitMessageEditor.vue";
 import RepoStateBanner from "@/features/merge/RepoStateBanner.vue";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -122,6 +123,14 @@ watch(
 
 const changeTree = ref<InstanceType<typeof ChangesTree> | null>(null);
 const showDiffPreview = ref(false);
+const amendTree = useAmendTree();
+function openAmendDiff(path: string) {
+  const target = amendTree.value;
+  if (target?.state !== "ready") return;
+  const file = target.files.find(file => file.path === path);
+  if (!file) return;
+  void diffs.openRevDiff(path, target.parent, target.sha, file.origPath ?? undefined);
+}
 const openedChangePath = computed(() => {
   const repoPath = workspace.repoPath;
   if (!repoPath) return null;
@@ -1225,6 +1234,8 @@ async function runCtx(action: string) {
                         <ChangesTree
                           ref="changeTree"
                           :preview-diff="showDiffPreview"
+                          :amend-tree="amendTree"
+                          @open-amend-diff="openAmendDiff"
                           @open-diff="activateChange"
                           @follow-preview="followCommitPreview"
                           @open-file="openFile"

@@ -350,3 +350,29 @@ it("places unversioned files in Unstaged by default without treating them as tra
   expect(localStorage.getItem("gitx.commit.showUnversionedSeparately.staging")).toBe("true");
   expect(localStorage.getItem("gitx.commit.showUnversionedSeparately")).toBeNull();
 });
+
+it("previews Amend history in the same tree without selecting or checking the live file of the same name", async () => {
+  const { wrapper, store } = fixture(["src/a.ts", "z.txt"]);
+  store.selectedPaths = ["z.txt"];
+  store.selectedSection = "changelist:default";
+  store.checkedPaths = ["z.txt"];
+  const historic = { ...change("src/a.ts", "renamed"), origPath: "src/old.ts" };
+  await wrapper.setProps({ amendTree: { state: "ready", subject: "Original commit",
+    sha: "1234567890ab", parent: "abc", files: [historic] } });
+  const header = wrapper.get('[data-section="amend"][aria-level="1"]');
+  expect(header.text()).toContain("Original commit");
+  expect(header.text()).toContain("12345678");
+  const historical = wrapper.get('[data-path="src/a.ts"][data-section="amend"]');
+  expect(historical.find("input").exists()).toBe(false);
+  expect(historical.attributes("aria-label")).toBe("old.ts → a.ts");
+  await historical.trigger("click");
+  await wrapper.get('[role="tree"]').trigger("keydown", { key: " " });
+  await wrapper.get('[role="tree"]').trigger("keydown", { key: "Enter" });
+  expect(store.selectedPaths).toEqual(["z.txt"]);
+  expect(store.checkedPaths).toEqual(["z.txt"]);
+  expect(wrapper.emitted("openAmendDiff")).toEqual([["src/a.ts"]]);
+  expect(wrapper.emitted("openDiff")).toBeUndefined();
+  expect(wrapper.emitted("followPreview")).toBeUndefined();
+  await wrapper.setProps({ amendTree: null });
+  expect(wrapper.find('[data-section="amend"]').exists()).toBe(false);
+});

@@ -1246,6 +1246,8 @@
     "amendCommitAction": "Amend Commit",
     "fixupOk": "已 Fixup 到所选提交",
     "fixupFail": "Fixup 失败",
+    "amendFilesLoading": "正在加载修订目标的文件…",
+    "amendFilesFailed": "无法加载修订目标的文件",
     "amendLoading": "正在加载最近一次提交说明…",
     "amendLoadFailed": "加载最近一次提交说明失败，请重试或取消勾选 Amend。",
     "amendRetry": "重试",
