@@ -50,6 +50,9 @@ export const diffTheme = EditorView.theme({
   ".cm-diff-delete": {
     backgroundColor: "rgb(var(--diff-delete-bg) / 0.9)",
   },
+  ".cm-diff-replace": {
+    backgroundColor: "rgb(var(--diff-modify-bg) / 0.48)",
+  },
   ".cm-diff-word-insert": {
     backgroundColor: "rgb(var(--diff-word-insert) / 1)",
     borderRadius: "2px",

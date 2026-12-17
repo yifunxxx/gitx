@@ -14,10 +14,10 @@
   --diff-insert-strong: 22 163 74;
   --diff-delete-bg: 254 202 202;
   --diff-delete-strong: 220 38 38;
-  --diff-modify-bg: 191 219 254;
+  --diff-modify-bg: 194 216 242;
   --diff-conflict-bg: 254 243 199;
-  --diff-word-insert: 74 222 128;
-  --diff-word-delete: 248 113 113;
+  --diff-word-insert: 151 218 164;
+  --diff-word-delete: 247 167 167;
 
   --gutter-added: 21 128 61;
   --gutter-modified: 37 99 235;
@@ -78,9 +78,9 @@
 
   --diff-insert-bg: 20 83 45;
   --diff-delete-bg: 127 29 29;
-  --diff-modify-bg: 30 58 138;
+  --diff-modify-bg: 56 85 112;
   --diff-conflict-bg: 113 63 18;
-  --diff-word-insert: 22 101 52;
-  --diff-word-delete: 153 27 27;
+  --diff-word-insert: 48 110 67;
+  --diff-word-delete: 128 59 64;
   --ref-head: 208 208 214;
 }

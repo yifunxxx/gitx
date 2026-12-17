@@ -15,7 +15,7 @@ import { editorChrome } from "@/features/editor/editorChrome";
 import { lightweightEditorHighlights } from "@/features/editor/lightweightHighlight";
 import { useI18n } from "vue-i18n";
 const { t } = useI18n();
-import { computeSideInlineRanges, computeUnifiedInlineRanges, type CharRange } from "./inlineDiff";
+import { computeSideInlineRanges, computeUnifiedInlineRanges, replacementLines, type CharRange } from "./inlineDiff";
 import { countHunkLines } from "./collapsedDiff";
 import { contentFingerprint } from "./diffPaint";
 import type { DiffPaneScroll, DiffPaneSnapshot, DiffPaneViewState } from "./diffViewState";
@@ -77,6 +77,7 @@ function hunkExtensions(state: EditorState) {
 
 const insertLine = Decoration.line({ class: "cm-diff-insert" });
 const deleteLine = Decoration.line({ class: "cm-diff-delete" });
+const modifyLine = Decoration.line({ class: "cm-diff-replace" });
 const insertMark = Decoration.mark({ class: "cm-diff-word-insert" });
 const deleteMark = Decoration.mark({ class: "cm-diff-word-delete" });
 
@@ -150,12 +151,13 @@ function buildDecorations(
   const items: Item[] = [];
   const doInline = shouldInline(hunks, doc);
 
+  const replaced = props.changedLines ? new Set<number>() : replacementLines(hunks, unified ? "unified" : side === "left" ? "left" : "right");
   if (unified) {
     let pos = 0;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i] ?? "";
-      if (line.startsWith("+")) items.push({ from: pos, to: pos, deco: insertLine });
-      else if (line.startsWith("-")) items.push({ from: pos, to: pos, deco: deleteLine });
+      if (line.startsWith("+")) items.push({ from: pos, to: pos, deco: replaced.has(i + 1) ? modifyLine : insertLine });
+      else if (line.startsWith("-")) items.push({ from: pos, to: pos, deco: replaced.has(i + 1) ? modifyLine : deleteLine });
       pos += line.length + 1;
     }
     if (doInline) {
@@ -179,7 +181,7 @@ function buildDecorations(
     const wordMark = kind === "delete" ? deleteMark : insertMark;
     let pos = 0;
     for (let i = 0; i < lines.length; i++) {
-      if (changed.has(i + 1)) items.push({ from: pos, to: pos, deco: lineMark });
+      if (changed.has(i + 1)) items.push({ from: pos, to: pos, deco: replaced.has(i + 1) ? modifyLine : lineMark });
       pos += (lines[i]?.length ?? 0) + 1;
     }
     if (doInline && !props.changedLines) {

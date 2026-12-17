@@ -42,3 +42,17 @@ describe("computeSideInlineRanges", () => {
     expect(right.get(1)?.length).toBeGreaterThan(0);
   });
 });
+
+it("keeps separated adds and deletes as line-only changes", () => {
+  const h = { index: 0, header: "", oldStart: 1, newStart: 1, oldLines: 2, newLines: 2, lines: ["-old", " context", "+new"] };
+  expect(computeSideInlineRanges([h])).toEqual({ left: new Map(), right: new Map() });
+});
+
+it("retains matching text across a line split and highlights disjoint character edits", () => {
+  const h = { index: 0, header: "", oldStart: 1, newStart: 1, oldLines: 1, newLines: 2, lines: ["-one X middle Y", "+one x", "+middle y"] };
+  const { left, right } = computeSideInlineRanges([h]);
+  expect(left.get(1)).toEqual([{from: 4, to: 6}, {from: 13, to: 14}]);
+  expect(right.get(1)).toEqual([{from: 4, to: 5}]);
+  expect(right.get(2)).toEqual([{from: 7, to: 8}]);
+  expect(charRanges("A😀B", "A🙂B")).toEqual({left:[{from:1,to:3}], right:[{from:1,to:3}]});
+});
