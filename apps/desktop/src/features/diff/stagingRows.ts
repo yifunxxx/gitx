@@ -3,6 +3,7 @@ import { normalizeEolForDisplay } from "./diffPaint";
 import { computeSideInlineRanges, type CharRange } from "./inlineDiff";
 
 export type StagingCell = { number: number; text: string; removed: boolean; added: boolean; marks: CharRange[] };
+export type StagingAnchor = { row: number; block: number; pair: "head" | "local" };
 export type StagingRow = [StagingCell | null, StagingCell | null, StagingCell | null];
 
 function fileLines(text: string | null) {
@@ -18,7 +19,9 @@ function alignOuter(hunks: DiffHunk[], centerCount: number, outerCount: number, 
   const gaps = new Map<number, number[]>();
   const outerChanges = new Set<number>();
   const centerChanges = new Set<number>();
-  let center = 1, outer = 1;
+  const outerBlocks = new Map<number, number>();
+  const centerBlocks = new Map<number, number>();
+  let center = 1, outer = 1, block = 0;
   const gap = (numbers: number[]) => {
     if (numbers.length) gaps.set(center, [...(gaps.get(center) ?? []), ...numbers]);
   };
@@ -35,6 +38,10 @@ function alignOuter(hunks: DiffHunk[], centerCount: number, outerCount: number, 
     outer = Math.max(outer, o);
     let changedCenter: number[] = [], changedOuter: number[] = [];
     const flush = () => {
+      if (!changedCenter.length && !changedOuter.length) return;
+      for (const line of changedCenter) centerBlocks.set(line, block);
+      for (const line of changedOuter) outerBlocks.set(line, block);
+      block++;
       const common = Math.min(changedCenter.length, changedOuter.length);
       for (let i = 0; i < common; i++) matched.set(changedCenter[i]!, changedOuter[i]!);
       gap(changedOuter.slice(common));
@@ -51,10 +58,10 @@ function alignOuter(hunks: DiffHunk[], centerCount: number, outerCount: number, 
   }
   while (center <= centerCount && outer <= outerCount) equal();
   if (outer <= outerCount) gap(Array.from({ length: outerCount - outer + 1 }, (_, i) => outer + i));
-  return { matched, gaps, outerChanges, centerChanges };
+  return { matched, gaps, outerChanges, centerChanges, outerBlocks, centerBlocks };
 }
 
-export function stagingRows({ headToIndex, indexToLocal }: StagingDiffResult): StagingRow[] {
+export function stagingModel({ headToIndex, indexToLocal }: StagingDiffResult) {
   const head = fileLines(headToIndex.leftText);
   const index = fileLines(headToIndex.rightText);
   const local = fileLines(indexToLocal.rightText);
@@ -73,7 +80,22 @@ export function stagingRows({ headToIndex, indexToLocal }: StagingDiffResult): S
     if (n <= index.length) rows.push([oldCell(a.matched.get(n)), cell(index, n, b.centerChanges.has(n), a.centerChanges.has(n),
       [...(first.right.get(n) ?? []), ...(second.left.get(n) ?? [])]), newCell(b.matched.get(n))]);
   }
-  return rows;
+  const anchors: StagingAnchor[] = [];
+  const seenHead = new Set<number>(), seenLocal = new Set<number>();
+  function add(row: number, block: number | undefined, pair: StagingAnchor["pair"], seen: Set<number>) {
+    if (block === undefined || seen.has(block)) return;
+    seen.add(block);
+    anchors.push({ row, block, pair });
+  }
+  rows.forEach(([left, middle, right], row) => {
+    add(row, (left && a.outerBlocks.get(left.number)) ?? (middle ? a.centerBlocks.get(middle.number) : undefined), "head", seenHead);
+    add(row, (right && b.outerBlocks.get(right.number)) ?? (middle ? b.centerBlocks.get(middle.number) : undefined), "local", seenLocal);
+  });
+  return { rows, anchors };
+}
+
+export function stagingRows(result: StagingDiffResult): StagingRow[] {
+  return stagingModel(result).rows;
 }
 
 export function stagingLineParts(cell: StagingCell) {

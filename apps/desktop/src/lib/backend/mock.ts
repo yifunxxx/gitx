@@ -995,6 +995,9 @@ export const mockBackend: Backend = {
   async revertHunks() {
     throw new Error("Block operations require the desktop application");
   },
+  async stagingBlock() {
+    throw new Error("Block operations require the desktop application");
+  },
   async stagingDiff(req) {
     const base = await this.diffFile({ repoId: "mock", path: req.path, filePath: req.filePath, left: "head", right: "index" });
     return { headToIndex: { ...base, leftText: "print('HEAD')\n", rightText: "print('Staged')\n", hunks: [] },

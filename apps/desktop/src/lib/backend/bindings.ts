@@ -180,6 +180,9 @@ export const commands = {
   async unstageHunks(req: HunksReq): Promise<null> {
     return await TAURI_INVOKE("unstage_hunks", { req });
   },
+  async stagingBlock(req: StagingBlockReq): Promise<null> {
+    return await TAURI_INVOKE("staging_block", { req });
+  },
   async stagingDiff(req: StagingDiffReq): Promise<StagingDiffResult> {
     return await TAURI_INVOKE("staging_diff", { req });
   },
@@ -2078,3 +2081,6 @@ function __makeEvents__<T extends Record<string, any>>(mappings: Record<keyof T,
 
 export type StagingDiffReq = { path: string; filePath: string; headPath: string | null; indexPath: string | null };
 export type StagingDiffResult = { headToIndex: DiffFileResult; indexToLocal: DiffFileResult };
+
+export type StagingBlockAction = "stage" | "unstage" | "revert";
+export type StagingBlockReq = { path: string; filePath: string; block: number; action: StagingBlockAction; leftText: string; rightText: string; };

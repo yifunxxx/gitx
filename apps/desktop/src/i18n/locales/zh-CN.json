@@ -750,6 +750,7 @@
     "stagingCount": "{count} 行有差异",
     "stagingPrevious": "上一处差异",
     "stagingNext": "下一处差异",
+    "stagingDraft": "请先保存或放弃暂存编辑器中的草稿，再移动差异块。",
     "stagingRefresh": "刷新三方差异",
     "stagingBinary": "无法按文本比较二进制内容。",
     "noDifferences": "无差异",

@@ -50,6 +50,7 @@ import type {
   CompareRange,
   CompareReq,
   DiffFileAtReq,
+  StagingBlockReq,
   StagingDiffReq,
   StagingDiffResult,
   DiffFileReq,
@@ -254,6 +255,7 @@ export type Backend = {
   stageHunks(req: HunksReq): Promise<null>;
   unstageHunks(req: HunksReq): Promise<null>;
   revertHunks(req: HunksReq): Promise<null>;
+  stagingBlock(req: StagingBlockReq): Promise<null>;
   stagingDiff(req: StagingDiffReq): Promise<StagingDiffResult>;
   diffFile(req: DiffFileReq): Promise<DiffFileResult>;
   diffFileAt(req: DiffFileAtReq): Promise<DiffFileResult>;
@@ -443,6 +445,7 @@ export const tauriBackend: Backend = {
   stageHunks: (req) => commands.stageHunks(req),
   unstageHunks: (req) => commands.unstageHunks(req),
   revertHunks: (req) => commands.revertHunks(req),
+  stagingBlock: (req) => commands.stagingBlock(req),
   stagingDiff: (req) => commands.stagingDiff(req),
   diffFile: (req) => commands.diffFile(req),
   diffFileAt: (req) => commands.diffFileAt(req),

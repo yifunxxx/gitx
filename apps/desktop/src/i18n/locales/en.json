@@ -750,6 +750,7 @@
     "stagingCount": "{count} difference rows",
     "stagingPrevious": "Previous Difference",
     "stagingNext": "Next Difference",
+    "stagingDraft": "Save or discard the open staged editor draft before transferring a block.",
     "stagingRefresh": "Refresh Three-Side Diff",
     "stagingBinary": "Binary content cannot be compared as text.",
     "noDifferences": "No differences",

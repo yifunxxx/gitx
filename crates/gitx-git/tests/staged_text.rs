@@ -25,6 +25,18 @@ async fn saving_staged_text_preserves_mode_worktree_other_entries_and_existing_f
     git(cwd, &["config", "core.autocrlf", "false"]);
     fs::write(cwd.join("a file, with space.txt"), b"index\r\ntext\n").unwrap();
     fs::write(cwd.join("other.txt"), "keep staged\n").unwrap();
+    // Keep the unrelated entry out of Git's same-second racy-stat validation.
+    // This test checks filters on the saved blob, not Git's index maintenance.
+    fs::OpenOptions::new()
+        .write(true)
+        .open(cwd.join("other.txt"))
+        .unwrap()
+        .set_times(
+            fs::FileTimes::new().set_modified(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000),
+            ),
+        )
+        .unwrap();
     let path = "a file, with space.txt";
     git(cwd, &["add", "--", path, "other.txt"]);
     git(cwd, &["update-index", "--chmod=+x", "--", path]);

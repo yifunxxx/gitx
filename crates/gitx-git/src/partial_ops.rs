@@ -11,12 +11,14 @@ use tokio_util::sync::CancellationToken;
 pub(crate) enum PartialSelection<'a> {
     Lines(&'a [u32]),
     Hunks(&'a [u32], Option<&'a [DiffHunk]>),
+    StagingBlock(u32, &'a str, &'a str),
 }
 
 impl PartialSelection<'_> {
     pub(crate) fn is_empty(&self) -> bool {
         match self {
             Self::Lines(items) | Self::Hunks(items, _) => items.is_empty(),
+            Self::StagingBlock(..) => false,
         }
     }
 
@@ -30,6 +32,7 @@ impl PartialSelection<'_> {
         }
         let (items, valid) = match self {
             Self::Hunks(items, _) => (*items, hunks.iter().map(|hunk| hunk.index).collect()),
+            Self::StagingBlock(..) => return Ok(()),
             Self::Lines(items) => {
                 let mut valid = HashSet::new();
                 for hunk in hunks {
@@ -101,6 +104,21 @@ pub(crate) fn partial_is_link(metadata: &std::fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
+}
+
+fn checked_staging_transfer(
+    pair: (&str, &str),
+    displayed: (&str, &str),
+    block: u32,
+    reverse: bool,
+) -> Result<String, AppError> {
+    if pair != displayed {
+        return Err(partial_error(
+            "diff changed since preview; refresh and review the block before retrying",
+        ));
+    }
+    gitx_diff::transfer_change_block(pair.0, pair.1, block, reverse)
+        .ok_or_else(|| partial_error("select an existing difference block"))
 }
 
 fn recheck_partial_worktree(full: &Path, existed: bool, bytes: &[u8]) -> Result<(), AppError> {
@@ -210,6 +228,72 @@ impl GitRunner {
         .await
     }
 
+    pub async fn apply_staging_block(
+        &self,
+        cwd: &Path,
+        path: &str,
+        action: gitx_core::StagingBlockAction,
+        block: u32,
+        displayed: (&str, &str),
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        use gitx_core::StagingBlockAction::*;
+        self.validate_partial_commit_backend(cwd)?;
+        validate_partial_path(path)?;
+        // Keep the index stable through source validation and publication.
+        let (index_path, _lock) = self.lock_staged_index(cwd, cancel).await?;
+        if action == Revert {
+            return self
+                .revert_selection(
+                    cwd,
+                    path,
+                    PartialSelection::StagingBlock(block, displayed.0, displayed.1),
+                    false,
+                    cancel,
+                )
+                .await;
+        }
+        let (index, version) = self.staged_text(cwd, path, cancel).await?;
+        let (source, reverse) = match action {
+            Stage => {
+                let mut full = cwd.to_path_buf();
+                for component in Path::new(path).components() {
+                    full.push(component);
+                    let metadata = std::fs::symlink_metadata(&full).map_err(|error| {
+                        AppError::new(ErrorCode::FsError, format!("read file metadata: {error}"))
+                    })?;
+                    if partial_is_link(&metadata) {
+                        return Err(partial_error("symlinks require whole-file operations"));
+                    }
+                }
+                if !std::fs::metadata(&full).is_ok_and(|meta| meta.is_file()) {
+                    return Err(partial_error("partial changes require a regular file"));
+                }
+                let data = std::fs::read(full).map_err(|error| {
+                    AppError::new(ErrorCode::FsError, format!("read worktree file: {error}"))
+                })?;
+                (decode_partial_text(data)?, false)
+            }
+            Unstage => (
+                self.partial_head_blob(cwd, path, cancel)
+                    .await?
+                    .ok_or_else(|| partial_error("This file does not exist in HEAD."))?
+                    .text,
+                true,
+            ),
+            Revert => unreachable!(),
+        };
+        let pair = if reverse {
+            (source.as_str(), index.as_str())
+        } else {
+            (index.as_str(), source.as_str())
+        };
+        let content = checked_staging_transfer(pair, displayed, block, reverse)?;
+        self.write_locked_staged_text(cwd, path, &index_path, &version, &content, cancel)
+            .await?;
+        Ok(())
+    }
+
     async fn revert_selection(
         &self,
         cwd: &Path,
@@ -306,6 +390,14 @@ impl GitRunner {
             }
             PartialSelection::Hunks(hunks, _) => {
                 gitx_diff::apply_unstage_hunks_to_index(base_text, &work_text, hunks)
+            }
+            PartialSelection::StagingBlock(block, old, new) => {
+                if base.is_none() || metadata.is_none() {
+                    return Err(partial_error(
+                        "Review the staged and local versions before rolling back.",
+                    ));
+                }
+                checked_staging_transfer((base_text, &work_text), (old, new), block, true)?
             }
         };
         if content == work_text {
@@ -475,6 +567,7 @@ impl GitRunner {
             PartialSelection::Hunks(hunks, _) => {
                 gitx_diff::apply_selected_hunks_to_base(index_text, &work_text, hunks)
             }
+            PartialSelection::StagingBlock(..) => unreachable!("only used for worktree restore"),
         };
         if content == index_text {
             return Err(AppError::new(
@@ -741,6 +834,7 @@ impl GitRunner {
             PartialSelection::Hunks(hunks, _) => {
                 gitx_diff::apply_unstage_hunks_to_index(head_text, index_text, hunks)
             }
+            PartialSelection::StagingBlock(..) => unreachable!("only used for worktree restore"),
         };
         if content == index_text {
             return Err(AppError::new(

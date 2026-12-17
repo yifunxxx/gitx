@@ -1,13 +1,28 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, RefreshCw } from "@lucide/vue";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RefreshCw } from "@lucide/vue";
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDiffStore } from "@/stores/diffStore";
-import { stagingLineParts, stagingRows } from "./stagingRows";
+import { stagingLineParts, stagingModel, type StagingAnchor } from "./stagingRows";
+import { getBackend } from "@/lib/backend";
+import type { StagingBlockAction } from "@/lib/backend/bindings";
+import { useChangesStore } from "@/stores/changesStore";
+import { useFileViewerStore } from "@/stores/fileViewerStore";
+import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
+import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { useLayoutStore } from "@/stores/layoutStore";
+import { confirmDialog } from "@/composables/useConfirm";
+import { formatErrorMessage } from "@/lib/errors";
 
 const props = defineProps<{ tabId: string }>();
 const { t } = useI18n();
 const store = useDiffStore();
+const changesStore = useChangesStore();
+const files = useFileViewerStore();
+const layout = useLayoutStore();
+const capture = useRepositoryAction();
+const busy = ref(false);
+const actionError = ref("");
 const tab = computed(() => store.tabs.find((item) => item.id === props.tabId));
 const result = computed(() => tab.value?.staging?.result);
 const unavailable = computed(() => {
@@ -17,13 +32,86 @@ const unavailable = computed(() => {
   if (value.headToIndex.tooLarge || value.indexToLocal.tooLarge) return t("diff.tooLarge");
   return "";
 });
-const rows = computed(() => result.value && !unavailable.value ? stagingRows(result.value) : []);
+const model = computed(() => result.value && !unavailable.value ? stagingModel(result.value) : null);
+const rows = computed(() => model.value?.rows ?? []);
+const actionLabels: Record<StagingBlockAction, string> = { stage: "diff.stageHunk", unstage: "diff.unstageHunk", revert: "diff.restoreBlock" };
+type Control = { action: StagingBlockAction; anchor: StagingAnchor; side: number };
+const byRow = computed(() => {
+  const value = result.value, source = tab.value;
+  const actionRows = new Map<number, Control[]>();
+  // Like OpenIDEA, transfers require an existing regular staged version. A
+  // renamed or absent side is still visible; it is not a write target here.
+  if (!value || !source?.staging || !changesStore.stagingMode || source.staging.headPath || source.staging.indexPath
+      || value.headToIndex.rightText === null) return actionRows;
+  const add = (anchor: StagingAnchor, action: StagingBlockAction, side: number) => {
+    const controls = actionRows.get(anchor.row) ?? [];
+    controls.push({ anchor, action, side });
+    actionRows.set(anchor.row, controls);
+  };
+  for (const anchor of model.value?.anchors ?? []) {
+    if (anchor.pair === "head" && value.headToIndex.leftText !== null) add(anchor, "unstage", 0);
+    if (anchor.pair === "local" && value.indexToLocal.rightText !== null) {
+      add(anchor, "revert", 1);
+      add(anchor, "stage", 2);
+    }
+  }
+  return actionRows;
+});
+const controlsDisabled = computed(() => busy.value || !!tab.value?.loading || !!tab.value?.error || !!actionError.value);
+async function refresh() {
+  if (busy.value) return;
+  actionError.value = "";
+  await store.reloadTab(props.tabId);
+}
+async function applyBlock(control: Control) {
+  const source = tab.value, displayed = result.value;
+  if (!source || !displayed || controlsDisabled.value) return;
+  const owner = capture();
+  const path = owner.path;
+  if (!path || !owner.current()) return;
+  const current = () => owner.current() && tab.value?.id === source.id && store.activeId === source.id && layout.activeEditorKind === "diff";
+  const pair = control.anchor.pair === "head" ? displayed.headToIndex : displayed.indexToLocal;
+  if (pair.leftText === null || pair.rightText === null) return;
+  const action = control.action;
+  busy.value = true;
+  let applied = false;
+  try {
+    if (action === "revert" && !await confirmDialog({ title: t("diff.revertHunk"),
+      message: t("diff.revertHunkConfirm", { path: source.path, block: control.anchor.block + 1 }),
+      destructive: true })) return;
+    if (!current()) return;
+    if (result.value !== displayed || tab.value?.loading) {
+      actionError.value = t("diff.hunkPreviewChanged");
+      return;
+    }
+    const editors = files.tabs.filter(item => item.source === "index" && item.path === source.path);
+    const lock = action === "revert" ? beginWorktreeRestore(path, [source.path]) : undefined;
+    try {
+      if (!lock && editors.some(item => item.dirty || item.saving || item.loading)) throw new Error(t("diff.stagingDraft"));
+      await getBackend().stagingBlock({ path, filePath: source.path, action, block: control.anchor.block,
+        leftText: pair.leftText, rightText: pair.rightText });
+      applied = true;
+      if (lock) await lock.refresh(source.path);
+      if (!owner.current()) return;
+      if (!lock) await Promise.all(editors.map(item => files.reloadStaged(item.id)));
+      await Promise.all([changesStore.refresh(true), store.reloadTab(source.id)]);
+      const error = changesStore.error || store.tabs.find(item => item.id === source.id)?.error;
+      if (error) throw new Error(error);
+    } finally {
+      lock?.release();
+    }
+  } catch (error) {
+    if (current()) actionError.value = `${t(applied ? "diff.hunkRefreshFailed" : "diff.hunkFailed")}: ${formatErrorMessage(error)}`;
+  } finally {
+    busy.value = false;
+  }
+}
 const labels = computed(() => ["HEAD", t("diff.stagingIndex"), t("diff.stagingLocal")]);
 const paths = computed(() => [tab.value?.staging?.headPath, tab.value?.staging?.indexPath, tab.value?.path]);
 const absent = computed(() => result.value && !unavailable.value ? [result.value.headToIndex.leftText,
   result.value.headToIndex.rightText, result.value.indexToLocal.rightText].map(text => text === null) : []);
 const changes = computed(() => rows.value.flatMap((row, i) => row.some(cell => cell?.added || cell?.removed) ? [i] : []));
-const changeBlocks = computed(() => changes.value.filter((index, i, all) => i === 0 || index > all[i - 1]! + 1));
+const changeBlocks = computed(() => [...new Set(model.value?.anchors.map(anchor => anchor.row))]);
 const selected = ref(-1);
 const viewport = ref<HTMLElement>();
 const scroll = ref(0);
@@ -60,7 +148,7 @@ function jump(direction: number) {
     <div class="flex min-h-8 shrink-0 items-center gap-1 border-b px-2">
       <button type="button" class="staging-button" :title="t('diff.stagingPrevious')" :aria-label="t('diff.stagingPrevious')" :disabled="!changeBlocks.length" @click="jump(-1)"><ArrowUp class="size-4" /></button>
       <button type="button" class="staging-button" :title="t('diff.stagingNext')" :aria-label="t('diff.stagingNext')" :disabled="!changeBlocks.length" @click="jump(1)"><ArrowDown class="size-4" /></button>
-      <button type="button" class="staging-button" :title="t('diff.stagingRefresh')" :aria-label="t('diff.stagingRefresh')" :disabled="tab.loading" @click="store.reloadTab(tabId)"><RefreshCw class="size-4" /></button>
+      <button type="button" class="staging-button" :title="t('diff.stagingRefresh')" :aria-label="t('diff.stagingRefresh')" :disabled="tab.loading || busy" @click="refresh"><RefreshCw class="size-4" /></button>
       <span class="truncate px-1 text-muted-foreground" role="status">{{ tab.loading ? t('diff.loading') : unavailable || (changes.length ? t('diff.stagingCount', { count: changes.length }) : t('diff.noDifferences')) }}</span>
     </div>
     <div class="staging-columns shrink-0 border-b bg-sidebar">
@@ -69,6 +157,7 @@ function jump(direction: number) {
         <div class="truncate text-muted-foreground" :title="paths[i] ?? tab.path">{{ absent[i] ? t('diff.stagingAbsent') : paths[i] ?? tab.path }}</div>
       </div>
     </div>
+    <p v-if="actionError" class="px-3 py-2 text-destructive" role="alert">{{ actionError }}</p>
     <p v-if="tab.error" class="px-3 py-2 text-destructive" role="alert">{{ tab.error }}</p>
     <div v-if="rows.length" ref="viewport" class="min-h-0 flex-1 overflow-auto" tabindex="0" @scroll="scroll = ($event.currentTarget as HTMLElement).scrollTop">
       <div :style="{ height: `${start * rowHeight}px` }" aria-hidden="true" />
@@ -76,6 +165,14 @@ function jump(direction: number) {
         <div v-for="(cell, i) in row" :key="i" class="staging-cell" :class="{ 'staging-added': cell?.added, 'staging-removed': cell?.removed, 'staging-gap': !cell }">
           <span class="staging-line" aria-hidden="true">{{ cell?.number }}</span>
           <code v-if="cell" :title="cell.text"><template v-for="(part, k) in stagingLineParts(cell)" :key="k"><mark v-if="part.marked">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></code>
+          <template v-for="control in byRow.get(start + j)" :key="control.action">
+            <button v-if="control.side === i" type="button" class="staging-transfer" :data-staging-action="control.action"
+              :title="t(actionLabels[control.action])" :aria-label="t(actionLabels[control.action])" :disabled="controlsDisabled"
+              @click="applyBlock(control)">
+              <ArrowLeft v-if="control.action === 'stage'" class="size-3.5" />
+              <ArrowRight v-else class="size-3.5" />
+            </button>
+          </template>
         </div>
       </div>
       <div :style="{ height: `${(rows.length - start - visible.length) * rowHeight}px` }" aria-hidden="true" />
@@ -101,4 +198,9 @@ function jump(direction: number) {
 .staging-button { padding: 3px; border-radius: 4px; }
 .staging-button:hover:not(:disabled) { background: rgb(var(--hover-surface)); }
 .staging-button:disabled { opacity: .45; }
+.staging-transfer { flex: 0 0 21px; display: grid; place-items: center; color: rgb(var(--gutter-modified)); border-radius: 3px; margin-inline-start: auto; }
+.staging-transfer[data-staging-action="stage"] { color: rgb(var(--gutter-added)); }
+.staging-transfer[data-staging-action="revert"] { color: rgb(var(--gutter-deleted)); }
+.staging-transfer:hover:not(:disabled), .staging-transfer:focus-visible { background: rgb(var(--hover-surface)); outline: 1px solid currentColor; outline-offset: -1px; }
+.staging-transfer:disabled { opacity: .45; }
 </style>

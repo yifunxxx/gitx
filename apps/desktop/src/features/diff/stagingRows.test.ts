@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { DiffFileResult, DiffHunk } from "@/lib/backend";
-import { stagingLineParts, stagingRows } from "./stagingRows";
+import { stagingLineParts, stagingModel, stagingRows } from "./stagingRows";
 
 function pair(leftText: string | null, rightText: string | null, hunk?: Omit<DiffHunk, "index" | "header">): DiffFileResult {
   return { path: "file.txt", leftLabel: "A", rightLabel: "B", leftText, rightText,
@@ -28,4 +28,25 @@ it("renders a missing index or HEAD without inventing rows for the missing versi
   expect(stagingRows({ headToIndex: pair(null, null), indexToLocal: pair(null, "one", inserted) })[0]?.map(cell => cell?.text ?? null)).toEqual([null, null, "one"]);
   expect(stagingRows({ headToIndex: pair("one", null, deleted), indexToLocal: pair(null, null) })[0]?.map(cell => cell?.text ?? null)).toEqual(["one", null, null]);
   expect(stagingRows({ headToIndex: pair(null, "one", inserted), indexToLocal: pair("one", "one") })[0]?.map(cell => cell?.text ?? null)).toEqual([null, "one", "one"]);
+});
+
+it("places separate block arrows inside one contextual hunk, including gap rows", () => {
+  const head = "first-head\nkeep\nsecond-head\n";
+  const index = "first-index\nkeep\nsecond-index\n";
+  const local = "first-index\nkeep\nadded\nsecond-index\n";
+  const model = stagingModel({
+    headToIndex: pair(head, index, {
+      oldStart: 1, newStart: 1, oldLines: 3, newLines: 3,
+      lines: ["-first-head", "+first-index", " keep", "-second-head", "+second-index"],
+    }),
+    indexToLocal: pair(index, local, {
+      oldStart: 1, newStart: 1, oldLines: 3, newLines: 4,
+      lines: [" first-index", " keep", "+added", " second-index"],
+    }),
+  });
+  expect(model.anchors).toEqual([
+    { row: 0, block: 0, pair: "head" },
+    { row: 2, block: 0, pair: "local" },
+    { row: 3, block: 1, pair: "head" },
+  ]);
 });

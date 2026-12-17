@@ -200,3 +200,37 @@ pub async fn staging_diff(
     .await
     .map_err(diff_join_error)
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StagingBlockReq {
+    pub path: String,
+    pub file_path: String,
+    pub block: u32,
+    pub action: gitx_core::StagingBlockAction,
+    pub left_text: String,
+    pub right_text: String,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn staging_block(
+    state: State<'_, AppState>,
+    req: StagingBlockReq,
+) -> Result<(), AppError> {
+    let git = state.git.read().await;
+    let cancel = CancellationToken::new();
+    let _permits = state
+        .scheduler
+        .acquire_repo_write(&git, &req.path, &cancel)
+        .await?;
+    git.apply_staging_block(
+        &PathBuf::from(&req.path),
+        &req.file_path,
+        req.action,
+        req.block,
+        (&req.left_text, &req.right_text),
+        &cancel,
+    )
+    .await
+}
