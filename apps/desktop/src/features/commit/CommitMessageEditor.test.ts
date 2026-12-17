@@ -301,3 +301,24 @@ it("opens the commit options and runs checks without creating a commit", async (
   expect(m.commit.runChecks).toHaveBeenCalledOnce();
   expect(m.commit.commit).not.toHaveBeenCalled();
 });
+
+it("keeps the actions outside the scrollable message body with full accessible labels", async () => {
+  m.commit.amendLoading = true;
+  await flushPromises();
+  const actions = wrapper.get("[data-commit-actions]");
+  const body = wrapper.get('[role="status"]').element.parentElement!;
+  expect(body.contains(wrapper.get("[data-commit-message-editor]").element)).toBe(true);
+  expect(body.contains(actions.element)).toBe(false);
+  const push = actions.get("[data-commit-push]");
+  expect(push.attributes("aria-label")).toBe("commit.amendAndPush");
+  expect(push.attributes("title")).toBe("commit.amendAndPush");
+
+  m.commit.amendLoading = false;
+  m.commit.amend = false;
+  m.commit.commitAllWhenNothingStaged = true;
+  m.changes.stagingMode = true;
+  m.changes.unstaged = [{ path: "tracked.txt" }];
+  await flushPromises();
+  expect(push.attributes("aria-label")).toBe("commit.commitAllAndPush");
+  expect(actions.text()).toContain("commit.commitAll");
+});

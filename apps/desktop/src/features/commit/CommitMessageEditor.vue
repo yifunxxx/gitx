@@ -293,36 +293,38 @@ async function submit(push = false) {
       >
       <CommitChangeSummary :files="includedFiles" />
     </div>
-    <div v-if="commit.amendLoading" role="status" class="px-2 py-1.5 text-xs text-muted-foreground">
-      {{ t("commit.amendLoading") }}
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div v-if="commit.amendLoading" role="status" class="shrink-0 px-2 py-1.5 text-xs text-muted-foreground">
+        {{ t("commit.amendLoading") }}
+      </div>
+      <div
+        v-else-if="commit.amendError"
+        role="alert"
+        class="flex shrink-0 items-center gap-2 px-2 py-1.5 text-xs"
+      >
+        <span class="min-w-0 break-words text-destructive">
+          {{ t("commit.amendLoadFailed") }} {{ commit.amendError }}
+        </span>
+        <Button size="sm" variant="outline" :disabled="modeBusy" @click="commit.setAmend(true)">
+          {{ t("commit.amendRetry") }}
+        </Button>
+      </div>
+      <CommitMessageField
+        ref="messageField"
+        v-model="commit.message"
+        :placeholder="t('commit.messagePlaceholder')"
+        :ariaLabel="t('commit.messagePlaceholder')"
+        @submit="
+          (push) => {
+            if (!submitDisabled) void submit(push);
+          }
+        "
+      />
     </div>
-    <div
-      v-else-if="commit.amendError"
-      role="alert"
-      class="flex items-center gap-2 px-2 py-1.5 text-xs"
-    >
-      <span class="min-w-0 break-words text-destructive">
-        {{ t("commit.amendLoadFailed") }} {{ commit.amendError }}
-      </span>
-      <Button size="sm" variant="outline" :disabled="modeBusy" @click="commit.setAmend(true)">
-        {{ t("commit.amendRetry") }}
-      </Button>
-    </div>
-    <CommitMessageField
-      ref="messageField"
-      v-model="commit.message"
-      :placeholder="t('commit.messagePlaceholder')"
-      :ariaLabel="t('commit.messagePlaceholder')"
-      @submit="
-        (push) => {
-          if (!submitDisabled) void submit(push);
-        }
-      "
-    />
     <div class="commit-actions flex min-w-0 shrink-0 items-center gap-1.5 px-2 py-2" data-commit-actions>
       <button
         type="button"
-        class="inline-flex min-h-7 min-w-min items-center justify-center rounded bg-[#2f64ce] px-2 py-0.5 text-center text-xs font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
+        class="inline-flex h-7 min-w-min items-center justify-center rounded bg-[#2f64ce] px-2 text-center text-xs leading-none font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
         :disabled="submitDisabled"
         :title="submitLabel"
         @click="submit()"
@@ -332,7 +334,8 @@ async function submit(push = false) {
       <Button
         size="sm"
         variant="outline"
-        class="commit-push h-auto min-h-7 min-w-0 border-border bg-background px-2 py-0.5 text-xs transition-colors hover:bg-accent"
+        class="commit-push h-7 min-w-0 border-border bg-background px-2 text-xs transition-colors hover:bg-accent"
+        :class="{ 'commit-push-extended': commit.amend || commitsAll }"
         data-commit-push
         :disabled="submitDisabled"
         :aria-label="pushLabel"
@@ -340,7 +343,7 @@ async function submit(push = false) {
         @click="submit(true)"
       >
         <Upload class="commit-push-icon size-4" aria-hidden="true" />
-        <span class="commit-push-label whitespace-normal leading-tight">{{ pushLabel }}</span>
+        <span class="commit-push-label min-w-0 truncate">{{ pushLabel }}</span>
       </Button>
       <PopoverRoot v-model:open="optionsOpen">
         <PopoverTrigger as-child>
@@ -430,21 +433,34 @@ async function submit(push = false) {
 .commit-actions {
   container-type: inline-size;
 }
-.commit-push-icon {
-  display: none;
+.commit-push {
+  flex: var(--commit-push-flex, 0 1 auto);
+  width: var(--commit-push-width, auto);
+  padding-inline: var(--commit-push-padding, 8px);
 }
-/* Keep the primary action legible and the gear reachable in a very narrow dock. */
-@container (max-width: 174px) {
+.commit-push-icon {
+  display: var(--commit-push-icon, none);
+}
+.commit-push-label {
+  display: var(--commit-push-label, block);
+}
+/* Keep a single 28px row. Longer Amend/Commit All labels need more room. */
+@container (max-width: 214px) {
   .commit-push {
-    width: 28px;
-    flex: none;
-    padding-inline: 0;
+    --commit-push-flex: none;
+    --commit-push-width: 28px;
+    --commit-push-padding: 0;
+    --commit-push-icon: block;
+    --commit-push-label: none;
   }
-  .commit-push-icon {
-    display: block;
-  }
-  .commit-push-label {
-    display: none;
+}
+@container (max-width: 256px) {
+  .commit-push-extended {
+    --commit-push-flex: none;
+    --commit-push-width: 28px;
+    --commit-push-padding: 0;
+    --commit-push-icon: block;
+    --commit-push-label: none;
   }
 }
 </style>
