@@ -63,6 +63,8 @@ const mountView = () =>
   shallowMount(LogView, {
     global: {
       stubs: {
+        Splitpanes: { template: "<div><slot /></div>" },
+        Pane: { template: "<div><slot /></div>" },
         Tip: { template: "<span><slot /></span>" },
         Button: { template: "<button><slot /></button>" },
       },
@@ -83,6 +85,20 @@ const mountDetailsView = (attachTo?: HTMLElement) =>
       },
     },
   });
+it("keeps the branch browser and inspector beside the history filters when a query is empty", async () => {
+  const wrapper = mountView();
+  try {
+    await flushPromises();
+    const layout = wrapper.get("[data-log-layout]");
+    expect(Array.from(layout.element.children, (child) => child.getAttributeNames().find((attr) => attr.startsWith("data-log-")))).toEqual([
+      "data-log-branches", "data-log-history", "data-log-inspector",
+    ]);
+    expect(wrapper.get("[data-log-history] [data-log-filter-bar] input").attributes("placeholder")).toBe("log.searchPlaceholder");
+    expect(wrapper.get("[data-log-inspector]").text()).toContain("log.changedFiles");
+  } finally {
+    wrapper.unmount();
+  }
+});
 it("keeps the file mode toggle busy for one save and allows retry after failure", async () => {
   const wrapper = mountDetailsView();
   try {

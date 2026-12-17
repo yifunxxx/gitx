@@ -528,8 +528,8 @@ watch(
 const gridStyle = computed(() => {
   const graph = showGraphColumn.value ? `${graphColumnWidth.value}px ` : "";
   const message = showGraphColumn.value ? 140 : 160;
-  const author = 90;
-  const date = 126;
+  const author = Math.max(74, Math.min(124, Math.floor(panelWidth.value * 0.17)));
+  const date = 112;
   return {
     gridTemplateColumns: `${graph}minmax(${message}px, 1fr) ${author}px ${date}px`,
     minWidth: `${graphColumnWidth.value + message + author + date + 16}px`,
@@ -1019,187 +1019,190 @@ function onCommitContext(sha: string, e: MouseEvent) {
       :description="t('log.noRepoHint')"
     />
     <template v-else>
-      <div class="flex flex-wrap items-center gap-1 border-b bg-dbx-chrome px-2 py-1 text-[11px]">
-        <Filter class="h-3.5 w-3.5 text-muted-foreground" />
-        <input
-          ref="textInput"
-          v-model="textDraft"
-          class="h-6 w-36 rounded border bg-background px-1.5"
-          :placeholder="t('log.searchPlaceholder')"
-          @keydown.enter="onInputEnter($event, applySearch)"
-        />
-        <input
-          v-model="authorDraft"
-          class="h-6 w-24 rounded border bg-background px-1.5"
-          :placeholder="t('log.userPlaceholder')"
-          @keydown.enter="onInputEnter($event, applySearch)"
-        />
-        <input
-          v-model="revDraft"
-          class="h-6 w-28 rounded border bg-background px-1.5"
-          :placeholder="t('log.branchPlaceholder')"
-          @keydown.enter="onInputEnter($event, applySearch)"
-        />
-        <input
-          v-model="pathDraft"
-          class="h-6 w-28 rounded border bg-background px-1.5"
-          :placeholder="t('log.pathsPlaceholder')"
-          @keydown.enter="onInputEnter($event, applySearch)"
-        />
-        <Select
-          :model-value="datePreset"
-          @update:model-value="
-            (v) => {
-              log.setDatePreset(String(v ?? 'all') as '24h' | '7d' | 'all');
-              applySearch();
-            }
-          "
-        >
-          <SelectTrigger class="h-6 w-auto min-w-[6.5rem] text-[11px]">
-            <SelectValue :placeholder="t('log.anyDate')" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t("log.anyDate") }}</SelectItem>
-            <SelectItem value="24h">{{ t("log.last24h") }}</SelectItem>
-            <SelectItem value="7d">{{ t("log.last7d") }}</SelectItem>
-          </SelectContent>
-        </Select>
-        <Tip :text="t('log.applyTip')">
-          <Button size="xs" variant="secondary" :aria-busy="log.loading" @click="applySearch">
-            <span class="inline-flex h-3 w-3 shrink-0" aria-hidden="true">
-              <LoaderCircle
-                v-if="log.loading"
-                class="h-3 w-3 animate-spin motion-reduce:animate-none"
-              />
-            </span>
-            {{ t("common.apply") }}
-          </Button>
-        </Tip>
-        <Tip :text="t('log.clearTip')">
-          <Button size="xs" variant="ghost" @click="clearSearch">
-            {{ t("log.clear") }}
-          </Button>
-        </Tip>
-        <Tip :text="t('log.graphTip')">
-          <Button
-            size="xs"
-            variant="ghost"
-            :class="log.showGraphOptions ? 'bg-accent' : ''"
-            @click="log.showGraphOptions = !log.showGraphOptions"
-          >
-            <Eye class="mr-1 h-3 w-3" />
-            {{ t("log.graph") }}
-          </Button>
-        </Tip>
-        <div class="flex flex-1 items-center gap-1">
-          <span
-            aria-live="polite"
-            class="inline-flex h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            :title="log.locating ? t('log.locating') : undefined"
-          >
-            <LoaderCircle
-              v-if="log.locating"
-              class="h-full w-full animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            <Search v-else class="h-full w-full" aria-hidden="true" />
-            <span v-if="log.locating" class="sr-only">{{ t("log.locating") }}</span>
-          </span>
-          <input
-            v-model="log.goToInput"
-            class="h-6 min-w-[8rem] flex-1 rounded border bg-background px-1.5"
-            :placeholder="t('log.goToPlaceholder')"
-            :readonly="log.locating"
-            :aria-busy="log.locating"
-            @keydown.enter="onInputEnter($event, goToCommit)"
-          />
-        </div>
-        <span v-if="indexLabel" class="truncate text-muted-foreground" :title="indexLabel">
-          {{ indexLabel }}
-        </span>
-        <Tip :text="t('log.rebuildIndexTip')">
-          <Button
-            size="xs"
-            variant="ghost"
-            :disabled="log.rebuildingIndex"
-            :aria-busy="log.rebuildingIndex"
-            @click="log.rebuildIndex()"
-          >
-            <LoaderCircle
-              v-if="log.rebuildingIndex"
-              class="h-3 w-3 animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            {{ log.rebuildingIndex ? t("log.rebuildingIndex") : t("log.rebuildIndex") }}
-          </Button>
-        </Tip>
-      </div>
-
-      <div
-        v-if="log.showGraphOptions"
-        class="flex flex-wrap items-center gap-2 border-b px-2 py-1 text-[11px]"
-      >
-        <label class="flex items-center gap-1">
-          {{ t("log.sort") }}
-          <Select
-            :model-value="log.filters.order ?? 'date'"
-            @update:model-value="
-              (v) => {
-                log.setOrder(String(v ?? 'date') as 'date' | 'topo');
-                applySearch();
-              }
-            "
-          >
-            <SelectTrigger class="h-6 w-auto min-w-[6rem] text-[11px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="date">{{ t("log.sortDate") }}</SelectItem>
-              <SelectItem value="topo">{{ t("log.sortTopo") }}</SelectItem>
-            </SelectContent>
-          </Select>
-        </label>
-        <label class="flex items-center gap-1">
-          <input
-            type="checkbox"
-            :checked="!!log.filters.firstParent"
-            @change="
-              log.toggleFirstParent();
-              applySearch();
-            "
-          />
-          {{ t("log.firstParent") }}
-        </label>
-        <label class="flex items-center gap-1">
-          <input
-            type="checkbox"
-            :checked="!!log.filters.noMerges"
-            @change="
-              log.toggleNoMerges();
-              applySearch();
-            "
-          />
-          {{ t("log.noMerges") }}
-        </label>
-        <label class="flex items-center gap-1">
-          <input v-model="log.compactRefs" type="checkbox" />
-          {{ t("log.compactRefs") }}
-        </label>
-        <label class="flex items-center gap-1">
-          <input v-model="log.showTagNames" type="checkbox" />
-          {{ t("log.tagNames") }}
-        </label>
-        <label class="flex items-center gap-1" :title="t('log.longEdgesTip')">
-          <input v-model="log.showLongEdges" type="checkbox" />
-          {{ t("log.showLongEdges") }}
-        </label>
-      </div>
-
-      <Splitpanes class="min-h-0 flex-1">
-        <Pane :size="18" min-size="12" max-size="36">
+      <Splitpanes class="min-h-0 flex-1" data-log-layout>
+        <Pane :size="23" min-size="12" max-size="36" data-log-branches>
           <BranchesPane />
         </Pane>
-        <Pane :size="82" min-size="40" class="relative flex min-h-0 flex-col">
+        <Pane :size="50" min-size="30" data-log-history class="relative flex min-h-0 flex-col">
+          <div
+            data-log-filter-bar
+            class="flex shrink-0 flex-wrap items-center gap-1 border-b bg-dbx-chrome px-1.5 py-1 text-[11px]"
+          >
+            <Filter class="h-3.5 w-3.5 text-muted-foreground" />
+            <input
+              ref="textInput"
+              v-model="textDraft"
+              class="h-6 w-32 min-w-24 flex-1 rounded border bg-background px-1.5"
+              :placeholder="t('log.searchPlaceholder')"
+              @keydown.enter="onInputEnter($event, applySearch)"
+            />
+            <input
+              v-model="authorDraft"
+              class="h-6 w-[5.25rem] rounded border bg-background px-1.5"
+              :placeholder="t('log.userPlaceholder')"
+              @keydown.enter="onInputEnter($event, applySearch)"
+            />
+            <input
+              v-model="revDraft"
+              class="h-6 w-[5.25rem] rounded border bg-background px-1.5"
+              :placeholder="t('log.branchPlaceholder')"
+              @keydown.enter="onInputEnter($event, applySearch)"
+            />
+            <input
+              v-model="pathDraft"
+              class="h-6 w-[5.25rem] rounded border bg-background px-1.5"
+              :placeholder="t('log.pathsPlaceholder')"
+              @keydown.enter="onInputEnter($event, applySearch)"
+            />
+            <Select
+              :model-value="datePreset"
+              @update:model-value="
+                (v) => {
+                  log.setDatePreset(String(v ?? 'all') as '24h' | '7d' | 'all');
+                  applySearch();
+                }
+              "
+            >
+              <SelectTrigger class="h-6 w-auto min-w-[4.75rem] text-[11px]">
+                <SelectValue :placeholder="t('log.anyDate')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t("log.anyDate") }}</SelectItem>
+                <SelectItem value="24h">{{ t("log.last24h") }}</SelectItem>
+                <SelectItem value="7d">{{ t("log.last7d") }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Tip :text="t('log.applyTip')">
+              <Button size="xs" variant="secondary" :aria-busy="log.loading" @click="applySearch">
+                <span class="inline-flex h-3 w-3 shrink-0" aria-hidden="true">
+                  <LoaderCircle
+                    v-if="log.loading"
+                    class="h-3 w-3 animate-spin motion-reduce:animate-none"
+                  />
+                </span>
+                {{ t("common.apply") }}
+              </Button>
+            </Tip>
+            <Tip :text="t('log.clearTip')">
+              <Button size="xs" variant="ghost" @click="clearSearch">
+                {{ t("log.clear") }}
+              </Button>
+            </Tip>
+            <Tip :text="t('log.graphTip')">
+              <Button
+                size="xs"
+                variant="ghost"
+                :class="log.showGraphOptions ? 'bg-accent' : ''"
+                :aria-expanded="log.showGraphOptions"
+                @click="log.showGraphOptions = !log.showGraphOptions"
+              >
+                <Eye class="mr-1 h-3 w-3" />
+                {{ t("log.graph") }}
+              </Button>
+            </Tip>
+            <div class="flex min-w-[8rem] flex-1 items-center gap-1">
+              <span
+                aria-live="polite"
+                class="inline-flex h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                :title="log.locating ? t('log.locating') : undefined"
+              >
+                <LoaderCircle
+                  v-if="log.locating"
+                  class="h-full w-full animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <Search v-else class="h-full w-full" aria-hidden="true" />
+                <span v-if="log.locating" class="sr-only">{{ t("log.locating") }}</span>
+              </span>
+              <input
+                v-model="log.goToInput"
+                class="h-6 min-w-0 flex-1 rounded border bg-background px-1.5"
+                :placeholder="t('log.goToPlaceholder')"
+                :readonly="log.locating"
+                :aria-busy="log.locating"
+                @keydown.enter="onInputEnter($event, goToCommit)"
+              />
+            </div>
+            <span v-if="indexLabel" class="min-w-0 max-w-[7rem] truncate text-muted-foreground" :title="indexLabel">
+              {{ indexLabel }}
+            </span>
+            <Tip :text="t('log.rebuildIndexTip')">
+              <Button
+                size="xs"
+                variant="ghost"
+                :disabled="log.rebuildingIndex"
+                :aria-busy="log.rebuildingIndex"
+                @click="log.rebuildIndex()"
+              >
+                <LoaderCircle
+                  v-if="log.rebuildingIndex"
+                  class="h-3 w-3 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                {{ log.rebuildingIndex ? t("log.rebuildingIndex") : t("log.rebuildIndex") }}
+              </Button>
+            </Tip>
+          </div>
+
+          <div
+            v-if="log.showGraphOptions"
+            class="flex flex-wrap items-center gap-2 border-b px-2 py-1 text-[11px]"
+          >
+            <label class="flex items-center gap-1">
+              {{ t("log.sort") }}
+              <Select
+                :model-value="log.filters.order ?? 'date'"
+                @update:model-value="
+                  (v) => {
+                    log.setOrder(String(v ?? 'date') as 'date' | 'topo');
+                    applySearch();
+                  }
+                "
+              >
+                <SelectTrigger class="h-6 w-auto min-w-[6rem] text-[11px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="date">{{ t("log.sortDate") }}</SelectItem>
+                  <SelectItem value="topo">{{ t("log.sortTopo") }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            <label class="flex items-center gap-1">
+              <input
+                type="checkbox"
+                :checked="!!log.filters.firstParent"
+                @change="
+                  log.toggleFirstParent();
+                  applySearch();
+                "
+              />
+              {{ t("log.firstParent") }}
+            </label>
+            <label class="flex items-center gap-1">
+              <input
+                type="checkbox"
+                :checked="!!log.filters.noMerges"
+                @change="
+                  log.toggleNoMerges();
+                  applySearch();
+                "
+              />
+              {{ t("log.noMerges") }}
+            </label>
+            <label class="flex items-center gap-1">
+              <input v-model="log.compactRefs" type="checkbox" />
+              {{ t("log.compactRefs") }}
+            </label>
+            <label class="flex items-center gap-1">
+              <input v-model="log.showTagNames" type="checkbox" />
+              {{ t("log.tagNames") }}
+            </label>
+            <label class="flex items-center gap-1" :title="t('log.longEdgesTip')">
+              <input v-model="log.showLongEdges" type="checkbox" />
+              {{ t("log.showLongEdges") }}
+            </label>
+          </div>
           <!-- Keep history feedback inside this pane so branch targets stay under the pointer. -->
           <div
             v-if="log.activeFilterChips.length"
@@ -1246,396 +1249,277 @@ function onCommitContext(sha: string, e: MouseEvent) {
             :title="t('log.noMatchesTitle')"
             :description="t('log.noMatchesHint')"
           />
-          <Splitpanes v-else class="min-h-0 flex-1" :aria-busy="log.loading">
-            <Pane :size="72" min-size="35">
-              <div ref="graphPanel" class="flex h-full min-h-0 flex-col">
-                <div class="shrink-0 overflow-hidden">
-                  <div
-                    class="grid h-7 shrink-0 items-center border-b px-2 text-[11px] text-muted-foreground"
-                    :style="[gridStyle, { transform: `translateX(${-scrollLeft}px)` }]"
-                  >
-                    <span v-if="showGraphColumn" class="flex min-w-0 items-center gap-2 pr-3">
-                      <span>{{ t("log.colGraph") }}</span>
-                      <input
-                        v-if="graphMaxOffset > 0"
-                        v-model.number="graphOffset"
-                        type="range"
-                        min="0"
-                        :max="graphMaxOffset"
-                        step="1"
-                        :aria-label="t('log.panGraph')"
-                        :title="t('log.panGraph')"
-                        class="h-4 min-w-0 flex-1 accent-primary"
-                      />
-                    </span>
-                    <span>{{ t("log.colMessage") }}</span>
-                    <span>{{ t("log.colAuthor") }}</span>
-                    <span>{{ t("log.colDate") }}</span>
-                  </div>
-                </div>
-                <div
-                  v-if="showNewer"
-                  ref="newerControls"
-                  class="flex h-8 shrink-0 items-center justify-center gap-1 border-b text-xs text-muted-foreground"
+          <div v-else ref="graphPanel" class="flex min-h-0 flex-1 flex-col" :aria-busy="log.loading">
+            <div class="shrink-0 overflow-hidden">
+              <div
+                class="grid h-7 shrink-0 items-center border-b px-2 text-[11px] text-muted-foreground"
+                :style="[gridStyle, { transform: `translateX(${-scrollLeft}px)` }]"
+              >
+                <span v-if="showGraphColumn" class="flex min-w-0 items-center gap-2 pr-3">
+                  <span>{{ t("log.colGraph") }}</span>
+                  <input
+                    v-if="graphMaxOffset > 0"
+                    v-model.number="graphOffset"
+                    type="range"
+                    min="0"
+                    :max="graphMaxOffset"
+                    step="1"
+                    :aria-label="t('log.panGraph')"
+                    :title="t('log.panGraph')"
+                    class="h-4 min-w-0 flex-1 accent-primary"
+                  />
+                </span>
+                <span>{{ t("log.colMessage") }}</span>
+                <span>{{ t("log.colAuthor") }}</span>
+                <span>{{ t("log.colDate") }}</span>
+              </div>
+            </div>
+            <div
+              v-if="showNewer"
+              ref="newerControls"
+              class="flex h-8 shrink-0 items-center justify-center gap-1 border-b text-xs text-muted-foreground"
+            >
+              <button
+                type="button"
+                class="inline-grid h-6 min-w-0 items-center rounded px-2 transition-colors focus-visible:outline-ring motion-reduce:transition-none"
+                :class="pagingBlocked ? 'cursor-default' : 'hover:bg-hover-surface hover:text-foreground'"
+                :aria-disabled="pagingBlocked"
+                :aria-busy="log.loadingPrevious"
+                :title="t('log.loadNewer')"
+                @click="!pagingBlocked && log.loadPrevious()"
+              >
+                <span
+                  class="col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-1"
+                  :class="{ invisible: log.loadingPrevious }"
+                  :aria-hidden="log.loadingPrevious"
                 >
-                  <button
-                    type="button"
-                    class="inline-grid h-6 min-w-0 items-center rounded px-2 transition-colors focus-visible:outline-ring motion-reduce:transition-none"
-                    :class="pagingBlocked ? 'cursor-default' : 'hover:bg-hover-surface hover:text-foreground'"
-                    :aria-disabled="pagingBlocked"
-                    :aria-busy="log.loadingPrevious"
-                    :title="t('log.loadNewer')"
-                    @click="!pagingBlocked && log.loadPrevious()"
-                  >
-                    <span
-                      class="col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-1"
-                      :class="{ invisible: log.loadingPrevious }"
-                      :aria-hidden="log.loadingPrevious"
-                    >
-                      <ChevronUp class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span class="truncate">{{ t("log.loadNewer") }}</span>
-                    </span>
-                    <span
-                      v-if="log.loadingPrevious"
-                      class="col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-1"
-                    >
-                      <LoaderCircle
-                        class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-                        aria-hidden="true"
-                      />
-                      <span class="truncate">{{ t("log.loadingMore") }}</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    class="h-6 min-w-0 truncate rounded px-2 transition-colors hover:bg-hover-surface hover:text-foreground focus-visible:outline-ring motion-reduce:transition-none"
-                    :title="t('log.backToLatest')"
-                    @click="reloadFilters"
-                  >
-                    {{ t("log.backToLatest") }}
-                  </button>
-                </div>
-                <VirtualList
-                  v-if="listMode === 'flat'"
-                  ref="commitListRef"
-                  :items="graphCommits"
-                  :item-height="ROW_H"
-                  :get-key="(c) => c.sha"
-                  preserve-scroll-anchor
-                  recycle-keys
-                  :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
-                  scroll-role="listbox"
-                  scroll-multiselectable
-                  :scroll-label="t('toolWindows.log')"
-                  @scroll="onListScroll"
-                  @keydown="onCommitListKeydown"
+                  <ChevronUp class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span class="truncate">{{ t("log.loadNewer") }}</span>
+                </span>
+                <span
+                  v-if="log.loadingPrevious"
+                  class="col-start-1 row-start-1 flex min-w-0 items-center justify-center gap-1"
                 >
-                  <template #default="{ item: c, index: idx }">
-                    <button
-                      type="button"
-                      class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
-                      role="option"
-                      :data-commit-sha="c.sha"
-                      v-bind="commitOptionAttrs(c)"
-                      :aria-selected="selectedSet.has(c.sha)"
-                      :tabindex="commitTabRowInViewport && commitTabSha === c.sha ? 0 : -1"
-                      @keydown="onCommitKeydown(c.sha, $event)"
-                      :style="gridStyle"
-                      :class="
-                        selectedSet.has(c.sha)
-                          ? 'bg-selection text-selection-foreground'
-                          : 'hover:bg-hover-surface'
-                      "
-                      @click="onCommitClick(c.sha, $event)"
-                      @dblclick.left.exact="openCommitChanges(c.sha)"
-                      @contextmenu="onCommitContext(c.sha, $event)"
-                    >
-                      <span class="flex h-full min-w-0 items-center justify-start overflow-hidden">
-                        <CommitGraphCell
-                          v-if="graphLayout.rows[idx]"
-                          :graph="graphLayout.rows[idx]!.graph"
-                          :row-index="idx"
-                          :trace="traceForRow(idx)"
-                          :edge-colors="graphLayout.rows[idx]!.edgeColors"
-                          :incoming="graphLayout.rows[idx]!.incoming"
-                          :hidden-parents="graphLayout.rows[idx]!.hiddenParents"
-                          :max-lane="graphLayout.maxLane"
-                          :lane-labels="graphLayout.rows[idx]!.laneLabels"
-                          :node-label="graphLayout.rows[idx]!.nodeLabel"
-                          :merge-label="mergeLabel(c)"
-                          :lane-width="laneWidth"
-                          :viewport-left="graphOffset"
-                          :viewport-width="graphColumnWidth"
-                          :collapsed="graphPresentation.collapsed[idx]"
-                          v-bind="{ onJump: graphRowJump(idx) }"
-                          :style="{ transform: `translateX(${-graphOffset}px)` }"
-                        />
-                      </span>
-                      <span class="relative flex min-w-0 items-center gap-1 truncate pr-5">
-                        <LoaderCircle
-                          v-if="isOpeningChanges(c)"
-                          class="absolute right-1 h-3 w-3 animate-spin motion-reduce:animate-none"
-                          :title="t('log.openingChanges')"
-                          aria-hidden="true"
-                        />
-                        <span
-                          v-if="referenceLabels.has(c.sha)"
-                          data-log-refs
-                          class="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-foreground"
-                          :title="referenceLabels.get(c.sha)?.title"
-                          aria-hidden="true"
-                        >
-                          <span class="min-w-0 truncate rounded-sm bg-muted px-1">{{
-                            referenceLabels.get(c.sha)?.label
-                          }}</span>
-                          <span
-                            v-if="referenceLabels.get(c.sha)?.hidden"
-                            data-log-ref-count
-                            class="shrink-0 rounded-sm bg-muted px-1"
-                            >+{{ referenceLabels.get(c.sha)?.hidden }}</span
-                          >
-                        </span>
-                        <span data-log-subject class="min-w-0 flex-1 truncate" :title="c.subject">{{
-                          c.subject
-                        }}</span>
-                      </span>
-                      <span class="truncate pr-2 text-muted-foreground" :title="c.author">{{
-                        c.author
-                      }}</span>
-                      <span
-                        class="truncate tabular-nums text-muted-foreground"
-                        :title="formatTime(c.authorTime)"
-                        >{{ formatTime(c.authorTime, "compact") }}</span
-                      >
-                    </button>
-                  </template>
-                </VirtualList>
-                <VirtualList
-                  v-else
-                  ref="commitListRef"
-                  :items="treeRows"
-                  :item-height="ROW_H"
-                  :get-key="logTreeRowKey"
-                  preserve-scroll-anchor
-                  recycle-keys
-                  :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
-                  scroll-role="listbox"
-                  scroll-multiselectable
-                  :scroll-label="t('toolWindows.log')"
-                  @scroll="onListScroll"
-                  @keydown="onCommitListKeydown"
+                  <LoaderCircle
+                    class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                  <span class="truncate">{{ t("log.loadingMore") }}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="h-6 min-w-0 truncate rounded px-2 transition-colors hover:bg-hover-surface hover:text-foreground focus-visible:outline-ring motion-reduce:transition-none"
+                :title="t('log.backToLatest')"
+                @click="reloadFilters"
+              >
+                {{ t("log.backToLatest") }}
+              </button>
+            </div>
+            <VirtualList
+              v-if="listMode === 'flat'"
+              ref="commitListRef"
+              :items="graphCommits"
+              :item-height="ROW_H"
+              :get-key="(c) => c.sha"
+              preserve-scroll-anchor
+              recycle-keys
+              :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
+              scroll-role="listbox"
+              scroll-multiselectable
+              :scroll-label="t('toolWindows.log')"
+              @scroll="onListScroll"
+              @keydown="onCommitListKeydown"
+            >
+              <template #default="{ item: c, index: idx }">
+                <button
+                  type="button"
+                  class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
+                  role="option"
+                  :data-commit-sha="c.sha"
+                  v-bind="commitOptionAttrs(c)"
+                  :aria-selected="selectedSet.has(c.sha)"
+                  :tabindex="commitTabRowInViewport && commitTabSha === c.sha ? 0 : -1"
+                  @keydown="onCommitKeydown(c.sha, $event)"
+                  :style="gridStyle"
+                  :class="
+                    selectedSet.has(c.sha)
+                      ? 'bg-selection text-selection-foreground'
+                      : 'hover:bg-hover-surface'
+                  "
+                  @click="onCommitClick(c.sha, $event)"
+                  @dblclick.left.exact="openCommitChanges(c.sha)"
+                  @contextmenu="onCommitContext(c.sha, $event)"
                 >
-                  <template #default="{ item: row }">
-                    <div
-                      v-if="row.kind === 'branch'"
-                      class="flex h-[22px] items-center px-2 text-[11px] font-medium text-primary [contain:layout_paint]"
-                    >
-                      {{ row.name }}
-                    </div>
-                    <button
-                      v-else
-                      type="button"
-                      class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
-                      role="option"
-                      :data-commit-sha="row.commit.sha"
-                      v-bind="commitOptionAttrs(row.commit)"
-                      :aria-selected="selectedSet.has(row.commit.sha)"
-                      :tabindex="commitTabRowInViewport && commitTabSha === row.commit.sha ? 0 : -1"
-                      @keydown="onCommitKeydown(row.commit.sha, $event)"
-                      :style="gridStyle"
-                      :class="
-                        selectedSet.has(row.commit.sha)
-                          ? 'bg-selection text-selection-foreground'
-                          : 'hover:bg-hover-surface'
-                      "
-                      @click="onCommitClick(row.commit.sha, $event)"
-                      @dblclick.left.exact="openCommitChanges(row.commit.sha)"
-                      @contextmenu="onCommitContext(row.commit.sha, $event)"
-                    >
-                      <span
-                        class="relative flex min-w-0 items-center gap-1 truncate pr-5"
-                        :style="{ paddingLeft: `${row.depth * 12}px` }"
-                      >
-                        <LoaderCircle
-                          v-if="isOpeningChanges(row.commit)"
-                          class="absolute right-1 h-3 w-3 animate-spin motion-reduce:animate-none"
-                          :title="t('log.openingChanges')"
-                          aria-hidden="true"
-                        />
-                        <span
-                          v-if="referenceLabels.has(row.commit.sha)"
-                          data-log-refs
-                          class="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-foreground"
-                          :title="referenceLabels.get(row.commit.sha)?.title"
-                          aria-hidden="true"
-                        >
-                          <span class="min-w-0 truncate rounded-sm bg-muted px-1">{{
-                            referenceLabels.get(row.commit.sha)?.label
-                          }}</span>
-                          <span
-                            v-if="referenceLabels.get(row.commit.sha)?.hidden"
-                            data-log-ref-count
-                            class="shrink-0 rounded-sm bg-muted px-1"
-                            >+{{ referenceLabels.get(row.commit.sha)?.hidden }}</span
-                          >
-                        </span>
-                        <span
-                          data-log-subject
-                          class="min-w-0 flex-1 truncate"
-                          :title="row.commit.subject"
-                          >{{ row.commit.subject }}</span
-                        >
-                      </span>
-                      <span
-                        class="truncate pr-2 text-muted-foreground"
-                        :title="row.commit.author"
-                        >{{ row.commit.author }}</span
-                      >
-                      <span
-                        class="truncate tabular-nums text-muted-foreground"
-                        :title="formatTime(row.commit.authorTime)"
-                        >{{ formatTime(row.commit.authorTime, "compact") }}</span
-                      >
-                    </button>
-                  </template>
-                </VirtualList>
-                <div v-if="showLoadMore" class="flex h-8 shrink-0 items-center justify-center">
-                  <button
-                    ref="loadMoreButton"
-                    type="button"
-                    class="inline-flex h-6 min-w-28 items-center justify-center gap-1 rounded px-2 text-xs text-muted-foreground transition-colors focus-visible:outline-ring motion-reduce:transition-none"
-                    :class="pagingBlocked ? 'cursor-default' : 'hover:bg-hover-surface hover:text-foreground'"
-                    :aria-disabled="pagingBlocked"
-                    :aria-busy="log.loadingMore"
-                    @click="!pagingBlocked && log.loadMore()"
-                  >
+                  <span class="flex h-full min-w-0 items-center justify-start overflow-hidden">
+                    <CommitGraphCell
+                      v-if="graphLayout.rows[idx]"
+                      :graph="graphLayout.rows[idx]!.graph"
+                      :row-index="idx"
+                      :trace="traceForRow(idx)"
+                      :edge-colors="graphLayout.rows[idx]!.edgeColors"
+                      :incoming="graphLayout.rows[idx]!.incoming"
+                      :hidden-parents="graphLayout.rows[idx]!.hiddenParents"
+                      :max-lane="graphLayout.maxLane"
+                      :lane-labels="graphLayout.rows[idx]!.laneLabels"
+                      :node-label="graphLayout.rows[idx]!.nodeLabel"
+                      :merge-label="mergeLabel(c)"
+                      :lane-width="laneWidth"
+                      :viewport-left="graphOffset"
+                      :viewport-width="graphColumnWidth"
+                      :collapsed="graphPresentation.collapsed[idx]"
+                      v-bind="{ onJump: graphRowJump(idx) }"
+                      :style="{ transform: `translateX(${-graphOffset}px)` }"
+                    />
+                  </span>
+                  <span class="relative flex min-w-0 items-center gap-1 truncate pr-5">
                     <LoaderCircle
-                      v-if="log.loadingMore"
-                      class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                      v-if="isOpeningChanges(c)"
+                      class="absolute right-1 h-3 w-3 animate-spin motion-reduce:animate-none"
+                      :title="t('log.openingChanges')"
                       aria-hidden="true"
                     />
-                    <ChevronDown v-else class="h-3.5 w-3.5" aria-hidden="true" />
-                    {{ log.loadingMore ? t("log.loadingMore") : t("log.loadMore") }}
-                  </button>
-                </div>
-              </div>
-            </Pane>
-            <Pane :size="28" min-size="20">
-              <Splitpanes horizontal class="h-full">
-                <Pane :size="45">
-                  <div class="flex h-full min-h-0 flex-col" :aria-busy="log.detailsLoading">
-                    <div
-                      class="flex items-center justify-between border-b px-2 py-1 text-[11px] font-medium"
+                    <span
+                      v-if="referenceLabels.has(c.sha)"
+                      data-log-refs
+                      class="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-foreground"
+                      :title="referenceLabels.get(c.sha)?.title"
+                      aria-hidden="true"
                     >
-                      <span>{{ t("log.changedFiles") }}</span>
-                      <FileListModeButton preference="logChangedFilesListMode" compact />
-                    </div>
-                    <div
-                      v-if="log.detailsLoading"
-                      role="status"
-                      class="flex items-center gap-2 p-2 text-xs text-muted-foreground"
-                    >
-                      <LoaderCircle
-                        class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-                        aria-hidden="true"
-                      />
-                      {{ t("log.loadingDetails", { sha: log.selectedSha?.slice(0, 7) ?? "" }) }}
-                    </div>
-                    <PathTreeList
-                      v-for="source in fileList ? [fileList] : []"
-                      :key="source.id"
-                      :files="source.files"
-                      :mode="changedFilesListMode"
-                      :selected-path="selectedFile?.path"
-                      @select="(file) => selectFile(source, file)"
-                      :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"
-                      :empty-text="t('log.noChangedFiles')"
-                      @open="(file) => openChangedFile(source, file)"
-                      @context="(payload) => onFileContext(source, payload)"
-                    />
-                  </div>
-                </Pane>
-                <Pane
-                  :size="55"
-                  data-log-details-pane
-                  tabindex="-1"
-                  role="region"
-                  :aria-label="t('log.commitDetails')"
-                  :aria-busy="log.detailsLoading"
+                      <span class="min-w-0 truncate rounded-sm bg-muted px-1">{{
+                        referenceLabels.get(c.sha)?.label
+                      }}</span>
+                      <span
+                        v-if="referenceLabels.get(c.sha)?.hidden"
+                        data-log-ref-count
+                        class="shrink-0 rounded-sm bg-muted px-1"
+                        >+{{ referenceLabels.get(c.sha)?.hidden }}</span
+                      >
+                    </span>
+                    <span data-log-subject class="min-w-0 flex-1 truncate" :title="c.subject">{{
+                      c.subject
+                    }}</span>
+                  </span>
+                  <span class="truncate pr-2 text-muted-foreground" :title="c.author">{{
+                    c.author
+                  }}</span>
+                  <span
+                    class="truncate tabular-nums text-muted-foreground"
+                    :title="formatTime(c.authorTime)"
+                    >{{ formatTime(c.authorTime, "compact") }}</span
+                  >
+                </button>
+              </template>
+            </VirtualList>
+            <VirtualList
+              v-else
+              ref="commitListRef"
+              :items="treeRows"
+              :item-height="ROW_H"
+              :get-key="logTreeRowKey"
+              preserve-scroll-anchor
+              recycle-keys
+              :scroll-tabindex="commitTabRowInViewport ? -1 : 0"
+              scroll-role="listbox"
+              scroll-multiselectable
+              :scroll-label="t('toolWindows.log')"
+              @scroll="onListScroll"
+              @keydown="onCommitListKeydown"
+            >
+              <template #default="{ item: row }">
+                <div
+                  v-if="row.kind === 'branch'"
+                  class="flex h-[22px] items-center px-2 text-[11px] font-medium text-primary [contain:layout_paint]"
                 >
-                  <div
-                    v-if="log.detailsError"
-                    role="alert"
-                    class="h-full overflow-auto p-2 text-xs"
+                  {{ row.name }}
+                </div>
+                <button
+                  v-else
+                  type="button"
+                  class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
+                  role="option"
+                  :data-commit-sha="row.commit.sha"
+                  v-bind="commitOptionAttrs(row.commit)"
+                  :aria-selected="selectedSet.has(row.commit.sha)"
+                  :tabindex="commitTabRowInViewport && commitTabSha === row.commit.sha ? 0 : -1"
+                  @keydown="onCommitKeydown(row.commit.sha, $event)"
+                  :style="gridStyle"
+                  :class="
+                    selectedSet.has(row.commit.sha)
+                      ? 'bg-selection text-selection-foreground'
+                      : 'hover:bg-hover-surface'
+                  "
+                  @click="onCommitClick(row.commit.sha, $event)"
+                  @dblclick.left.exact="openCommitChanges(row.commit.sha)"
+                  @contextmenu="onCommitContext(row.commit.sha, $event)"
+                >
+                  <span
+                    class="relative flex min-w-0 items-center gap-1 truncate pr-5"
+                    :style="{ paddingLeft: `${row.depth * 12}px` }"
                   >
-                    <p class="font-medium text-destructive">{{ t("log.detailsFailed") }}</p>
-                    <p class="mt-1 break-words whitespace-pre-wrap text-muted-foreground">
-                      {{ log.detailsError }}
-                    </p>
-                    <Button size="xs" variant="outline" class="mt-2" @click="retryCommitDetails">
-                      {{ t("log.retryLoadMore") }}
-                    </Button>
-                  </div>
-                  <div
-                    v-else-if="log.details"
-                    data-log-details
-                    class="h-full min-w-0 overflow-auto p-2 text-[12px] [overflow-wrap:anywhere]"
-                  >
-                    <div data-log-detail-sha class="font-mono text-[11px] text-muted-foreground">
-                      {{ log.details.sha }}
-                    </div>
-                    <div class="mt-1 font-medium">{{ log.details.subject }}</div>
-                    <pre
-                      v-if="log.details.body"
-                      class="mt-1 whitespace-pre-wrap font-sans text-muted-foreground"
-                      >{{ log.details.body }}</pre>
-                    <dl
-                      class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
+                    <LoaderCircle
+                      v-if="isOpeningChanges(row.commit)"
+                      class="absolute right-1 h-3 w-3 animate-spin motion-reduce:animate-none"
+                      :title="t('log.openingChanges')"
+                      aria-hidden="true"
+                    />
+                    <span
+                      v-if="referenceLabels.has(row.commit.sha)"
+                      data-log-refs
+                      class="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-foreground"
+                      :title="referenceLabels.get(row.commit.sha)?.title"
+                      aria-hidden="true"
                     >
-                      <dt>{{ t("log.author") }}</dt>
-                      <dd>{{ log.details.author }} &lt;{{ log.details.authorEmail }}&gt;</dd>
-                      <dt>{{ t("log.date") }}</dt>
-                      <dd>{{ formatTime(log.details.authorTime) }}</dd>
-                      <dt>{{ t("log.parents") }}</dt>
-                      <dd class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono">
-                        <button
-                          v-for="(parent, index) in parentLinks"
-                          :key="`${index}:${parent.sha}`"
-                          type="button"
-                          :data-log-parent="parent.sha"
-                          :title="parent.sha"
-                          :aria-label="t('log.goToParent', { sha: parent.sha })"
-                          :aria-busy="pendingParent === parent.sha"
-                          :aria-disabled="pendingParent === parent.sha"
-                          class="inline-flex items-center gap-1 rounded text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-progress"
-                          @click="parent.run"
-                          @keydown="onParentKeydown($event, parent.run)"
-                          @keyup.space.stop.prevent
-                        >
-                          <LoaderCircle
-                            v-if="pendingParent === parent.sha"
-                            class="h-3 w-3 animate-spin motion-reduce:animate-none"
-                            aria-hidden="true"
-                          />
-                          {{ parent.sha.slice(0, 7) }}
-                        </button>
-                        <span v-if="!parentLinks.length">—</span>
-                      </dd>
-                      <template v-if="detailReferences.length">
-                        <dt>{{ t("log.references") }}</dt>
-                        <dd data-log-detail-refs class="min-w-0 break-all whitespace-pre-line">
-                          {{ detailReferences.join("\n") }}
-                        </dd>
-                      </template>
-                    </dl>
-                  </div>
-                  <div v-else-if="!log.selectedSha" class="p-2 text-xs text-muted-foreground">
-                    {{ t("log.selectCommitHint") }}
-                  </div>
-                </Pane>
-              </Splitpanes>
-            </Pane>
-          </Splitpanes>
+                      <span class="min-w-0 truncate rounded-sm bg-muted px-1">{{
+                        referenceLabels.get(row.commit.sha)?.label
+                      }}</span>
+                      <span
+                        v-if="referenceLabels.get(row.commit.sha)?.hidden"
+                        data-log-ref-count
+                        class="shrink-0 rounded-sm bg-muted px-1"
+                        >+{{ referenceLabels.get(row.commit.sha)?.hidden }}</span
+                      >
+                    </span>
+                    <span
+                      data-log-subject
+                      class="min-w-0 flex-1 truncate"
+                      :title="row.commit.subject"
+                      >{{ row.commit.subject }}</span
+                    >
+                  </span>
+                  <span
+                    class="truncate pr-2 text-muted-foreground"
+                    :title="row.commit.author"
+                    >{{ row.commit.author }}</span
+                  >
+                  <span
+                    class="truncate tabular-nums text-muted-foreground"
+                    :title="formatTime(row.commit.authorTime)"
+                    >{{ formatTime(row.commit.authorTime, "compact") }}</span
+                  >
+                </button>
+              </template>
+            </VirtualList>
+            <div v-if="showLoadMore" class="flex h-8 shrink-0 items-center justify-center">
+              <button
+                ref="loadMoreButton"
+                type="button"
+                class="inline-flex h-6 min-w-28 items-center justify-center gap-1 rounded px-2 text-xs text-muted-foreground transition-colors focus-visible:outline-ring motion-reduce:transition-none"
+                :class="pagingBlocked ? 'cursor-default' : 'hover:bg-hover-surface hover:text-foreground'"
+                :aria-disabled="pagingBlocked"
+                :aria-busy="log.loadingMore"
+                @click="!pagingBlocked && log.loadMore()"
+              >
+                <LoaderCircle
+                  v-if="log.loadingMore"
+                  class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <ChevronDown v-else class="h-3.5 w-3.5" aria-hidden="true" />
+                {{ log.loadingMore ? t("log.loadingMore") : t("log.loadMore") }}
+              </button>
+            </div>
+          </div>
 
           <div
             v-if="log.loading"
@@ -1648,6 +1532,127 @@ function onCommitContext(sha: string, e: MouseEvent) {
             />
             {{ t("log.loadingHistory") }}
           </div>
+        </Pane>
+        <Pane :size="27" min-size="20" data-log-inspector>
+          <Splitpanes horizontal class="h-full" data-log-inspector-layout>
+            <Pane :size="58" min-size="20">
+              <div class="flex h-full min-h-0 flex-col" :aria-busy="log.detailsLoading">
+                <div
+                  class="flex items-center justify-between border-b px-2 py-1 text-[11px] font-medium"
+                >
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <span class="truncate">{{ t("log.changedFiles") }}</span>
+                    <span v-if="fileList" class="tabular-nums text-muted-foreground">
+                      {{ fileList.files.length }}
+                    </span>
+                  </span>
+                  <FileListModeButton preference="logChangedFilesListMode" compact />
+                </div>
+                <div
+                  v-if="log.detailsLoading"
+                  role="status"
+                  class="flex items-center gap-2 p-2 text-xs text-muted-foreground"
+                >
+                  <LoaderCircle
+                    class="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                  {{ t("log.loadingDetails", { sha: log.selectedSha?.slice(0, 7) ?? "" }) }}
+                </div>
+                <PathTreeList
+                  v-for="source in fileList ? [fileList] : []"
+                  :key="source.id"
+                  :files="source.files"
+                  :mode="changedFilesListMode"
+                  :selected-path="selectedFile?.path"
+                  @select="(file) => selectFile(source, file)"
+                  :status-class="(f: ChangedFile) => statusClass(mapStatus(f.status))"
+                  :empty-text="t('log.noChangedFiles')"
+                  @open="(file) => openChangedFile(source, file)"
+                  @context="(payload) => onFileContext(source, payload)"
+                />
+              </div>
+            </Pane>
+            <Pane
+              :size="42"
+              min-size="20"
+              data-log-details-pane
+              tabindex="-1"
+              role="region"
+              :aria-label="t('log.commitDetails')"
+              :aria-busy="log.detailsLoading"
+            >
+              <div
+                v-if="log.detailsError"
+                role="alert"
+                class="h-full overflow-auto p-2 text-xs"
+              >
+                <p class="font-medium text-destructive">{{ t("log.detailsFailed") }}</p>
+                <p class="mt-1 break-words whitespace-pre-wrap text-muted-foreground">
+                  {{ log.detailsError }}
+                </p>
+                <Button size="xs" variant="outline" class="mt-2" @click="retryCommitDetails">
+                  {{ t("log.retryLoadMore") }}
+                </Button>
+              </div>
+              <div
+                v-else-if="log.details"
+                data-log-details
+                class="h-full min-w-0 overflow-auto p-2 text-[12px] [overflow-wrap:anywhere]"
+              >
+                <div class="font-semibold">{{ log.details.subject }}</div>
+                <div data-log-detail-sha class="mt-1.5 font-mono text-[11px] text-primary" :title="log.details.sha">
+                  {{ log.details.sha.slice(0, 8) }}
+                </div>
+                <pre
+                  v-if="log.details.body"
+                  class="mt-1 whitespace-pre-wrap font-sans text-muted-foreground"
+                  >{{ log.details.body }}</pre>
+                <dl
+                  class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
+                >
+                  <dt>{{ t("log.author") }}</dt>
+                  <dd>{{ log.details.author }} &lt;{{ log.details.authorEmail }}&gt;</dd>
+                  <dt>{{ t("log.date") }}</dt>
+                  <dd>{{ formatTime(log.details.authorTime) }}</dd>
+                  <dt>{{ t("log.parents") }}</dt>
+                  <dd class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono">
+                    <button
+                      v-for="(parent, index) in parentLinks"
+                      :key="`${index}:${parent.sha}`"
+                      type="button"
+                      :data-log-parent="parent.sha"
+                      :title="parent.sha"
+                      :aria-label="t('log.goToParent', { sha: parent.sha })"
+                      :aria-busy="pendingParent === parent.sha"
+                      :aria-disabled="pendingParent === parent.sha"
+                      class="inline-flex items-center gap-1 rounded text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-progress"
+                      @click="parent.run"
+                      @keydown="onParentKeydown($event, parent.run)"
+                      @keyup.space.stop.prevent
+                    >
+                      <LoaderCircle
+                        v-if="pendingParent === parent.sha"
+                        class="h-3 w-3 animate-spin motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                      {{ parent.sha.slice(0, 7) }}
+                    </button>
+                    <span v-if="!parentLinks.length">—</span>
+                  </dd>
+                  <template v-if="detailReferences.length">
+                    <dt>{{ t("log.references") }}</dt>
+                    <dd data-log-detail-refs class="min-w-0 break-all whitespace-pre-line">
+                      {{ detailReferences.join("\n") }}
+                    </dd>
+                  </template>
+                </dl>
+              </div>
+              <div v-else-if="!log.selectedSha" class="p-2 text-xs text-muted-foreground">
+                {{ t("log.selectCommitHint") }}
+              </div>
+            </Pane>
+          </Splitpanes>
         </Pane>
       </Splitpanes>
     </template>
