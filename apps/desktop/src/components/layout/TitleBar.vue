@@ -32,6 +32,8 @@ import { useWorkspaceOpen } from "@/composables/useWorkspaceOpen";
 import { useUpdateStore } from "@/stores/updateStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import RecentProjectsMenuItems from "./RecentProjectsMenuItems.vue";
+import ProjectBadge from "./ProjectBadge.vue";
+import { folderDisplayName } from "@/lib/workspacePath";
 
 const { t } = useI18n();
 const layout = useLayoutStore();
@@ -120,7 +122,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
       </Button>
     </Tip>
 
-    <Tip :text="t('toolbar.recentProjects')">
+    <Tip :text="workspace.folderPath || t('toolbar.recentProjects')">
       <Button
         variant="ghost"
         size="sm"
@@ -133,13 +135,14 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         @click="openProjectMenu"
       >
         <LoaderCircle v-if="opening" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+        <ProjectBadge v-else-if="workspace.folderPath" :path="workspace.folderPath" />
         <FolderOpen v-else class="h-3.5 w-3.5" />
         <span class="max-w-[160px] truncate">
           {{
             opening
-              ? `${t("common.loading")}${pendingPath ? ` ${pendingPath.split(/[\\/]/).pop()}` : ""}`
+              ? `${t("common.loading")}${pendingPath ? ` ${folderDisplayName(pendingPath)}` : ""}`
               : workspace.folderPath
-                ? workspace.folderPath.split(/[\\/]/).pop()
+                ? folderDisplayName(workspace.folderPath)
                 : t("welcome.openFolder")
           }}
         </span>
@@ -272,10 +275,11 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
     :open="projectMenuOpen"
     :anchor-x="projectAnchor.x"
     :anchor-y="projectAnchor.y"
-    :width="360"
-    :estimated-height="Math.min(20, workspace.recent.length) * 48 + 80"
+    :width="320"
+    min-width-class="w-[320px] max-w-[calc(100vw-20px)]"
+    :estimated-height="Math.min(288, workspace.recent.length * 46) + (workspace.folderPath ? 198 : 114)"
     @close="projectMenuOpen = false"
   >
-    <RecentProjectsMenuItems @close="projectMenuOpen = false" />
+    <RecentProjectsMenuItems @close="projectMenuOpen = false" @action="run" />
   </ContextMenuSurface>
 </template>
