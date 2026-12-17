@@ -142,15 +142,22 @@ export const useBranchesStore = defineStore("branches", () => {
     }
   }
 
-  async function checkout(entry: RefEntry): Promise<boolean> {
+  function checkout(entry: RefEntry): Promise<boolean> {
+    const mode =
+      entry.kind === "remoteBranch" ? "remote" : entry.kind === "tag" ? "revision" : "local";
+    return checkoutTarget(entry.kind === "tag" ? entry.fullName : entry.name, mode);
+  }
+
+  function checkoutRevision(revision: string): Promise<boolean> {
+    return checkoutTarget(revision, "revision");
+  }
+
+  async function checkoutTarget(checkoutTarget: string, mode: "remote" | "revision" | "local"): Promise<boolean> {
     const ws = workspace();
     const path = ws.repoPath;
     if (!path || checkingOut.value) return false;
     const navigation = ws.navigationToken();
     const current = () => ws.repoPath === path && ws.navigationToken() === navigation;
-    const mode =
-      entry.kind === "remoteBranch" ? "remote" : entry.kind === "tag" ? "revision" : "local";
-    const checkoutTarget = entry.kind === "tag" ? entry.fullName : entry.name;
     const allRoots =
       settings().settings?.git?.executeBranchOpsOnAllRoots !== false &&
       ws.multiRoot &&
@@ -484,6 +491,7 @@ export const useBranchesStore = defineStore("branches", () => {
     hasFreshRefs,
     toggleFavorite,
     checkout,
+    checkoutRevision,
     createBranch,
     renameBranch,
     deleteBranch,

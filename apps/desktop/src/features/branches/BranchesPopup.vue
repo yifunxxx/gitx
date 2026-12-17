@@ -2,7 +2,10 @@
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { RefreshCw, Search, Settings2 } from "@lucide/vue";
+import {
+  ArrowDownLeft, ArrowUpRight, ChevronRight, FolderGit2, GitBranch,
+  GitCompareArrows, GitCommitHorizontal, Plus, RefreshCw, Search, Settings2, Tag,
+} from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import RefGlyph from "@/components/common/RefGlyph.vue";
 import { useBranchesStore } from "@/stores/branchesStore";
@@ -17,6 +20,7 @@ import NewBranchDialog from "./NewBranchDialog.vue";
 import RenameBranchDialog from "./RenameBranchDialog.vue";
 import CompareBranchesDialog from "./CompareBranchesDialog.vue";
 import CreateTagDialog from "./CreateTagDialog.vue";
+import CheckoutRevisionDialog from "./CheckoutRevisionDialog.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { branchListRows, type BranchListRow } from "./branchListRows";
 import { currentRevision } from "./refTargets";
@@ -50,6 +54,11 @@ const panel = ref<HTMLElement | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
 const menuFirstItem = ref<HTMLButtonElement | null>(null);
 let previousFocus: HTMLElement | null = null;
+const anchor = ref<{ x: number; y: number } | null>(null);
+const panelStyle = computed(() => anchor.value ? {
+  "--branch-anchor-x": `${anchor.value.x}px`,
+  "--branch-anchor-y": `${anchor.value.y}px`,
+} : undefined);
 const captureAction = useRepositoryAction(() => {
   closeMenu();
   branches.closePopup();
@@ -71,6 +80,13 @@ function openRefMenu(entry: RefEntry | null, e: MouseEvent) {
   if (!entry) return;
   markContextHandled(e);
   menuPos.value = { x: e.clientX, y: e.clientY };
+  menuFor.value = entry;
+}
+
+function openRowActions(entry: RefEntry, event: MouseEvent) {
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  menuPos.value = { x: rect.right, y: rect.bottom };
   menuFor.value = entry;
 }
 
@@ -116,6 +132,8 @@ watch(
       return;
     }
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const rect = document.getElementById("gitx-branch-picker")?.getBoundingClientRect();
+    anchor.value = rect ? { x: rect.left, y: rect.bottom + 4 } : null;
   },
   { immediate: true, flush: "sync" },
 );
@@ -176,6 +194,39 @@ async function runPopupAction(id: string) {
   branches.closePopup();
   await runAction(id, actionCtx.value);
 }
+const upstream = computed(() => branches.refs?.local.find((entry) => entry.isHead)?.upstream);
+async function showDivergence() {
+  const right = upstream.value;
+  if (!right) return;
+  await openDialog(CompareBranchesDialog, { left: currentRevision(branches.refs), right });
+}
+async function checkoutRevision() {
+  const source = captureAction();
+  if (!source.current()) return;
+  const revision = await openDialog<string>(CheckoutRevisionDialog);
+  if (revision && source.current() && await branches.checkoutRevision(revision) && source.current()) {
+    toast({ title: t("branches.checkedOut", { name: revision }) });
+  }
+}
+const actionGroups = computed(() => {
+  const query = branches.search.trim().toLocaleLowerCase();
+  const groups = [
+    [
+      { label: t("branches.updateProject"), icon: ArrowDownLeft, run: () => runPopupAction("Vcs.UpdateProject"), disabled: sync.updating },
+      { label: t("branches.commit"), icon: GitCommitHorizontal, run: () => runPopupAction("CheckinProject") },
+      { label: t("branches.push"), icon: ArrowUpRight, run: () => runPopupAction("Git.Push") },
+      { label: t("branches.incomingOutgoing"), icon: GitCompareArrows, run: showDivergence, disabled: !upstream.value },
+    ],
+    [
+      { label: t("worktrees.new"), icon: FolderGit2, run: () => runPopupAction("Git.CreateNewWorkingTree") },
+      { label: t("branches.newBranch"), icon: Plus, run: onNewBranch },
+      { label: t("branches.checkoutRevision"), icon: GitBranch, run: checkoutRevision, disabled: branches.checkingOut },
+      { label: t("branches.newTag"), icon: Tag, run: onNewTag },
+      { label: t("branches.remotes"), icon: Settings2, run: () => runPopupAction("Git.Configure.Remotes") },
+    ],
+  ];
+  return groups.map((group) => group.filter(({ label }) => label.toLocaleLowerCase().includes(query)));
+});
 const groupByDir = computed(() => settings.settings?.git?.groupBranchesByDirectory ?? true);
 const showRecent = computed(() => settings.settings?.git?.showRecentBranches ?? true);
 const showTags = computed(() => settings.settings?.git?.showTags ?? true);
@@ -382,7 +433,7 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
 <template>
   <div
     v-if="branches.popupOpen"
-    class="fixed inset-0 z-[60] flex items-start justify-center bg-black/30 p-4 pt-[12vh]"
+    class="fixed inset-0 z-[60]"
     @click.self="branches.closePopup()"
     @keydown.esc="handleDialogEscape($event, branches.closePopup)"
     @keydown.tab="onTab"
@@ -390,7 +441,8 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
     <div
       data-gitx-glass="dialog"
       ref="panel"
-      class="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-popover shadow-lg ring-1 ring-foreground/10"
+      class="branch-popup absolute flex max-h-[76vh] w-[380px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg border bg-popover shadow-lg ring-1 ring-foreground/10"
+      :style="panelStyle"
       role="dialog"
       aria-modal="true"
       :aria-label="t('branches.title')"
@@ -426,31 +478,30 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
         <Button
           variant="ghost"
           size="icon"
-          :title="t('branches.displayOptions')"
-          :aria-label="t('branches.displayOptions')"
-          disabled
+          :title="t('toolbar.settings')"
+          :aria-label="t('toolbar.settings')"
+          @click="runPopupAction('Settings')"
         >
           <Settings2 class="h-3.5 w-3.5" />
         </Button>
       </div>
 
-      <div class="flex flex-wrap gap-1 border-b px-2 py-1.5">
-        <Button size="xs" variant="ghost" @click="runPopupAction('Vcs.UpdateProject')">{{
-          t("branches.updateProject")
-        }}</Button>
-        <Button size="xs" variant="ghost" @click="runPopupAction('CheckinProject')">{{
-          t("branches.commit")
-        }}</Button>
-        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Push')">{{
-          t("branches.push")
-        }}</Button>
-        <Button size="xs" variant="ghost" @click="onNewBranch">{{
-          t("branches.newBranch")
-        }}</Button>
-        <Button size="xs" variant="ghost" @click="onNewTag">{{ t("branches.newTag") }}</Button>
-        <Button size="xs" variant="ghost" @click="runPopupAction('Git.Configure.Remotes')">{{
-          t("branches.remotes")
-        }}</Button>
+      <div v-if="actionGroups.some((group) => group.length)" class="max-h-[32vh] shrink-0 overflow-auto px-1.5 py-1">
+        <template v-for="(group, index) in actionGroups" :key="index">
+          <div v-if="group.length" class="border-b py-1">
+            <button
+              v-for="action in group"
+              :key="action.label"
+              type="button"
+              class="flex h-6 w-full items-center gap-2 rounded px-2 text-left text-xs not-disabled:hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
+              :disabled="action.disabled"
+              @click="action.run"
+            >
+              <component :is="action.icon" aria-hidden="true" class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <span class="truncate">{{ action.label }}</span>
+            </button>
+          </div>
+        </template>
       </div>
 
       <VirtualList
@@ -460,10 +511,10 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
         :get-key="rowKey"
         :preserve-scroll-anchor="true"
         recycle-keys
-        class="branch-list min-w-0 text-sm"
+        class="branch-list min-h-0 min-w-0 text-sm"
         @keydown="onListKeydown"
         @focusin="onFocusIn"
-        :style="{ height: `${Math.min(rows.length * 28, 480)}px`, maxHeight: 'calc(70vh - 112px)' }"
+        :style="{ height: `${Math.min(rows.length * 28, 480)}px` }"
       >
         <template #default="{ item: row }">
           <div
@@ -502,24 +553,34 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
               type="button"
               class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               :aria-label="row.entry.name"
-              :title="row.entry.name"
+              :title="row.entry.upstream ? `${row.entry.name} → ${row.entry.upstream}` : row.entry.name"
+              :aria-current="row.entry.isHead ? 'true' : undefined"
               data-branch-target
               @click="$event.detail < 2 && onCheckout(row.entry)"
             >
               <RefGlyph :kind="row.entry.kind === 'tag' ? 'tag' : 'branch'" />
-              <span class="min-w-0 flex-1 truncate">{{ row.label }}</span>
+              <span class="min-w-0 truncate text-xs">{{ row.label }}</span>
               <span
                 v-if="row.entry.isHead && row.section === 'local'"
-                class="rounded bg-muted px-1 text-[10px]"
-                >HEAD</span
-              >
+                class="shrink-0 rounded bg-accent px-1 text-[10px]"
+              >{{ t('branches.current') }}</span>
               <span
-                v-if="row.section === 'local'"
-                class="shrink-0 text-[10px] text-muted-foreground"
+                v-if="row.entry.behind || row.entry.ahead"
+                class="shrink-0 text-[10px] text-primary"
               >
                 <template v-if="row.entry.behind">↓{{ row.entry.behind }}</template>
                 <template v-if="row.entry.ahead">↑{{ row.entry.ahead }}</template>
               </span>
+              <span v-if="row.entry.upstream" class="ml-auto max-w-[36%] truncate text-xs text-muted-foreground">{{ row.entry.upstream }}</span>
+            </button>
+            <button
+              type="button"
+              class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              aria-haspopup="menu"
+              :aria-label="t('branches.refActions', { name: row.entry.name })"
+              @click.stop="openRowActions(row.entry, $event)"
+            >
+              <ChevronRight aria-hidden="true" class="size-3" />
             </button>
           </div>
           <div v-else class="flex h-full items-center px-3 text-[11px] text-muted-foreground">
@@ -695,3 +756,10 @@ async function onPullUsing(entry: RefEntry, rebase: boolean) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.branch-popup {
+  left: clamp(8px, var(--branch-anchor-x, calc(50vw - 190px)), calc(100vw - min(380px, 100vw - 16px) - 8px));
+  top: min(var(--branch-anchor-y, 12vh), 20vh);
+}
+</style>

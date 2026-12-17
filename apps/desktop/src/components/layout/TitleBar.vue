@@ -152,6 +152,9 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         data-gitx-glass="control"
         type="button"
         class="glass-control flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-hover-surface hover:text-foreground hover:shadow-sm disabled:opacity-50"
+        id="gitx-branch-picker"
+        aria-haspopup="dialog"
+        :aria-expanded="branches.popupOpen"
         :disabled="!workspace.isRepo"
         @click="branches.openPopup()"
       >
@@ -159,6 +162,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         <LoaderCircle v-if="branches.checkingOut" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         <GitBranch v-else class="h-3.5 w-3.5" />
         <span>{{ branchLabel }}</span>
+        <ChevronDown aria-hidden="true" class="h-3 w-3" />
       </button>
     </Tip>
 

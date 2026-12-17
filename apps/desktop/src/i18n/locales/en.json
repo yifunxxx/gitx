@@ -1179,6 +1179,12 @@
     "rename": "Rename"
   },
   "branches": {
+    "current": "Current",
+    "refActions": "Actions for {name}",
+    "incomingOutgoing": "Incoming and Outgoing Commits…",
+    "checkoutRevision": "Checkout Tag or Revision…",
+    "detachedWarning": "Checking out a tag or revision detaches HEAD.",
+    "revision": "Tag or revision",
     "title": "Branches",
     "updateProject": "Update Project…",
     "commit": "Commit…",
@@ -1202,7 +1208,7 @@
     "multiRootSkipped": "Some repositories did not have the target branch and were skipped",
     "favoriteFailed": "Could not save branch favorite",
     "toggleFavorite": "Toggle favorite branch {name}",
-    "search": "Search branches…",
+    "search": "Search branches and actions…",
     "local": "Local",
     "remote": "Remote",
     "tags": "Tags",

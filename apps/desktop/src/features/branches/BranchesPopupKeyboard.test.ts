@@ -7,10 +7,11 @@ import DialogHost from "@/components/common/DialogHost.vue";
 import { closeDialog, useDialogStack } from "@/composables/useDialog";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { i18n } from "@/i18n";
+import { runAction } from "@/actions";
 
 const mocks = vi.hoisted(() => ({
   ws: {} as any,
-  backend: { refsList: vi.fn(), remoteList: vi.fn(), fetchRun: vi.fn() },
+  backend: { refsList: vi.fn(), remoteList: vi.fn(), fetchRun: vi.fn(), branchCheckout: vi.fn(), compareBranches: vi.fn() },
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
@@ -42,6 +43,7 @@ beforeEach(() => {
   mocks.ws = reactive({
     repoPath: "A",
     repoId: "A",
+    toplevel: "A",
     gitDir: "A/.git",
     isRepo: true,
     generation: 0,
@@ -55,6 +57,8 @@ beforeEach(() => {
       fullName: `refs/heads/${name}`,
       kind: "localBranch",
       isHead: name === "main",
+      upstream: name === "main" ? "origin/main" : null,
+      ahead: name === "main" ? 2 : null,
     })),
     remote: [],
     tags: [],
@@ -65,6 +69,8 @@ beforeEach(() => {
   mocks.backend.remoteList.mockResolvedValue([]);
   opener = document.createElement("button");
   opener.textContent = "Branches";
+  opener.id = "gitx-branch-picker";
+  vi.spyOn(opener, "getBoundingClientRect").mockReturnValue({ left: 112, bottom: 35 } as DOMRect);
   outside = document.createElement("button");
   outside.textContent = "Other action";
   document.body.append(opener, outside);
@@ -177,7 +183,7 @@ describe("branch popup keyboard session", () => {
   });
   it("wraps Tab and Shift+Tab at visible enabled controls", async () => {
     const input = await open();
-    const last = popup.get<HTMLButtonElement>('button[aria-label="topic"]').element as HTMLButtonElement;
+    const last = popup.get<HTMLButtonElement>('button[aria-label="Actions for topic"]').element;
     input.element.focus();
     expect(key(input.element, "Tab", "normal", true).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(last);
@@ -340,4 +346,61 @@ describe("branch popup keyboard session", () => {
     expect(useBranchesStore().popupOpen).toBe(false);
     expect(document.querySelector('[role="menu"]')).toBeNull();
   });
+});
+
+
+it("anchors to the toolbar and filters commands alongside refs", async () => {
+  const input = await open();
+  expect(popup.get('[role="dialog"]').attributes("style")).toContain("112px");
+  expect(popup.get('[role="dialog"]').attributes("style")).toContain("39px");
+  const current = popup.get('[data-branch-target][aria-current="true"]');
+  expect(current.text()).toContain("origin/main");
+  expect(current.text()).toContain("↑2");
+  await input.setValue("worktree");
+  expect(popup.find("[data-branch-target]").exists()).toBe(false);
+  expect(popup.text()).not.toContain("Update Project…");
+  const command = popup.findAll("button").find((button) => button.text().includes("Worktree"))!;
+  await command.trigger("click");
+  expect(runAction).toHaveBeenCalledWith("Git.CreateNewWorkingTree", expect.objectContaining({ repoIds: ["A"] }));
+});
+
+it("opens the row's action menu separately from checkout", async () => {
+  await open();
+  const actions = popup.get<HTMLButtonElement>('button[aria-label="Actions for topic"]');
+  actions.element.focus();
+  await actions.trigger("click");
+  await flushPromises();
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain("Checkout");
+  expect(mocks.backend.branchCheckout).not.toHaveBeenCalled();
+  key(document.activeElement!, "Escape");
+  await flushPromises();
+  expect(document.activeElement).toBe(actions.element);
+});
+
+it("compares the current branch with its upstream using the existing comparison dialog", async () => {
+  mocks.backend.compareBranches.mockResolvedValue({ leftOnly: [], rightOnly: [] });
+  await open();
+  await popup.findAll("button").find((button) => button.text().includes("Incoming and Outgoing"))!.trigger("click");
+  await flushPromises();
+  expect(mocks.backend.compareBranches).toHaveBeenCalledWith({ path: "A", left: "refs/heads/main", right: "origin/main" });
+  closeDialog(null);
+  await flushPromises();
+  expect(document.activeElement).toBe(opener);
+});
+
+it("warns about detached HEAD and submits a revision through the tracked checkout path", async () => {
+  mocks.backend.branchCheckout.mockResolvedValue(null);
+  await open();
+  await popup.findAll("button").find((button) => button.text().includes("Checkout Tag or Revision"))!.trigger("click");
+  await flushPromises();
+  expect(host.text()).toContain("detaches HEAD");
+  const submit = host.get<HTMLButtonElement>("button[type=submit]");
+  const revision = host.get("input");
+  await revision.setValue("--force");
+  expect(submit.element.disabled).toBe(true);
+  await revision.setValue(" HEAD~1 ");
+  expect(submit.element.disabled).toBe(false);
+  await host.get("form").trigger("submit");
+  await flushPromises();
+  expect(mocks.backend.branchCheckout).toHaveBeenCalledWith({ path: "A", target: "HEAD~1", mode: "revision" });
 });

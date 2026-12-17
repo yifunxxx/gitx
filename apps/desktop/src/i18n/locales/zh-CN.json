@@ -1179,6 +1179,12 @@
     "rename": "重命名"
   },
   "branches": {
+    "current": "当前",
+    "refActions": "{name} 的操作",
+    "incomingOutgoing": "传入和传出的提交…",
+    "checkoutRevision": "签出标签或修订…",
+    "detachedWarning": "签出标签或修订会使 HEAD 处于分离状态。",
+    "revision": "标签或修订",
     "title": "分支",
     "updateProject": "更新项目…",
     "commit": "提交…",
@@ -1202,7 +1208,7 @@
     "multiRootSkipped": "部分仓库未找到目标分支，已跳过",
     "favoriteFailed": "保存分支收藏失败",
     "toggleFavorite": "收藏或取消收藏分支 {name}",
-    "search": "搜索分支…",
+    "search": "搜索分支和操作…",
     "local": "本地",
     "remote": "远程",
     "tags": "标签",
