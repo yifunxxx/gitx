@@ -261,6 +261,7 @@
     "filterSearch": "搜索选项",
     "filterSelect": "选择…",
     "filterSelectTree": "在树中选择…",
+    "noMatchingBranches": "没有匹配的分支",
     "filterHead": "HEAD（当前分支）",
     "filterRecent": "最近",
     "filterAll": "全部",

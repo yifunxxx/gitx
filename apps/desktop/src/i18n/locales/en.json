@@ -261,6 +261,7 @@
     "filterSearch": "Search choices",
     "filterSelect": "Select…",
     "filterSelectTree": "Select in Tree…",
+    "noMatchingBranches": "No matching branches",
     "filterHead": "HEAD (Current Branch)",
     "filterRecent": "Recent",
     "filterAll": "All",
