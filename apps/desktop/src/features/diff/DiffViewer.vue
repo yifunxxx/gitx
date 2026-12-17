@@ -405,8 +405,11 @@ async function runHunk(index: number, action: HunkAction) {
 
 <template>
   <div v-if="tab" class="flex h-full min-h-0 flex-col">
-    <div class="flex h-8 flex-wrap items-center gap-2 border-b bg-dbx-chrome px-2 text-xs">
-      <span class="font-medium">
+    <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-dbx-chrome px-2 py-[3px] text-xs">
+      <span
+        class="min-w-0 truncate font-medium"
+        :title="tab.leftPath && tab.leftPath !== tab.path ? `${tab.leftPath} → ${tab.path}` : tab.path"
+      >
         <template v-if="tab.leftPath && tab.leftPath !== tab.path">{{ tab.leftPath }} → </template>
         {{ tab.path }}
       </span>
