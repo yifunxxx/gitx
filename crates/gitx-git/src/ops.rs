@@ -628,6 +628,10 @@ impl GitRunner {
         .map(|_| ())
         .map_err(|mut error| {
             error.message = format!("Commit whitespace check failed: {}", error.message);
+            let args = error.args.get_or_insert_with(|| serde_json::json!({}));
+            if let Some(args) = args.as_object_mut() {
+                args.insert("commitCheck".into(), serde_json::json!("whitespace"));
+            }
             error
         })
     }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent, PopoverAnchor } from "reka-ui";
-import { ChevronDown, History, Search, Settings, X } from "@lucide/vue";
+import { ChevronDown, CircleCheck, History, LoaderCircle, RefreshCw, Search, Settings, TriangleAlert, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useChangesStore } from "@/stores/changesStore";
@@ -338,9 +338,13 @@ function keepOptionsOnTrigger(event: Event) {
   if (event.target instanceof Element && event.target.closest("[data-commit-options-trigger]"))
     event.preventDefault();
 }
-async function runChecks() {
-  if (modeBusy.value || !options.value?.source.current()) return;
-  closeOptions(true);
+const canRunChecks = computed(() => !modeBusy.value && !commit.amendLoading && !commit.amendError);
+async function runChecks(fromOptions = false) {
+  if (!canRunChecks.value || !captureOperation().current()) return;
+  if (fromOptions) {
+    if (!options.value?.source.current()) return;
+    closeOptions(true);
+  }
   await commit.runChecks().catch(() => undefined);
 }
 
@@ -584,6 +588,35 @@ async function submit(push = false) {
         {{ t("commit.reformatBody") }}
       </button>
     </div>
+    <div
+      v-if="commit.checking || commit.checkResult"
+      class="flex min-h-6 min-w-0 shrink-0 items-start gap-2 px-2 pt-1 text-xs"
+      data-commit-check-feedback
+    >
+      <div class="flex min-w-0 flex-1 items-start gap-1.5 py-1" role="status">
+        <LoaderCircle v-if="commit.checking" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        <CircleCheck v-else-if="commit.checkResult?.status === 'passed' && !commit.checkResult.stale" class="size-3.5 shrink-0 text-green-700 dark:text-green-400" aria-hidden="true" />
+        <TriangleAlert v-else class="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+        <div class="min-w-0">
+          <div>{{ t(commit.checking ? "commit.checksRunning" : commit.checkResult?.stale ? "commit.checksStale" : commit.checkResult?.status === "passed" ? "commit.checksPassed" : "commit.checksFailed") }}</div>
+          <div
+            v-if="!commit.checking && commit.checkResult?.status === 'failed' && !commit.checkResult.stale"
+            class="max-h-16 overflow-auto overscroll-contain whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]"
+            data-commit-check-detail
+          >{{ commit.checkResult.detail }}</div>
+        </div>
+      </div>
+      <Button
+        v-if="!commit.checking"
+        size="icon"
+        variant="ghost"
+        class="size-6 shrink-0"
+        :aria-label="t('commit.rerunChecks')"
+        :title="t('commit.rerunChecks')"
+        :disabled="!canRunChecks"
+        @click="runChecks()"
+      ><RefreshCw class="size-3.5" aria-hidden="true" /></Button>
+    </div>
     <PopoverRoot :open="!!options" @update:open="(open) => { if (!open && options) closeOptions(); }">
     <div
       v-if="authorLabel || authorDateLabel || options?.kind === 'author'"
@@ -727,8 +760,8 @@ async function submit(push = false) {
               type="button"
               data-run-commit-checks
               class="mt-3 w-fit rounded text-primary hover:underline focus-visible:outline-ring"
-              :disabled="modeBusy"
-              @click="runChecks"
+              :disabled="!canRunChecks"
+              @click="runChecks(true)"
             >
               {{ t("commit.runChecks") }}
             </button>

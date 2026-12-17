@@ -25,6 +25,13 @@ export const useCommitStore = defineStore("commit", () => {
   const authorDate = ref("");
   const signOff = ref(false);
   const checkWhitespace = ref(false);
+  const checking = ref(false);
+  const checkResult = ref<(({ status: "passed" } | { status: "failed"; detail: string }) & { stale?: true }) | null>(null);
+  let checkRevision = 0;
+  function clearChecks() {
+    ++checkRevision;
+    checkResult.value = null;
+  }
   const commitAllWhenNothingStaged = ref(false);
   const amendLoading = ref(false);
   const amendError = ref("");
@@ -110,8 +117,25 @@ export const useCommitStore = defineStore("commit", () => {
     { flush: "sync" },
   );
 
+  watch(
+    () => [
+      changes.snapshot?.files, changes.repositoryContentRevision, changes.changelists,
+      changes.stagingMode, ...changes.checkedPaths, changes.checkedSelections,
+      amend.value, earlierAmend.value, checkWhitespace.value, commitAllWhenNothingStaged.value,
+      workspace.branch?.head, workspace.branch?.detached,
+    ],
+    () => {
+      ++checkRevision;
+      if (checkResult.value && !checkResult.value.stale)
+        checkResult.value = { ...checkResult.value, stale: true };
+    },
+    { flush: "sync" },
+  );
+
   function resetSession() {
     expireRecovery();
+    clearChecks();
+    checking.value = false;
     ++amendRequest;
     earlierAmend.value = null;
     amend.value = false;
@@ -240,7 +264,9 @@ export const useCommitStore = defineStore("commit", () => {
       return;
     }
     if (changes.conflicted?.length) {
-      toast({ title: i18n.global.t("changelist.resolveBeforeCommit"), tone: "error" });
+      const detail = i18n.global.t("changelist.resolveBeforeCommit");
+      if (checksOnly) checkResult.value = { status: "failed", detail };
+      else toast({ title: detail, tone: "error" });
       return;
     }
     const submittedMessage = message.value;
@@ -256,7 +282,9 @@ export const useCommitStore = defineStore("commit", () => {
       !paths &&
       changes.changelists?.assignments.some((item) => item.hunkRanges?.length)
     ) {
-      toast({ title: i18n.global.t("changelist.selectBeforeCommit") });
+      const detail = i18n.global.t("changelist.selectBeforeCommit");
+      if (checksOnly) checkResult.value = { status: "failed", detail };
+      else toast({ title: detail });
       return;
     }
     const date = authorDate.value ? new Date(authorDate.value) : null;
@@ -300,7 +328,10 @@ export const useCommitStore = defineStore("commit", () => {
       if (selection === selectionRevision) changes.setChecked([]);
       await refreshAfterCommit(source);
     }
-    if (!checksOnly) expireRecovery();
+    clearChecks();
+    const checkedRevision = checkRevision;
+    if (checksOnly) checking.value = true;
+    else expireRecovery();
     pendingPaths.add(source.path);
     try {
       const result = await timedAsync(checksOnly ? "Git commit checks IPC" : "Git commit IPC", () => getBackend().commitCreate({
@@ -314,18 +345,24 @@ export const useCommitStore = defineStore("commit", () => {
       }));
       if (!source.current()) return result;
       if (checksOnly) {
-        toast({ title: i18n.global.t("commit.checksPassed"), tone: "success" });
+        if (checkedRevision === checkRevision) checkResult.value = { status: "passed" };
         return;
       }
       await finish(result);
       return result;
     } catch (e) {
       if (!source.current()) throw e;
-      const err = e as { code?: string; message?: string; gitStderr?: string; args?: { preparedAmendToken?: unknown } };
+      const err = e as { code?: string; message?: string; gitStderr?: string; args?: { preparedAmendToken?: unknown; commitCheck?: unknown } };
       const token = err.args?.preparedAmendToken;
       const expected = target.amendTarget?.expectedHead;
-      if (checksOnly) {
-        toast({ title: i18n.global.t("commit.checksFailed"), description: formatErrorMessage(e), persistent: true, tone: "error" });
+      if (checksOnly || err.args?.commitCheck === "whitespace") {
+        if (checkedRevision === checkRevision) {
+          checkResult.value = {
+            status: "failed",
+            detail: formatCommitError(e, i18n.global.t("commit.indexLocked")),
+          };
+        }
+        if (!checksOnly) toast({ title: i18n.global.t("commit.checksFailed"), description: formatErrorMessage(e), tone: "error" });
       } else if (path && expected && typeof token === "string") {
         const generation = recoveryGeneration;
         const available = () => generation === recoveryGeneration && source.current() && request === amendRequest
@@ -373,6 +410,7 @@ export const useCommitStore = defineStore("commit", () => {
       }
       throw e;
     } finally {
+      if (checksOnly && source.current()) checking.value = false;
       pendingPaths.delete(source.path);
     }
   }
@@ -386,6 +424,8 @@ export const useCommitStore = defineStore("commit", () => {
     authorDate,
     signOff,
     checkWhitespace,
+    checking,
+    checkResult,
     commitAllWhenNothingStaged,
     committing,
     amendLoading,

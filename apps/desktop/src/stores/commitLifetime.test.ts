@@ -51,6 +51,7 @@ beforeEach(() => {
   mocks.changes = reactive({
     stagingMode: false,
     checkedPaths: ["first.txt"],
+    repositoryContentRevision: 0,
     checkedCommitSelection() {
       return this.checkedPaths.map((path: string) => ({ path, listIds: ["default"] }));
     },
@@ -588,4 +589,52 @@ it("does not expire Amend recovery on a status refresh of the same branch", asyn
   mocks.workspace.branch = { head: "main", detached: false };
   expect(action.disabled()).toBe(false);
   expect(mocks.dismissToast).not.toHaveBeenCalled();
+});
+
+it("keeps a failed check visible, then replaces it with an explicit retry result", async () => {
+  const store = useCommitStore();
+  store.message = "keep this draft";
+  const waiting = deferred<typeof committed>();
+  mocks.backend.commitCreate.mockReturnValueOnce(waiting.promise);
+  const running = store.runChecks();
+  expect(store.checking).toBe(true);
+  waiting.reject({ code: "gitCommandFailed", message: "first.txt:1: trailing whitespace" });
+  await expect(running).rejects.toBeDefined();
+  expect(store.checking).toBe(false);
+  expect(store.checkResult).toEqual({ status: "failed", detail: "first.txt:1: trailing whitespace" });
+  expect(store.message).toBe("keep this draft");
+  mocks.backend.commitCreate.mockResolvedValueOnce({ sha: "", subject: "", amended: false });
+  await store.runChecks();
+  expect(store.checkResult).toEqual({ status: "passed" });
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["selection", () => mocks.changes.checkedPaths.push("second.txt")],
+  ["same status but different contents", () => mocks.changes.repositoryContentRevision++],
+  ["repository switch", () => mocks.workspace.navigation++],
+] as const)("discards a check that finished after %s changed", async (_label, invalidate) => {
+  const store = useCommitStore();
+  const waiting = deferred<typeof committed>();
+  mocks.backend.commitCreate.mockReturnValueOnce(waiting.promise);
+  const running = store.runChecks();
+  invalidate();
+  waiting.resolve(committed);
+  await running;
+  expect(store.checking).toBe(false);
+  expect(store.checkResult).toBeNull();
+  expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("marks a whitespace error stale after content changes", async () => {
+  const store = useCommitStore();
+  store.message = "blocked draft";
+  store.checkWhitespace = true;
+  const error = { code: "gitCommandFailed", message: "first.txt:3: trailing whitespace", args: { commitCheck: "whitespace" } };
+  mocks.backend.commitCreate.mockRejectedValueOnce(error);
+  await expect(store.commit()).rejects.toEqual(error);
+  expect(store.checkResult).toEqual({ status: "failed", detail: error.message });
+  expect(store.message).toBe("blocked draft");
+  mocks.changes.repositoryContentRevision++;
+  expect(store.checkResult).toMatchObject({ status: "failed", stale: true });
 });

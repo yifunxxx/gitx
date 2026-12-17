@@ -137,6 +137,10 @@ export const useChangesStore = defineStore("changes", () => {
   const checkedPaths = ref<string[]>([]);
   const checkedSelections = shallowRef<Record<string, ChangelistCommitFile>>({});
   const localVersion = ref(0);
+  const repositoryContentRevision = ref(0);
+  function noteRepositoryContentChange() {
+    ++repositoryContentRevision.value;
+  }
   /** Monotonic generation — drop stale refresh results. */
   let refreshGen = 0;
   let repositoryGeneration = 0;
@@ -779,6 +783,8 @@ export const useChangesStore = defineStore("changes", () => {
 
   return {
     snapshot,
+    repositoryContentRevision,
+    noteRepositoryContentChange,
     changelists,
     loading,
     error,

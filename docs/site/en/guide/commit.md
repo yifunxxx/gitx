@@ -14,7 +14,7 @@ Use the gear in the Commit panel to set the author (`Name <email>`), author date
 
 ![Commit options in the Windows desktop app](/screenshots/commit-options-en.jpg)
 
-**Run Commit Checks** checks whitespace in the exact candidate without making a commit or running hooks. Enable the pre-commit whitespace check to apply it automatically. OpenIDEA's language services, formatters, Ruff integration, and IDE test-run configurations are not included.
+**Run Commit Checks** checks whitespace in the exact candidate without making a commit or running hooks. Enable the pre-commit whitespace check to apply it automatically. The Commit panel shows the result and affected file lines. If the changes or selection are updated, use the rerun button to check again. OpenIDEA's language services, formatters, Ruff integration, and IDE test-run configurations are not included.
 
 Clicking a file **selects** it without opening a new editor. An active Commit diff preview follows the selection. In the eye menu, choose **Show on Double-Click → Follow the Interface, Diff, or Source**. By default, activation in the Commit tool window opens a diff; Enter follows the same preference as double-click. The explicit **Show Diff** command always opens a diff. A **checkbox** controls the file scope of a changelist-mode commit. **Stage** writes content to Git's index. These are separate states.
 

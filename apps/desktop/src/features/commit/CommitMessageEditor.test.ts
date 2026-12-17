@@ -504,3 +504,22 @@ it("wraps newly typed body text as a single CodeMirror transaction, never the su
   editor.dispatch({ changes: { from: 2, insert: "very " }, selection: { anchor: 7 }, userEvent: "input.type" });
   expect(m.commit.message).toBe(prior.replace("A very", "A very very"));
 });
+
+it("shows check progress and the failure detail, and retries without committing", async () => {
+  m.commit.checking = true;
+  await flushPromises();
+  const feedback = () => wrapper.get("[data-commit-check-feedback]");
+  expect(feedback().text()).toContain("commit.checksRunning");
+  m.commit.checking = false;
+  m.commit.checkResult = { status: "failed", detail: "src/file.md:40: trailing whitespace\n+line " };
+  await flushPromises();
+  expect(feedback().get("[data-commit-check-detail]").text()).toContain("src/file.md:40: trailing whitespace");
+  m.commit.checkResult.stale = true;
+  await flushPromises();
+  expect(feedback().text()).toContain("commit.checksStale");
+  expect(feedback().find("[data-commit-check-detail]").exists()).toBe(false);
+  await feedback().get('[aria-label="commit.rerunChecks"]').trigger("click");
+  expect(m.commit.runChecks).toHaveBeenCalledOnce();
+  expect(m.commit.commit).not.toHaveBeenCalled();
+  expect(m.commit.message).toBe("draft");
+});

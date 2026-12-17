@@ -177,6 +177,10 @@ async fn checks_read_only_candidate_and_return_actionable_file_diagnostics() {
         "{}",
         error.message
     );
+    assert_eq!(
+        error.args.as_ref().and_then(|args| args.get("commitCheck")),
+        Some(&serde_json::json!("whitespace"))
+    );
     fs::write(cwd.join("selected.txt"), "clean\n").unwrap();
     let result = runner
         .commit_create_with_options(
