@@ -465,6 +465,19 @@
     "manualHint": "{count} block(s) handled manually. Saving keeps the current result; arrows cannot overwrite manual edits.",
     "locatePending": "Locate unresolved conflict"
   },
+  "dock": {
+    "more": "Tool windows",
+    "hide": "Hide",
+    "move": "Move to",
+    "names": "Show tool window names",
+    "reset": "Restore default layout",
+    "leftTop": "Left top",
+    "leftBottom": "Left bottom",
+    "bottomLeft": "Bottom left",
+    "bottomRight": "Bottom right",
+    "rightBottom": "Right bottom",
+    "rightTop": "Right top"
+  },
   "toolWindows": {
     "file": "File",
     "commit": "Commit",

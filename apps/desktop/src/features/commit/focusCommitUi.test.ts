@@ -6,6 +6,10 @@ const layout = vi.hoisted(() => ({
   leftOpen: false,
   activeLeftTab: "file" as "commit" | "file",
   commitControlsHidden: true,
+  showLeftTab(tab: "commit" | "file") {
+    this.activeLeftTab = tab;
+    this.leftOpen = this.commitTwMode !== "float";
+  },
 }));
 
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => layout }));

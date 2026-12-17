@@ -4,12 +4,18 @@ import { Pane, Splitpanes } from "splitpanes";
 import { useLayoutStore } from "@/stores/layoutStore";
 
 const layout = useLayoutStore();
-const maximized = computed(() => layout.bottomOpen && layout.bottomMaximized);
+const props = defineProps({
+  bottomVisible: { type: Boolean, default: undefined },
+  canMaximize: { type: Boolean, default: undefined },
+});
+const bottomVisible = computed(() => props.bottomVisible ?? layout.bottomOpen);
+const canMaximize = computed(() => props.canMaximize ?? bottomVisible.value);
+const maximized = computed(() => canMaximize.value && layout.bottomMaximized);
 const bottomSize = computed(() => Math.min(80, Math.max(15, layout.bottomSize)));
 function resized(payload: { event?: Event; panes: { size: number }[] }) {
   // Programmatic changes (maximize, hide, restore) must not replace the user's
   // saved split. Both toolbar and divider double-click use the same state.
-  if (payload.event && layout.bottomOpen && !maximized.value && payload.panes[1]) {
+  if (payload.event && bottomVisible.value && !maximized.value && payload.panes[1]) {
     layout.bottomSize = Math.min(80, Math.max(15, payload.panes[1].size));
   }
 }
@@ -18,15 +24,15 @@ function resized(payload: { event?: Event; panes: { size: number }[] }) {
 <template>
   <Splitpanes
     class="workspace-panels default-theme h-full"
-    :class="{ 'workspace-panels-single': maximized || !layout.bottomOpen }"
+    :class="{ 'workspace-panels-single': maximized || !bottomVisible }"
     horizontal
     :maximize-panes="false"
     @resized="resized"
-    @splitter-dblclick="layout.bottomMaximized = !layout.bottomMaximized"
+    @splitter-dblclick="canMaximize && (layout.bottomMaximized = !layout.bottomMaximized)"
   >
     <Pane
       key="editor"
-      :size="maximized ? 0 : layout.bottomOpen ? 100 - bottomSize : 100"
+      :size="maximized ? 0 : bottomVisible ? 100 - bottomSize : 100"
       :min-size="maximized ? 0 : 20"
       :max-size="maximized ? 0 : 100"
       :aria-hidden="maximized || undefined"
@@ -35,12 +41,12 @@ function resized(payload: { event?: Event; panes: { size: number }[] }) {
     /></Pane>
     <Pane
       key="git"
-      :size="layout.bottomOpen ? (maximized ? 100 : bottomSize) : 0"
-      :min-size="layout.bottomOpen ? 15 : 0"
-      :max-size="layout.bottomOpen ? (maximized ? 100 : 80) : 0"
-      :inert="!layout.bottomOpen || undefined"
-      :aria-hidden="!layout.bottomOpen || undefined"
-      ><div v-show="layout.bottomOpen" class="h-full min-h-0"><slot name="git" /></div
+      :size="bottomVisible ? (maximized ? 100 : bottomSize) : 0"
+      :min-size="bottomVisible ? 15 : 0"
+      :max-size="bottomVisible ? (maximized ? 100 : 80) : 0"
+      :inert="!bottomVisible || undefined"
+      :aria-hidden="!bottomVisible || undefined"
+      ><div v-show="bottomVisible" class="h-full min-h-0"><slot name="git" /></div
     ></Pane>
   </Splitpanes>
 </template>

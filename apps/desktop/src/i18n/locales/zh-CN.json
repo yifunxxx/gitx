@@ -465,6 +465,19 @@
     "manualHint": "已手动处理 {count} 个冲突块；保存将保留当前内容，箭头不会覆盖手动修改。",
     "locatePending": "定位未处理冲突"
   },
+  "dock": {
+    "more": "工具窗口",
+    "hide": "隐藏",
+    "move": "移动到",
+    "names": "显示工具窗口名称",
+    "reset": "恢复默认布局",
+    "leftTop": "左侧上方",
+    "leftBottom": "左侧下方",
+    "bottomLeft": "底部左侧",
+    "bottomRight": "底部右侧",
+    "rightBottom": "右侧下方",
+    "rightTop": "右侧上方"
+  },
   "toolWindows": {
     "file": "文件",
     "commit": "提交",

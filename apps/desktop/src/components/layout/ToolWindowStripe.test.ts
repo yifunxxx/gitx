@@ -42,7 +42,7 @@ it("reveals Commit after hovering with a File drag and cancels early exits", asy
   const layout = useLayoutStore();
   layout.showLeftTab("file");
   activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
-  const commit = wrapper.findAll("button")[0]!;
+  const commit = wrapper.get('[data-tool="commit"]');
   await commit.trigger("dragover");
   await commit.trigger("dragleave");
   await vi.advanceTimersByTimeAsync(500);
@@ -60,7 +60,7 @@ it.each(["end", "replace", "navigation", "folder", "applied", "unmount"])(
     const layout = useLayoutStore();
     layout.showLeftTab("file");
     activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
-    await wrapper.findAll("button")[0]!.trigger("dragover");
+    await wrapper.get('[data-tool="commit"]').trigger("dragover");
     await vi.advanceTimersByTimeAsync(300);
     if (reason === "end") endFileDrag();
     if (reason === "replace")
@@ -80,7 +80,7 @@ it("starts a full new hover delay for a new drag after the old drag ends", async
   const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
   const layout = useLayoutStore();
   layout.showLeftTab("file");
-  const commit = wrapper.findAll("button")[0]!;
+  const commit = wrapper.get('[data-tool="commit"]');
   activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
   await commit.trigger("dragover");
   await vi.advanceTimersByTimeAsync(300);
@@ -99,7 +99,7 @@ it("rejects hovering a drag from a previous workspace generation", async () => {
   const layout = useLayoutStore();
   layout.showLeftTab("file");
   activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 0, applied: 1 };
-  await wrapper.findAll("button")[0]!.trigger("dragover");
+  await wrapper.get('[data-tool="commit"]').trigger("dragover");
   await vi.advanceTimersByTimeAsync(500);
   expect(layout.activeLeftTab).toBe("file");
 });
@@ -109,7 +109,7 @@ it("allows a fresh hover after the previous timer has already switched panels", 
   const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
   const layout = useLayoutStore();
   layout.showLeftTab("file");
-  const commit = wrapper.findAll("button")[0]!;
+  const commit = wrapper.get('[data-tool="commit"]');
   activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
   await commit.trigger("dragover");
   await vi.advanceTimersByTimeAsync(450);
@@ -125,20 +125,21 @@ it("allows a fresh hover after the previous timer has already switched panels", 
 it("places File below Commit, switches tabs, and closes/reopens the selected File dock", async () => {
   const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
   const layout = useLayoutStore();
-  const [commit, file] = wrapper.findAll("button");
-  expect(commit!.text()).toBe("Commit");
-  expect(file!.text()).toBe("File");
+  const commit = wrapper.get('[data-tool="commit"]');
+  const file = wrapper.get('[data-tool="file"]');
+  expect(commit.attributes("aria-label")).toBe("Commit");
+  expect(file.attributes("aria-label")).toBe("File");
   layout.leftSize = 37;
   await file!.trigger("click");
   expect(layout.activeLeftTab).toBe("file");
   expect(layout.leftOpen).toBe(true);
   expect(file!.attributes("aria-pressed")).toBe("true");
-  expect(commit!.attributes("aria-pressed")).toBe("false");
+  expect(commit.attributes("aria-pressed")).toBe("false");
   await file!.trigger("click");
   expect(layout.leftOpen).toBe(false);
   await file!.trigger("click");
   expect(layout.leftOpen).toBe(true);
-  await commit!.trigger("click");
+  await commit.trigger("click");
   expect(layout.activeLeftTab).toBe("commit");
   expect(layout.leftOpen).toBe(true);
   expect(layout.leftSize).toBe(37);
@@ -149,16 +150,17 @@ it("replaces floating Commit with File without overwriting the Commit mode prefe
   const layout = useLayoutStore();
   layout.commitTwMode = "float";
   layout.leftOpen = false;
-  const [commit, file] = wrapper.findAll("button");
-  await file!.trigger("click");
+  const commit = wrapper.get('[data-tool="commit"]');
+  const file = wrapper.get('[data-tool="file"]');
+  await file.trigger("click");
   expect(layout.activeLeftTab).toBe("file");
   expect(layout.leftOpen).toBe(true);
   expect(layout.commitTwMode).toBe("float");
-  expect(commit!.attributes("aria-pressed")).toBe("false");
-  await commit!.trigger("click");
+  expect(commit.attributes("aria-pressed")).toBe("false");
+  await commit.trigger("click");
   expect(layout.activeLeftTab).toBe("commit");
   expect(layout.leftOpen).toBe(false);
-  expect(commit!.attributes("aria-pressed")).toBe("true");
+  expect(commit.attributes("aria-pressed")).toBe("true");
 });
 
 it("restores the selected File tab and its closed state, including a saved float preference", async () => {
@@ -179,5 +181,28 @@ it("restores the selected File tab and its closed state, including a saved float
 it("localizes the File stripe in Chinese", async () => {
   i18n.global.locale.value = "zh-CN";
   const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
-  expect(wrapper.findAll("button")[1]!.text()).toBe("文件");
+  expect(wrapper.get('[data-tool="file"]').attributes("aria-label")).toBe("文件");
+});
+
+it("opens a dock menu and moves a tool to the right side", async () => {
+  const wrapper = mount(ToolWindowStripe, {
+    attachTo: document.body,
+    global: { plugins: [i18n] },
+  });
+  const commit = wrapper.get('[data-tool="commit"]');
+  await commit.trigger("contextmenu", { clientX: 32, clientY: 48 });
+  await nextTick();
+  expect(document.body.querySelector('[role="menu"]')).not.toBeNull();
+  const moveItem = document.body.querySelector<HTMLElement>(
+    '[role="menuitem"][aria-haspopup="menu"]',
+  );
+  expect(moveItem).not.toBeNull();
+  moveItem!.click();
+  await nextTick();
+  const destination = document.body.querySelector<HTMLElement>('[data-destination="rightTop"]');
+  expect(destination).not.toBeNull();
+  destination!.click();
+  await nextTick();
+  expect(useLayoutStore().toolDock.commit).toBe("rightTop");
+  wrapper.unmount();
 });

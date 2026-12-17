@@ -2,10 +2,17 @@
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useI18n } from "vue-i18n";
-import { onBeforeUnmount, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { activeFileDrag, currentFileDrag } from "@/features/file-tree/fileDrag";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
+import { Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal } from "@lucide/vue";
+import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
+import { markContextHandled } from "@/lib/contextMenu";
+import { useChangesStore } from "@/stores/changesStore";
+import { dockSlots, type DockSlot, type ToolWindowId } from "@/stores/toolDock";
+
+const props = withDefaults(defineProps<{ side?: "left" | "right" }>(), { side: "left" });
 const layout = useLayoutStore();
 const workspace = useWorkspaceStore();
 const { t } = useI18n();
@@ -45,57 +52,270 @@ watch(
   { flush: "sync" },
 );
 onBeforeUnmount(leaveCommit);
+
+const changes = useChangesStore();
+const count = computed(() => changes.changed.length + changes.unversioned.length);
+const icons = { file: Folder, commit: GitCommitHorizontal, git: GitBranch };
+const tools = Object.keys(icons) as ToolWindowId[];
+const groups = computed<DockSlot[]>(() =>
+  props.side === "left"
+    ? ["leftTop", "leftBottom", "bottomLeft"]
+    : ["rightTop", "rightBottom", "bottomRight"],
+);
+function groupTools(slot: DockSlot) {
+  return tools.filter((id) => layout.toolDock[id] === slot && !layout.hiddenTools.includes(id));
+}
+const visible = computed(
+  () => props.side === "left" || groups.value.some((slot) => groupTools(slot).length),
+);
+function pressed(id: ToolWindowId) {
+  if (id === "git") return layout.bottomOpen;
+  return (
+    layout.activeLeftTab === id &&
+    (id === "commit" && layout.commitTwMode === "float"
+      ? !layout.floatingCommitClosed
+      : layout.leftOpen)
+  );
+}
+function toggle(id: ToolWindowId) {
+  if (id === "git") layout.bottomOpen = !layout.bottomOpen;
+  else layout.toggleLeftTab(id);
+}
+const menu = ref<{ id: ToolWindowId | null; x: number; y: number } | null>(null);
+const moveAnchor = ref<HTMLElement | null>(null);
+function openMenu(event: MouseEvent, id: ToolWindowId | null) {
+  markContextHandled(event);
+  const button = event.currentTarget as HTMLElement;
+  button.focus({ preventScroll: true });
+  const rect = button.getBoundingClientRect();
+  menu.value = { id, x: event.clientX || rect.right, y: event.clientY || rect.top };
+}
+function close() {
+  moveAnchor.value = null;
+  menu.value = null;
+}
+function move(slot: DockSlot) {
+  if (menu.value?.id) layout.moveTool(menu.value.id, slot);
+  close();
+}
 </script>
 
 <template>
   <aside
-    class="glass-chrome flex w-8 shrink-0 flex-col items-center gap-1 border-r bg-dbx-chrome py-2"
+    v-if="visible"
+    class="glass-chrome tool-stripe"
+    :class="{ named: layout.showToolNames }"
+    :data-stripe="side"
   >
-    <button
-      data-gitx-glass="tab"
-      type="button"
-      :aria-pressed="
-        layout.activeLeftTab === 'commit' && (layout.leftOpen || layout.commitTwMode === 'float')
-      "
-      class="writing-vertical rotate-180 rounded px-1 py-2 text-[10px] tracking-wide text-muted-foreground hover:bg-accent"
-      style="writing-mode: vertical-rl"
-      :class="
-        layout.activeLeftTab === 'commit' && (layout.leftOpen || layout.commitTwMode === 'float')
-          ? 'bg-accent text-foreground'
-          : ''
-      "
-      @click="layout.toggleLeftTab('commit')"
-      @dragover="hoverCommit"
-      @dragleave="leaveCommit"
-      @drop.prevent="leaveCommit"
-    >
+    <template v-for="(slot, index) in groups" :key="slot">
+      <div v-if="index === 2" class="flex-1" />
+      <div v-if="index === 1 && groupTools(slot).length" class="my-0.5 w-5 border-t" />
+      <button
+        v-for="id in groupTools(slot)"
+        :key="id"
+        :data-tool="id"
+        :data-dock="slot"
+        data-gitx-glass="tab"
+        type="button"
+        :aria-pressed="pressed(id)"
+        :aria-label="t(`toolWindows.${id}`)"
+        :title="t(`toolWindows.${id}`)"
+        @click="toggle(id)"
+        @contextmenu="openMenu($event, id)"
+        @dragover="id === 'commit' && hoverCommit($event)"
+        @dragleave="leaveCommit"
+        @drop.prevent="leaveCommit"
+      >
         <GlassMaterial kind="tab" :pull="false" />
-      Commit
-    </button>
-    <button
-      data-gitx-glass="tab"
-      type="button"
-      :aria-pressed="layout.activeLeftTab === 'file' && layout.leftOpen"
-      class="writing-vertical rotate-180 rounded px-1 py-2 text-[10px] tracking-wide text-muted-foreground hover:bg-accent"
-      style="writing-mode: vertical-rl"
-      :class="layout.activeLeftTab === 'file' && layout.leftOpen ? 'bg-accent text-foreground' : ''"
-      @click="layout.toggleLeftTab('file')"
-    >
-      <GlassMaterial kind="tab" :pull="false" />
-      {{ t("toolWindows.file") }}
-    </button>
-    <div class="flex-1" />
-    <button
-      data-gitx-glass="tab"
-      type="button"
-      :aria-pressed="layout.bottomOpen"
-      class="rounded px-1 py-2 text-[10px] tracking-wide text-muted-foreground hover:bg-accent"
-      style="writing-mode: vertical-rl"
-      :class="layout.bottomOpen ? 'bg-accent text-foreground' : ''"
-      @click="layout.bottomOpen = !layout.bottomOpen"
-    >
-        <GlassMaterial kind="tab" :pull="false" />
-      Git
-    </button>
+        <component :is="icons[id]" :size="19" :stroke-width="1.65" />
+        <span v-if="id === 'commit' && count" class="change-badge">{{
+          count > 99 ? "99+" : count
+        }}</span>
+        <span v-if="layout.showToolNames" class="max-w-full truncate">{{
+          t(`toolWindows.${id}`)
+        }}</span>
+      </button>
+      <button
+        v-if="index === 1 && side === 'left'"
+        type="button"
+        data-tool="more"
+        aria-haspopup="menu"
+        :title="t('dock.more')"
+        :aria-label="t('dock.more')"
+        @click="openMenu($event, null)"
+        @contextmenu="openMenu($event, null)"
+      >
+        <Ellipsis :size="18" />
+      </button>
+    </template>
   </aside>
+  <ContextMenuSurface
+    :open="!!menu"
+    :anchor-x="menu?.x ?? 0"
+    :anchor-y="menu?.y ?? 0"
+    :width="215"
+    :label="t('dock.more')"
+    @close="close"
+  >
+    <template v-if="menu?.id">
+      <button
+        class="tool-option"
+        role="menuitem"
+        @click="
+          layout.hideTool(menu.id);
+          close();
+        "
+        @pointerenter="moveAnchor = null"
+      >
+        {{ t("dock.hide") }}
+      </button>
+      <div class="my-1 border-t" />
+      <button
+        class="tool-option"
+        role="menuitem"
+        aria-haspopup="menu"
+        :aria-expanded="!!moveAnchor"
+        @pointerenter="moveAnchor = $event.currentTarget as HTMLElement"
+        @keydown.right.prevent="moveAnchor = $event.currentTarget as HTMLElement"
+        @click="moveAnchor = $event.currentTarget as HTMLElement"
+      >
+        {{ t("dock.move") }}<ChevronRight class="ml-auto" :size="14" />
+      </button>
+      <ContextMenuSurface
+        :open="!!moveAnchor"
+        :anchor-x="0"
+        :anchor-y="0"
+        :width="208"
+        :label="t('dock.move')"
+        :submenu-anchor="moveAnchor"
+        @close="moveAnchor = null"
+      >
+        <button
+          v-for="slot in dockSlots"
+          :key="slot"
+          class="tool-option"
+          role="menuitemradio"
+          :aria-checked="layout.toolDock[menu.id] === slot"
+          :data-destination="slot"
+          :disabled="layout.toolDock[menu.id] === slot"
+          @click="move(slot)"
+        >
+          <Check v-if="layout.toolDock[menu.id] === slot" class="absolute left-1" :size="14" />{{
+            t(`dock.${slot}`)
+          }}
+        </button>
+        <div class="my-1 border-t" />
+        <button
+          role="menuitem"
+          class="tool-option"
+          @click="
+            layout.resetToolDock();
+            close();
+          "
+        >
+          {{ t("dock.reset") }}
+        </button>
+      </ContextMenuSurface>
+    </template>
+    <template v-else>
+      <button
+        v-for="id in tools"
+        :key="id"
+        class="tool-option"
+        role="menuitem"
+        :data-restore="id"
+        @click="
+          layout.showTool(id);
+          close();
+        "
+      >
+        <component :is="icons[id]" class="absolute left-1" :size="15" />{{ t(`toolWindows.${id}`) }}
+      </button>
+      <button
+        role="menuitem"
+        class="tool-option"
+        @click="
+          layout.resetToolDock();
+          close();
+        "
+      >
+        {{ t("dock.reset") }}
+      </button>
+    </template>
+    <div class="my-1 border-t" />
+    <button
+      role="menuitemcheckbox"
+      :aria-checked="layout.showToolNames"
+      class="tool-option"
+      @pointerenter="moveAnchor = null"
+      @click="
+        layout.showToolNames = !layout.showToolNames;
+        close();
+      "
+    >
+      <Check v-if="layout.showToolNames" class="absolute left-1" :size="14" />{{ t("dock.names") }}
+    </button>
+  </ContextMenuSurface>
 </template>
+
+<style scoped>
+.tool-stripe {
+  display: flex;
+  flex: 0 0 42px;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 5px;
+  overflow-y: auto;
+  background: rgb(var(--dbx-chrome));
+}
+.tool-stripe.named {
+  flex-basis: 66px;
+}
+.tool-stripe > button {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 2px;
+  color: rgb(var(--muted-foreground));
+  font-size: 10px;
+  line-height: 12px;
+  border-radius: 6px;
+}
+.tool-stripe > button:hover {
+  background: rgb(var(--hover-surface));
+}
+.tool-stripe > button[aria-pressed="true"] {
+  color: rgb(var(--foreground));
+  background: rgb(var(--foreground) / 0.12);
+}
+.change-badge {
+  position: absolute;
+  right: 0;
+  top: 0;
+  border-radius: 8px;
+  background: rgb(var(--background));
+  padding: 0 3px;
+  font-size: 9px;
+  font-weight: 600;
+}
+.tool-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 4px 8px 4px 26px;
+  border-radius: 4px;
+  font-size: 13px;
+  text-align: left;
+}
+.tool-option:is(:hover, :focus-visible):enabled {
+  background: rgb(var(--selection));
+}
+</style>

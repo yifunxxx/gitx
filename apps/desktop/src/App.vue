@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { provideGlassTheme } from "@/components/glass/theme";
 import { Pane, Splitpanes } from "splitpanes";
 import WorkspacePanels from "@/components/layout/WorkspacePanels.vue";
@@ -19,6 +19,7 @@ import ToastHost from "@/components/common/ToastHost.vue";
 import DialogHost from "@/components/common/DialogHost.vue";
 import BranchesPopup from "@/features/branches/BranchesPopup.vue";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { dockSide } from "@/stores/toolDock";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useFileTreeStore } from "@/stores/fileTreeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -53,13 +54,28 @@ useRepositoryRefresh(() => useFileTreeStore().refreshExpanded());
 useWindowTitle();
 const stopLongTaskLog = installLongTaskLogging();
 const layout = useLayoutStore();
-const leftDockVisible = computed(
+const primaryVisible = computed(
   () => layout.leftOpen && (layout.activeLeftTab === "file" || layout.commitTwMode !== "float"),
 );
-function leftResized(payload: { event?: Event; panes: { size: number }[] }) {
-  if (payload.event && leftDockVisible.value && payload.panes[0]) {
+const primarySide = computed(() => dockSide(layout.toolDock[layout.activeLeftTab]));
+const gitSide = computed(() => dockSide(layout.toolDock.git));
+const sideVisible = (side: "left" | "right" | "bottom") =>
+  (primaryVisible.value && primarySide.value === side) ||
+  (layout.bottomOpen && gitSide.value === side);
+const leftDockVisible = computed(() => sideVisible("left"));
+const rightDockVisible = computed(() => sideVisible("right"));
+const leftDock = ref<HTMLElement | null>(null);
+const rightDock = ref<HTMLElement | null>(null);
+const bottomDock = ref<HTMLElement | null>(null);
+const docks = { left: leftDock, right: rightDock, bottom: bottomDock };
+const primaryTarget = computed(() => docks[primarySide.value].value);
+const gitTarget = computed(() => docks[gitSide.value].value);
+function editorResized(payload: { event?: Event; panes: { size: number }[] }) {
+  if (!payload.event) return;
+  if (leftDockVisible.value && payload.panes[0])
     layout.leftSize = Math.min(50, Math.max(16, payload.panes[0].size));
-  }
+  if (rightDockVisible.value && payload.panes[2])
+    layout.rightSize = Math.min(50, Math.max(16, payload.panes[2].size));
 }
 const workspace = useWorkspaceStore();
 const settings = useSettingsStore();
@@ -111,8 +127,7 @@ function onKeydown(e: KeyboardEvent) {
   const id = findActionIdByEvent(e);
   // Settings and Save must reach CodeMirror / contentEditable hosts (Ctrl/Cmd+S).
   const toolWindowAction =
-    allowsShortcutInEditor(id) &&
-    (!id?.startsWith("Editor.") || !!target?.closest(".cm-editor"));
+    allowsShortcutInEditor(id) && (!id?.startsWith("Editor.") || !!target?.closest(".cm-editor"));
   if (
     editing &&
     id !== "Settings" &&
@@ -216,13 +231,19 @@ onUnmounted(() => {
       <div class="flex min-h-0 flex-1">
         <ToolWindowStripe />
         <div class="glass-workspace min-h-0 min-w-0 flex-1">
-          <WorkspacePanels>
+          <WorkspacePanels
+            :bottom-visible="sideVisible('bottom')"
+            :can-maximize="layout.bottomOpen && gitSide === 'bottom'"
+          >
             <template #editor>
               <Splitpanes
                 class="editor-panels h-full"
-                :class="{ 'editor-panels-single': !leftDockVisible }"
+                :class="{
+                  'editor-no-left': !leftDockVisible,
+                  'editor-no-right': !rightDockVisible,
+                }"
                 :maximize-panes="false"
-                @resized="leftResized"
+                @resized="editorResized"
               >
                 <Pane
                   :size="leftDockVisible ? layout.leftSize : 0"
@@ -231,28 +252,72 @@ onUnmounted(() => {
                   :aria-hidden="!leftDockVisible || undefined"
                   :inert="!leftDockVisible || undefined"
                 >
-                  <div v-show="leftDockVisible" class="h-full min-h-0">
-                    <CommitToolWindow
-                      v-if="layout.commitTwMode !== 'float'"
-                      v-show="layout.activeLeftTab === 'commit'"
-                    />
-                    <FileToolWindow v-show="layout.activeLeftTab === 'file'" />
-                  </div>
+                  <div ref="leftDock" class="workbench-dock flex h-full min-h-0 flex-col" />
                 </Pane>
-                <Pane :size="leftDockVisible ? 100 - layout.leftSize : 100" min-size="30">
+                <Pane
+                  :size="
+                    100 -
+                    (leftDockVisible ? layout.leftSize : 0) -
+                    (rightDockVisible ? layout.rightSize : 0)
+                  "
+                  :min-size="20"
+                >
                   <EditorTabs />
                 </Pane>
+                <Pane
+                  :size="rightDockVisible ? layout.rightSize : 0"
+                  :min-size="rightDockVisible ? 16 : 0"
+                  :max-size="rightDockVisible ? 50 : 0"
+                  :aria-hidden="!rightDockVisible || undefined"
+                  :inert="!rightDockVisible || undefined"
+                >
+                  <div ref="rightDock" class="workbench-dock flex h-full min-h-0 flex-col" />
+                </Pane>
               </Splitpanes>
+              <Teleport :to="primaryTarget ?? 'body'" :disabled="!primaryTarget">
+                <div
+                  v-show="primaryVisible"
+                  class="min-h-0 min-w-0 flex-1"
+                  :class="{
+                    'order-last': ['leftBottom', 'rightBottom', 'bottomRight'].includes(
+                      layout.toolDock[layout.activeLeftTab],
+                    ),
+                  }"
+                >
+                  <CommitToolWindow
+                    v-if="layout.commitTwMode !== 'float'"
+                    v-show="layout.activeLeftTab === 'commit'"
+                  />
+                  <FileToolWindow v-show="layout.activeLeftTab === 'file'" />
+                </div>
+              </Teleport>
+              <Teleport :to="gitTarget ?? 'body'" :disabled="!gitTarget">
+                <div
+                  v-show="layout.bottomOpen"
+                  class="min-h-0 min-w-0 flex-1"
+                  :class="{
+                    'order-last': ['leftBottom', 'rightBottom', 'bottomRight'].includes(
+                      layout.toolDock.git,
+                    ),
+                  }"
+                >
+                  <GitToolWindow />
+                </div>
+              </Teleport>
             </template>
-            <template #git><GitToolWindow /></template>
+            <template #git
+              ><div ref="bottomDock" class="workbench-dock flex h-full min-h-0"
+            /></template>
           </WorkspacePanels>
         </div>
+        <ToolWindowStripe side="right" />
       </div>
       <!-- Float mode: in-app panel only — never a second OS / Webview window. -->
       <div
         v-if="layout.commitTwMode === 'float'"
-        v-show="layout.activeLeftTab === 'commit'"
-        class="pointer-events-none fixed inset-x-4 bottom-12 top-14 z-40 flex justify-start"
+        v-show="layout.activeLeftTab === 'commit' && !layout.floatingCommitClosed"
+        class="pointer-events-none fixed inset-x-12 bottom-12 top-14 z-40 flex"
+        :class="{ 'justify-end': dockSide(layout.toolDock.commit) === 'right' }"
       >
         <div
           class="pointer-events-auto flex h-full w-[min(420px,42vw)] min-w-[280px] flex-col overflow-hidden rounded-md border bg-sidebar shadow-lg ring-1 ring-foreground/10"
@@ -273,8 +338,17 @@ onUnmounted(() => {
 </template>
 
 <style>
-.editor-panels-single > .splitpanes__splitter {
+.editor-no-left > .splitpanes__splitter:nth-child(2),
+.editor-no-right > .splitpanes__splitter:nth-last-child(2) {
   display: none;
+}
+.workbench-dock {
+  gap: 1px;
+  background: var(--color-border);
+}
+.workbench-dock > div {
+  background: var(--color-sidebar);
+  overflow: hidden;
 }
 .editor-panels > .splitpanes__pane {
   transition: none;

@@ -80,13 +80,17 @@ const tabs = computed(() => {
             : 'text-muted-foreground hover:bg-accent'
         "
         @click="layout.activeBottomTab = tab.id"
-        @dblclick="layout.bottomMaximized = !layout.bottomMaximized"
+        @dblclick="
+          layout.toolDock.git.startsWith('bottom') &&
+          (layout.bottomMaximized = !layout.bottomMaximized)
+        "
       >
         <GlassMaterial kind="tab" :pull="false" />
         {{ tab.label }}
       </button>
       <div class="flex-1" />
       <button
+        v-if="layout.toolDock.git.startsWith('bottom')"
         type="button"
         class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
         :title="t(layout.bottomMaximized ? 'log.restorePanel' : 'log.maximizePanel')"

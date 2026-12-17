@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import type { CommitTwMode } from "@/lib/backend";
 import { getBackend } from "@/lib/backend";
+import { defaultToolDock, isDockSlot, type DockSlot, type ToolWindowId } from "./toolDock";
 
 const KEY = "gitx.layout.v1";
 
@@ -12,6 +13,37 @@ export const useLayoutStore = defineStore("layout", () => {
   const bottomMaximized = ref(false);
   const leftSize = ref(28);
   const bottomSize = ref(32);
+  const rightSize = ref(28);
+  const toolDock = ref({ ...defaultToolDock });
+  const hiddenTools = ref<ToolWindowId[]>([]);
+  const showToolNames = ref(false);
+  const floatingCommitClosed = ref(false);
+
+  function moveTool(id: ToolWindowId, slot: DockSlot) {
+    toolDock.value = { ...toolDock.value, [id]: slot };
+    if (id === "git" && !slot.startsWith("bottom")) bottomMaximized.value = false;
+  }
+
+  function hideTool(id: ToolWindowId) {
+    if (!hiddenTools.value.includes(id)) hiddenTools.value = [...hiddenTools.value, id];
+    if (id === "git") bottomOpen.value = false;
+    else if (activeLeftTab.value === id) {
+      leftOpen.value = false;
+      if (id === "commit") floatingCommitClosed.value = true;
+    }
+  }
+
+  function showTool(id: ToolWindowId) {
+    hiddenTools.value = hiddenTools.value.filter((tool) => tool !== id);
+    if (id === "git") bottomOpen.value = true;
+    else showLeftTab(id);
+  }
+
+  function resetToolDock() {
+    toolDock.value = { ...defaultToolDock };
+    hiddenTools.value = [];
+    showToolNames.value = false;
+  }
   const activeBottomTab = ref<
     "console" | "log" | "update" | "stash" | "shelf" | "stashesShelves" | "worktrees" | "terminal"
   >("log");
@@ -36,6 +68,21 @@ export const useLayoutStore = defineStore("layout", () => {
       }
       if (typeof data.bottomOpen === "boolean") bottomOpen.value = data.bottomOpen;
       if (typeof data.leftSize === "number") leftSize.value = data.leftSize;
+      if (typeof data.rightSize === "number" && data.rightSize >= 16 && data.rightSize <= 50)
+        rightSize.value = data.rightSize;
+      if (typeof data.showToolNames === "boolean") showToolNames.value = data.showToolNames;
+      if (typeof data.floatingCommitClosed === "boolean")
+        floatingCommitClosed.value = data.floatingCommitClosed;
+      const placements = data.toolDock as Partial<Record<ToolWindowId, unknown>> | undefined;
+      for (const id of Object.keys(defaultToolDock) as ToolWindowId[]) {
+        const slot = placements?.[id];
+        if (isDockSlot(slot)) toolDock.value[id] = slot;
+      }
+      if (Array.isArray(data.hiddenTools)) {
+        hiddenTools.value = (Object.keys(defaultToolDock) as ToolWindowId[]).filter((id) =>
+          (data.hiddenTools as unknown[]).includes(id),
+        );
+      }
       if (typeof data.bottomSize === "number") bottomSize.value = data.bottomSize;
       if (
         data.commitTwMode === "docked" ||
@@ -61,6 +108,11 @@ export const useLayoutStore = defineStore("layout", () => {
         bottomOpen: bottomOpen.value,
         leftSize: leftSize.value,
         bottomSize: bottomSize.value,
+        rightSize: rightSize.value,
+        toolDock: toolDock.value,
+        hiddenTools: hiddenTools.value,
+        showToolNames: showToolNames.value,
+        floatingCommitClosed: floatingCommitClosed.value,
         commitTwMode: commitTwMode.value,
         commitControlsHidden: commitControlsHidden.value,
       }),
@@ -71,27 +123,42 @@ export const useLayoutStore = defineStore("layout", () => {
   // Keep dock visibility consistent with Commit TW presentation after restore.
   if (activeLeftTab.value === "commit" && commitTwMode.value === "float") {
     leftOpen.value = false;
-  } else if (activeLeftTab.value === "commit" && !leftOpen.value) {
-    leftOpen.value = true;
   }
   watch(
-    [leftOpen, activeLeftTab, bottomOpen, leftSize, bottomSize, commitTwMode, commitControlsHidden],
+    [
+      leftOpen,
+      activeLeftTab,
+      bottomOpen,
+      leftSize,
+      bottomSize,
+      rightSize,
+      commitTwMode,
+      commitControlsHidden,
+      toolDock,
+      hiddenTools,
+      showToolNames,
+      floatingCommitClosed,
+    ],
     persist,
   );
 
   function showLeftTab(tab: "commit" | "file") {
     activeLeftTab.value = tab;
+    if (tab === "commit") floatingCommitClosed.value = false;
     leftOpen.value = tab === "file" || commitTwMode.value !== "float";
   }
 
   function toggleLeftTab(tab: "commit" | "file") {
-    if (activeLeftTab.value === tab && leftOpen.value) leftOpen.value = false;
+    if (tab === "commit" && commitTwMode.value === "float" && activeLeftTab.value === tab) {
+      floatingCommitClosed.value = !floatingCommitClosed.value;
+    } else if (activeLeftTab.value === tab && leftOpen.value) leftOpen.value = false;
     else showLeftTab(tab);
   }
 
   async function setCommitTwMode(mode: CommitTwMode) {
     const prev = commitTwMode.value;
     activeLeftTab.value = "commit";
+    floatingCommitClosed.value = false;
     commitTwMode.value = mode;
     // IDEA-like single OS window: modes are in-app only (never spawn WebviewWindow).
     if (mode === "docked") {
@@ -126,6 +193,15 @@ export const useLayoutStore = defineStore("layout", () => {
     bottomMaximized,
     leftSize,
     bottomSize,
+    rightSize,
+    toolDock,
+    hiddenTools,
+    showToolNames,
+    floatingCommitClosed,
+    moveTool,
+    hideTool,
+    showTool,
+    resetToolDock,
     activeBottomTab,
     activeEditorKind,
     findActionOpen,
