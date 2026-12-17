@@ -237,7 +237,7 @@ it("title-bar opens use the same single refresh path and remain retryable on fai
     global: { stubs: { WindowControls: true, Tip: { inheritAttrs: false, template: "<slot />" } } },
   });
   mocks.pick.mockResolvedValueOnce("A");
-  await button(host, "welcome.openFolder").trigger("click");
+  await host.get('[aria-label="toolbar.recentProjects"]').trigger("click");
   await flushPromises();
   Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
     .find((b) => b.textContent?.includes("welcome.open"))!
@@ -250,14 +250,14 @@ it("title-bar opens use the same single refresh path and remain retryable on fai
   expect(mocks.action).not.toHaveBeenCalled();
   mocks.pick.mockResolvedValueOnce("B");
   mocks.open.mockRejectedValueOnce(new Error("B is unavailable"));
-  await button(host, "A").trigger("click");
+  await host.get('[aria-label="toolbar.recentProjects"]').trigger("click");
   await flushPromises();
   Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
     .find((b) => b.textContent?.includes("welcome.open"))!
     .click();
   await flushPromises();
   expect(mocks.toast).toHaveBeenLastCalledWith({ title: "B is unavailable" });
-  expect(button(host, "A").attributes("disabled")).toBeUndefined();
+  expect(host.get('[aria-label="toolbar.recentProjects"]').attributes("disabled")).toBeUndefined();
 });
 
 it("opens recent projects with the title menu keyboard and closes on navigation", async () => {
@@ -300,11 +300,14 @@ it("deduplicates Windows recent paths and marks the current project", async () =
   const paths = Array.from(
     document.querySelectorAll<HTMLButtonElement>('[role="menuitem"][aria-label]'),
   );
-  expect(paths).toHaveLength(4);
-  expect(paths[0]!.getAttribute("aria-current")).toBe("page");
-  expect(paths[0]!.disabled).toBe(true);
-  expect(paths[1]!.disabled).toBe(false);
-  paths[1]!.click();
+  expect(document.querySelector("[data-current-project-path]")?.textContent).toBe("C:/Work/Repo");
+  expect(paths.map((path) => path.getAttribute("aria-label"))).toEqual([
+    "D:/Work/Repo",
+    "/tmp/Repo",
+    "/tmp/repo",
+  ]);
+  expect(paths[0]!.disabled).toBe(false);
+  paths[0]!.click();
   await flushPromises();
   expect(mocks.open).toHaveBeenCalledExactlyOnceWith("D:/Work/Repo");
 });
@@ -370,7 +373,7 @@ it("removes stale loading from the persistent title bar before the old request s
   mocks.workspace.isRepo = true;
   await flushPromises();
   expect(host.findComponent(WelcomeView).exists()).toBe(false);
-  expect(button(host, "B").attributes("disabled")).toBeUndefined();
+  expect(host.get('[aria-label="toolbar.recentProjects"]').attributes("disabled")).toBeUndefined();
   expect(host.text()).not.toContain("common.loading");
   oldOpen.reject(new Error("obsolete failure"));
   await flushPromises();
