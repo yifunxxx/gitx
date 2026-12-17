@@ -44,6 +44,8 @@ On a normal restart, gitx reopens the projects from the last session. A missing 
 
 ![Commit selection, side-by-side diff, and Log in the native app](/screenshots/commit-diff-en.jpg)
 
+Drag the gap between panels to resize them. In a very narrow Commit dock, **Commit and Push** appears as an upload icon.
+
 The left panel selects commit content, the center compares versions, and the bottom shows history.
 
 ## Push the commit
