@@ -207,6 +207,7 @@ it.each([false, true])(
     expect(store.message).toBe(sameText ? "submitted" : "new draft");
     expect(localStorage.getItem(key("A"))).toBe(store.message);
     expect(mocks.backend.commitCreate.mock.calls[0][0].message).toBe("submitted");
+    expect(store.messageHistory).toEqual(["submitted"]);
   },
 );
 

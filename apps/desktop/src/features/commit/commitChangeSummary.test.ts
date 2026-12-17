@@ -30,7 +30,7 @@ it("shows colored counts and stays absent for an empty selection", async () => {
   expect(wrapper.find("[data-commit-change-summary]").exists()).toBe(false);
 });
 
-it("counts added and unversioned changes together while skipping ignored files", () => {
+it("distinguishes added from unversioned while skipping ignored files", () => {
   expect(
     countCommitChanges([
       file("new", "added"),
@@ -38,5 +38,5 @@ it("counts added and unversioned changes together while skipping ignored files",
       file("edit", "modified"),
       file("vendor", "ignored"),
     ]),
-  ).toEqual({ added: 2, modified: 1, deleted: 0 });
+  ).toEqual({ added: 1, unversioned: 1, modified: 1, deleted: 0 });
 });

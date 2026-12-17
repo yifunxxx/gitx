@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
-import { Settings2 } from "@lucide/vue";
+import { History, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useChangesStore } from "@/stores/changesStore";
 import { useCommitStore } from "@/stores/commitStore";
@@ -9,6 +9,7 @@ import { useLogStore } from "@/stores/logStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { Button } from "@/components/ui/button";
 import CommitChangeSummary from "./CommitChangeSummary.vue";
+import CommitMessageField from "./CommitMessageField.vue";
 import { Tip } from "@/components/ui/tooltip";
 import {
   Select,
@@ -26,7 +27,30 @@ const { t } = useI18n();
 const commit = useCommitStore();
 const changes = useChangesStore();
 const optionsOpen = ref(false);
+const historyOpen = ref(false);
+const messageField = ref<InstanceType<typeof CommitMessageField> | null>(null);
 const submitting = ref(false);
+const subjectLimit = 72;
+const subjectLength = computed(() => (commit.message.split(/\r?\n/, 1)[0] ?? "").length);
+
+function navigateHistory(event: KeyboardEvent) {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const items = Array.from((event.currentTarget as HTMLElement).querySelectorAll("button"));
+  if (!items.length) return;
+  const current = items.indexOf(document.activeElement as HTMLButtonElement);
+  const next =
+    event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? items.length - 1
+        : event.key === "ArrowDown"
+          ? (current + 1) % items.length
+          : current <= 0
+            ? items.length - 1
+            : current - 1;
+  event.preventDefault();
+  items[next]?.focus();
+}
 const commitsAll = computed(
   () =>
     changes.stagingMode &&
@@ -41,7 +65,12 @@ const includedFiles = computed(() => {
   const byPath = new Map((changes.snapshot?.files ?? []).map((file) => [file.path, file]));
   return [...new Set(paths)].flatMap((path) => {
     const file = byPath.get(path);
-    return file && file.kind !== "ignored" && file.indexStatus !== "!" ? [file] : [];
+    if (!file || file.kind === "ignored" || file.indexStatus === "!") return [];
+    if (!changes.stagingMode || commitsAll.value) return [file];
+    // The worktree can delete or change a file whose index entry is an addition.
+    const kind =
+      file.indexStatus === "A" ? "added" : file.indexStatus === "D" ? "deleted" : "modified";
+    return [{ ...file, kind } as typeof file];
   });
 });
 const log = useLogStore();
@@ -52,6 +81,7 @@ const captureOperation = useRepositoryAction(() => {
   amendTarget.value = "HEAD";
   choosingTarget.value = false;
   optionsOpen.value = false;
+  historyOpen.value = false;
 });
 const modeBusy = computed(
   () => commit.committing || rewrite.busy || choosingTarget.value || submitting.value,
@@ -105,6 +135,13 @@ async function onAmendTargetChange(value: string) {
   }
 }
 
+async function restoreMessage(message: string) {
+  commit.message = message;
+  historyOpen.value = false;
+  await nextTick();
+  messageField.value?.focus();
+}
+
 async function runChecks() {
   if (modeBusy.value) return;
   optionsOpen.value = false;
@@ -138,14 +175,14 @@ async function submit(push = false) {
 <template>
   <div class="flex h-full min-h-0 flex-col bg-sidebar" data-commit-composer>
     <div
-      class="commit-summary-host flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 text-xs"
+      class="commit-summary-host flex h-8 min-w-0 shrink-0 flex-nowrap items-center gap-x-2 overflow-x-auto px-2 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       data-commit-message-toolbar
     >
       <Tip :text="t('commit.amendTip')">
         <label class="flex cursor-pointer items-center gap-1.5">
           <input
             type="checkbox"
-            class="accent-foreground"
+            class="accent-[rgb(var(--workbench-accent))]"
             :checked="commit.amend"
             :disabled="modeBusy"
             @change="onAmendChange"
@@ -153,6 +190,43 @@ async function submit(push = false) {
           {{ t("commit.amend") }}
         </label>
       </Tip>
+      <PopoverRoot v-model:open="historyOpen">
+        <PopoverTrigger as-child>
+          <Button
+            size="icon"
+            variant="ghost"
+            class="size-7 shrink-0"
+            :disabled="modeBusy || !commit.messageHistory.length"
+            :aria-label="t('commit.messageHistory')"
+            :title="t('commit.messageHistory')"
+            data-commit-message-history
+          >
+            <History class="size-4" aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverPortal>
+          <PopoverContent
+            side="top"
+            align="start"
+            :side-offset="3"
+            :aria-label="t('commit.messageHistory')"
+            class="z-[70] max-h-[calc(7*32px+8px)] min-w-48 max-w-[min(36rem,calc(100vw-16px))] overflow-y-auto rounded-md border bg-popover p-1 text-xs text-popover-foreground shadow-lg outline-none"
+            data-commit-message-history-list
+            @keydown="navigateHistory"
+          >
+            <button
+              v-for="(message, index) in commit.messageHistory"
+              :key="index"
+              type="button"
+              class="block h-8 w-full truncate rounded px-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+              :title="message"
+              @click="restoreMessage(message)"
+            >
+              {{ message.replace(/\r\n?|\n/g, " ⏎ ") }}
+            </button>
+          </PopoverContent>
+        </PopoverPortal>
+      </PopoverRoot>
       <!-- Only when Amend is on: pick HEAD (default) or an earlier commit to fixup into. -->
       <Tip v-if="commit.amend" :text="t('commit.amendTargetTip')">
         <label class="flex items-center gap-1.5 text-muted-foreground">
@@ -173,7 +247,14 @@ async function submit(push = false) {
           </Select>
         </label>
       </Tip>
-      <CommitChangeSummary class="ml-auto" :files="includedFiles" />
+      <span class="flex-1" />
+      <span
+        v-if="subjectLength > subjectLimit"
+        class="shrink-0 text-[11px] text-amber-600 dark:text-amber-400"
+        :title="t('commit.subjectLength')"
+        >{{ subjectLength }}/{{ subjectLimit }}</span
+      >
+      <CommitChangeSummary :files="includedFiles" />
     </div>
     <div v-if="commit.amendLoading" role="status" class="px-2 py-1.5 text-xs text-muted-foreground">
       {{ t("commit.amendLoading") }}
@@ -190,19 +271,21 @@ async function submit(push = false) {
         {{ t("commit.amendRetry") }}
       </Button>
     </div>
-    <textarea
+    <CommitMessageField
+      ref="messageField"
       v-model="commit.message"
-      data-gitx-commit-message
-      class="mx-2 min-h-0 flex-1 resize-none rounded-md border bg-background px-2 py-1.5 font-mono text-[12.5px] outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
       :placeholder="t('commit.messagePlaceholder')"
-      :aria-label="t('commit.messagePlaceholder')"
-      spellcheck="false"
+      :ariaLabel="t('commit.messagePlaceholder')"
+      @submit="
+        (push) => {
+          if (!submitDisabled) void submit(push);
+        }
+      "
     />
-    <div class="flex shrink-0 flex-wrap items-center gap-1.5 px-2 py-1.5">
-      <Button
-        size="sm"
-        variant="default"
-        class="min-w-[76px] shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-45"
+    <div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-2">
+      <button
+        type="button"
+        class="inline-flex h-7 min-w-[72px] items-center justify-center rounded bg-[#2f64ce] px-3 text-xs font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
         :disabled="submitDisabled"
         @click="submit()"
       >
@@ -211,11 +294,11 @@ async function submit(push = false) {
             ? t("commit.amendCommitAction")
             : t(commitsAll ? "commit.commitAll" : "actions.commit")
         }}
-      </Button>
+      </button>
       <Button
         size="sm"
         variant="outline"
-        class="border-border bg-background/70 transition-colors hover:bg-accent"
+        class="min-h-7 border-border bg-background transition-colors hover:bg-accent"
         data-commit-push
         :disabled="submitDisabled"
         @click="submit(true)"
@@ -236,7 +319,7 @@ async function submit(push = false) {
             :aria-label="t('commit.options')"
             :title="t('commit.options')"
           >
-            <Settings2 class="size-4" aria-hidden="true" />
+            <Settings class="size-4" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
         <PopoverPortal>
@@ -283,7 +366,9 @@ async function submit(push = false) {
               </label>
             </fieldset>
             <fieldset class="grid gap-2 border-t pt-2" :disabled="modeBusy">
-              <legend class="pr-2 font-semibold">{{ t("commit.commitChecks") }}</legend>
+              <legend class="pr-2 font-semibold">
+                {{ t("commit.commitChecks") }}
+              </legend>
               <label class="flex items-center gap-2">
                 <input v-model="commit.runHooks" type="checkbox" class="accent-foreground" />
                 {{ t("commit.runHooks") }}

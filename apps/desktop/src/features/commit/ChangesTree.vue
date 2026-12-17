@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { ChevronDown, ChevronRight } from "@lucide/vue";
 import type { ChangesListMode, FileChange } from "@/lib/backend";
 import { useChangesStore, type ChangesSection } from "@/stores/changesStore";
@@ -21,6 +21,7 @@ import { currentFileDrag, endFileDrag } from "@/features/file-tree/fileDrag";
 import { relativeToRoot } from "@/lib/projectFilePath";
 import { toast } from "@/composables/useToast";
 
+const props = defineProps<{ previewDiff?: boolean }>();
 const { t } = useI18n();
 const changes = useChangesStore();
 const workspace = useWorkspaceStore();
@@ -373,7 +374,21 @@ function collapseAll() {
   collapsed.value = new Set(sections.value.filter((section) => section.files.length)
     .map((section) => JSON.stringify([section.section])));
 }
-defineExpose({ expandAll, collapseAll });
+async function locateFile(path: string) {
+  const candidates = sections.value.filter((group) => group.files.some((file) => file.path === path));
+  const group = candidates.find((group) => group.section === changes.selectedSection) ?? candidates[0];
+  if (!group) return;
+  // Unfold only the ancestors of the requested path, not unrelated branches.
+  collapsed.value = new Set([...collapsed.value].filter((key) => {
+    const [section, , directory] = JSON.parse(key) as [string, string?, string?];
+    return section !== group.section || (directory && !path.startsWith(`${directory}/`));
+  }));
+  changes.select(path, group.section);
+  await nextTick();
+  const row = rows.value.find((item) => item.section === group.section && filePath(item) === path);
+  if (row) focusRow(row);
+}
+defineExpose({ expandAll, collapseAll, locateFile });
 
 function filePath(row: Row) {
   return row.kind === "file" && !row.node.children?.length ? row.node.file?.change.path : undefined;
@@ -408,7 +423,7 @@ function selectRow(
     changes.select(path, row.section, multi && !event.shiftKey);
     anchorKey.value = row.key;
   }
-  if (!multi && !event.shiftKey) emit("openDiff", path, row.section);
+  if (!props.previewDiff && !multi && !event.shiftKey) emit("openDiff", path, row.section);
 }
 function onClick(row: Row, event: MouseEvent) {
   if (event.altKey) return;

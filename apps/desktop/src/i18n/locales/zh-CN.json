@@ -977,6 +977,9 @@
     "cannotRemoveLocked": "请先解锁再移除"
   },
   "commitTw": {
+    "previewDiff": "预览差异",
+    "selectOpenedFile": "定位已打开的文件",
+    "selectFileToPreview": "选择文件以预览差异",
     "pathCount": "{count} 项",
     "expandAll": "展开所有变更",
     "collapseAll": "折叠所有变更",
@@ -1024,6 +1027,8 @@
     "selectAll": "全选 / 取消全选此区文件",
     "menuGapNote": "删除到回收站未接（与 IDEA Delete 对齐待办）",
     "changesTree": "更改文件树",
+    "viewGroupBy": "分组依据",
+    "viewDirectory": "目录",
     "listModeTip": "以目录树或平铺路径显示更改文件",
     "listModeToggleTipTree": "树形 — 点击切换为平铺",
     "listModeToggleTipFlat": "平铺 — 点击切换为树形",
@@ -1173,6 +1178,8 @@
     "statusDeleted": "删除 {count} 个",
     "includedFiles": "已包含 {count} 个文件",
     "options": "提交选项",
+    "subjectLength": "标题行长度",
+    "messageHistory": "提交说明历史",
     "amendAndPush": "修订并推送…",
     "succeeded": "已提交更改",
     "amended": "已修订提交",

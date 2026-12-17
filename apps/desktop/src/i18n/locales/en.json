@@ -977,6 +977,9 @@
     "cannotRemoveLocked": "Unlock the worktree before removing"
   },
   "commitTw": {
+    "previewDiff": "Preview Diff",
+    "selectOpenedFile": "Select Opened File",
+    "selectFileToPreview": "Select a file to preview its changes",
     "pathCount": "{count} item | {count} items",
     "expandAll": "Expand all changes",
     "collapseAll": "Collapse all changes",
@@ -1024,6 +1027,8 @@
     "selectAll": "Select / deselect all files in this section",
     "menuGapNote": "Delete to trash not wired (IDEA Delete parity deferred)",
     "changesTree": "Changed files",
+    "viewGroupBy": "Group By",
+    "viewDirectory": "Directory",
     "listModeTip": "Show changed files as a directory tree or a flat path list",
     "listModeToggleTipTree": "Tree — click for flat list",
     "listModeToggleTipFlat": "Flat list — click for tree",
@@ -1173,6 +1178,8 @@
     "statusDeleted": "{count} deleted",
     "includedFiles": "{count} file included | {count} files included",
     "options": "Commit options",
+    "subjectLength": "Subject line length",
+    "messageHistory": "Commit Message History",
     "amendAndPush": "Amend and Push…",
     "succeeded": "Changes committed",
     "amended": "Commit amended",

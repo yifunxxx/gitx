@@ -1,8 +1,17 @@
 # gitx 测试与优化台账
 
-更新日期：2026-12-17。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
+更新日期：2026-12-18。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
 
 ## 当前进度
+
+2026-12-18 QA452（已复现/部分完成，来源：用户截图及 OpenIDEA `abb3400`）：Commit 面板按源码行为重组 Changes 工具、Commit / Stash / Shelf 标签、锚定视图菜单、定位已打开文件与嵌入差异预览；消息区改为 CodeMirror、历史、72 列标题提示、紧凑纳入统计和蓝色主按钮。预览开启后单击不再重复打开主编辑区 Diff，仍可双击或用预览右上按钮打开完整 Diff；窄停靠栏里的预览放在变更树旁而非挤占消息区的宽度。仓库写入继续走 Gitx 的暂存、勾选和会话保护。源码为针对现有 Vue/Rust 架构的重新实现，未复制 React 组件或图标资源。
+
+- 自动验证：Commit、差异预览、快捷键、Stash/Shelf 和提交生命周期定向 163 项通过；类型/Vite/Windows Debug（独立 QA 标识，无安装包）和文档检查通过；中英文操作说明及 Windows 实机截图已更新。全量运行的 9 个失败均来自 `BranchHierarchy.test.ts`；从未修改的 `088ed67` 归档复跑，复现同样 9 个失败，另登记 QA453。
+- 原生验证：1282×802 窗口实点眼睛菜单及目录分组、Commit / Stashes & Shelves 切换保留草稿与勾选、嵌入差异且不裁切按钮、`Ctrl+Alt+Enter` 仅提交选中的 `src/theme.css` 并打开推送确认，推送到隔离的本机裸仓库；`HEAD` 和 `refs/heads/main` 均为 `b79e2b70f23c4b0632e306c9abaebcd9424b9728`，其他暂存/未跟踪内容保留，历史恢复成功。安装版未替换。
+- 限制：早期 Amend 的候选筛选和“先选目标、提交后安全重写”仍未按 OpenIDEA 复刻；项目／模块分组、未跟踪分组合并和 IDE 插件检查未移植；最低窗口尺寸、其他主题及全部右键动作未逐个原生走查。不称为整个 Commit 区完全复刻。需要继续补齐 Git 相关差异。
+- 基线：`origin/master=088ed67`，提交前再次确认交付分支尚不存在。该功能按用户授权独立提交并尝试推送。
+
+2026-12-18 QA453（已复现的测试回归 / 基线）：源码 `088ed67` 上 `BranchHierarchy.test.ts` 9 个失败。部分用例仍期待顶部选择器单击/双击直接 checkout，与用户要求的二级菜单行为矛盾；Log 大树用例也需核对当前分类头所占行与遥远 refs 的滚动用例。下一步在 QA452 后同步远端、核对原生分支树及测试，再单独交付。
 
 2026-12-17 QA448–QA451 已发布 v0.2.1：合入 `cursor/openidea-log-filters-57bd`（mirror `codex/openidea-log-filters` tip `152f23c`；含 `796a291` QA448、`2b6c803` QA449、`fd46c3e` QA450、`181eaf9` QA451），删除远端交付头前 tip 未变。版本升至 **0.2.1**；tag run `50085081310` Release Windows 成功；资源 `gitx_0.2.1_x64-setup.exe` / `gitx_0.2.1_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.1 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 

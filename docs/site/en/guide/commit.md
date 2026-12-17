@@ -2,7 +2,7 @@
 
 ## Selection, checkboxes, and staging
 
-The commit tree compacts single-child directory chains and shows change counts beside folders. Renamed files show their origin in muted text.
+The commit tree compacts single-child directory chains and shows change counts beside folders. Renamed files show their origin in muted text. The tabs at the top switch between Commit and the configured Stash/Shelf views without clearing the commit draft.
 
 Use the gear in the Commit panel to set the author (`Name <email>`), author date, sign-off, and Git hooks. Leave the author and date blank in Amend mode to keep the original values. Sign-off adds a `Signed-off-by` trailer, not a GPG or SSH signature. In Staging mode, **Commit All when Nothing Is Staged** includes tracked changes only, and a nonempty index still commits only staged content.
 
@@ -27,12 +27,14 @@ For a commit containing only part of one file, use [partial staging](./diff) and
 
 1. Open Commit with `Alt+0` or `Ctrl+K`.
 2. Expand directories to inspect changes. Folder checkboxes include or exclude their files; the composer shows how many files are included. Use the tree toolbar to switch between a tree and flat paths, and drag the divider above the message to resize the composer. `M` means modified, `A` added, `D` deleted, and `?` untracked; renames include source information.
-3. Double-click each file to review its diff. Include new files in version control or check them in the commit scope.
+3. Double-click each file to open the full diff. Enable **Preview Diff** in the toolbar for an embedded diff of the selected file, or use **Select Opened File** to find the active editor’s changed file in the tree. Include new files in version control or check them in the commit scope.
 4. In Changelist mode, check the intended files. In Staging mode, use **Stage** in the context menu and review the Staged section. **Unstage** leaves disk edits intact.
 5. Enter a message: summarize the purpose on the first line, then add a blank line and details if needed. Check **Run Git hooks**, then Commit.
 6. Wait for the result and inspect the new Log entry and its files. On failure, read the message and Console, resolve the cause, and retry with the preserved draft.
 
 ![Commit and the side-by-side diff](/screenshots/commit-diff-en.jpg)
+
+The history icon above the message restores a previous message from the current repository. Press `Ctrl+Enter` to commit, or `Ctrl+Alt+Enter` to commit and open Push (use `⌘` instead of `Ctrl` on macOS). The status legend counts included files by change type, not by the highlighted rows.
 
 **Commit and Push** connects the commit entry point to the Push dialog. You still need to inspect the push destination. A refresh warning after a successful commit does not mean the commit failed; check Log before retrying.
 

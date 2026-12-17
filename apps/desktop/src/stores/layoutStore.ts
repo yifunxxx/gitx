@@ -83,6 +83,7 @@ export const useLayoutStore = defineStore("layout", () => {
   /** Commit TW presentation (#69). */
   const commitTwMode = ref<CommitTwMode>("docked");
   const commitControlsHidden = ref(false);
+  const commitContent = ref<"changes" | "stash" | "shelf" | "combined">("changes");
 
   function load() {
     try {
@@ -238,6 +239,7 @@ export const useLayoutStore = defineStore("layout", () => {
     vcsPopupOpen,
     commitTwMode,
     commitControlsHidden,
+    commitContent,
     setCommitTwMode,
     showLeftTab,
     toggleLeftTab,

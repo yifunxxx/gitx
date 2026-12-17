@@ -12,9 +12,11 @@ import { useLogStore } from "./logStore";
 import { i18n } from "@/i18n";
 import { timedAsync } from "@/lib/longTaskLog";
 import { commitNotice } from "@/features/commit/gitOperationNotices";
+import { loadCommitMessageHistory, recordCommitMessage } from "@/features/commit/commitMessageHistory";
 
 export const useCommitStore = defineStore("commit", () => {
   const message = ref("");
+  const messageHistory = ref<string[]>([]);
   const amend = ref(false);
   const runHooks = ref(true);
   const author = ref("");
@@ -103,6 +105,7 @@ export const useCommitStore = defineStore("commit", () => {
     signOff.value = false;
     draftBeforeAmend = "";
     draftPath = workspace.isRepo ? workspace.repoPath : null;
+    messageHistory.value = loadCommitMessageHistory(draftPath);
     showMessage(draftPath ? readDraft(draftPath) : "");
   }
   const captureOperation = useRepositoryAction(resetSession);
@@ -151,6 +154,7 @@ export const useCommitStore = defineStore("commit", () => {
           : { paths: [...new Set(paths)] }),
       }));
       if (source.current()) {
+        messageHistory.value = recordCommitMessage(source.path, messageHistory.value, text);
         notifyCommitted(result);
         await refreshAfterCommit(source);
       }
@@ -202,6 +206,7 @@ export const useCommitStore = defineStore("commit", () => {
       toast({ title: "Empty message", description: "Enter a commit message" });
       return;
     }
+    const submittedMessage = message.value;
     const revision = messageRevision;
     const selection = selectionRevision;
     const wasAmend = amend.value;
@@ -239,7 +244,7 @@ export const useCommitStore = defineStore("commit", () => {
       const result = await timedAsync(checksOnly ? "Git commit checks IPC" : "Git commit IPC", () => getBackend().commitCreate({
         repoId: source.repoId,
         path: source.path,
-        message: message.value,
+        message: submittedMessage,
         amend: wasAmend,
         noVerify: !runHooks.value,
         ...(hasOptions ? { options } : {}),
@@ -250,6 +255,7 @@ export const useCommitStore = defineStore("commit", () => {
         toast({ title: i18n.global.t("commit.checksPassed"), tone: "success" });
         return;
       }
+      messageHistory.value = recordCommitMessage(source.path, messageHistory.value, submittedMessage);
       notifyCommitted(result);
       author.value = "";
       authorDate.value = "";
@@ -289,6 +295,7 @@ export const useCommitStore = defineStore("commit", () => {
 
   return {
     message,
+    messageHistory,
     amend,
     runHooks,
     author,

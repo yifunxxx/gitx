@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { reactive } from "vue";
+import { EditorView } from "@codemirror/view";
 import CommitMessageEditor from "./CommitMessageEditor.vue";
 
 const m = vi.hoisted(() => ({
@@ -11,14 +12,20 @@ const m = vi.hoisted(() => ({
   openDialog: vi.fn(),
   changes: {} as any,
 }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string, values?: { count: number }) => `${key}${values ? ` ${values.count}` : ""}` }) }));
+vi.mock("vue-i18n", () => ({
+  useI18n: () => ({
+    t: (key: string, values?: { count: number }) => `${key}${values ? ` ${values.count}` : ""}`,
+  }),
+}));
 vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => m.changes }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: m.openDialog }));
 vi.mock("@/features/sync/PushDialog.vue", () => ({
   default: { name: "PushDialog", template: "<div />" },
 }));
 vi.mock("@/stores/commitStore", () => ({ useCommitStore: () => m.commit }));
-vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
+vi.mock("@/stores/workspaceStore", () => ({
+  useWorkspaceStore: () => m.workspace,
+}));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => m.rewrite }));
 vi.mock("@/stores/logStore", () => ({
   useLogStore: () => ({ commits: [{ sha: "older", subject: "old subject" }] }),
@@ -47,6 +54,7 @@ beforeEach(() => {
   });
   m.commit = reactive({
     message: "draft",
+    messageHistory: ["previous subject\nprevious body"],
     amend: true,
     amendLoading: false,
     amendError: "",
@@ -77,7 +85,10 @@ beforeEach(() => {
           template:
             '<select :value="modelValue" :disabled="disabled" @change="$emit(\'update:modelValue\', $event.target.value)"><slot /></select>',
         },
-        SelectItem: { props: ["value"], template: '<option :value="value"><slot /></option>' },
+        SelectItem: {
+          props: ["value"],
+          template: '<option :value="value"><slot /></option>',
+        },
         SelectContent: { template: "<slot />" },
         SelectTrigger: { template: "<span />" },
       },
@@ -85,20 +96,74 @@ beforeEach(() => {
   });
 });
 afterEach(() => wrapper.unmount());
+
+it("shows the OpenIDEA-style message history menu and restores the selected full message", async () => {
+  const trigger = wrapper.get("[data-commit-message-history]");
+  expect(trigger.attributes("disabled")).toBeUndefined();
+  await trigger.trigger("click");
+  await flushPromises();
+  const history = wrapper.get("[data-commit-message-history-list]");
+  expect(history.text()).toContain("previous subject");
+  await history.get("button").trigger("click");
+  expect(m.commit.message).toBe("previous subject\nprevious body");
+});
 const submit = () =>
   wrapper.findAll("button").find((button) => button.text() === "commit.amendCommitAction")!;
+const setMessage = (value: string) => {
+  const editor = EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)!;
+  editor.dispatch({
+    changes: { from: 0, to: editor.state.doc.length, insert: value },
+  });
+};
+
+it("submits the message from the CodeMirror Ctrl+Enter shortcut", async () => {
+  const editor = EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)!;
+  editor.contentDOM.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      ctrlKey: true,
+      bubbles: true,
+    }),
+  );
+  await flushPromises();
+  expect(m.commit.commit).toHaveBeenCalledOnce();
+});
 
 it("shows change states for only the selected commit files", async () => {
   m.changes.snapshot = {
     files: [
-      { path: "first.txt", origPath: null, indexStatus: ".", worktreeStatus: "M", kind: "modified" },
-      { path: "second.txt", origPath: null, indexStatus: "?", worktreeStatus: "?", kind: "untracked" },
-      { path: "ignored.txt", origPath: null, indexStatus: "!", worktreeStatus: "!", kind: "ignored" },
-      { path: "unselected.txt", origPath: null, indexStatus: ".", worktreeStatus: "D", kind: "deleted" },
+      {
+        path: "first.txt",
+        origPath: null,
+        indexStatus: ".",
+        worktreeStatus: "M",
+        kind: "modified",
+      },
+      {
+        path: "second.txt",
+        origPath: null,
+        indexStatus: "?",
+        worktreeStatus: "?",
+        kind: "untracked",
+      },
+      {
+        path: "ignored.txt",
+        origPath: null,
+        indexStatus: "!",
+        worktreeStatus: "!",
+        kind: "ignored",
+      },
+      {
+        path: "unselected.txt",
+        origPath: null,
+        indexStatus: ".",
+        worktreeStatus: "D",
+        kind: "deleted",
+      },
     ],
   };
   await flushPromises();
-  const summary = wrapper.get('[data-commit-message-toolbar] [data-commit-change-summary]');
+  const summary = wrapper.get("[data-commit-message-toolbar] [data-commit-change-summary]");
   expect(summary.attributes("title")).toContain("commit.statusModified 1");
   expect(summary.attributes("title")).toContain("commit.statusAdded 1");
   expect(summary.attributes("title")).not.toContain("commit.statusDeleted");
@@ -112,12 +177,24 @@ it("uses staged content for the message status when staging is enabled", async (
   m.changes.checkedPaths = [];
   m.changes.snapshot = {
     files: [
-      { path: "staged.txt", origPath: null, indexStatus: "A", worktreeStatus: ".", kind: "added" },
-      { path: "unstaged.txt", origPath: null, indexStatus: ".", worktreeStatus: "M", kind: "modified" },
+      {
+        path: "staged.txt",
+        origPath: null,
+        indexStatus: "A",
+        worktreeStatus: ".",
+        kind: "added",
+      },
+      {
+        path: "unstaged.txt",
+        origPath: null,
+        indexStatus: ".",
+        worktreeStatus: "M",
+        kind: "modified",
+      },
     ],
   };
   await flushPromises();
-  const summary = wrapper.get('[data-commit-message-toolbar] [data-commit-change-summary]');
+  const summary = wrapper.get("[data-commit-message-toolbar] [data-commit-change-summary]");
   expect(summary.attributes("title")).toContain("commit.statusAdded 1");
   expect(summary.attributes("title")).not.toContain("commit.statusModified");
 });
@@ -129,7 +206,8 @@ it("shows loading, blocks submission and target selection, but allows cancel and
   expect(submit().attributes("disabled")).toBeDefined();
   expect(wrapper.get("select").attributes("disabled")).toBeDefined();
   expect(wrapper.get('input[type="checkbox"]').attributes("disabled")).toBeUndefined();
-  await wrapper.get("textarea").setValue("manual input");
+  setMessage("manual input");
+  await flushPromises();
   expect(m.commit.message).toBe("manual input");
   await wrapper.get('input[type="checkbox"]').setValue(false);
   expect(m.commit.setAmend).toHaveBeenCalledWith(false);
@@ -152,7 +230,8 @@ it.each(["committing", "rewrite"])(
     await flushPromises();
     for (const control of wrapper.findAll("input, select, button"))
       expect(control.attributes("disabled")).toBeDefined();
-    await wrapper.get("textarea").setValue("next draft");
+    setMessage("next draft");
+    await flushPromises();
     expect(m.commit.message).toBe("next draft");
   },
 );
