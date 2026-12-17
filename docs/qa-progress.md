@@ -8,7 +8,7 @@ QA445（用户反馈 / 两处文件树）：Log 的 Changed Files 与 Commit 变
 
 QA446（用户报告 / Update Project）：暂存本地改动后同步，恢复未追踪文件时遇到同名路径报错。按 OpenIDEA 的默认行为不搬动未跟踪文件；覆盖风险改为保护提示。暂存区补丁上下文变化时先在隔离索引三方合并，已更新且恢复冲突时通知提供解决入口，未确认恢复时不自动删备份。隔离 Git fixture 已通过 10 项（含重建 `.openidea/.gitignore`、邻近改动与同一文件部分暂存、已暂存冲突和三种策略下的未跟踪同名保护）；前端 58 项、类型和文档检查通过。原生编译中，未替换安装版。独立提交并推送。
 
-2026-12-17 QA443/QA444 已合入并发 v0.1.106：ff-only 合入 `codex/openidea-log-filters`（tip `84b8001`，含 `4ef116c` QA443、`84b8001` QA444；无打开 PR）。版本升至 0.1.106（非 0.2.0）。安装包与 Release 证据见后续条目；rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。
+2026-12-17 QA443/QA444 已发布 v0.1.106：ff-only 合入 `codex/openidea-log-filters`（tip `84b8001`，含 `4ef116c` QA443、`84b8001` QA444；无打开 PR），删除远端交付头前 tip 未变。版本升至 0.1.106（非 0.2.0）；tag run `50025284994` Release Windows 成功（约 15m59s）；资源 `gitx_0.1.106_x64-setup.exe` / `gitx_0.1.106_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.1.106 。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 
 QA444 交付：真实查询支持 HEAD/收藏/本地远程分支、组合/通配符/排除/范围，完整作者列表与我、四个日期预设及自定义范围、仓库相对路径/文件树多选、单项清除与最近组合；增加选中项 Cherry-pick 和独立视图选项。246 项定向前端回归通过，真实 Git 集成验证作者与正则/路径/日期组合和定位一致；类型检查、文档站构建及 Windows 调试版编译通过。原生确认 QA443 点击当前分支和 Esc 行为，QA444 确认日期菜单和应用 30 天筛选，最终版截图纳入双语文档；其他组合由自动化测试覆盖。OpenIDEA 的独立 Log 标签、外部仓库入口及专属图形高级选项未移植。已合入 master。
 
