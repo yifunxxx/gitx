@@ -29,6 +29,7 @@ import AccentColorPicker from "./AccentColorPicker.vue";
 import KeymapPanel from "./KeymapPanel.vue";
 import AboutUpdatesPanel from "./AboutUpdatesPanel.vue";
 import { cloneJson } from "@/lib/clone";
+import { resolveCommitMessageSettings } from "@/features/commit/commitMessageFormatting";
 
 const settings = useSettingsStore();
 const { t } = useI18n();
@@ -42,9 +43,12 @@ const current = () => present() && dialog.value?.id === dialogId;
 
 const search = ref("");
 const activePageId = ref("appearance");
-const draft = reactive(
-  cloneJson(settings.settings ?? settings.emptySettings()),
-) as AppSettings;
+function prepareDraft(current: AppSettings): AppSettings {
+  const copy = cloneJson(current);
+  copy.git = { ...copy.git, commitMessage: resolveCommitMessageSettings(copy.git?.commitMessage) };
+  return copy;
+}
+const draft = reactive(prepareDraft(settings.settings ?? settings.emptySettings()));
 const dirty = ref(false);
 const saving = ref(false);
 const saveError = ref<string | null>(null);
@@ -65,7 +69,7 @@ watch(
   () => settings.settings,
   (s) => {
     if (!s || dirty.value) return;
-    Object.assign(draft, cloneJson(s));
+    Object.assign(draft, prepareDraft(s));
     preview.update(draft);
   },
 );
@@ -113,7 +117,7 @@ function markDirty() {
 }
 
 function onFieldChange(field: SettingField, value: unknown) {
-  if (!current() || saving.value) return;
+  if (!current() || saving.value || fieldDisabled(field)) return;
   setByPath(draft as unknown as Record<string, unknown>, field.path, value);
   markDirty();
   // Live-preview appearance / locale while editing
@@ -144,6 +148,10 @@ watch(() => draft.gitExecutable, () => {
   testingGit.value = false;
   gitTestResult.value = null;
 }, { flush: "sync" });
+
+function fieldDisabled(field: SettingField) {
+  return field.enabledWhenAny?.every((path) => !getByPath(draft, path)) ?? false;
+}
 
 function fieldValue(field: SettingField): unknown {
   return getByPath(draft, field.path);
@@ -192,7 +200,7 @@ async function apply(closeAfter = false) {
   try {
     const saved = await settings.save(cloneJson(draft));
     if (!present() || submittedRevision !== revision) return;
-    Object.assign(draft, cloneJson(saved));
+    Object.assign(draft, prepareDraft(saved));
     dirty.value = false;
     preview.update(draft);
     if (closeAfter) closeDialog(true, dialogId);
@@ -326,6 +334,7 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
                     :id="`${idPrefix}-${field.id}`"
                     :aria-labelledby="`${idPrefix}-${field.id}-label`"
                     :checked="Boolean(fieldValue(field))"
+                    :disabled="fieldDisabled(field)"
                     @change="
                       onFieldChange(
                         field,
@@ -347,6 +356,7 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
                   :aria-invalid="Boolean(numberErrors[field.id])"
                   :aria-describedby="numberErrors[field.id] ? `${idPrefix}-${field.id}-error` : undefined"
                   class="h-8 rounded-md border bg-background px-2 text-xs"
+                  :disabled="fieldDisabled(field)"
                   :min="field.control.min"
                   :max="field.control.max"
                   :step="field.control.step"

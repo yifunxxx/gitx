@@ -2,15 +2,27 @@
 
 ## Selection, checkboxes, and staging
 
-The commit tree compacts single-child directory chains and shows change counts beside folders. Renamed files show their origin in muted text.
+The commit tree compacts single-child directory chains and shows change counts beside folders. Renamed files show their origin in muted text. The tabs at the top switch between Commit and the configured Stash/Shelf views without clearing the commit draft.
 
-Use the gear in the Commit panel to set the author (`Name <email>`), author date, sign-off, and Git hooks. Leave the author and date blank in Amend mode to keep the original values. Sign-off adds a `Signed-off-by` trailer, not a GPG or SSH signature. In Staging mode, **Commit All when Nothing Is Staged** includes tracked changes only, and a nonempty index still commits only staged content.
+Use the eye menu to toggle **Show Unversioned Files Separately**. Changelist mode separates untracked files by default; turn this off to show them in the active list. Staging mode puts them under **Unstaged** by default and saves its own preference. This changes where files appear, not what is staged or checked for commit.
+
+In Changelist mode, **Eye → Group By → Staging State** shows staged and unstaged changes separately. A partially staged file appears on both sides; open either row to compare that side. Switching the view keeps your commit checks and changelist assignments.
+
+Unresolved files appear once under **Merge Conflicts**, above both changelists and staging groups. They are not included by a checkbox or a normal stage command. Right-click the group or file and choose **Resolve Conflicts…** to open the merge tools. **Show Diff** still opens a read-only comparison.
+
+Use the gear in the Commit panel to set the author (`Name <email>`), author date, sign-off, and Git hooks. Overrides appear under the message. Click the author name to edit it or use the clear button next to the date to restore the default. Leave the author and date blank in Amend mode to keep the original values. Sign-off adds a `Signed-off-by` trailer, not a GPG or SSH signature. In Staging mode, **Commit All when Nothing Is Staged** includes tracked changes only, and a nonempty index still commits only staged content.
 
 ![Commit options in the Windows desktop app](/screenshots/commit-options-en.jpg)
 
-**Run Commit Checks** checks whitespace in the exact candidate without making a commit or running hooks. Enable the pre-commit whitespace check to apply it automatically. OpenIDEA's language services, formatters, Ruff integration, and IDE test-run configurations are not included.
+**Run Commit Checks** checks whitespace in the exact candidate without making a commit or running hooks. Enable the pre-commit whitespace check to apply it automatically. The Commit panel shows the result and affected file lines. If the changes or selection are updated, use the rerun button to check again. OpenIDEA's language services, formatters, Ruff integration, and IDE test-run configurations are not included.
 
-Clicking a file **selects** it for a diff or context-menu operation. A **checkbox** controls the file scope of a changelist-mode commit. **Stage** writes content to Git's index. These are separate states.
+Clicking a file **selects** it without opening a new editor. An active Commit diff preview follows the selection. In the eye menu, choose **Show on Double-Click → Follow the Interface, Diff, or Source**. By default, activation in the Commit tool window opens a diff; Enter follows the same preference as double-click. The explicit **Show Diff** command always opens a diff. A **checkbox** controls the file scope of a changelist-mode commit. **Stage** writes content to Git's index. These are separate states.
+
+In Staging mode, the toolbar `+` stages changes to all tracked files and leaves untracked files alone. Use the file tree context menu to stage or unstage selected files. The toolbar wraps when the pane is narrow.
+
+In Staging mode, press `F4` on a **Staged** row or right-click it and choose **Show Staged Version**. The separate **(Staged)** editor saves only to the Git index (`Ctrl+S` / `⌘+S`). **Show Local Version** opens the worktree copy, and **Compare** opens the comparison with HEAD or the local copy. If another Git action changes the staged version, saving is rejected and the draft stays open; review it before choosing **Reload Staged Version**. This editor supports regular UTF-8 text with native Git.
+
+Right-click a file in the Commit tree and choose **Show Three-Side Diff**, or choose **Compare → Compare Three Versions** in the staged editor. The view aligns HEAD, the staged index, and the local copy in three columns. Edit writable text directly in the middle or right column. Press `Ctrl+S` in that column to save to the index or the local file, respectively. The comparison and standalone editors share their drafts. If you switch files or close the comparison, you can continue editing an unsaved draft in its file tab. The toolbar arrows navigate between differences. In staging mode, use the arrows next to a changed block: the local arrow stages the block, the HEAD arrow unstages it without changing the local file, and the middle arrow restores the local block from the index in the editor. You can undo that restoration before saving it to disk. Each action affects only that block. If the staged column already has an unsaved draft, staging or unstaging edits the draft and waits for you to save it. When you open a comparison for multiple selected files, the left and right toolbar arrows switch files in the same tab. When difference navigation reaches a file boundary, follow the prompt to continue to the neighboring file. Transfers are unavailable if a required version is missing or the file is renamed, binary, or too large.
 
 **Batch Add to VCS:** Ctrl/⌘-click or Shift-click unversioned files, then right-click a selected row and choose **Add to VCS**. You can also check several unversioned files and right-click one of those checked files to add the checked group; the menu shows the count. An explicit selection of multiple rows takes priority. Right-clicking an unchecked, unselected file adds only that file. Checks in other groups are excluded. `Ctrl+Alt+A` (`⌘+Alt+A` on macOS) follows the same rules and uses checked unversioned files when there is no unversioned row selection. Other context-menu actions continue to use row selection.
 
@@ -23,18 +35,24 @@ Clicking a file **selects** it for a diff or context-menu operation. A **checkbo
 
 For a commit containing only part of one file, use [partial staging](./diff) and inspect Staged in staging mode.
 
+The message editor warns if the subject exceeds 72 characters or runs directly into the body. **Add blank line** inserts the separator; Undo removes it. These are editing hints, not commit blockers.
+
 ## Create a normal commit
 
 1. Open Commit with `Alt+0` or `Ctrl+K`.
-2. Expand directories to inspect changes. Folder checkboxes include or exclude their files; the composer shows how many files are included. Use the tree toolbar to switch between a tree and flat paths, and drag the divider above the message to resize the composer. `M` means modified, `A` added, `D` deleted, and `?` untracked; renames include source information.
-3. Double-click each file to review its diff. Include new files in version control or check them in the commit scope.
+2. Expand directories to inspect changes. Folder checkboxes include or exclude their files; the composer shows how many files are included. Use **View Options** (the eye icon) to switch between a directory tree and flat paths, and drag the divider above the message to resize the composer. `M` means modified, `A` added, `D` deleted, and `?` untracked; renames include source information.
+3. Double-click each file to open the full diff. Enable **Preview Diff** in the toolbar for an embedded diff of the selected file, or use **Select Opened File** to find the active editor’s changed file in the tree. Include new files in version control or check them in the commit scope.
 4. In Changelist mode, check the intended files. In Staging mode, use **Stage** in the context menu and review the Staged section. **Unstage** leaves disk edits intact.
 5. Enter a message: summarize the purpose on the first line, then add a blank line and details if needed. Check **Run Git hooks**, then Commit.
 6. Wait for the result and inspect the new Log entry and its files. On failure, read the message and Console, resolve the cause, and retry with the preserved draft.
 
 ![Commit and the side-by-side diff](/screenshots/commit-diff-en.jpg)
 
-**Commit and Push** connects the commit entry point to the Push dialog. You still need to inspect the push destination. A refresh warning after a successful commit does not mean the commit failed; check Log before retrying.
+Click the history icon or press `Ctrl+M` in the message field to open recent messages for this repository. Use the arrow keys and `Enter` to restore the full message, or `Esc` to close the menu and keep your draft. Press `Ctrl+Enter` to commit, or `Ctrl+Alt+Enter` to commit and open Push (use `⌘` instead of `Ctrl` on macOS). The status legend counts included files by change type, not by the highlighted rows.
+
+**Commit and Push** connects the commit entry point to the Push dialog. In a narrow panel, the buttons can wrap while keeping their text labels. You still need to inspect the push destination. A refresh warning after a successful commit does not mean the commit failed; check Log before retrying.
+
+In the commit message, `Ctrl+Space` suggests repository-relative paths from the files included in this commit. After five matching characters, a filename may appear automatically. Use the arrow keys and `Enter` or `Tab` to accept, or `Esc` to close. If no automatic suggestion is selected, `Enter` inserts a new line.
 
 ## Organize work with changelists
 
@@ -55,9 +73,11 @@ Partial commits retain unselected worktree content and compatible staged changes
 
 Choose **Commit Files** from a file context menu. Inspect the file list, enter a message, and submit. This dialog owns its message and selection; it does not replace the main panel's draft. A highlighted row does not mean every file has been checked.
 
-## Amend the latest commit
+## Amend a commit
 
 Enable **Amend**, wait for HEAD's full message to load, then edit the message or include additional files and commit. Turning Amend off restores the ordinary draft. Amend changes the commit ID. Coordinate with collaborators before replacing a published commit; the next push may require force-with-lease. See [history rewriting](./rewrite).
+
+Open the arrow beside **Amend** to search commit targets by title or hash. The first option shows the subject of the latest commit. Use the arrow keys to move the highlight, `Enter` to choose, or `Esc` to close. The list is independent of Log filters: it checks up to 20 commits on the current first-parent chain and stops at a merge or known remote-tracking history. Selecting a target loads its message and adds its historical files to the top of the Commit tree. Double-click a historical file or press `Enter` to compare it against the parent commit. Checking files for the current commit only affects the live changes. Selecting a target does not write to Git. **Amend Commit** applies the checked files or selected sections (the staged content in Staging mode) to the target and replays subsequent commits. If replay conflicts, the branch and index stay unchanged. Use **Keep as Amend Commit** in the notification to append the prepared changes as an `amend! <target hash>` commit. This does not rerun hooks or push. If the branch, HEAD, or affected index entries have changed, prepare the amendment again.
 
 ## Roll back, ignore, or stop tracking
 

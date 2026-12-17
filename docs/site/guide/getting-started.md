@@ -42,9 +42,9 @@ git config user.email "you@example.com"
 5. 输入有意义的 Commit message，例如 `Add project introduction`；保留 **Run Git hooks**，点击 **Commit**。
 6. 在底部 **Log** 检查新增提交，确认说明和文件正确。成功后本次已提交的修改从待提交列表消失；其他未提交修改仍保留。
 
-![Commit、差异和 Log 的实际界面](/screenshots/commit-diff-zh.jpg)
+![Windows 浅色主题下的 Commit、文件差异与分组 Git Log](/screenshots/workbench-light-zh.jpg)
 
-图中左侧负责选择提交内容，中间显示两个版本的差异，底部显示提交历史。截图为中文界面，英文版布局一致。
+图中左侧负责选择提交内容，中间显示两个版本的差异，底部显示提交历史。截图为中文界面，英文版布局一致。 窗口较窄时，可拖动分区间的空隙；提交栏特别窄时，「提交并推送」显示为上传图标。
 
 ## 把提交推送到远程
 

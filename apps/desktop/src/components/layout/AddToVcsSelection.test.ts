@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   openFile: vi.fn(),
   toast: vi.fn(),
 }));
+vi.mock("@/features/commit/useAmendTree", () => ({ useAmendTree: () => ({ value: null, __v_isRef: true }) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
@@ -97,7 +98,8 @@ function fixture(files = [change("a.txt"), change("b.txt"), change("c.txt")]) {
       },
     },
   });
-  const file = (path: string, section = "unversioned") =>
+  const file = (path: string, section = store.showUnversionedSeparately ? "unversioned" :
+    (store.stagingMode ? "unstaged" : "changelist:default")) =>
     wrapper.get(`[data-path="${path}"][data-section="${section}"]`);
   async function clickAdd() {
     const action = wrapper

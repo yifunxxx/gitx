@@ -20,7 +20,7 @@ vi.mock("@/lib/utils", () => ({ isTauri: () => true }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: mocks.listen }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => ({ activeEditorKind: "diff" }) }));
-vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => ({ refresh: async () => {} }) }));
+vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => ({ refresh: async () => {}, noteRepositoryContentChange: () => {} }) }));
 vi.mock("@/stores/branchesStore", () => ({
   useBranchesStore: () => ({ refresh: async () => {} }),
 }));

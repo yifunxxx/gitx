@@ -11,6 +11,7 @@ import ShelfList from "./ShelfList.vue";
 
 const props = defineProps<{
   mode: "combined" | "stash" | "shelf";
+  embedded?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -146,8 +147,8 @@ async function newStash() {
 
 <template>
   <div class="flex h-full min-h-0 flex-col text-xs">
-    <div class="flex h-8 items-center gap-1 border-b px-2">
-      <span class="font-medium">
+    <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b px-2">
+      <span v-if="!embedded" class="font-medium">
         {{
           props.mode === "combined"
             ? t("toolWindows.stashesShelves")

@@ -60,6 +60,11 @@ The rendering and style source is integrated locally; the LiquidGlass-Vue compon
 | Changes list mode | Tree or flat paths in Commit |
 | Log changed files list mode | Tree or flat paths in Log details |
 
+## Commit message
+
+<!-- settings: blankLineAfterSubject limitSubject subjectLimit limitBody bodyLimit showRightMargin wrapAtMargin -->
+In **Version Control → Commit & Changes**, configure the blank line inspection and separate subject/body limits (20–500 characters). By default the blank line check and 72-character subject limit are on; the body limit and automatic wrapping are off. The right margin follows the body limit when enabled, otherwise the subject limit. Turning on body length enables **Reformat** for an overlong body and unlocks automatic wrapping while typing. Formatting never blocks the commit.
+
 ## Confirmation & Display
 
 <!-- settings: closeCommitTw commitControlsHidden groupBranches showRecentBranches showTags showUpdateInfo -->

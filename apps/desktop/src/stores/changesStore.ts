@@ -89,14 +89,19 @@ export type ChangesSection =
   | "unstaged"
   | "unversioned"
   | "ignored"
+  | "conflicts"
   | `changelist:${string}`;
 
 function isIgnored(f: FileChange): boolean {
   return f.kind === "ignored" || f.indexStatus === "!";
 }
 
+function isConflicted(f: FileChange): boolean {
+  return f.kind === "unmerged";
+}
+
 function isStaged(f: FileChange): boolean {
-  if (isIgnored(f)) return false;
+  if (isIgnored(f) || isConflicted(f)) return false;
   return f.indexStatus !== "." && f.indexStatus !== "?" && f.indexStatus !== "!";
 }
 
@@ -106,7 +111,7 @@ function isUntracked(f: FileChange): boolean {
 }
 
 function isUnstaged(f: FileChange): boolean {
-  if (isUntracked(f) || isIgnored(f)) return false;
+  if (isUntracked(f) || isIgnored(f) || isConflicted(f)) return false;
   return f.worktreeStatus !== "." && f.worktreeStatus !== "?" && f.worktreeStatus !== "!";
 }
 
@@ -132,6 +137,10 @@ export const useChangesStore = defineStore("changes", () => {
   const checkedPaths = ref<string[]>([]);
   const checkedSelections = shallowRef<Record<string, ChangelistCommitFile>>({});
   const localVersion = ref(0);
+  const repositoryContentRevision = ref(0);
+  function noteRepositoryContentChange() {
+    ++repositoryContentRevision.value;
+  }
   /** Monotonic generation — drop stale refresh results. */
   let refreshGen = 0;
   let repositoryGeneration = 0;
@@ -166,11 +175,86 @@ export const useChangesStore = defineStore("changes", () => {
   );
 
   const stagingMode = computed(() => useSettingsStore().settings?.stagingMode ?? false);
+  const groupByStagingKey = "gitx.commit.groupByStaging";
+  const groupByStaging = ref(false);
+  try {
+    groupByStaging.value = localStorage.getItem(groupByStagingKey) === "true";
+  } catch {
+    // This view option remains available for the current session.
+  }
+  const showStagingGroups = computed(() => stagingMode.value || groupByStaging.value);
+  function toggleGroupByStaging() {
+    if (stagingMode.value) return;
+    groupByStaging.value = !groupByStaging.value;
+    try {
+      localStorage.setItem(groupByStagingKey, String(groupByStaging.value));
+    } catch {
+      // This view option remains available for the current session.
+    }
+    const selected = selectedSection.value;
+    const paths = selectedPaths.value;
+    if (!paths.length || !selected) return;
+    if (groupByStaging.value && selected.startsWith("changelist:")) {
+      selectInSingleSection(paths, ["unstaged", "staged"]);
+    } else if (!groupByStaging.value && (selected === "staged" || selected === "unstaged")) {
+      selectInSingleSection(paths, listIdsForPath(paths[0]!).map<ChangesSection>((id) => `changelist:${id}`));
+    }
+  }
+
+  function selectInSingleSection(paths: string[], candidates: ChangesSection[]) {
+    for (const section of candidates) {
+      const available = new Set(pathsForSection(section));
+      if (paths.every((path) => available.has(path))) {
+        selectedSection.value = section;
+        return;
+      }
+    }
+    clearSelection();
+  }
+
+  const unversionedPreferenceKey = (staging: boolean) =>
+    `gitx.commit.showUnversionedSeparately${staging ? ".staging" : ""}`;
+  function loadUnversionedPreference(staging: boolean) {
+    try {
+      return (localStorage.getItem(unversionedPreferenceKey(staging)) ?? String(!staging)) === "true";
+    } catch {
+      return !staging;
+    }
+  }
+  const separateChangelistFiles = ref(loadUnversionedPreference(false));
+  const separateStagingFiles = ref(loadUnversionedPreference(true));
+  const showUnversionedSeparately = computed(() =>
+    stagingMode.value ? separateStagingFiles.value : separateChangelistFiles.value,
+  );
+  function toggleShowUnversionedSeparately() {
+    const staging = stagingMode.value;
+    const value = !showUnversionedSeparately.value;
+    (staging ? separateStagingFiles : separateChangelistFiles).value = value;
+    try {
+      localStorage.setItem(unversionedPreferenceKey(staging), String(value));
+    } catch {
+      // This view option remains available for the current session.
+    }
+    // Preserve file selection/preview if it still belongs to a single group.
+    if (!selectedPaths.value.length) return;
+    const newPaths = new Set(unversioned.value.map((file) => file.path));
+    if (!selectedPaths.value.some((path) => newPaths.has(path))) return;
+    if (value) {
+      if (selectedPaths.value.every((path) => newPaths.has(path))) selectedSection.value = "unversioned";
+      else clearSelection();
+    } else if (selectedSection.value === "unversioned") {
+      const paths = selectedPaths.value;
+      selectInSingleSection(paths, showStagingGroups.value
+        ? ["unstaged"] : [`changelist:${listIdForPath(paths[0]!)}`]);
+    }
+  }
   const showIgnoredFiles = computed(() => useSettingsStore().settings?.showIgnoredFiles ?? false);
 
   // A refs-only refresh can update branch metadata while sharing the same files.
   // Depend on that stable array so classification and expanded trees stay cached.
   const files = computed(() => snapshot.value?.files ?? []);
+  const conflicted = computed(() => files.value.filter(isConflicted));
+  const conflictPaths = computed(() => new Set(conflicted.value.map((file) => file.path)));
   const staged = computed(() => files.value.filter(isStaged));
   const unstaged = computed(() => files.value.filter(isUnstaged));
   const unversioned = computed<FileChange[]>((previous) => {
@@ -178,6 +262,17 @@ export const useChangesStore = defineStore("changes", () => {
       (file) =>
         isUntracked(file) && (stagingMode.value || !partialFilesByPath.value.has(file.path)),
     );
+    return sameFileReferences(previous, next) ? previous! : next;
+  });
+  const visibleUnstaged = computed<FileChange[]>((previous) => {
+    const separate = showUnversionedSeparately.value;
+    // Untracked files with assigned hunks stay in the changes group, even when
+    // ordinary untracked files are shown separately.
+    const additions = showStagingGroups.value && !stagingMode.value
+      ? files.value.filter((f) => isUntracked(f) && (!separate || partialFilesByPath.value.has(f.path)))
+      : separate ? [] : unversioned.value;
+    if (!additions.length) return unstaged.value;
+    const next = [...unstaged.value, ...additions];
     return sameFileReferences(previous, next) ? previous! : next;
   });
   const ignored = computed(() => files.value.filter(isIgnored));
@@ -233,7 +328,7 @@ export const useChangesStore = defineStore("changes", () => {
     return [listIdForPath(path)];
   }
   function isChecked(path: string, section?: ChangesSection): boolean {
-    if (!checkedSet.value.has(path)) return false;
+    if (conflictPaths.value.has(path) || !checkedSet.value.has(path)) return false;
     const selection = checkedSelections.value[path];
     return (
       !selection ||
@@ -252,7 +347,7 @@ export const useChangesStore = defineStore("changes", () => {
     });
   }
   function checkedCommitSelection(): ChangelistCommitFile[] {
-    return checkedPaths.value.map((path) => {
+    return checkedPaths.value.filter((path) => !conflictPaths.value.has(path)).map((path) => {
       const file = checkedSelections.value[path] ?? commitSelection([path])[0]!;
       return { ...file, listIds: [...file.listIds] };
     });
@@ -265,7 +360,8 @@ export const useChangesStore = defineStore("changes", () => {
   const filesByList = computed<Map<string, FileChange[]>>((previous) => {
     const groups = new Map<string, FileChange[]>();
     for (const file of files.value.filter(
-      (file) => isChanged(file) || (isUntracked(file) && partialFilesByPath.value.has(file.path)),
+      (file) => isChanged(file) || (isUntracked(file) &&
+        (!showUnversionedSeparately.value || partialFilesByPath.value.has(file.path))),
     )) {
       for (const id of listIdsForPath(file.path)) {
         let files = groups.get(id);
@@ -290,12 +386,13 @@ export const useChangesStore = defineStore("changes", () => {
     return filesByList.value.get(listId) ?? emptyFiles;
   }
 
-  /** Paths that show checkboxes in a Changes section (changelist mode). */
+  /** Current paths in a section, including read-only conflict selections. */
   function pathsForSection(section: ChangesSection): string[] {
     if (section === "ignored") return [];
+    if (section === "conflicts") return [...conflictPaths.value];
     if (section === "unversioned") return unversioned.value.map((f) => f.path);
     if (section === "staged") return staged.value.map((f) => f.path);
-    if (section === "unstaged") return unstaged.value.map((f) => f.path);
+    if (section === "unstaged") return visibleUnstaged.value.map((f) => f.path);
     if (section.startsWith("changelist:")) {
       return filesForChangelist(section.slice("changelist:".length)).map((f) => f.path);
     }
@@ -318,7 +415,7 @@ export const useChangesStore = defineStore("changes", () => {
     for (const [id, files] of filesByList.value) summarize(`changelist:${id}`, files);
     summarize("unversioned", unversioned.value);
     summarize("staged", staged.value);
-    summarize("unstaged", unstaged.value);
+    summarize("unstaged", visibleUnstaged.value);
     return states;
   });
 
@@ -327,6 +424,7 @@ export const useChangesStore = defineStore("changes", () => {
   }
 
   function toggleCheckSection(section: ChangesSection) {
+    if (section === "conflicts") return;
     const paths = pathsForSection(section);
     if (!paths.length) return;
     const state = checkStateForSection(section);
@@ -440,9 +538,9 @@ export const useChangesStore = defineStore("changes", () => {
       } else if (changelists.value !== null) {
         changelists.value = null;
       }
-      // Drop checks that no longer exist.
+      // Drop checks for files that disappeared or became conflicted.
       if (checkedPaths.value.length) {
-        const known = new Set(next.files.map((f) => f.path));
+        const known = new Set(next.files.filter((f) => !isConflicted(f)).map((f) => f.path));
         const selections = { ...checkedSelections.value };
         let pruned = false;
         const kept = checkedPaths.value.filter((path) => {
@@ -501,9 +599,10 @@ export const useChangesStore = defineStore("changes", () => {
   }
 
   function setChecked(paths: string[], section?: ChangesSection) {
-    checkedPaths.value = [...paths];
+    const eligible = paths.filter((path) => !conflictPaths.value.has(path));
+    checkedPaths.value = eligible;
     checkedSelections.value = Object.fromEntries(
-      commitSelection(paths, section).map((file) => [file.path, file]),
+      commitSelection(eligible, section).map((file) => [file.path, file]),
     );
   }
 
@@ -515,6 +614,7 @@ export const useChangesStore = defineStore("changes", () => {
     const next = new Set(checkedPaths.value);
     const selections = { ...checkedSelections.value };
     for (const path of paths) {
+      if (conflictPaths.value.has(path)) continue;
       if (section?.startsWith("changelist:")) {
         const id = section.slice(11);
         const ids = new Set(
@@ -534,6 +634,10 @@ export const useChangesStore = defineStore("changes", () => {
           delete selections[path];
         }
       } else if (checked) {
+        // A batch check in this view must not expand a previously checked
+        // partial selection or replace the token the user reviewed.
+        if (!stagingMode.value && (section === "staged" || section === "unstaged") && next.has(path))
+          continue;
         next.add(path);
         selections[path] = commitSelection([path], section)[0]!;
       } else {
@@ -679,6 +783,8 @@ export const useChangesStore = defineStore("changes", () => {
 
   return {
     snapshot,
+    repositoryContentRevision,
+    noteRepositoryContentChange,
     changelists,
     loading,
     error,
@@ -693,7 +799,14 @@ export const useChangesStore = defineStore("changes", () => {
     checkedCommitSelection,
     setCheckedInSection,
     stagingMode,
+    groupByStaging,
+    showStagingGroups,
+    toggleGroupByStaging,
     showIgnoredFiles,
+    showUnversionedSeparately,
+    toggleShowUnversionedSeparately,
+    visibleUnstaged,
+    conflicted,
     staged,
     unstaged,
     unversioned,

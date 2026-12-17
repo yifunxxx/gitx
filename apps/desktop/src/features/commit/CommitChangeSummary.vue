@@ -8,13 +8,17 @@ const props = defineProps<{ files: readonly FileChange[] }>();
 const { t } = useI18n();
 const summary = computed(() => {
   const counts = countCommitChanges(props.files);
+  const added =
+    counts.added && counts.unversioned
+      ? `${counts.added}+${counts.unversioned}`
+      : Math.max(counts.added, counts.unversioned);
   return (
     [
-      { kind: "added", count: counts.added, label: "commit.statusAdded", compact: "+" },
-      { kind: "modified", count: counts.modified, label: "commit.statusModified", compact: "~" },
-      { kind: "deleted", count: counts.deleted, label: "commit.statusDeleted", compact: "−" },
+      { kind: "added", count: added, label: "commit.statusAdded", compact: "+" },
+      { kind: "modified", count: counts.modified, label: "commit.statusModified", compact: "*" },
+      { kind: "deleted", count: counts.deleted, label: "commit.statusDeleted", compact: "-" },
     ] as const
-  ).filter((item) => item.count > 0);
+  ).filter((item) => Boolean(item.count));
 });
 const description = computed(() =>
   summary.value.map((item) => t(item.label, { count: item.count })).join(" · "),
@@ -27,7 +31,7 @@ const description = computed(() =>
     class="commit-summary"
     role="status"
     aria-live="polite"
-    :aria-label="t('commit.changesSummary')"
+    :aria-label="description"
     :title="description"
     data-commit-change-summary
   >

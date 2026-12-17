@@ -17,7 +17,9 @@ use commands::changelist::{
     changelist_rename, changelist_set_active,
 };
 use commands::clone_cmd::{clone_check_url, clone_run, repo_state_get, unshallow_run};
-use commands::commit::{commit_create, commit_head_message};
+use commands::commit::{
+    commit_amend_targets, commit_create, commit_head_message, commit_keep_prepared_amend,
+};
 use commands::compare::{diff_combined, diff_file_at, diff_refs};
 use commands::conflicts::{
     conflict_accept_side, conflict_mark_resolved, conflict_merge3, conflict_resolve_simple,
@@ -27,7 +29,7 @@ use commands::content_search::{
     fs_content_search_page, fs_replace_content, fs_start_content_search, fs_stop_content_search,
 };
 use commands::credential::{credential_session_clear, credential_session_set};
-use commands::diff::diff_file;
+use commands::diff::{diff_file, staging_block, staging_diff};
 use commands::filesystem::{fs_read_dir, fs_read_file, fs_write_file};
 use commands::filesystem_ops::fs_mutate;
 use commands::filesystem_search::{fs_cancel_search, fs_search_files};
@@ -69,7 +71,7 @@ use commands::stash::{
     stash_apply, stash_branch, stash_clear, stash_create, stash_drop, stash_list, stash_pop,
     stash_restore,
 };
-use commands::status::{file_write_worktree, status_get};
+use commands::status::{file_write_worktree, staged_text_read, staged_text_save, status_get};
 use commands::sync::{
     fetch_run, ls_remote_check, pull_run, push_preview, push_run, submodule_update, sync_fork,
     update_project_run,
@@ -131,6 +133,8 @@ pub fn run() {
             vcs_enable,
             status_get,
             file_write_worktree,
+            staged_text_read,
+            staged_text_save,
             fs_read_dir,
             fs_mutate,
             fs_search_files,
@@ -147,11 +151,15 @@ pub fn run() {
             stage_hunks,
             unstage_hunks,
             diff_file,
+            staging_diff,
+            staging_block,
             diff_file_at,
             diff_refs,
             diff_combined,
             commit_create,
             commit_head_message,
+            commit_amend_targets,
+            commit_keep_prepared_amend,
             log_query,
             log_users,
             log_locate,

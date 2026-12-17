@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { Pane, Splitpanes } from "splitpanes";
 import { useI18n } from "vue-i18n";
 import {
   ChevronsDownUp,
   ChevronsUpDown,
   Plus,
-  Minus,
   RefreshCw,
   ListPlus,
+  Eye,
+  Check,
   LoaderCircle,
+  Archive,
+  Download,
+  PackagePlus,
+  Undo2,
+  PanelRight,
+  LocateFixed,
 } from "@lucide/vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
@@ -17,14 +24,18 @@ import Skeleton from "@/components/common/Skeleton.vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
+import StashShelfView from "@/features/stash/StashShelfView.vue";
+import CommitDiffPreview from "@/features/commit/CommitDiffPreview.vue";
+import { useDiffStore } from "@/stores/diffStore";
+import { relativeToRoot } from "@/lib/projectFilePath";
 import ChangesTree from "@/features/commit/ChangesTree.vue";
+import { useAmendTree } from "@/features/commit/useAmendTree";
 import CommitMessageEditor from "@/features/commit/CommitMessageEditor.vue";
-import CommitChangeSummary from "@/features/commit/CommitChangeSummary.vue";
 import RepoStateBanner from "@/features/merge/RepoStateBanner.vue";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useChangesStore, type ChangesSection } from "@/stores/changesStore";
-import FileListModeButton from "@/components/files/FileListModeButton.vue";
-import { openChangeDiff } from "@/features/commit/openChangeDiff";
+import { useSettingsStore } from "@/stores/settingsStore";
+import { openChangeDiff, openStagingDiff } from "@/features/commit/openChangeDiff";
 import { focusCommitUi } from "@/features/commit/focusCommitUi";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
@@ -45,6 +56,7 @@ import { openDialog } from "@/composables/useDialog";
 import StopTrackingDialog from "@/features/commit/StopTrackingDialog.vue";
 import RollbackChangesDialog from "@/features/commit/RollbackChangesDialog.vue";
 import CommitFilesDialog from "@/features/commit/CommitFilesDialog.vue";
+import CommitDoubleClickMenu from "@/features/commit/CommitDoubleClickMenu.vue";
 import MoveToChangelistDialog from "@/features/commit/MoveToChangelistDialog.vue";
 import { formatErrorMessage } from "@/lib/errors";
 import { commands } from "@/lib/backend/bindings";
@@ -59,9 +71,11 @@ const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const changes = useChangesStore();
 const layout = useLayoutStore();
+const settings = useSettingsStore();
 const rewrite = useRewriteStore();
 const stashShelf = useStashShelfStore();
 const files = useFileViewerStore();
+const diffs = useDiffStore();
 const history = useHistoryStore();
 const { pending: openingWorkspace, enableVcs } = useWorkspaceOpen();
 
@@ -84,7 +98,7 @@ watch(() => [changes.selectedSection, changes.stagingMode, ...changes.selectedPa
 watch(
   () => [...changes.checkedPaths],
   () => {
-    if (ctxMenu.value?.section === "unversioned") closeCtx();
+    if (ctxMenu.value?.addPaths.length) closeCtx();
   },
   { flush: "sync" },
 );
@@ -106,20 +120,157 @@ watch(
 );
 
 const changeTree = ref<InstanceType<typeof ChangesTree> | null>(null);
+const showDiffPreview = ref(false);
+const amendTree = useAmendTree();
+function openAmendDiff(path: string) {
+  const target = amendTree.value;
+  if (target?.state !== "ready") return;
+  const file = target.files.find(file => file.path === path);
+  if (!file) return;
+  void diffs.openRevDiff(path, target.parent, target.sha, file.origPath ?? undefined);
+}
+const openedChangePath = computed(() => {
+  const repoPath = workspace.repoPath;
+  if (!repoPath) return null;
+  let path: string | null = null;
+  if (layout.activeEditorKind === "file") {
+    const tab = files.tabs.find((tab) => tab.id === files.activeId);
+    if (tab) path = relativeToRoot(tab.folderPath ?? repoPath, tab.path, repoPath);
+  } else if (layout.activeEditorKind === "diff") {
+    path = diffs.tabs.find((tab) => tab.id === diffs.activeId)?.path ?? null;
+  }
+  return path && changes.snapshot?.files.some((file) => file.path === path) ? path : null;
+});
+function selectOpenedFile() {
+  if (openedChangePath.value) void changeTree.value?.locateFile(openedChangePath.value);
+}
 const showMessageEditor = computed(() => !layout.commitControlsHidden);
-const toolbarChangeFiles = computed(() =>
-  (changes.snapshot?.files ?? []).filter(
-    (file) => file.kind !== "ignored" && file.indexStatus !== "!",
-  ),
+const commitTabs = computed(() => [
+  { id: "changes", label: "toolWindows.commit" },
+  ...(!workspace.isRepo
+    ? []
+    : stashShelf.combineTab
+      ? [{ id: "combined", label: "toolWindows.stashesShelves" }]
+      : [
+          { id: "stash", label: "toolWindows.stash" },
+          { id: "shelf", label: "toolWindows.shelf" },
+        ]),
+]);
+const activeCommitTab = computed(() =>
+  commitTabs.value.some((tab) => tab.id === layout.commitContent)
+    ? layout.commitContent
+    : "changes",
 );
-const commitMessageSize = ref(37);
+const commitTabsId = useId();
+function selectCommitTab(value: string) {
+  if (value === "changes" || value === "combined" || value === "stash" || value === "shelf") {
+    changesViewAnchor.value = null;
+    closeCtx();
+    layout.commitContent = value;
+  }
+}
+function onCommitTabKeydown(event: KeyboardEvent, index: number) {
+  const count = commitTabs.value.length;
+  let target: number;
+  if (event.key === "ArrowRight") target = (index + 1) % count;
+  else if (event.key === "ArrowLeft") target = (index + count - 1) % count;
+  else if (event.key === "Home") target = 0;
+  else if (event.key === "End") target = count - 1;
+  else return;
+  const next = commitTabs.value[target]!;
+  event.preventDefault();
+  selectCommitTab(next.id);
+  document.getElementById(`${commitTabsId}-tab-${next.id}`)?.focus();
+}
+const stashContentMode = computed(() =>
+  activeCommitTab.value === "changes" ? null : activeCommitTab.value,
+);
+const canRollbackSelected = computed(
+  () => changes.selectedPaths.length > 0 && changes.selectedSection !== "ignored" && changes.selectedSection !== "conflicts",
+);
+const canSaveSelected = computed(() => changes.selectedPaths.length > 0 && changes.selectedSection !== "conflicts" && !stashShelf.busy);
+// Keep the editor visible alongside a non-scrolling inspection row and actions.
+const commitPanesHost = ref<HTMLDivElement | null>(null);
+const commitPanesHeight = ref(0);
+const messageInspectionRows = ref(0);
+const commitMessageMinSize = computed(() =>
+  commitPanesHeight.value > 0
+    ? Math.min(67, ((144 + 24 * Math.max(0, messageInspectionRows.value - 1)) / Math.max(1, commitPanesHeight.value - 6)) * 100)
+    : 0,
+);
+const preferredMessageSize = ref(38);
+const commitMessageSize = computed(() =>
+  Math.max(preferredMessageSize.value, commitMessageMinSize.value),
+);
+watch(
+  commitPanesHost,
+  (host, _, onCleanup) => {
+    if (!host || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      commitPanesHeight.value = entry?.contentRect.height ?? 0;
+    });
+    observer.observe(host);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: "post" },
+);
 function resizeCommitPanel(payload: { event?: Event; panes: { size: number }[] }) {
   if (payload.event && showMessageEditor.value && payload.panes[1])
-    commitMessageSize.value = Math.max(22, Math.min(67, payload.panes[1].size));
+    preferredMessageSize.value = payload.panes[1].size;
+}
+
+const changesViewTrigger = ref<{ $el: HTMLButtonElement } | null>(null);
+const changesViewAnchor = ref<{ x: number; y: number } | null>(null);
+const groupByDirectory = computed(() => settings.settings?.git?.changesListMode !== "flat");
+const doubleClickOpensDiff = computed(() => settings.settings?.git?.doubleClickOpensDiff ?? null);
+const changingView = ref(false);
+async function saveActivationPreference(value: boolean | null) {
+  changesViewAnchor.value = null;
+  try {
+    await settings.save((current) => ({
+      ...current, git: { ...current.git, doubleClickOpensDiff: value },
+    }));
+  } catch (error) {
+    toast({ title: t("settings.saveFailed"), description: formatErrorMessage(error), tone: "error" });
+  }
+}
+function toggleChangesView() {
+  const rect = changesViewTrigger.value?.$el.getBoundingClientRect();
+  changesViewAnchor.value =
+    changesViewAnchor.value || !rect ? null : { x: rect.left, y: rect.bottom + 3 };
+}
+async function changeView(option: "directory" | "staging" | "ignored" | "unversioned") {
+  changesViewAnchor.value = null;
+  if (changingView.value) return;
+  changingView.value = true;
+  try {
+    if (option === "unversioned") changes.toggleShowUnversionedSeparately();
+    else if (option === "staging") changes.toggleGroupByStaging();
+    else if (option === "ignored") await changes.toggleShowIgnored();
+    else
+      await settings.save((current) => ({
+        ...current,
+        git: { ...current.git, changesListMode: groupByDirectory.value ? "flat" : "tree" },
+      }));
+  } catch (error) {
+    toast({
+      title: t("settings.saveFailed"),
+      description: formatErrorMessage(error),
+      tone: "error",
+    });
+  } finally {
+    changingView.value = false;
+  }
 }
 
 const ctxIsStaged = computed(() => ctxMenu.value?.section === "staged");
-const ctxIsUnversioned = computed(() => ctxMenu.value?.section === "unversioned");
+const unversionedPaths = computed(() => new Set(changes.unversioned.map((file) => file.path)));
+const ctxIsUnversioned = computed(() => {
+  const menu = ctxMenu.value;
+  if (!menu) return false;
+  return menu.section === "unversioned" || (!!menu.path && !!menu.target.paths.length &&
+    menu.target.paths.every((path) => unversionedPaths.value.has(path)));
+});
 function onlyDeletedAdditions(paths: string[]) {
   const files = changes.snapshot?.files ?? [];
   return (
@@ -145,7 +296,7 @@ const ctxIsTrackedChange = computed(
     !!ctxMenu.value &&
     !ctxMenu.value.header &&
     !ctxMenu.value.directory &&
-    ctxMenu.value.section !== "unversioned" &&
+    !ctxIsUnversioned.value &&
     ctxMenu.value.section !== "ignored",
 );
 const ctxChangelistId = computed(() => {
@@ -177,6 +328,30 @@ function refreshStatus() {
   if (workspace.isRepo && !changes.loading) return changes.refresh();
 }
 
+async function runSelectedToolbarAction(action: "rollback" | "shelve" | "stash") {
+  const target = captureSelection();
+  if (!target.current() || !target.paths.length || target.section === "conflicts") return;
+  try {
+    if (action === "rollback") await rollbackSelected(target);
+    else if (action === "shelve") await shelveSelected(target);
+    else await stashSelected(target);
+  } catch (error) {
+    if (target.current()) toast({ title: formatErrorMessage(error) });
+  }
+}
+
+async function updateProject() {
+  const target = captureRepository();
+  if (!target.current()) return;
+  await runAction("Vcs.UpdateProject", {
+    repoIds: workspace.toplevel ? [workspace.toplevel] : [],
+    selection: {},
+    source: "toolbar",
+    place: "Git.Commit.Changes.Toolbar",
+    folderPath: workspace.folderPath,
+  });
+}
+
 onMounted(() => {
   if (workspace.isRepo) {
     if (!ownsWorkspaceInitialReads(workspace)) void changes.refresh();
@@ -194,12 +369,30 @@ watch(
   },
 );
 
-function openDiff(path: string, section: ChangesSection) {
-  void openChangeDiff(path, section);
+function activateChange(path: string, section: ChangesSection) {
+  // The docked, floating and tool-window presentations are all non-modal.
+  // The separate Commit Files dialog keeps its own explicit Diff behavior.
+  if (section === "ignored" || (section !== "conflicts" && doubleClickOpensDiff.value === false))
+    void openFile(path, section);
+  else
+    void openChangeDiff(path, section, true);
 }
 
-function openFile(path: string) {
-  void files.open(path);
+function followCommitPreview(path: string, section: ChangesSection) {
+  if (showDiffPreview.value || section === "ignored" || layout.activeEditorKind !== "diff") return;
+  if (diffs.tabs.find((tab) => tab.id === diffs.activeId)?.commitPreview)
+    void openChangeDiff(path, section, true);
+}
+
+function canOpenChangeSource(path: string, section: ChangesSection) {
+  if (section === "conflicts") return false;
+  if (section === "staged") return changes.staged.some((file) => file.path === path && file.indexStatus !== "D");
+  return !changes.snapshot?.files.some((file) => file.path === path && file.worktreeStatus === "D");
+}
+
+function openFile(path: string, section: ChangesSection) {
+  if (!canOpenChangeSource(path, section)) return;
+  return section === "staged" ? files.openStaged(path) : files.open(path);
 }
 
 function captureSelection(paths = changes.selectedPaths, section = changes.selectedSection) {
@@ -220,7 +413,10 @@ async function addSelected(target: ChangesTarget) {
   if (target.paths.some((path) => !available.has(path))) return;
   await changes.add(target.paths);
   if (target.current())
-    toast({ title: t("actions.addToVcs"), description: describeGitPaths(target.paths) });
+    toast({
+      title: t("actions.addToVcs"),
+      description: describeGitPaths(target.paths),
+    });
 }
 
 async function stageSelected(target = captureSelection()) {
@@ -228,7 +424,10 @@ async function stageSelected(target = captureSelection()) {
   if (target.section === "unversioned") await changes.add(target.paths);
   else await changes.stage(target.paths);
   if (target.current())
-    toast({ title: t("actions.stage"), description: describeGitPaths(target.paths) });
+    toast({
+      title: t("actions.stage"),
+      description: describeGitPaths(target.paths),
+    });
 }
 
 async function unstageSelected(target = captureSelection()) {
@@ -236,53 +435,33 @@ async function unstageSelected(target = captureSelection()) {
   if (!target.stagingMode && !onlyDeletedAdditions(target.paths)) return;
   await changes.unstage(target.paths);
   if (target.current())
-    toast({ title: t("actions.unstage"), description: describeGitPaths(target.paths) });
+    toast({
+      title: t("actions.unstage"),
+      description: describeGitPaths(target.paths),
+    });
 }
 
-const indexActions = ["stage", "unstage"] as const;
-type SelectionIndexAction = (typeof indexActions)[number];
-type IndexAction = SelectionIndexAction | "stageAll";
-const pendingIndexAction = shallowRef<{ action: IndexAction; current: () => boolean } | null>(null);
-const busyIndexAction = computed(() =>
-  pendingIndexAction.value?.current() ? pendingIndexAction.value.action : null,
-);
-const selectionIndexAction = computed<SelectionIndexAction | null>(() => {
-  const section = changes.selectedSection;
-  if (!workspace.isRepo || !changes.stagingMode || !changes.selectedPaths.length) return null;
-  if (section !== "staged" && section !== "unstaged" && section !== "unversioned") return null;
-  const available = new Set(changes.pathsForSection(section));
-  if (!changes.selectedPaths.every((path) => available.has(path))) return null;
-  return section === "staged" ? "unstage" : "stage";
-});
+const pendingTrackedStage = shallowRef<ChangesTarget | null>(null);
+const stagingTracked = computed(() => pendingTrackedStage.value?.current() ?? false);
+const canStageTracked = computed(() => workspace.isRepo && changes.stagingMode && changes.unstaged.length > 0);
 
-const canStageAll = computed(
-  () =>
-    workspace.isRepo &&
-    changes.stagingMode &&
-    (changes.unstaged.length > 0 || changes.unversioned.length > 0),
-);
-
-async function runToolbarIndexAction(action: IndexAction) {
-  if (busyIndexAction.value) return;
-  if (action === "stageAll" ? !canStageAll.value : selectionIndexAction.value !== action) return;
-  const target =
-    action === "stageAll"
-      ? captureSelection([...changes.unstaged, ...changes.unversioned].map((file) => file.path))
-      : captureSelection();
+async function stageAllTracked() {
+  if (!canStageTracked.value || stagingTracked.value) return;
+  const paths = new Set<string>();
+  for (const file of changes.unstaged) {
+    paths.add(file.path.replace(/[\\/]$/, ""));
+    if (file.worktreeStatus === "R" && file.origPath) paths.add(file.origPath);
+  }
+  const target = captureSelection([...paths], "unstaged");
   if (!target.current()) return;
-  const pending = { action, current: target.current };
-  pendingIndexAction.value = pending;
+  pendingTrackedStage.value = target;
   try {
-    if (action === "stage") await stageSelected(target);
-    else if (action === "unstage") await unstageSelected(target);
-    else {
-      await changes.stage(target.paths);
-      if (target.current()) toast({ title: t("commitTw.stageAll") });
-    }
+    await changes.stage(target.paths);
+    if (target.current()) toast({ title: t("commitTw.stageAllTracked"), description: describeGitPaths(target.paths) });
   } catch (error) {
     if (target.current()) toast({ title: formatErrorMessage(error) });
   } finally {
-    if (pendingIndexAction.value === pending) pendingIndexAction.value = null;
+    if (pendingTrackedStage.value === target) pendingTrackedStage.value = null;
   }
 }
 
@@ -302,7 +481,10 @@ async function ignoreSelected(target: ChangesTarget) {
   if (!target.current() || !target.paths.length) return;
   await changes.ignore(target.paths);
   if (target.current())
-    toast({ title: t("commitTw.ignored"), description: describeGitPaths(target.paths) });
+    toast({
+      title: t("commitTw.ignored"),
+      description: describeGitPaths(target.paths),
+    });
 }
 
 async function stopTrackingSelected(target: ChangesTarget) {
@@ -313,14 +495,18 @@ async function stopTrackingSelected(target: ChangesTarget) {
   if (!choice || !target.current()) return;
   await changes.rmCached(target.paths, choice.addToGitignore);
   if (target.current())
-    toast({ title: t("commitTw.untracked"), description: describeGitPaths(target.paths) });
+    toast({
+      title: t("commitTw.untracked"),
+      description: describeGitPaths(target.paths),
+    });
 }
 
 async function stashSelected(target: ChangesTarget) {
   if (!target.current() || !target.paths.length) return;
   const ok = await stashShelf.promptStash({
     paths: target.paths,
-    includeUntracked: target.section === "unversioned",
+    includeUntracked: target.section === "unversioned" ||
+      target.paths.some((path) => unversionedPaths.value.has(path)),
   });
   if (!ok || !target.current()) return;
   layout.bottomOpen = true;
@@ -397,7 +583,10 @@ async function rollbackSelected(target: ChangesTarget) {
     }
   }
   if (!target.current()) return;
-  toast({ title: t("commitTw.rollbackDone"), description: describeGitPaths(paths) });
+  toast({
+    title: t("commitTw.rollbackDone"),
+    description: describeGitPaths(paths),
+  });
 }
 
 async function moveToChangelistSelected(target: ChangesTarget) {
@@ -539,7 +728,7 @@ function onContext(payload: {
     directory: !!payload.directory,
     target,
     addPaths:
-      payload.section === "unversioned" && !header && !payload.directory && payload.path
+      !header && !payload.directory && payload.path
         ? addToVcsPaths(changes, payload.path)
         : [],
   };
@@ -557,7 +746,7 @@ async function runCtx(action: string) {
   if (!target.current()) return;
   if (
     menu.directory &&
-    !["openExplorer", "openTerminal", "copyPath", "copyRelative", "refresh"].includes(action)
+    !["openExplorer", "openTerminal", "copyPath", "copyRelative", "refresh", "resolveConflicts"].includes(action)
   )
     return;
   const path = target.paths[0];
@@ -581,14 +770,27 @@ async function runCtx(action: string) {
         }
         break;
       }
+      case "resolveConflicts":
+        await runAction("Git.ResolveConflicts", {
+          repoIds: target.repoId ? [target.repoId] : [],
+          selection: {},
+          source: "context",
+          place: "changes",
+          folderPath: workspace.folderPath,
+        });
+        break;
       case "showDiff":
         if (path && target.section) await openChangeDiff(path, target.section);
+        break;
+      case "showThreeSideDiff":
+        if (path && changes.stagingMode && target.section !== "conflicts" && target.section !== "ignored")
+          await openStagingDiff(path, target.paths);
         break;
       case "showHistory":
         if (path) await history.openFileHistory(path);
         break;
       case "openFile":
-        if (path) await files.open(path);
+        if (path && target.section) await openFile(path, target.section);
         break;
       case "commit":
         await commitFilesSelected(target);
@@ -654,184 +856,394 @@ async function runCtx(action: string) {
       'border-l-2 border-l-primary': layout.commitTwMode === 'window',
     }"
   >
-    <header class="flex h-8 shrink-0 items-center px-2.5 text-xs font-medium" data-commit-header>
-      <span>{{ t("toolWindows.commit") }}</span>
-    </header>
-    <div
-      class="flex min-h-8 shrink-0 flex-wrap items-center gap-0.5 px-1.5"
-      role="toolbar"
-      :aria-label="t('commitTw.changesTree')"
-      data-commit-toolbar
-    >
-      <Tip :text="refreshStatusLabel">
-        <Button
-          variant="ghost"
-          size="icon"
-          :aria-label="refreshStatusLabel"
-          :aria-busy="changes.loading"
-          :aria-disabled="changes.loading || !workspace.isRepo"
-          :disabled="!workspace.isRepo"
-          @click="refreshStatus"
-        >
-          <RefreshCw
-            aria-hidden="true"
-            class="h-3.5 w-3.5"
-            :class="{ 'animate-spin motion-reduce:animate-none': changes.loading }"
-          />
-        </Button>
-      </Tip>
-      <FileListModeButton preference="changesListMode" />
-      <Tip v-if="changeTree" :text="t('commitTw.expandAll')">
-        <Button
-          variant="ghost"
-          size="icon"
-          :aria-label="t('commitTw.expandAll')"
-          @click="changeTree?.expandAll()"
-        >
-          <ChevronsUpDown aria-hidden="true" class="h-3.5 w-3.5" />
-        </Button>
-      </Tip>
-      <Tip v-if="changeTree" :text="t('commitTw.collapseAll')">
-        <Button
-          variant="ghost"
-          size="icon"
-          :aria-label="t('commitTw.collapseAll')"
-          @click="changeTree?.collapseAll()"
-        >
-          <ChevronsDownUp aria-hidden="true" class="h-3.5 w-3.5" />
-        </Button>
-      </Tip>
-      <!-- Show Diff removed (GIT-38): left-click already opens Diff. -->
-      <template v-if="changes.stagingMode">
-        <Tip v-for="action in indexActions" :key="action" :text="t(`actions.${action}`)">
-          <Button
-            variant="ghost"
-            size="icon"
-            :aria-label="t(`actions.${action}`)"
-            :aria-busy="busyIndexAction === action"
-            :aria-disabled="!!busyIndexAction || selectionIndexAction !== action"
-            :disabled="selectionIndexAction !== action && busyIndexAction !== action"
-            @click="runToolbarIndexAction(action)"
-          >
-            <LoaderCircle
-              v-if="busyIndexAction === action"
-              aria-hidden="true"
-              class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-            />
-            <Plus v-else-if="action === 'stage'" aria-hidden="true" class="h-3.5 w-3.5" />
-            <Minus v-else aria-hidden="true" class="h-3.5 w-3.5" />
-          </Button>
-        </Tip>
-        <Tip :text="t('commitTw.stageAll')">
-          <Button
-            variant="ghost"
-            size="xs"
-            :disabled="!canStageAll && busyIndexAction !== 'stageAll'"
-            :aria-disabled="!!busyIndexAction || !canStageAll"
-            :aria-busy="busyIndexAction === 'stageAll'"
-            @click="runToolbarIndexAction('stageAll')"
-          >
-            <LoaderCircle
-              v-if="busyIndexAction === 'stageAll'"
-              aria-hidden="true"
-              class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-            />
-            {{ t("commitTw.stageAll") }}
-          </Button>
-        </Tip>
-      </template>
-      <template v-else>
-        <!-- Visible label → no tip with the same string (GIT-37). -->
-        <Button variant="ghost" size="xs" class="gap-1" @click="newChangelist()">
-          <ListPlus class="h-3.5 w-3.5" />
-          {{ t("changelist.new") }}
-        </Button>
-      </template>
-      <CommitChangeSummary class="commit-summary-host ml-auto pr-1" :files="toolbarChangeFiles" />
-    </div>
-
-    <EmptyState
-      v-if="!workspace.folderPath"
-      :title="t('empty.noFolderTitle')"
-      :description="t('empty.noFolderHint')"
-    />
-    <EmptyState
-      v-else-if="!workspace.isRepo"
-      :title="t('empty.notVcs')"
-      :description="t('empty.notVcsHint')"
-    >
-      <Button
-        size="sm"
-        class="gap-2"
-        :disabled="openingWorkspace"
-        :aria-busy="openingWorkspace"
-        :aria-label="t('empty.enableVcs')"
-        @click="enableVcs"
+    <div class="flex min-h-0 flex-1 flex-col">
+      <div
+        class="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]"
+        :aria-label="t('toolWindows.commit')"
+        role="tablist"
+        data-commit-header
       >
-        <LoaderCircle
-          v-if="openingWorkspace"
-          class="h-4 w-4 animate-spin motion-reduce:animate-none"
-        />
-        <span v-if="openingWorkspace" role="status">{{ t("common.loading") }}</span>
-        <span v-else>{{ t("empty.enableVcs") }}</span>
-      </Button>
-    </EmptyState>
-    <ErrorState v-else-if="changes.error" :message="t('empty.statusFailed')" :title="changes.error">
-      <Button size="sm" variant="outline" @click="refreshStatus">{{ t("empty.retry") }}</Button>
-    </ErrorState>
-    <template v-else>
-      <RepoStateBanner />
-      <Splitpanes
-        horizontal
-        class="commit-panes min-h-0 flex-1"
-        :class="{ 'without-message': !showMessageEditor }"
-        :maximize-panes="false"
-        @resized="resizeCommitPanel"
-      >
-        <Pane :size="showMessageEditor ? 100 - commitMessageSize : 100" :min-size="33">
-          <div class="flex h-full min-h-0 flex-col bg-sidebar">
-            <div v-if="changes.loading && !changes.snapshot" class="space-y-2 p-2">
-              <Skeleton class="h-4 w-2/3" />
-              <Skeleton class="h-4 w-1/2" />
-              <Skeleton class="h-4 w-3/4" />
-            </div>
-            <template v-else>
-              <div
-                v-if="changes.changelists?.warnings?.length"
-                role="status"
-                class="max-h-28 shrink-0 overflow-auto border-b px-3 py-2 text-xs text-amber-600 dark:text-amber-400"
-              >
-                {{ t("changelist.reviewRequired") }}
-                <div
-                  v-for="warning in changes.changelists.warnings"
-                  :key="warning"
-                  class="mt-1 break-words"
-                >
-                  {{ warning }}
-                </div>
-              </div>
-              <ChangesTree
-                ref="changeTree"
-                @open-diff="openDiff"
-                @open-file="openFile"
-                @context="onContext"
-              />
-            </template>
-          </div>
-        </Pane>
-        <Pane
-          :size="showMessageEditor ? commitMessageSize : 0"
-          :min-size="showMessageEditor ? 22 : 0"
-          :max-size="showMessageEditor ? 67 : 0"
-          :aria-hidden="!showMessageEditor || undefined"
+        <button
+          v-for="(tab, index) in commitTabs"
+          :id="`${commitTabsId}-tab-${tab.id}`"
+          :key="tab.id"
+          type="button"
+          role="tab"
+          :aria-selected="activeCommitTab === tab.id"
+          :aria-controls="`${commitTabsId}-panel-${tab.id}`"
+          :tabindex="activeCommitTab === tab.id ? 0 : -1"
+          class="h-6 shrink-0 rounded-md px-2 text-xs hover:bg-hover-surface focus-visible:outline-ring aria-selected:bg-[rgb(var(--workbench-accent)/0.14)] aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[rgb(var(--workbench-accent)/0.50)]"
+          @click="selectCommitTab(tab.id)"
+          @keydown="onCommitTabKeydown($event, index)"
         >
-          <CommitMessageEditor v-if="showMessageEditor" />
-        </Pane>
-      </Splitpanes>
-      <div v-if="!showMessageEditor" class="shrink-0 px-2 py-1 text-[11px] text-muted-foreground">
-        {{ t("commitTw.controlsHidden") }}
+          {{ t(tab.label) }}
+        </button>
       </div>
-    </template>
+      <div
+        v-show="activeCommitTab === 'changes'"
+        :id="`${commitTabsId}-panel-changes`"
+        role="tabpanel"
+        :aria-labelledby="`${commitTabsId}-tab-changes`"
+        class="flex min-h-0 flex-1 flex-col outline-none"
+      >
+        <div
+          class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-0 px-1.5 py-0.5"
+          role="toolbar"
+          :aria-label="t('commitTw.changesTree')"
+          data-commit-toolbar
+        >
+          <div class="flex max-w-full flex-wrap items-center gap-0.5" data-commit-toolbar-primary>
+            <Tip :text="refreshStatusLabel">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="refreshStatusLabel"
+                :aria-busy="changes.loading"
+                :aria-disabled="changes.loading || !workspace.isRepo"
+                :disabled="!workspace.isRepo"
+                @click="refreshStatus"
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5"
+                  :class="{
+                    'animate-spin motion-reduce:animate-none': changes.loading,
+                  }"
+                />
+              </Button>
+            </Tip>
+            <Tip v-if="changes.stagingMode" :text="t('commitTw.stageAllTracked')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="t('commitTw.stageAllTracked')"
+                :disabled="!canStageTracked && !stagingTracked"
+                :aria-disabled="stagingTracked || !canStageTracked"
+                :aria-busy="stagingTracked"
+                @click="stageAllTracked"
+              >
+                <LoaderCircle
+                  v-if="stagingTracked"
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                />
+                <Plus v-else aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+            <Tip :text="t('commitTw.rollback')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                data-commit-toolbar-action="rollback"
+                :aria-label="t('commitTw.rollback')"
+                :disabled="!canRollbackSelected"
+                @click="runSelectedToolbarAction('rollback')"
+              >
+                <Undo2 aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+            <Tip v-if="!changes.stagingMode" :text="t('changelist.new')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="t('changelist.new')"
+                @click="newChangelist()"
+              >
+                <ListPlus aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+            <Tip :text="t('shelf.create')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                data-commit-toolbar-action="shelve"
+                :aria-label="t('shelf.create')"
+                :disabled="!canSaveSelected"
+                @click="runSelectedToolbarAction('shelve')"
+              >
+                <Archive aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+            <Tip v-if="changes.stagingMode" :text="t('stash.create')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                data-commit-toolbar-action="stash"
+                :aria-label="t('stash.create')"
+                :disabled="!canSaveSelected"
+                @click="runSelectedToolbarAction('stash')"
+              >
+                <PackagePlus aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+            <Tip :text="t('actions.updateProject')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                data-commit-toolbar-action="update"
+                :aria-label="t('actions.updateProject')"
+                :disabled="!workspace.isRepo"
+                @click="updateProject"
+              >
+                <Download aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+            <Button
+              ref="changesViewTrigger"
+              variant="ghost"
+              size="icon"
+              class="h-7 w-7 shrink-0"
+              :aria-label="t('log.viewOptions')"
+              :title="t('log.viewOptions')"
+              aria-haspopup="menu"
+              :aria-expanded="!!changesViewAnchor"
+              @click="toggleChangesView"
+            >
+              <Eye aria-hidden="true" class="h-3.5 w-3.5" />
+            </Button>
+            <ContextMenuSurface
+              :open="!!changesViewAnchor"
+              :anchor-x="changesViewAnchor?.x ?? 0"
+              :anchor-y="changesViewAnchor?.y ?? 0"
+              :width="224"
+              :estimated-height="changes.stagingMode ? 163 : 191"
+              :label="t('log.viewOptions')"
+              prefer-below
+              :resolve-return-focus="() => changesViewTrigger?.$el ?? null"
+              @close="changesViewAnchor = null"
+            >
+              <div class="px-2 py-1 text-xs text-muted-foreground">
+                {{ t("commitTw.viewGroupBy") }}
+              </div>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                :aria-checked="groupByDirectory"
+                class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px]"
+                @click="changeView('directory')"
+              >
+                <span class="size-3.5"
+                  ><Check v-if="groupByDirectory" aria-hidden="true" class="size-3.5"
+                /></span>
+                {{ t("commitTw.viewDirectory") }}
+              </button>
+              <button
+                v-if="!changes.stagingMode"
+                type="button"
+                role="menuitemcheckbox"
+                :aria-checked="changes.groupByStaging"
+                class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px]"
+                @click="changeView('staging')"
+              >
+                <span class="size-3.5"><Check v-if="changes.groupByStaging" aria-hidden="true" class="size-3.5" /></span>
+                {{ t("commitTw.viewStagingState") }}
+              </button>
+              <div role="separator" />
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                :aria-checked="changes.showUnversionedSeparately"
+                class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px]"
+                @click="changeView('unversioned')"
+              >
+                <span class="size-3.5"><Check v-if="changes.showUnversionedSeparately" aria-hidden="true" class="size-3.5" /></span>
+                {{ t("commitTw.showUnversionedSeparately") }}
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                :aria-checked="changes.showIgnoredFiles ?? false"
+                :disabled="!workspace.isRepo"
+                class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px]"
+                @click="changeView('ignored')"
+              >
+                <span class="size-3.5"
+                  ><Check v-if="changes.showIgnoredFiles" aria-hidden="true" class="size-3.5"
+                /></span>
+                {{ t("settings.fields.showIgnoredFiles") }}
+              </button>
+              <div role="separator" />
+              <CommitDoubleClickMenu :value="doubleClickOpensDiff" @select="saveActivationPreference" />
+            </ContextMenuSurface>
+            <Tip :text="t('commitTw.previewDiff')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="t('commitTw.previewDiff')"
+                :aria-pressed="showDiffPreview"
+                :class="{ 'bg-accent': showDiffPreview }"
+                :disabled="!workspace.isRepo"
+                @click="showDiffPreview = !showDiffPreview"
+              >
+                <PanelRight aria-hidden="true" class="size-3.5" />
+              </Button>
+            </Tip>
+          </div>
+          <div class="ml-auto flex max-w-full flex-wrap items-center gap-0.5" data-commit-toolbar-view>
+            <Tip :text="t('commitTw.selectOpenedFile')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="t('commitTw.selectOpenedFile')"
+                :disabled="!openedChangePath"
+                @click="selectOpenedFile"
+              >
+                <LocateFixed aria-hidden="true" class="size-3.5" />
+              </Button>
+            </Tip>
+            <Tip v-if="changeTree" :text="t('commitTw.expandAll')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="t('commitTw.expandAll')"
+                @click="changeTree?.expandAll()"
+              >
+                <ChevronsUpDown aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+            <Tip v-if="changeTree" :text="t('commitTw.collapseAll')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="t('commitTw.collapseAll')"
+                @click="changeTree?.collapseAll()"
+              >
+                <ChevronsDownUp aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
+          </div>
+        </div>
+
+        <EmptyState
+          v-if="!workspace.folderPath"
+          :title="t('empty.noFolderTitle')"
+          :description="t('empty.noFolderHint')"
+        />
+        <EmptyState
+          v-else-if="!workspace.isRepo"
+          :title="t('empty.notVcs')"
+          :description="t('empty.notVcsHint')"
+        >
+          <Button
+            size="sm"
+            class="gap-2"
+            :disabled="openingWorkspace"
+            :aria-busy="openingWorkspace"
+            :aria-label="t('empty.enableVcs')"
+            @click="enableVcs"
+          >
+            <LoaderCircle
+              v-if="openingWorkspace"
+              class="h-4 w-4 animate-spin motion-reduce:animate-none"
+            />
+            <span v-if="openingWorkspace" role="status">{{ t("common.loading") }}</span>
+            <span v-else>{{ t("empty.enableVcs") }}</span>
+          </Button>
+        </EmptyState>
+        <ErrorState
+          v-else-if="changes.error"
+          :message="t('empty.statusFailed')"
+          :title="changes.error"
+        >
+          <Button size="sm" variant="outline" @click="refreshStatus">{{ t("empty.retry") }}</Button>
+        </ErrorState>
+        <template v-else>
+          <RepoStateBanner />
+          <div ref="commitPanesHost" class="min-h-0 flex-1">
+            <Splitpanes
+              horizontal
+              class="commit-panes h-full"
+              :class="{ 'without-message': !showMessageEditor }"
+              :maximize-panes="false"
+              @resized="resizeCommitPanel"
+            >
+              <Pane :size="showMessageEditor ? 100 - commitMessageSize : 100" :min-size="33">
+                <Splitpanes class="commit-preview-layout h-full" :maximize-panes="false">
+                  <Pane :size="showDiffPreview ? 62 : 100" :min-size="40">
+                    <div class="flex h-full min-h-0 flex-col bg-sidebar">
+                      <div v-if="changes.loading && !changes.snapshot" class="space-y-2 p-2">
+                        <Skeleton class="h-4 w-2/3" />
+                        <Skeleton class="h-4 w-1/2" />
+                        <Skeleton class="h-4 w-3/4" />
+                      </div>
+                      <template v-else>
+                        <div
+                          v-if="changes.changelists?.warnings?.length"
+                          role="status"
+                          class="max-h-28 shrink-0 overflow-auto border-b px-3 py-2 text-xs text-amber-600 dark:text-amber-400"
+                        >
+                          {{ t("changelist.reviewRequired") }}
+                          <div
+                            v-for="warning in changes.changelists.warnings"
+                            :key="warning"
+                            class="mt-1 break-words"
+                          >
+                            {{ warning }}
+                          </div>
+                        </div>
+                        <ChangesTree
+                          ref="changeTree"
+                          :preview-diff="showDiffPreview"
+                          :amend-tree="amendTree"
+                          @open-amend-diff="openAmendDiff"
+                          @open-diff="activateChange"
+                          @follow-preview="followCommitPreview"
+                          @open-file="openFile"
+                          @context="onContext"
+                        />
+                      </template>
+                    </div>
+                  </Pane>
+                  <Pane v-if="showDiffPreview" :size="38" :min-size="20">
+                    <CommitDiffPreview v-if="activeCommitTab === 'changes'" />
+                  </Pane>
+                </Splitpanes>
+              </Pane>
+              <Pane
+                :size="showMessageEditor ? commitMessageSize : 0"
+                :min-size="showMessageEditor ? commitMessageMinSize : 0"
+                :max-size="showMessageEditor ? 67 : 0"
+                :aria-hidden="!showMessageEditor || undefined"
+              >
+                <CommitMessageEditor v-if="showMessageEditor" @inspection-rows="messageInspectionRows = $event" />
+              </Pane>
+            </Splitpanes>
+          </div>
+          <div
+            v-if="!showMessageEditor"
+            class="shrink-0 px-2 py-1 text-[11px] text-muted-foreground"
+          >
+            {{ t("commitTw.controlsHidden") }}
+          </div>
+        </template>
+      </div>
+      <div
+        v-for="tab in commitTabs.filter((tab) => tab.id !== 'changes')"
+        v-show="tab.id === stashContentMode"
+        :id="`${commitTabsId}-panel-${tab.id}`"
+        :key="tab.id"
+        role="tabpanel"
+        :aria-labelledby="`${commitTabsId}-tab-${tab.id}`"
+        class="min-h-0 flex-1 outline-none"
+      >
+        <StashShelfView
+          v-if="stashContentMode && tab.id === stashContentMode"
+          :mode="stashContentMode"
+          embedded
+        />
+      </div>
+    </div>
 
     <ContextMenuSurface
       :open="!!ctxMenu?.open"
@@ -841,6 +1253,17 @@ async function runCtx(action: string) {
       :estimated-height="420"
       @close="closeCtx"
     >
+      <template v-if="ctxMenu?.section === 'conflicts'">
+        <button
+          role="menuitem"
+          type="button"
+          class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          @click="runCtx('resolveConflicts')"
+        >
+          {{ t("actions.resolveConflicts") }}
+        </button>
+        <div role="separator" />
+      </template>
       <template v-if="ctxMenu && !ctxMenu.header">
         <button
           role="menuitem"
@@ -873,6 +1296,15 @@ async function runCtx(action: string) {
           role="menuitem"
           type="button"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          v-if="changes.stagingMode && ctxMenu.section !== 'conflicts' && ctxMenu.section !== 'ignored'"
+          @click="runCtx('showThreeSideDiff')"
+        >
+          {{ t("diff.showThreeSide") }}
+        </button>
+        <button
+          role="menuitem"
+          type="button"
+          class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
           @click="runCtx('showHistory')"
         >
           {{ t("commitTw.showHistory") }}
@@ -881,13 +1313,14 @@ async function runCtx(action: string) {
           role="menuitem"
           type="button"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          :disabled="!ctxMenu.target.paths[0] || !canOpenChangeSource(ctxMenu.target.paths[0], ctxMenu.section)"
           @click="runCtx('openFile')"
         >
-          {{ t("commitTw.openFile") }}
+          {{ t(ctxIsStaged ? "editor.openStagedVersion" : "commitTw.openFile") }}
         </button>
         <div role="separator" />
       </template>
-      <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
+      <template v-if="ctxMenu && ctxMenu.section !== 'conflicts' && !ctxMenu.header && !ctxMenu.directory">
         <button
           role="menuitem"
           v-if="ctxMenu.section !== 'ignored'"
@@ -927,9 +1360,8 @@ async function runCtx(action: string) {
         </button>
         <button
           role="menuitem"
-          v-if="ctxIsUnversioned"
+          v-if="ctxMenu.addPaths.length"
           type="button"
-          :disabled="!ctxMenu.addPaths.length"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
           @click="runCtx('add')"
         >
@@ -940,7 +1372,7 @@ async function runCtx(action: string) {
         </button>
       </template>
       <template
-        v-if="!ctxMenu?.directory && (ctxShowMoveChangelist || (!changes.stagingMode && ctxMenu))"
+        v-if="ctxMenu?.section !== 'conflicts' && !ctxMenu?.directory && (ctxShowMoveChangelist || (!changes.stagingMode && ctxMenu))"
       >
         <button
           role="menuitem"
@@ -970,7 +1402,7 @@ async function runCtx(action: string) {
           {{ t("changelist.delete") }}
         </button>
       </template>
-      <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
+      <template v-if="ctxMenu && ctxMenu.section !== 'conflicts' && !ctxMenu.header && !ctxMenu.directory">
         <div role="separator" />
         <button
           role="menuitem"
@@ -1057,14 +1489,6 @@ async function runCtx(action: string) {
 .commit-panes > :deep(.splitpanes__pane) {
   min-width: 0;
   overflow: hidden;
-}
-.commit-panes > :deep(.splitpanes__splitter) {
-  height: 5px;
-  border: 0;
-  background: rgb(var(--hover-surface));
-}
-.commit-panes > :deep(.splitpanes__splitter:hover) {
-  background: rgb(var(--workbench-accent) / 0.45);
 }
 .commit-panes.without-message > :deep(.splitpanes__splitter) {
   display: none;

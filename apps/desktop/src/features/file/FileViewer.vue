@@ -34,6 +34,8 @@ import { formatShortcut, shortcutFor } from "@/actions/keymap";
 import { getAction } from "@/actions/registry";
 import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
+import { confirmDialog } from "@/composables/useConfirm";
+import { openChangeDiff, openStagingDiff } from "@/features/commit/openChangeDiff";
 import { parseSource, restoreEndings, sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
 import { changedHunkAnchors, hunkActionGutter } from "@/features/diff/hunkActions";
 import { rollbackHunk } from "@/features/diff/rollbackHunk";
@@ -54,6 +56,30 @@ const { t } = useI18n();
 
 const tab = computed(() => store.tabs.find((t) => t.id === props.tabId));
 const host = ref<HTMLDivElement | null>(null);
+const stagedCompare = ref<{ x: number; y: number } | null>(null);
+watch(() => props.tabId, () => { stagedCompare.value = null; });
+function showStagedCompare(event: MouseEvent) {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  stagedCompare.value = { x: rect.left, y: rect.bottom + 2 };
+}
+function compareStaged(otherSide: "staged" | "unstaged" | "three") {
+  stagedCompare.value = null;
+  if (tab.value?.source !== "index") return;
+  if (otherSide === "three") void openStagingDiff(tab.value.path);
+  else void openChangeDiff(tab.value.path, otherSide);
+}
+async function reloadStaged() {
+  const target = tab.value;
+  if (!target || target.source !== "index" || target.saving || target.loading) return;
+  const draft = target.dirty ? target.text : undefined;
+  if (draft !== undefined && !await confirmDialog({
+    title: t("editor.reloadStaged"),
+    message: t("editor.reloadStagedConfirm"),
+    confirmLabel: t("editor.reloadStaged"),
+    destructive: true,
+  })) return;
+  if (target === tab.value) await store.reloadStaged(target.id, draft);
+}
 let view: EditorView | null = null;
 let viewTab: FileViewerTab | null = null;
 let viewGeneration = 0;
@@ -72,7 +98,7 @@ const rollbackDisabled = computed(() => !tab.value || tab.value.dirty || !tab.va
 
 function rollbackExtensions(state: EditorState) {
   const current = tab.value;
-  if (!current || current.folderPath || !workspace.isRepo || !current.hunks.length) return [];
+  if (!current || current.source || current.folderPath || !workspace.isRepo || !current.hunks.length) return [];
   return hunkActionGutter(state, changedHunkAnchors(current.hunks), [{
     action: "revert", label: t(current.dirty ? "diff.saveBeforeRollback" : "diff.restoreHeadBlock"),
   }], !!rollbackDisabled.value, (index) => { void runRollback(index); });
@@ -645,14 +671,48 @@ function menuShortcut(action: MenuAction) {
     "
   >
     <div class="flex h-8 items-center gap-2 border-b bg-dbx-chrome px-2 text-xs">
-      <span class="font-medium">{{ tab.path }}</span>
-      <span v-if="!tab.folderPath" class="text-muted-foreground">vs HEAD</span>
+      <template v-if="tab.source === 'index'">
+        <span class="min-w-0 truncate text-muted-foreground" :title="tab.path">
+          {{ t("editor.stagedBanner", { file: tab.path.split('/').at(-1) }) }}
+        </span>
+        <Button variant="ghost" size="xs" class="shrink-0" @click="store.open(tab.path)">
+          {{ t("editor.showLocalVersion") }}
+        </Button>
+        <Button variant="ghost" size="xs" class="shrink-0" aria-haspopup="menu"
+          :aria-expanded="!!stagedCompare" :disabled="tab.loading || !!tab.loadError"
+          @click="showStagedCompare">
+          {{ t("editor.compareStaged") }}
+        </Button>
+        <ContextMenuSurface v-if="stagedCompare" :open="true" :anchor-x="stagedCompare.x"
+          :anchor-y="stagedCompare.y" :width="176" :label="t('editor.compareStaged')"
+          prefer-below @close="stagedCompare = null">
+          <button role="menuitem" type="button" class="w-full px-2 py-1.5 text-left text-xs" @click="compareStaged('staged')">
+            {{ t("editor.compareStagedHead") }}
+          </button>
+          <button role="menuitem" type="button" class="w-full px-2 py-1.5 text-left text-xs" @click="compareStaged('unstaged')">
+            {{ t("editor.compareStagedLocal") }}
+          </button>
+          <button role="menuitem" type="button" class="w-full px-2 py-1.5 text-left text-xs" @click="compareStaged('three')">
+            {{ t("diff.compareThree") }}
+          </button>
+        </ContextMenuSurface>
+      </template>
+      <template v-else>
+        <span class="font-medium">{{ tab.path }}</span>
+        <span v-if="!tab.folderPath" class="text-muted-foreground">vs HEAD</span>
+      </template>
       <span v-if="tab.dirty" class="text-muted-foreground">· {{ t("editor.unsaved") }}</span>
       <span v-if="tab.saving" class="text-muted-foreground">· {{ t("editor.saving") }}</span>
       <span v-if="tab.restorePending" role="status" class="text-muted-foreground"
         >· {{ t("history.restoring") }}</span
       >
       <span v-if="tab.deletedOnDisk" class="text-warning">{{ t("fileOps.deletedDraft") }}</span>
+    </div>
+    <div v-if="tab.stagedSaveError" role="alert" class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs">
+      <span class="min-w-0 flex-1 break-words text-destructive">{{ tab.stagedSaveError }}</span>
+      <Button size="xs" variant="outline" :disabled="tab.saving || tab.loading" @click="reloadStaged">
+        {{ t("editor.reloadStaged") }}
+      </Button>
     </div>
     <div v-if="rollbackError" role="alert" class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs">
       <span class="min-w-0 flex-1 break-words text-destructive">{{ rollbackError }}</span>

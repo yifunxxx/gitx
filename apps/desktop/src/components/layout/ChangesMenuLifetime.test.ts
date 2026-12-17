@@ -23,12 +23,14 @@ const mocks = vi.hoisted(() => ({
   refreshTree: vi.fn(),
   toast: vi.fn(),
   open: vi.fn(),
+  openStaged: vi.fn(),
   patch: vi.fn(),
   dialog: vi.fn(),
   focusCommitUi: vi.fn(),
   reveal: vi.fn(),
   openDirectory: vi.fn(),
 }));
+vi.mock("@/features/commit/useAmendTree", () => ({ useAmendTree: () => ({ value: null, __v_isRef: true }) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
@@ -128,6 +130,7 @@ beforeEach(() => {
   mocks.confirm.mockResolvedValue(true);
   mocks.files = reactive({
     open: mocks.open,
+    openStaged: mocks.openStaged,
     tabs: [],
     fileMutationPending: false,
     affectedByFiles: (_root: string, paths: string[]) =>
@@ -543,11 +546,19 @@ it.each([true, false])(
   },
 );
 
-it("ignores an already queued menu click after navigation", async () => {
+it("opens the index editor from the staged file menu", async () => {
   await openMenu();
-  const button = wrapper.findAll("button").find((b) => b.text() === "commitTw.openFile")!;
+  await click("editor.openStagedVersion");
+  expect(mocks.openStaged).toHaveBeenCalledWith("first.txt");
+  expect(mocks.open).not.toHaveBeenCalled();
+});
+
+it("ignores an already queued staged-menu click after navigation", async () => {
+  await openMenu();
+  const button = wrapper.findAll("button").find((b) => b.text() === "editor.openStagedVersion")!;
   mocks.ws.generation++;
   await button.trigger("click");
+  expect(mocks.openStaged).not.toHaveBeenCalled();
   expect(mocks.open).not.toHaveBeenCalled();
 });
 

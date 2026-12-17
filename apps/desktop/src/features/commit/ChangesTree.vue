@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { ChevronDown, ChevronRight } from "@lucide/vue";
 import type { ChangesListMode, FileChange } from "@/lib/backend";
 import { useChangesStore, type ChangesSection } from "@/stores/changesStore";
@@ -21,6 +21,9 @@ import { currentFileDrag, endFileDrag } from "@/features/file-tree/fileDrag";
 import { relativeToRoot } from "@/lib/projectFilePath";
 import { toast } from "@/composables/useToast";
 
+import type { AmendTree } from "./useAmendTree";
+
+const props = defineProps<{ previewDiff?: boolean; amendTree?: AmendTree | null }>();
 const { t } = useI18n();
 const changes = useChangesStore();
 const workspace = useWorkspaceStore();
@@ -39,7 +42,7 @@ function draggedChanges() {
   return changes.snapshot.files
     .filter(
       (file) =>
-        file.kind !== "ignored" &&
+        file.kind !== "ignored" && file.kind !== "unmerged" &&
         selected.some((path) => file.path === path || file.path.startsWith(`${path}/`)),
     )
     .map((file) => file.path);
@@ -66,8 +69,10 @@ async function dropOnList(event: DragEvent, row: Row) {
   else toast({ title: t("fileOps.noChangesToMove") });
 }
 const emit = defineEmits<{
+  openAmendDiff: [path: string];
   openDiff: [path: string, section: ChangesSection];
-  openFile: [path: string];
+  followPreview: [path: string, section: ChangesSection];
+  openFile: [path: string, section: ChangesSection];
   context: [
     payload: {
       path: string | null;
@@ -80,7 +85,8 @@ const emit = defineEmits<{
   ];
 }>();
 type FileMeta = PathTreeFileMeta & { change: FileChange };
-type Section = { section: ChangesSection; label: string; files: FileChange[]; active?: boolean };
+type TreeSection = ChangesSection | "amend";
+type Section = { section: TreeSection; label: string; files: FileChange[]; active?: boolean; detail?: string };
 type SectionModel = {
   readonly metas: FileMeta[];
   readonly nodes: PathTreeNode<FileMeta>[];
@@ -89,14 +95,14 @@ type SectionModel = {
 type ModeledSection = Section & { model: SectionModel };
 type Position = {
   key: string;
-  section: ChangesSection;
+  section: TreeSection;
   parent: string | null;
   level: number;
   position: number;
   siblings: number;
   expanded: boolean;
 };
-type HeaderRow = Position & { kind: "header"; label: string; count: number; active?: boolean };
+type HeaderRow = Position & { kind: "header"; label: string; count: number; active?: boolean; detail?: string };
 type FileRow = Position & {
   kind: "file";
   node: PathTreeNode<FileMeta>;
@@ -161,10 +167,10 @@ function sectionModel(files: FileChange[]): SectionModel {
   };
 }
 const sections = computed<ModeledSection[]>((previous) => {
-  const groups: Section[] = changes.stagingMode
+  const groups: Section[] = changes.showStagingGroups
     ? [
-        { section: "staged", label: "Staged", files: changes.staged },
-        { section: "unstaged", label: "Unstaged", files: changes.unstaged },
+        { section: "staged", label: changes.stagingMode ? "Staged" : t("commitTw.stagedChanges"), files: changes.staged },
+        { section: "unstaged", label: changes.stagingMode ? "Unstaged" : t("commitTw.unstagedChanges"), files: changes.visibleUnstaged },
       ]
     : (changes.changelists?.lists ?? [{ id: "default", name: "Changes", active: true }]).map(
         (item) => ({
@@ -174,25 +180,33 @@ const sections = computed<ModeledSection[]>((previous) => {
           active: item.active,
         }),
       );
-  groups.push({
-    section: "unversioned",
-    label: t("changelist.unversioned"),
-    files: changes.unversioned,
-  });
-  if (changes.showIgnoredFiles)
+  if (!changes.showStagingGroups) {
+    groups.sort((a, b) => Number(!!b.active) - Number(!!a.active) ||
+      a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }));
+  }
+  const keepEmptyLists = !changes.showStagingGroups && groups.length > 1;
+  if (changes.showUnversionedSeparately && changes.unversioned.length)
+    groups.push({ section: "unversioned", label: t("changelist.unversioned"), files: changes.unversioned });
+  if (changes.showIgnoredFiles && changes.ignored.length)
     groups.push({ section: "ignored", label: t("changelist.ignored"), files: changes.ignored });
+  if (changes.conflicted.length)
+    groups.unshift({ section: "conflicts", label: t("changelist.conflicts"), files: changes.conflicted });
+  const amend = props.amendTree;
+  if (amend) groups.unshift(amend.state === "ready"
+    ? { section: "amend", label: amend.subject || amend.sha.slice(0, 8), files: amend.files, detail: amend.sha.slice(0, 8) }
+    : { section: "amend", label: t(amend.state === "loading" ? "commit.amendFilesLoading" : "commit.amendFilesFailed"), files: [] });
   const before = new Map(previous?.map((group) => [group.section, group]));
-  const next = groups.map((group) => {
+  const next = groups.filter((group) => group.section === "amend" || group.files.length || (keepEmptyLists && group.section.startsWith("changelist:"))).map((group) => {
     const old = before.get(group.section);
     const sameFiles = old?.files === group.files;
-    if (sameFiles && old.label === group.label && old.active === group.active) return old;
+    if (sameFiles && old.label === group.label && old.active === group.active && old.detail === group.detail) return old;
     return { ...group, model: sameFiles ? old.model : sectionModel(group.files) };
   });
   return previous?.length === next.length && next.every((group, index) => group === previous[index])
     ? previous
     : next;
 });
-const isEmpty = computed(() => sections.value.every((section) => !section.files.length));
+const isEmpty = computed(() => !sections.value.length);
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
   const flat = listMode.value === "flat";
@@ -205,6 +219,7 @@ const rows = computed<Row[]>(() => {
       label: group.label,
       count: group.files.length,
       active: group.active,
+      detail: group.detail,
       expanded: !collapsed.value.has(key),
       parent: null,
       level: 1,
@@ -299,7 +314,8 @@ const folderChecks = computed(() => {
   for (const group of sections.value) {
     // Keep hidden sections lazy. Summarize an expanded section once when its
     // data or checks change, never by scanning descendants during row rendering.
-    if (group.section === "ignored" || collapsed.value.has(JSON.stringify([group.section])))
+    const section = group.section;
+    if (section === "amend" || section === "ignored" || collapsed.value.has(JSON.stringify([group.section])))
       continue;
     const stack = group.model.nodes.map((node) => ({ node, visited: false }));
     while (stack.length) {
@@ -312,7 +328,7 @@ const folderChecks = computed(() => {
       let any = false;
       let all = true;
       if (node.file) {
-        any = changes.isChecked(node.file.change.path, group.section);
+        any = changes.isChecked(node.file.change.path, section);
         all = any;
       }
       for (const child of node.children ?? []) {
@@ -373,7 +389,21 @@ function collapseAll() {
   collapsed.value = new Set(sections.value.filter((section) => section.files.length)
     .map((section) => JSON.stringify([section.section])));
 }
-defineExpose({ expandAll, collapseAll });
+async function locateFile(path: string) {
+  const candidates = sections.value.filter((group) => group.section !== "amend" && group.files.some((file) => file.path === path));
+  const group = candidates.find((group) => group.section === changes.selectedSection) ?? candidates[0];
+  if (!group || group.section === "amend") return;
+  // Unfold only the ancestors of the requested path, not unrelated branches.
+  collapsed.value = new Set([...collapsed.value].filter((key) => {
+    const [section, , directory] = JSON.parse(key) as [string, string?, string?];
+    return section !== group.section || (directory && !path.startsWith(`${directory}/`));
+  }));
+  changes.select(path, group.section);
+  await nextTick();
+  const row = rows.value.find((item) => item.section === group.section && filePath(item) === path);
+  if (row) focusRow(row);
+}
+defineExpose({ expandAll, collapseAll, locateFile });
 
 function filePath(row: Row) {
   return row.kind === "file" && !row.node.children?.length ? row.node.file?.change.path : undefined;
@@ -388,7 +418,7 @@ function selectRow(
 ) {
   focusRow(row);
   const path = filePath(row);
-  if (!path || focusOnly) return;
+  if (!path || focusOnly || row.section === "amend") return;
   const multi = event.ctrlKey || event.metaKey;
   const anchor = anchorKey.value ? rows.value[indices.value.get(anchorKey.value) ?? -1] : undefined;
   if (event.shiftKey && anchor?.section === row.section && filePath(anchor)) {
@@ -408,7 +438,7 @@ function selectRow(
     changes.select(path, row.section, multi && !event.shiftKey);
     anchorKey.value = row.key;
   }
-  if (!multi && !event.shiftKey) emit("openDiff", path, row.section);
+  if (!props.previewDiff && !multi && !event.shiftKey) emit("followPreview", path, row.section);
 }
 function onClick(row: Row, event: MouseEvent) {
   if (event.altKey) return;
@@ -418,17 +448,19 @@ function onClick(row: Row, event: MouseEvent) {
 function onDblClick(row: Row, event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const path = filePath(row);
-  if (path) emit("openDiff", path, row.section);
+  if (!path) return;
+  if (row.section === "amend") emit("openAmendDiff", path);
+  else emit("openDiff", path, row.section);
 }
 function showCheckbox(row: Row) {
   return (
     !changes.stagingMode &&
-    row.section !== "ignored" &&
+    row.section !== "amend" && row.section !== "ignored" && row.section !== "conflicts" &&
     (row.kind === "header" ? row.count > 0 : !!row.node.file || !!row.node.children?.length)
   );
 }
 function checkState(row: Row): boolean | "mixed" | undefined {
-  if (!showCheckbox(row)) return undefined;
+  if (row.section === "amend" || !showCheckbox(row)) return undefined;
   if (row.kind === "file")
     return row.node.children?.length
       ? (folderChecks.value.get(row.node) ?? false)
@@ -438,7 +470,7 @@ function checkState(row: Row): boolean | "mixed" | undefined {
 }
 function toggleCheck(row: Row) {
   focusRow(row);
-  if (!showCheckbox(row)) return;
+  if (row.section === "amend" || !showCheckbox(row)) return;
   if (row.kind === "header") changes.toggleCheckSection(row.section);
   else if (row.node.children?.length) {
     const remove = checkState(row) === true;
@@ -456,9 +488,11 @@ function toggleCheck(row: Row) {
 }
 function isSelected(row: Row) {
   const path = filePath(row);
+  if (row.section === "amend") return !!path && row.key === currentKey.value;
   return !!path && changes.selectedSection === row.section && selected.value.has(path);
 }
 function openContext(row: Row, x: number, y: number) {
+  if (row.section === "amend") return;
   focusRow(row);
   if (row.kind === "header") {
     // Changelist headers (including empty custom lists) need a menu for Delete / Move.
@@ -497,6 +531,7 @@ function openContext(row: Row, x: number, y: number) {
   emit("context", { path, section: row.section, x, y, header: false });
 }
 function onContext(row: Row, event: MouseEvent) {
+  if (row.section === "amend") return;
   if (row.kind === "header") {
     if (!row.section.startsWith("changelist:")) return;
   } else if (!directoryPath(row) && !filePath(row)) {
@@ -547,7 +582,7 @@ function onKeydown(event: KeyboardEvent) {
     !multi &&
     ((event.key === "F10" && event.shiftKey) || (event.key === "ContextMenu" && !event.shiftKey));
   if (
-    contextKey &&
+    contextKey && row.section !== "amend" &&
     (directoryPath(row) ||
       filePath(row) ||
       (row.kind === "header" && row.section.startsWith("changelist:")))
@@ -575,6 +610,7 @@ function onKeydown(event: KeyboardEvent) {
   } else if (event.key === "Enter") {
     if (expandable(row)) toggle(row);
     else if (filePath(row)) {
+      if (row.section === "amend") { emit("openAmendDiff", filePath(row)!); return; }
       if (!isSelected(row)) {
         changes.select(filePath(row)!, row.section);
         anchorKey.value = row.key;
@@ -582,8 +618,11 @@ function onKeydown(event: KeyboardEvent) {
       emit("openDiff", filePath(row)!, row.section);
     }
   } else if (event.key === "F4") {
-    if (filePath(row)) emit("openFile", filePath(row)!);
-  } else if (multi || changes.stagingMode) {
+    const path = filePath(row);
+    if (path && row.section === "amend") emit("openAmendDiff", path);
+    else if (path && row.section !== "amend") emit("openFile", path, row.section);
+  } else if (row.section === "amend") return;
+  else if (multi || changes.stagingMode) {
     if (filePath(row)) {
       changes.select(filePath(row)!, row.section, true);
       anchorKey.value = row.key;
@@ -686,7 +725,8 @@ function labelFor(row: FileRow) {
               @change="toggleCheck(row)"
             />
             <span class="truncate" :class="row.active ? 'font-semibold' : 'font-medium'">{{ row.label }}</span>
-            <span aria-hidden="true" class="shrink-0 text-muted-foreground">{{ t('commitTw.pathCount', row.count) }}</span>
+            <span v-if="row.detail" class="shrink-0 font-mono text-muted-foreground">{{ row.detail }}</span>
+            <span v-if="row.section !== 'amend' || row.detail" aria-hidden="true" class="shrink-0 text-muted-foreground">{{ t('commitTw.pathCount', row.count) }}</span>
           </template>
           <template v-else>
             <IndeterminateCheckbox
@@ -714,7 +754,7 @@ function labelFor(row: FileRow) {
               {{ t('commitTw.pathCount', row.count) }}
             </span>
             <span
-              v-if="filePath(row) && changes.partialForPath(filePath(row)!)"
+              v-if="row.section !== 'amend' && row.section !== 'conflicts' && filePath(row) && changes.partialForPath(filePath(row)!)"
               class="ml-auto shrink-0 text-[10px] text-muted-foreground"
               :title="t('changelist.partialHint')"
               >{{ t("changelist.partial") }}</span

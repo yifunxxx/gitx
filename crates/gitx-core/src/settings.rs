@@ -53,6 +53,33 @@ pub enum IncomingCheckPolicy {
     Never,
 }
 
+/// Editing and inspection options only; none of these block a Git commit.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CommitMessageSettings {
+    pub blank_line_after_subject: bool,
+    pub limit_subject: bool,
+    pub subject_limit: u32,
+    pub limit_body: bool,
+    pub body_limit: u32,
+    pub show_right_margin: bool,
+    pub wrap_at_margin: bool,
+}
+
+impl Default for CommitMessageSettings {
+    fn default() -> Self {
+        Self {
+            blank_line_after_subject: true,
+            limit_subject: true,
+            subject_limit: 72,
+            limit_body: false,
+            body_limit: 72,
+            show_right_margin: true,
+            wrap_at_margin: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GitSettings {
@@ -118,6 +145,11 @@ pub struct GitSettings {
     /// Commit TW Changes list: directory tree or flat paths.
     #[serde(default)]
     pub changes_list_mode: ChangesListMode,
+    #[serde(default)]
+    pub commit_message: CommitMessageSettings,
+    /// None follows the commit interface; true opens Diff, false opens Source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub double_click_opens_diff: Option<bool>,
     /// Log Changed Files pane: directory tree or flat paths (independent of Changes).
     #[serde(default)]
     pub log_changed_files_list_mode: ChangesListMode,
@@ -166,6 +198,8 @@ impl Default for GitSettings {
             close_commit_tw_after_commit: false,
             log_list_mode: LogListMode::Flat,
             changes_list_mode: ChangesListMode::Tree,
+            commit_message: CommitMessageSettings::default(),
+            double_click_opens_diff: None,
             log_changed_files_list_mode: ChangesListMode::Tree,
         }
     }
@@ -241,6 +275,45 @@ impl Default for AppSettings {
 #[cfg(test)]
 mod file_tree_settings_tests {
     use super::*;
+
+    #[test]
+    fn commit_message_preferences_default_and_round_trip() {
+        let old: GitSettings = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert_eq!(old.commit_message.subject_limit, 72);
+        assert!(old.commit_message.blank_line_after_subject);
+        assert!(!old.commit_message.limit_body);
+
+        let git: GitSettings = serde_json::from_value(serde_json::json!({
+            "commitMessage": { "bodyLimit": 50, "limitBody": true, "wrapAtMargin": true }
+        }))
+        .unwrap();
+        let current = serde_json::to_value(git).unwrap();
+        let message = &current["commitMessage"];
+        assert_eq!(message["subjectLimit"], 72);
+        assert_eq!(message["bodyLimit"], 50);
+        assert_eq!(message["limitBody"], true);
+        assert_eq!(message["wrapAtMargin"], true);
+        assert_eq!(message["showRightMargin"], true);
+    }
+
+    #[test]
+    fn commit_activation_preferences_round_trip_and_omit_the_default() {
+        for value in [None, Some(false), Some(true)] {
+            let git = GitSettings {
+                double_click_opens_diff: value,
+                ..GitSettings::default()
+            };
+            let saved = serde_json::to_value(git).unwrap();
+            assert_eq!(
+                saved
+                    .get("doubleClickOpensDiff")
+                    .and_then(|value| value.as_bool()),
+                value
+            );
+            let loaded = serde_json::from_value::<GitSettings>(saved).unwrap();
+            assert_eq!(loaded.double_click_opens_diff, value);
+        }
+    }
 
     #[test]
     fn old_settings_default_file_tree_visibility_independently_from_changes() {

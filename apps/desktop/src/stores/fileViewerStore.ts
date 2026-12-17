@@ -20,6 +20,11 @@ export type FileViewerTab = {
   path: string;
   /** Present for files outside the active Git repository. */
   folderPath?: string;
+  source?: "index";
+  /** An inline comparison owns this buffer until the user opens it as a file. */
+  comparisonOnly?: boolean;
+  stagedVersion?: string;
+  stagedSaveError?: string;
   title: string;
   text: string;
   /** Text as loaded from disk / last successful save. */
@@ -60,6 +65,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
   const workspace = useWorkspaceStore();
   const gutterQueues = new WeakMap<FileViewerTab, SavedGutterQueue>();
   const documents = new WeakMap<FileViewerTab, FileDocument>();
+  const comparisonOwners = new WeakMap<FileViewerTab, number>();
   let editorSnapshots = new WeakMap<FileViewerTab, FileEditorSnapshot>();
   let disposed = false;
   function cacheEditorSnapshot(tab: FileViewerTab, snapshot: FileEditorSnapshot) {
@@ -153,7 +159,14 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
 
   async function open(
     filePath: string,
-    source?: { folderPath: string | null; line?: number; column?: number },
+    source?: { folderPath: string | null; line?: number; column?: number; index?: boolean },
+  ) {
+    await openDocument(filePath, source);
+  }
+
+  async function openDocument(
+    filePath: string,
+    source?: { folderPath: string | null; line?: number; column?: number; index?: boolean; comparison?: boolean },
   ) {
     if (disposed || fileMutationPending.value) return;
     const workspace = useWorkspaceStore();
@@ -173,15 +186,20 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     filePath = repoRelative ?? filePath;
     const navigation = workspace.navigationToken();
 
-    const existing = tabs.value.find((t) => t.path === filePath && t.folderPath === folderPath);
+    const index = source?.index ? "index" : undefined;
+    if (index && (folderPath || !workspace.isRepo || !workspace.repoId)) return;
+    const comparison = source?.comparison === true;
+    const existing = tabs.value.find((t) => t.path === filePath && t.folderPath === folderPath && t.source === index);
     if (existing) {
+      if (comparison) return existing;
+      existing.comparisonOnly = false;
       if (source?.line) existing.reveal = { line: source.line, column: source.column ?? 1 };
       activeId.value = existing.id;
       layout.activeEditorKind = "file";
-      return;
+      return existing;
     }
 
-    const pathId = folderPath
+    const pathId = index ? `staged:${filePath}` : folderPath
       ? `file:${JSON.stringify([folderPath, filePath])}`
       : `file:${filePath}`;
     const id = tabs.value.some((tab) => tab.id === pathId)
@@ -192,7 +210,11 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       id,
       path: filePath,
       folderPath,
-      title: filePath.split("/").pop() ?? filePath,
+      ...(index ? { source: index } : {}),
+      comparisonOnly: comparison,
+      title: index
+        ? i18n.global.t("editor.stagedTitle", { file: filePath.split("/").pop() ?? filePath })
+        : filePath.split("/").pop() ?? filePath,
       get text() { return document.text; },
       set text(value: string) { document.text = value; },
       get baseline() { return document.baseline; },
@@ -208,9 +230,35 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     });
     documents.set(tab, document);
     tabs.value.push(tab);
-    activeId.value = id;
-    layout.activeEditorKind = "file";
-    await loadContent(tab, sourceRoot, sourceFilePath, navigation);
+    if (comparison) {
+      void loadContent(tab, sourceRoot, sourceFilePath, navigation);
+    } else {
+      activeId.value = id;
+      layout.activeEditorKind = "file";
+      await loadContent(tab, sourceRoot, sourceFilePath, navigation);
+    }
+    return tab;
+  }
+
+  async function attachComparison(path: string, index: boolean) {
+    const tab = await openDocument(path, { folderPath: null, index, comparison: true });
+    if (!tab || !tabs.value.includes(tab)) return;
+    comparisonOwners.set(tab, (comparisonOwners.get(tab) ?? 0) + 1);
+    let released = false;
+    return { tab, release() {
+      if (released) return;
+      released = true;
+      const remaining = (comparisonOwners.get(tab) ?? 1) - 1;
+      comparisonOwners.set(tab, remaining);
+      if (remaining || !tab.comparisonOnly || !tabs.value.includes(tab)) return;
+      // A draft survives navigation and is reachable through the regular tabs.
+      if (tab.dirty || tab.saving) tab.comparisonOnly = false;
+      else closeTab(tab.id);
+    } };
+  }
+
+  function openStaged(path: string) {
+    return open(path, { folderPath: null, index: true });
   }
 
   async function loadContent(
@@ -224,6 +272,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     const repoPath = workspace.repoPath;
     const repoId = workspace.repoId;
     tab.loading = true;
+    tab.stagedSaveError = undefined;
     invalidateGutters(tab);
     editorSnapshots.delete(tab);
     const current = () =>
@@ -237,11 +286,15 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       const backend = getBackend();
       // Every editing entry point needs strict, complete disk text. A diff can
       // omit large/binary contents or decode invalid UTF-8 for display only.
-      const text = await backend.fsReadFile({
+      const staged = tab.source === "index"
+        ? await backend.stagedTextRead({ path: sourceRoot, filePath: sourceFilePath })
+        : null;
+      const text = staged?.text ?? await backend.fsReadFile({
         folderPath: sourceRoot,
         filePath: sourceFilePath,
       });
       if (!current()) return;
+      tab.stagedVersion = staged?.version;
       tab.text = text;
       tab.baseline = text;
       tab.loadError = null;
@@ -249,7 +302,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
       tab.editable = true;
       // Complete disk text is ready to edit. Optional Git marks share the save
       // queue so a slow initial read cannot block opening or overwrite a draft.
-      if (!folderPath && text.length <= 5 * 1024 * 1024)
+      if (!tab.source && !folderPath && text.length <= 5 * 1024 * 1024)
         void refreshSavedGutters(tab, {
           repoPath: repoPath!,
           repoId: repoId!,
@@ -259,6 +312,11 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
         });
     } catch (e) {
       if (!current()) return;
+      if (tab.source === "index" && tab.stagedVersion) {
+        // A failed refresh must not discard a draft or change its save token.
+        tab.stagedSaveError = formatErrorMessage(e);
+        return;
+      }
       tab.loadError = formatErrorMessage(e);
       tab.text = "";
       tab.baseline = "";
@@ -270,6 +328,18 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
         tab.loadGeneration += 1;
       }
     }
+  }
+
+  async function reloadComparison(id: string) {
+    const tab = tabs.value.find(entry => entry.id === id);
+    if (!tab || tab.dirty || tab.loading || tab.saving || tab.fileOperationPending || tab.folderPath || !workspace.repoPath) return;
+    await loadContent(tab, workspace.repoPath, tab.path, workspace.navigationToken());
+  }
+
+  async function reloadStaged(id: string, confirmedDraft?: string) {
+    const tab = tabs.value.find((entry) => entry.id === id && entry.source === "index");
+    if (!tab || tab.loading || tab.saving || !workspace.repoPath || (tab.dirty && tab.text !== confirmedDraft)) return;
+    await loadContent(tab, workspace.repoPath, tab.path, workspace.navigationToken());
   }
 
   async function retryLoad(id: string) {
@@ -293,6 +363,8 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
   function setDocument(id: string, text: string) {
     const tab = tabs.value.find((t) => t.id === id);
     if (!tab || !tab.editable || tab.loading || tab.restorePending) return;
+    if (tab.text === text) return;
+    editorSnapshots.delete(tab);
     tab.text = text;
     tab.dirty = text !== tab.baseline;
   }
@@ -303,7 +375,10 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     const document = documents.get(tab);
     if (!document) return;
     if (attach) document.attach(source);
-    else document.update(source);
+    else {
+      editorSnapshots.delete(tab);
+      document.update(source);
+    }
     tab.dirty = document.dirty;
   }
 
@@ -331,10 +406,16 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     const content = tab.text;
     const navigation = workspace.navigationToken();
     invalidateGutters(tab);
+    const staged = tab.source === "index";
     tab.saving = true;
+    tab.stagedSaveError = undefined;
     try {
       const backend = getBackend();
-      if (tab.folderPath)
+      if (staged) {
+        if (!tab.stagedVersion) return false;
+        const version = await backend.stagedTextSave({ path: repoPath!, filePath: path, version: tab.stagedVersion, text: content });
+        tab.stagedVersion = version;
+      } else if (tab.folderPath)
         await backend.fsWriteFile({ folderPath: tab.folderPath, filePath: path, content });
       else
         await backend.fileWriteWorktree({
@@ -366,7 +447,9 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
         void useChangesStore().refresh();
       }
     } catch (e) {
-      toast({
+      if (!tabs.value.includes(tab) || workspace.navigationToken() !== navigation) return false;
+      if (staged) tab.stagedSaveError = formatErrorMessage(e);
+      else toast({
         title: i18n.global.t("editor.saveFailed"),
         description: formatErrorMessage(e),
       });
@@ -374,7 +457,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     } finally {
       if (tabs.value.includes(tab)) tab.saving = false;
     }
-    if (!tab.folderPath && content.length <= 5 * 1024 * 1024)
+    if (!staged && !tab.folderPath && content.length <= 5 * 1024 * 1024)
       void refreshSavedGutters(tab, {
         repoPath: repoPath!,
         repoId: repoId!,
@@ -421,6 +504,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
 
   function affectedByFiles(folder: string, paths: string[]) {
     return tabs.value.filter((tab) => {
+      if (tab.source) return false;
       const root = tab.folderPath ?? workspace.repoPath;
       const relative = root ? relativeToRoot(root, tab.path, folder) : null;
       return relative !== null && paths.some((path) => withinFilePath(folder, relative, path));
@@ -453,6 +537,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     }
     if (operation !== "rename" && operation !== "move") return;
     for (const tab of tabs.value) {
+      if (tab.source) continue;
       const root = tab.folderPath ?? workspace.repoPath;
       const relative = root ? relativeToRoot(root, tab.path, folder) : null;
       if (relative === null) continue;
@@ -481,7 +566,8 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     invalidateGutters(tabs.value[idx]!);
     tabs.value.splice(idx, 1);
     if (activeId.value === id) {
-      activeId.value = tabs.value[idx]?.id ?? tabs.value[idx - 1]?.id ?? null;
+      activeId.value = tabs.value.slice(idx).find(t => !t.comparisonOnly)?.id
+        ?? tabs.value.slice(0, idx).reverse().find(t => !t.comparisonOnly)?.id ?? null;
       if (!activeId.value && useLayoutStore().activeEditorKind === "file") {
         useLayoutStore().activeEditorKind = "welcome";
       }
@@ -494,6 +580,10 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
     fileMutationPending,
     open,
     retryLoad,
+    openStaged,
+    attachComparison,
+    reloadComparison,
+    reloadStaged,
     setDocument,
     setEditorDocument,
     save,

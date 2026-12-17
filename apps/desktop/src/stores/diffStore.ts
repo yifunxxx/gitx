@@ -3,12 +3,20 @@ import { ref, shallowRef, watch } from "vue";
 import { getBackend } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
 import { revisionLabel } from "@/lib/revisionLabel";
-import type { DiffFileResult, DiffSide, IgnoreWhitespace } from "@/lib/backend";
+import type { DiffFileResult, DiffSide, IgnoreWhitespace, StagingDiffResult } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useLayoutStore } from "./layoutStore";
 import { sameDiffResult } from "@/features/diff/sameDiffResult";
 import { isLiveComparison } from "@/features/diff/comparisonSources";
 import { diffViewKey, type DiffPaneSide, type DiffPaneSnapshot, type DiffPaneViewState } from "@/features/diff/diffViewState";
+
+export type StagingFile = { path: string; headPath?: string; indexPath?: string };
+
+type StagingView = Omit<StagingFile, "path"> & {
+  result?: StagingDiffResult;
+  chain?: StagingFile[];
+  reveal?: "first" | "last";
+};
 
 export type DiffTab = {
   id: string;
@@ -28,6 +36,8 @@ export type DiffTab = {
   ignoreWhitespace: IgnoreWhitespace;
   collapseUnchanged: boolean;
   kind: "file" | "combined" | "compare";
+  staging?: StagingView;
+  commitPreview?: boolean;
   /** Changes only when this tab receives different content. */
   contentVersion?: number;
 };
@@ -147,15 +157,19 @@ export const useDiffStore = defineStore("diff", () => {
     filePath: string,
     left: DiffSide = "index",
     right: DiffSide = "worktree",
-    opts?: { force?: boolean; leftPath?: string },
+    opts?: { force?: boolean; leftPath?: string; commitPreview?: boolean },
   ) {
     const workspace = useWorkspaceStore();
     if (!workspace.repoPath || !workspace.repoId) return;
 
     const leftPath = opts?.leftPath && opts.leftPath !== filePath ? opts.leftPath : undefined;
-    const id = leftPath
+    const fileId = leftPath
       ? `file:${JSON.stringify([left, right, filePath, leftPath])}`
       : `${left}:${right}:${filePath}`;
+    // An explicit Diff owns a durable tab. The Commit preview is replaceable,
+    // and cannot recycle or close an explicit tab for the same path and sides.
+    const id = opts?.commitPreview ? `commit-preview:${fileId}` : fileId;
+    const previousPreview = opts?.commitPreview ? tabs.value.find((entry) => entry.commitPreview) : undefined;
     const tab = ensureTab({
       id,
       path: filePath,
@@ -169,7 +183,9 @@ export const useDiffStore = defineStore("diff", () => {
       ignoreWhitespace: "none",
       collapseUnchanged: true,
       kind: "file",
+      ...(opts?.commitPreview ? { commitPreview: true } : {}),
     });
+    if (previousPreview && previousPreview.id !== id) closeTab(previousPreview.id);
     const refresh = !!opts?.force || staleTabs.has(id);
     const pending = refresh ? undefined : pendingReads.get(id);
     // This entry point owns the read; activation must not also start one.
@@ -183,6 +199,38 @@ export const useDiffStore = defineStore("diff", () => {
       if (refresh) await reloadTab(id, { soft: true });
       return;
     }
+    await reloadTab(id);
+  }
+
+  async function openStagingDiff(path: string, headPath?: string, indexPath?: string, chain?: StagingFile[]) {
+    if (!workspace.repoPath || !workspace.repoId) return;
+    const grouped = chain && chain.length > 1 ? [...chain] : undefined;
+    const id = grouped ? `three-side-group:${JSON.stringify(grouped)}` : `three-side:${JSON.stringify([path, headPath, indexPath])}`;
+    const tab = ensureTab({
+      id, path, left: "head", right: "worktree", kind: "file", staging: { headPath, indexPath, chain: grouped },
+      title: path.split("/").at(-1) ?? path,
+      result: null, loading: true, unified: false, ignoreWhitespace: "none", collapseUnchanged: false,
+    });
+    const stale = staleTabs.delete(id);
+    activeId.value = id;
+    layout.activeEditorKind = "diff";
+    const pending = pendingReads.get(id);
+    if (pending && !stale) return pending;
+    if (stale || !tab.staging?.result) await reloadTab(id);
+  }
+
+  async function moveStagingFile(id: string, direction: 1 | -1) {
+    const tab = liveTab(id);
+    const chain = tab?.staging?.chain;
+    if (!tab || !chain || activeId.value !== id) return;
+    const current = chain.findIndex((file) => file.path === tab.path);
+    const next = current < 0 ? undefined : chain[current + direction];
+    if (!next) return;
+    patchTab(id, {
+      path: next.path,
+      title: next.path.split("/").at(-1) ?? next.path,
+      staging: { headPath: next.headPath, indexPath: next.indexPath, chain, reveal: direction > 0 ? "first" : "last" },
+    });
     await reloadTab(id);
   }
 
@@ -264,6 +312,15 @@ export const useDiffStore = defineStore("diff", () => {
       let result: DiffFileResult;
       // Re-read live fields after possible concurrent patches.
       const live = liveTab(id)!;
+      if (live.staging) {
+        const result = await backend.stagingDiff({ path: workspace.repoPath!, filePath: live.path,
+          headPath: live.staging.headPath ?? null, indexPath: live.staging.indexPath ?? null });
+        if (!isCurrent(id, gen)) return;
+        const prev = liveTab(id)?.staging?.result;
+        if (prev && sameDiffResult(prev.headToIndex, result.headToIndex) && sameDiffResult(prev.indexToLocal, result.indexToLocal)) return;
+        patchTab(id, { staging: { ...live.staging, result }, contentVersion: ++nextContentVersion });
+        return;
+      }
       if ((live.leftRev !== undefined && live.rightRev !== undefined) || live.leftPath) {
         result = await backend.diffFileAt({
           repoId: workspace.repoId,
@@ -388,6 +445,8 @@ export const useDiffStore = defineStore("diff", () => {
     savePaneViewState,
     getPaneViewState,
     openFileDiff,
+    openStagingDiff,
+    moveStagingFile,
     openRevDiff,
     closeTab,
     setUnified,

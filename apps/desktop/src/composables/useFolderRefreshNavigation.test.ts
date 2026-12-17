@@ -25,16 +25,16 @@ vi.mock("@/lib/utils", () => ({ isTauri: () => true }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: m.listen }));
 vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => ({ settings: {} }) }));
-vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => ({ refresh: m.refresh }) }));
-vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ refresh: m.refresh }) }));
+vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => ({ refresh: m.refresh, noteRepositoryContentChange: () => {} }) }));
+vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({ refresh: m.refresh, noteRepositoryContentChange: () => {} }) }));
 vi.mock("@/stores/logStore", () => ({ useLogStore: () => ({ load: m.refresh }) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({ refreshLiveTabs: m.refresh }) }));
 vi.mock("@/stores/rewriteStore", () => ({
   useRewriteStore: () => ({ busy: false, refreshOpState: m.refresh }),
 }));
-vi.mock("@/stores/conflictsStore", () => ({ useConflictsStore: () => ({ refresh: m.refresh }) }));
-vi.mock("@/stores/worktreesStore", () => ({ useWorktreesStore: () => ({ refresh: m.refresh }) }));
-vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({ refresh: m.refresh }) }));
+vi.mock("@/stores/conflictsStore", () => ({ useConflictsStore: () => ({ refresh: m.refresh, noteRepositoryContentChange: () => {} }) }));
+vi.mock("@/stores/worktreesStore", () => ({ useWorktreesStore: () => ({ refresh: m.refresh, noteRepositoryContentChange: () => {} }) }));
+vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({ refresh: m.refresh, noteRepositoryContentChange: () => {} }) }));
 vi.mock("@/stores/jobsStore", () => ({ useJobsStore: () => ({ count: 0 }) }));
 vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => ({}) }));
 vi.mock("@/stores/consoleStore", () => ({ useConsoleStore: () => ({ append: m.append }) }));

@@ -125,6 +125,12 @@ export const commands = {
   async fileWriteWorktree(req: FileWriteWorktreeReq): Promise<null> {
     return await TAURI_INVOKE("file_write_worktree", { req });
   },
+  async stagedTextRead(req: StagedTextReadReq): Promise<StagedText> {
+    return await TAURI_INVOKE("staged_text_read", { req });
+  },
+  async stagedTextSave(req: StagedTextSaveReq): Promise<string> {
+    return await TAURI_INVOKE("staged_text_save", { req });
+  },
   async fsReadDir(req: FsReadDirReq): Promise<FsEntry[]> {
     return await TAURI_INVOKE("fs_read_dir", { req });
   },
@@ -174,6 +180,12 @@ export const commands = {
   async unstageHunks(req: HunksReq): Promise<null> {
     return await TAURI_INVOKE("unstage_hunks", { req });
   },
+  async stagingBlock(req: StagingBlockReq): Promise<null> {
+    return await TAURI_INVOKE("staging_block", { req });
+  },
+  async stagingDiff(req: StagingDiffReq): Promise<StagingDiffResult> {
+    return await TAURI_INVOKE("staging_diff", { req });
+  },
   async diffFile(req: DiffFileReq): Promise<DiffFileResult> {
     return await TAURI_INVOKE("diff_file", { req });
   },
@@ -191,6 +203,12 @@ export const commands = {
   },
   async commitHeadMessage(req: HeadMessageReq): Promise<string> {
     return await TAURI_INVOKE("commit_head_message", { req });
+  },
+  async commitAmendTargets(req: HeadMessageReq): Promise<AmendCandidate[]> {
+    return await TAURI_INVOKE("commit_amend_targets", { req });
+  },
+  async commitKeepPreparedAmend(path: string, token: string): Promise<CommitResult> {
+    return await TAURI_INVOKE("commit_keep_prepared_amend", { path, token });
   },
   async logQuery(req: LogQueryReq): Promise<LogPage> {
     return await TAURI_INVOKE("log_query", { req });
@@ -600,6 +618,16 @@ export const commands = {
 /** user-defined types **/
 
 export type AddPathsReq = { repoId: string; path: string; paths: string[]; force: boolean };
+export type AmendCandidate = {
+  target: AmendTarget;
+  subject: string;
+  message: string;
+};
+export type AmendTarget = {
+  oid: string;
+  expectedHead: RewriteHead;
+  useStaged: boolean;
+};
 export type AppDownloadUpdateReq = { url: string; version: string };
 export type AppDownloadUpdateRes = { path: string; version: string };
 export type AppError = {
@@ -823,7 +851,17 @@ export type CombinedDiffResult = {
   totalFiles: number;
   files: CombinedDiffFile[];
 };
+export type CommitMessageSettings = {
+  blankLineAfterSubject: boolean;
+  limitSubject: boolean;
+  subjectLimit: number;
+  limitBody: boolean;
+  bodyLimit: number;
+  showRightMargin: boolean;
+  wrapAtMargin: boolean;
+};
 export type CommitOptions = {
+  amendTarget?: AmendTarget | null;
   author?: string | null;
   authorDate?: string | null;
   signOff?: boolean;
@@ -1134,6 +1172,9 @@ export type FileHistoryReq = {
   limit?: number;
   allBranches?: boolean;
 };
+export type StagedText = { text: string; version: string };
+export type StagedTextReadReq = { path: string; filePath: string };
+export type StagedTextSaveReq = { path: string; filePath: string; version: string; text: string };
 export type FileWriteWorktreeReq = {
   repoId: string;
   path: string;
@@ -1274,6 +1315,8 @@ export type GitSettings = {
    * Commit TW Changes list: directory tree or flat paths.
    */
   changesListMode?: ChangesListMode;
+  commitMessage?: CommitMessageSettings;
+  doubleClickOpensDiff?: boolean | null;
   /**
    * Log Changed Files pane: directory tree or flat paths (independent of Changes).
    */
@@ -2035,3 +2078,9 @@ function __makeEvents__<T extends Record<string, any>>(mappings: Record<keyof T,
     },
   );
 }
+
+export type StagingDiffReq = { path: string; filePath: string; headPath: string | null; indexPath: string | null };
+export type StagingDiffResult = { headToIndex: DiffFileResult; indexToLocal: DiffFileResult };
+
+export type StagingBlockAction = "stage" | "unstage" | "revert";
+export type StagingBlockReq = { path: string; filePath: string; block: number; action: StagingBlockAction; leftText: string; rightText: string; };

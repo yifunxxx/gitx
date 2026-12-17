@@ -321,9 +321,27 @@ pub struct ChangedFile {
     pub orig_path: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AmendTarget {
+    pub oid: String,
+    pub expected_head: RewriteHead,
+    pub use_staged: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AmendCandidate {
+    pub target: AmendTarget,
+    pub subject: String,
+    pub message: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitOptions {
+    #[serde(default)]
+    pub amend_target: Option<AmendTarget>,
     #[serde(default)]
     pub author: Option<String>,
     #[serde(default)]
@@ -546,7 +564,7 @@ pub enum RewriteOutcome {
     NothingToCommit,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(PartialEq, Eq, Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RewriteHead {
     pub oid: String,
@@ -1022,4 +1040,12 @@ pub struct ShelfPreview {
     pub patch: String,
     pub truncated: bool,
     pub lossy: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum StagingBlockAction {
+    Stage,
+    Unstage,
+    Revert,
 }

@@ -45,3 +45,16 @@ it("opens and reads history from the top right stripe without replaying expired 
   panel.unmount();
   stripe.unmount();
 });
+
+
+it("keeps an opted-in recovery action in the timeline after its popup closes", async () => {
+  const panel = mount(NotificationsToolWindow, { global: { plugins: [createPinia(), i18n] } });
+  const onClick = vi.fn();
+  const id = toast({ title: "Amend commit failed", actionInNotifications: true, action: { label: "Keep as Amend Commit", onClick } });
+  dismissToast(id);
+  await flushPromises();
+  await panel.get("[data-notification-action]").trigger("click");
+  expect(onClick).toHaveBeenCalledTimes(1);
+  expect(panel.find("[data-notification-action]").exists()).toBe(false);
+  panel.unmount();
+});

@@ -6,6 +6,7 @@ const layout = vi.hoisted(() => ({
   leftOpen: false,
   activeLeftTab: "file" as "commit" | "file",
   commitControlsHidden: true,
+  commitContent: "stash",
   showLeftTab(tab: "commit" | "file") {
     this.activeLeftTab = tab;
     this.leftOpen = this.commitTwMode !== "float";
@@ -37,6 +38,7 @@ it("opens the docked Commit TW, shows controls, and focuses the message", async 
   expect(layout.leftOpen).toBe(true);
   expect(layout.activeLeftTab).toBe("commit");
   expect(layout.commitControlsHidden).toBe(false);
+  expect(layout.commitContent).toBe("changes");
   expect(focus).toHaveBeenCalledOnce();
 });
 

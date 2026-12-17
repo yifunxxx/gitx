@@ -17,6 +17,8 @@ const m = vi.hoisted(() => ({
   fsReadFile: vi.fn(),
   diffFile: vi.fn(),
   fileWriteWorktree: vi.fn(),
+  stagedTextRead: vi.fn(),
+  stagedTextSave: vi.fn(),
   refresh: vi.fn(),
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => m }));
@@ -447,4 +449,58 @@ it.each([false, true])("validates external cached text byte-for-byte (only separ
   expect(a.text).toBe(supplied);
   expect(undo(editor())).toBe(!different);
   if (!different) expect(a.text).toBe("one\r\ntwo\nthree\r");
+});
+
+it("opens a separate staged source editor and saves without touching the worktree", async () => {
+  const { files, a, wrapper, editor } = await setup();
+  m.stagedTextRead.mockResolvedValue({ text: "staged\r\ncontent\n", version: "index-before" });
+  m.stagedTextSave.mockResolvedValue("index-after");
+  const diskReads = m.fsReadFile.mock.calls.length;
+  await files.openStaged(a.path);
+  await flushPromises();
+  const staged = files.tabs.find((tab) => tab.source === "index")!;
+  expect(staged.id).not.toBe(a.id);
+  expect(files.activeId).toBe(staged.id);
+  expect(wrapper.text()).toContain("editor.stagedBanner");
+  expect(m.fsReadFile).toHaveBeenCalledTimes(diskReads);
+  expect(m.stagedTextRead).toHaveBeenCalledWith({ path: "C:/fixture", filePath: "a.txt" });
+  const view = editor();
+  view.dispatch({ changes: { from: 0, to: 6, insert: "edited" } });
+  expect(staged.dirty).toBe(true);
+  expect(await files.saveActive()).toBe(true);
+  expect(m.stagedTextSave).toHaveBeenCalledWith({
+    path: "C:/fixture", filePath: "a.txt", text: "edited\r\ncontent\n", version: "index-before",
+  });
+  expect(staged.stagedVersion).toBe("index-after");
+  expect(staged.dirty).toBe(false);
+  expect(a.text).toBe("one\r\ntwo\nthree\r");
+  expect(m.fileWriteWorktree).not.toHaveBeenCalled();
+  expect(files.affectedByFiles("C:/fixture", ["a.txt"])).toEqual([a]);
+  files.applyFileMutation("C:/fixture", "rename", [{ path: "a.txt", destination: "c.txt" }]);
+  expect(staged.path).toBe("a.txt");
+});
+
+it("retains the staged draft when a competing write or a subsequent reload fails", async () => {
+  const { files } = await setup();
+  m.stagedTextRead.mockResolvedValueOnce({ text: "base\n", version: "base" });
+  m.stagedTextSave.mockRejectedValueOnce(new Error("Index changed externally"));
+  await files.openStaged("a.txt");
+  const tab = files.tabs.find((entry) => entry.source === "index")!;
+  files.setDocument(tab.id, "draft\n");
+  expect(await files.save(tab.id)).toBe(false);
+  expect(tab.dirty).toBe(true);
+  expect(tab.stagedSaveError).toContain("Index changed externally");
+  await files.reloadStaged(tab.id, "older draft\n");
+  expect(m.stagedTextRead).toHaveBeenCalledTimes(1);
+  m.stagedTextRead.mockRejectedValueOnce(new Error("Cannot read index"));
+  await files.reloadStaged(tab.id, "draft\n");
+  expect(tab.text).toBe("draft\n");
+  expect(tab.dirty).toBe(true);
+  expect(tab.stagedVersion).toBe("base");
+  expect(tab.stagedSaveError).toContain("Cannot read index");
+  m.stagedTextRead.mockResolvedValueOnce({ text: "fresh\n", version: "fresh" });
+  await files.reloadStaged(tab.id, "draft\n");
+  expect(tab.text).toBe("fresh\n");
+  expect(tab.dirty).toBe(false);
+  expect(tab.stagedVersion).toBe("fresh");
 });

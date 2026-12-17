@@ -467,6 +467,63 @@ fn select_hunks(base: &str, worktree: &str, selected: &[u32], revert: bool) -> S
     fragments.concat()
 }
 
+/// Transfer one uninterrupted edit run, even when a contextual hunk contains
+/// several runs. `reverse` copies the old side to the new side.
+pub fn transfer_change_block(
+    base: &str,
+    modified: &str,
+    block: u32,
+    reverse: bool,
+) -> Option<String> {
+    let hunks = compute_hunks(Some(base), Some(modified), &DiffComputeOptions::default());
+    let mut ordinal = 0;
+    for hunk in &hunks {
+        let mut old = hunk.old_start.saturating_sub(1) as usize;
+        let mut new = hunk.new_start.saturating_sub(1) as usize;
+        let mut lines = hunk.lines.iter().peekable();
+        while let Some(line) = lines.peek() {
+            if line.starts_with(' ') {
+                old += 1;
+                new += 1;
+                lines.next();
+                continue;
+            }
+            let start = (old, new);
+            while let Some(line) = lines.peek() {
+                match line.as_bytes().first()? {
+                    b'-' => old += 1,
+                    b'+' => new += 1,
+                    b' ' => break,
+                    _ => return None,
+                }
+                lines.next();
+            }
+            if ordinal == block {
+                let old_lines = exact_lines(base);
+                let new_lines = exact_lines(modified);
+                let (src, src_range, dst, dst_range) = if reverse {
+                    (&old_lines, start.0..old, &new_lines, start.1..new)
+                } else {
+                    (&new_lines, start.1..new, &old_lines, start.0..old)
+                };
+                return Some(
+                    [
+                        dst.get(..dst_range.start)?,
+                        src.get(src_range)?,
+                        dst.get(dst_range.end..)?,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .copied()
+                    .collect(),
+                );
+            }
+            ordinal += 1;
+        }
+    }
+    None
+}
+
 /// Apply selected new-side file lines without moving later edits or changing
 /// unselected bytes. Adjacent replacement lines are paired in source order;
 /// pure deletion blocks have no new-side line and require hunk/file staging.

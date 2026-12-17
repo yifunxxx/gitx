@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   },
   jobs: { count: 0 },
   sync: { updating: false, pulling: false, pushing: false },
-  changes: { refresh: vi.fn() },
+  changes: { refresh: vi.fn(), noteRepositoryContentChange: vi.fn() },
   branches: { refresh: vi.fn() },
   log: {
     load: vi.fn(),
@@ -420,4 +420,15 @@ it("refreshes non-Git File directories on focus and bounded polling without Git 
   host.unmount();
   await vi.advanceTimersByTimeAsync(5000);
   expect(mocks.refreshFiles).toHaveBeenCalledTimes(2);
+});
+
+it("invalidates commit check content only on relevant events for the current repository", async () => {
+  const wrapper = mount(Host);
+  await flushPromises();
+  emit("B", ["index"]);
+  emit("A", ["metadata"]);
+  expect(mocks.changes.noteRepositoryContentChange).not.toHaveBeenCalled();
+  emit("A", ["worktree", "refs"]);
+  expect(mocks.changes.noteRepositoryContentChange).toHaveBeenCalledOnce();
+  wrapper.unmount();
 });

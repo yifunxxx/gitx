@@ -2,6 +2,7 @@ import { GitMerge, GitPullRequestArrow, AlertTriangle } from "@lucide/vue";
 import { registerAction } from "../registry";
 import { openDialog } from "@/composables/useDialog";
 import { useRewriteStore } from "@/stores/rewriteStore";
+import { useChangesStore } from "@/stores/changesStore";
 import { useConflictsStore } from "@/stores/conflictsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useLogStore } from "@/stores/logStore";
@@ -11,6 +12,12 @@ import ConflictsDialog from "@/features/merge/ConflictsDialog.vue";
 
 function hasRepo(ctx: { folderPath?: string | null }) {
   return !!ctx.folderPath && !!useWorkspaceStore().isRepo;
+}
+
+function canResolveConflicts(ctx: { folderPath?: string | null }) {
+  if (!hasRepo(ctx)) return false;
+  return !!useRewriteStore().opState?.conflictCount || useConflictsStore().hasConflicts ||
+    !!useChangesStore().conflicted?.length;
 }
 
 export function registerM4Actions() {
@@ -143,16 +150,10 @@ export function registerM4Actions() {
     description: "Open Conflicts dialog",
     icon: AlertTriangle,
     scope: "global",
-    when: () => {
-      const s = useRewriteStore().opState;
-      return !!s && s.kind !== "normal" && (s.conflictCount > 0 || useConflictsStore().hasConflicts);
-    },
-    enabled: () => {
-      const s = useRewriteStore().opState;
-      return !!s && s.kind !== "normal" && (s.conflictCount > 0 || useConflictsStore().hasConflicts);
-    },
+    when: canResolveConflicts,
+    enabled: canResolveConflicts,
     async run() {
-      await useConflictsStore().refresh();
+      // The dialog captures its repository before reading conflicts and op state.
       await openDialog(ConflictsDialog, {});
     },
   });

@@ -8,27 +8,42 @@ const mocks = vi.hoisted(() => ({
   ws: {} as any,
   changes: {} as any,
   settings: {} as any,
+  layout: {} as any,
   prompt: vi.fn(),
   dialog: vi.fn(),
   toast: vi.fn(),
   navigation: 0,
 }));
+vi.mock("@/features/commit/useAmendTree", () => ({ useAmendTree: () => ({ value: null, __v_isRef: true }) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
-vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
-vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => mocks.changes }));
+vi.mock("@/stores/workspaceStore", () => ({
+  useWorkspaceStore: () => mocks.ws,
+}));
+vi.mock("@/stores/changesStore", () => ({
+  useChangesStore: () => mocks.changes,
+}));
 vi.mock("@/stores/logStore", () => ({ useLogStore: () => ({}) }));
 vi.mock("@/stores/jobsStore", () => ({ useJobsStore: () => ({}) }));
 vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({}) }));
-vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
-vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => ({ commitControlsHidden: true }) }));
-vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({ refreshOpState: vi.fn() }) }));
+vi.mock("@/stores/settingsStore", () => ({
+  useSettingsStore: () => mocks.settings,
+}));
+vi.mock("@/stores/layoutStore", () => ({
+  useLayoutStore: () => mocks.layout,
+}));
+vi.mock("@/stores/rewriteStore", () => ({
+  useRewriteStore: () => ({ refreshOpState: vi.fn() }),
+}));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
 vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({}) }));
 vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => ({}) }));
 vi.mock("@/stores/historyStore", () => ({ useHistoryStore: () => ({}) }));
 vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
-vi.mock("@/composables/useConfirm", () => ({ promptDialog: mocks.prompt, confirmDialog: vi.fn() }));
+vi.mock("@/composables/useConfirm", () => ({
+  promptDialog: mocks.prompt,
+  confirmDialog: vi.fn(),
+}));
 vi.mock("@/composables/useDialog", () => ({ openDialog: mocks.dialog }));
 vi.mock("@/actions", () => ({ runAction: vi.fn() }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => ({}) }));
@@ -39,11 +54,15 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-const created = { lists: [{ id: "new-id", name: "new-list" }], assignments: [] };
+const created = {
+  lists: [{ id: "new-id", name: "new-list" }],
+  assignments: [],
+};
 let wrapper: ReturnType<typeof shallowMount>;
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.navigation = 1;
+  mocks.layout = reactive({ commitControlsHidden: true, commitContent: "changes" });
   mocks.ws = reactive({
     repoPath: "A",
     folderPath: "A",
@@ -60,14 +79,23 @@ beforeEach(() => {
     unversioned: [],
     changelists: { lists: [] },
     refresh: vi.fn(),
+    groupByStaging: false,
+    toggleGroupByStaging: vi.fn(),
+    showIgnoredFiles: false,
+    showUnversionedSeparately: true,
+    toggleShowUnversionedSeparately: vi.fn(),
+    toggleShowIgnored: vi.fn().mockResolvedValue(undefined),
     createChangelist: vi.fn().mockResolvedValue(created),
     moveToChangelist: vi.fn().mockResolvedValue(created),
   });
   mocks.settings = reactive({
     settings: { stagingMode: false, git: { changesListMode: "tree" } },
-    emptySettings: () => ({ stagingMode: false, git: { changesListMode: "tree" } }),
+    emptySettings: () => ({
+      stagingMode: false,
+      git: { changesListMode: "tree" },
+    }),
     save: vi.fn(async (next: unknown) => {
-      mocks.settings.settings = next;
+      mocks.settings.settings = typeof next === "function" ? next(mocks.settings.settings) : next;
     }),
   });
   wrapper = shallowMount(CommitToolWindow, {
@@ -75,8 +103,6 @@ beforeEach(() => {
       stubs: {
         Splitpanes: { template: "<div><slot /></div>" },
         Pane: { template: "<div><slot /></div>" },
-        FileListModeButton: false,
-        CommitChangeSummary: false,
         Button: { template: "<button><slot /></button>" },
         Tip: { template: "<div><slot /></div>" },
         ContextMenuSurface: { template: "<div><slot /></div>" },
@@ -86,88 +112,102 @@ beforeEach(() => {
 });
 afterEach(() => wrapper.unmount());
 
-it("shows workspace status counts beside the Changes toolbar and skips ignored paths", async () => {
+it("keeps change counts in the commit message toolbar instead of duplicating them above the tree", async () => {
   mocks.changes.snapshot = {
     files: [
-      { path: "new.txt", origPath: null, indexStatus: "?", worktreeStatus: "?", kind: "untracked" },
-      { path: "edit.txt", origPath: null, indexStatus: ".", worktreeStatus: "M", kind: "modified" },
-      { path: "gone.txt", origPath: null, indexStatus: ".", worktreeStatus: "D", kind: "deleted" },
-      { path: "vendor.txt", origPath: null, indexStatus: "!", worktreeStatus: "!", kind: "ignored" },
+      {
+        path: "new.txt",
+        origPath: null,
+        indexStatus: "?",
+        worktreeStatus: "?",
+        kind: "untracked",
+      },
+      {
+        path: "edit.txt",
+        origPath: null,
+        indexStatus: ".",
+        worktreeStatus: "M",
+        kind: "modified",
+      },
+      {
+        path: "gone.txt",
+        origPath: null,
+        indexStatus: ".",
+        worktreeStatus: "D",
+        kind: "deleted",
+      },
+      {
+        path: "vendor.txt",
+        origPath: null,
+        indexStatus: "!",
+        worktreeStatus: "!",
+        kind: "ignored",
+      },
     ],
   };
   await flushPromises();
-  const toolbar = wrapper.get('[data-commit-toolbar]');
-  const summary = toolbar.get('[data-commit-change-summary]');
-  expect(summary.text()).toContain("+1");
-  expect(summary.text()).toContain("~1");
-  expect(summary.text()).toContain("−1");
-  expect(summary.text()).not.toContain("vendor");
-  expect(toolbar.element.lastElementChild).toBe(summary.element);
+  const toolbar = wrapper.get("[data-commit-toolbar]");
+  expect(toolbar.find("[data-commit-change-summary]").exists()).toBe(false);
+  expect(toolbar.find('[data-commit-toolbar-action="rollback"]').exists()).toBe(true);
+  expect(toolbar.find('[data-commit-toolbar-action="shelve"]').exists()).toBe(true);
+  expect(toolbar.find('[data-commit-toolbar-action="update"]').exists()).toBe(true);
+  expect(toolbar.find("[data-commit-toolbar-primary]").exists()).toBe(true);
+  expect(toolbar.find("[data-commit-toolbar-view]").exists()).toBe(true);
+  expect(toolbar.find('button[aria-label="log.viewOptions"]').exists()).toBe(true);
 });
 
-it("shares the toolbar write guard with Stage All and retries its exact paths after failure", async () => {
+it("opens Commit view settings at the trigger and wires its menu toggles", async () => {
+  const trigger = wrapper.get('button[aria-label="log.viewOptions"]');
+  await trigger.trigger("click");
+  expect(trigger.attributes("aria-expanded")).toBe("true");
+  const options = () => wrapper.findAll('[role="menuitemcheckbox"]');
+  expect(options().map((option) => option.attributes("aria-checked"))).toEqual(["true", "false", "true", "false"]);
+  await options()[0]!.trigger("click");
+  expect(mocks.settings.settings.git.changesListMode).toBe("flat");
+  expect(trigger.attributes("aria-expanded")).toBe("false");
+  await trigger.trigger("click");
+  await options()[1]!.trigger("click");
+  expect(mocks.changes.toggleGroupByStaging).toHaveBeenCalledOnce();
+  await trigger.trigger("click");
+  await options()[2]!.trigger("click");
+  expect(mocks.changes.toggleShowUnversionedSeparately).toHaveBeenCalledOnce();
+  await trigger.trigger("click");
+  await options()[3]!.trigger("click");
+  expect(mocks.changes.toggleShowIgnored).toHaveBeenCalledOnce();
+  mocks.changes.stagingMode = true;
+  await trigger.trigger("click");
+  expect(options().some((option) => option.text().includes("commitTw.viewStagingState"))).toBe(false);
+});
+
+it("stages all tracked changes from the plus button without adding untracked files or duplicating a pending write", async () => {
   mocks.changes.stagingMode = true;
   mocks.changes.selectedSection = "unstaged";
-  mocks.changes.pathsForSection = () => ["first.txt"];
-  mocks.changes.unstaged = [{ path: "first.txt" }];
-  mocks.changes.unversioned = [{ path: "new.txt" }];
+  mocks.changes.unstaged = [
+    { path: "first.txt", worktreeStatus: "M" },
+    { path: "new-name.txt", worktreeStatus: "R", origPath: "old-name.txt" },
+  ];
+  mocks.changes.unversioned = [{ path: "untracked.txt" }];
   let reject!: (error: Error) => void;
-  const write = vi.fn().mockReturnValueOnce(
-    new Promise((_, fail) => {
-      reject = fail;
-    }),
-  );
+  const write = vi.fn().mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
   mocks.changes.stage = write;
   await flushPromises();
-  const all = wrapper.findAll("button").find((b) => b.text() === "commitTw.stageAll")!;
-  const stage = wrapper.get('button[aria-label="actions.stage"]');
+  const toolbar = wrapper.get("[data-commit-toolbar]");
+  const all = toolbar.get('button[aria-label="commitTw.stageAllTracked"]');
+  expect(toolbar.find('button[aria-label="actions.stage"]').exists()).toBe(false);
+  expect(toolbar.find('button[aria-label="actions.unstage"]').exists()).toBe(false);
   await all.trigger("click");
   await all.trigger("click");
-  await stage.trigger("click");
-  expect(write).toHaveBeenCalledExactlyOnceWith(["first.txt", "new.txt"]);
+  const paths = ["first.txt", "new-name.txt", "old-name.txt"];
+  expect(write).toHaveBeenCalledExactlyOnceWith(paths);
   expect(all.attributes("aria-busy")).toBe("true");
   reject(new Error("index busy"));
   await flushPromises();
   expect(mocks.toast).toHaveBeenCalledWith({ title: "index busy" });
   await all.trigger("click");
-  expect(write).toHaveBeenCalledTimes(2);
-  const single = deferred<void>();
-  write.mockReturnValueOnce(single.promise);
-  await stage.trigger("click");
-  await all.trigger("click");
-  expect(write).toHaveBeenCalledTimes(3);
-  single.resolve();
+  expect(write.mock.calls).toEqual([[paths], [paths]]);
   mocks.changes.unstaged = [];
-  mocks.changes.unversioned = [];
   await flushPromises();
   expect(all.attributes("disabled")).toBeDefined();
-});
-
-it("only stages a live unstaged selection and suppresses repeated toolbar writes", async () => {
-  mocks.changes.stagingMode = true;
-  mocks.changes.selectedSection = "staged";
-  mocks.changes.pathsForSection = () => ["first.txt"];
-  const pending = deferred<void>();
-  mocks.changes.stage = vi.fn().mockReturnValue(pending.promise);
-  await flushPromises();
-  const stage = wrapper.get<HTMLButtonElement>('button[aria-label="actions.stage"]').element;
-  stage.click();
-  expect(mocks.changes.stage).not.toHaveBeenCalled();
-  expect(stage.disabled).toBe(true);
-  mocks.changes.selectedSection = "unstaged";
-  await flushPromises();
-  stage.click();
-  stage.click();
-  await flushPromises();
-  expect(mocks.changes.stage).toHaveBeenCalledExactlyOnceWith(["first.txt"]);
-  expect(stage.getAttribute("aria-busy")).toBe("true");
-  pending.resolve();
-  await flushPromises();
-  for (const selection of [[], ["vanished.txt"], ["first.txt", "vanished.txt"]]) {
-    mocks.changes.selectedPaths = selection;
-    await flushPromises();
-    expect(stage.disabled).toBe(true);
-  }
 });
 
 it("guards manual status refresh while loading and when there is no repository", async () => {
@@ -195,7 +235,8 @@ it("guards manual status refresh while loading and when there is no repository",
 });
 
 it("guards pending file mode changes and retries without changing the Log preference", async () => {
-  const button = wrapper.get('button[aria-label="commitTw.listModeToggleTipTree"]');
+  const trigger = wrapper.get('button[aria-label="log.viewOptions"]');
+  const option = () => wrapper.get('[role="menuitemcheckbox"]');
   const save = mocks.settings.save;
   let reject!: (error: Error) => void;
   save.mockReturnValueOnce(
@@ -203,31 +244,40 @@ it("guards pending file mode changes and retries without changing the Log prefer
       reject = fail;
     }),
   );
-  await button.trigger("click");
-  await button.trigger("click");
+  await trigger.trigger("click");
+  await option().trigger("click");
+  await trigger.trigger("click");
+  await option().trigger("click");
   expect(save).toHaveBeenCalledOnce();
-  expect(button.attributes("aria-busy")).toBe("true");
   reject(new Error("write failed"));
   await flushPromises();
   expect(mocks.toast).toHaveBeenCalledWith({
     title: "settings.saveFailed",
     description: "write failed",
+    tone: "error",
   });
-  expect(button.attributes("aria-pressed")).toBe("true");
-  expect(button.attributes("aria-busy")).toBe("false");
+  expect(option().attributes("aria-checked")).toBe("true");
   const current = { git: { changesListMode: "tree", logChangedFilesListMode: "tree" } };
   save.mockImplementationOnce(async (edit: (value: typeof current) => typeof current) => {
     mocks.settings.settings = edit(current);
   });
-  await button.trigger("click");
+  await trigger.trigger("click");
+  await option().trigger("click");
   await flushPromises();
-  expect(button.attributes("aria-pressed")).toBe("false");
+  expect(option().attributes("aria-checked")).toBe("false");
   expect(mocks.settings.settings.git.logChangedFilesListMode).toBe("tree");
 });
 
 it("offers Unstage for a deleted addition in changelist mode to clear existing remnants", async () => {
   mocks.changes.snapshot = {
-    files: [{ path: "first.txt", indexStatus: "A", worktreeStatus: "D", origPath: null }],
+    files: [
+      {
+        path: "first.txt",
+        indexStatus: "A",
+        worktreeStatus: "D",
+        origPath: null,
+      },
+    ],
   };
   mocks.changes.pathsForSection = () => ["first.txt"];
   mocks.changes.unstage = vi.fn();
@@ -266,7 +316,14 @@ it.each([
 });
 it("rechecks deleted additions before using an already-open Unstage menu", async () => {
   mocks.changes.snapshot = {
-    files: [{ path: "first.txt", indexStatus: "A", worktreeStatus: "D", origPath: null }],
+    files: [
+      {
+        path: "first.txt",
+        indexStatus: "A",
+        worktreeStatus: "D",
+        origPath: null,
+      },
+    ],
   };
   mocks.changes.pathsForSection = () => ["first.txt"];
   mocks.changes.unstage = vi.fn();
@@ -287,7 +344,7 @@ it("rechecks deleted additions before using an already-open Unstage menu", async
 const clickNew = () =>
   wrapper
     .findAll("button")
-    .find((b) => b.text() === "changelist.new")!
+    .find((b) => b.attributes("aria-label") === "changelist.new")!
     .trigger("click");
 async function clickMove() {
   wrapper.findComponent(ChangesTree).vm.$emit("context", {
@@ -324,7 +381,11 @@ it("does not move files after navigation invalidates the dialog", async () => {
   mocks.dialog.mockReturnValue(answer.promise);
   await clickMove();
   mocks.navigation += 1;
-  answer.resolve({ paths: ["first.txt"], targetListId: null, newName: "new-list" });
+  answer.resolve({
+    paths: ["first.txt"],
+    targetListId: null,
+    newName: "new-list",
+  });
   await flushPromises();
   expect(mocks.changes.createChangelist).not.toHaveBeenCalled();
   expect(mocks.changes.moveToChangelist).not.toHaveBeenCalled();
@@ -339,7 +400,11 @@ it("retains the selected files and uses the created list result for a move", asy
   mocks.dialog.mockReturnValue(answer.promise);
   await clickMove();
   mocks.changes.selectedPaths.splice(0, 1, "other.txt");
-  answer.resolve({ paths: ["first.txt"], targetListId: null, newName: "new-list" });
+  answer.resolve({
+    paths: ["first.txt"],
+    targetListId: null,
+    newName: "new-list",
+  });
   await flushPromises();
   expect(mocks.changes.createChangelist).toHaveBeenCalledWith("new-list", false);
   expect(mocks.changes.moveToChangelist).toHaveBeenCalledWith(["first.txt"], "new-id");
@@ -357,4 +422,21 @@ it("does not continue a move when creating its target list fails or becomes stal
   await flushPromises();
   expect(mocks.changes.moveToChangelist).not.toHaveBeenCalled();
   expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("switches to Stash and back without remounting Changes, also by keyboard", async () => {
+  const tabs = wrapper.findAll('[role="tab"]');
+  const original = wrapper.getComponent(ChangesTree).vm;
+  expect(tabs.map((tab) => tab.text())).toEqual([
+    "toolWindows.commit",
+    "toolWindows.stash",
+    "toolWindows.shelf",
+  ]);
+  await tabs[0]!.trigger("keydown", { key: "ArrowRight" });
+  expect(tabs[1]!.attributes("aria-selected")).toBe("true");
+  expect(wrapper.find('stash-shelf-view-stub[mode="stash"]').exists()).toBe(true);
+  expect(wrapper.getComponent(ChangesTree).vm).toBe(original);
+  await tabs[0]!.trigger("click");
+  expect(tabs[0]!.attributes("aria-selected")).toBe("true");
+  expect(wrapper.getComponent(ChangesTree).vm).toBe(original);
 });

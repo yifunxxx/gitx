@@ -59,7 +59,7 @@ watch(
 onBeforeUnmount(leaveCommit);
 
 const changes = useChangesStore();
-const count = computed(() => changes.changed.length + changes.unversioned.length);
+const count = computed(() => changes.changed.length + changes.unversioned.length + (changes.conflicted?.length ?? 0));
 const settings = useSettingsStore();
 const notices = useNotifications();
 const unread = computed(() => notices.value.filter((notice) => !notice.read).length);

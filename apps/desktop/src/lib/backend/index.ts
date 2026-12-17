@@ -43,12 +43,16 @@ import type {
   RemoteDeleteBranchReq,
   CombinedDiffReq,
   CombinedDiffResult,
+  AmendCandidate,
   CommitCreateReq,
   CommitDetails,
   CommitResult,
   CompareRange,
   CompareReq,
   DiffFileAtReq,
+  StagingBlockReq,
+  StagingDiffReq,
+  StagingDiffResult,
   DiffFileReq,
   DiffFileResult,
   DiffRefsReq,
@@ -96,6 +100,9 @@ import type {
   RepoStateRes,
   StatusGetReq,
   FileWriteWorktreeReq,
+  StagedTextReadReq,
+  StagedTextSaveReq,
+  StagedText,
   StatusProbeReq,
   StatusSnapshot,
   TagCreateReq,
@@ -230,6 +237,8 @@ export type Backend = {
   vcsEnable(req: VcsEnableReq): Promise<WorkspaceOpenRes>;
   statusGet(req: StatusGetReq): Promise<StatusSnapshot>;
   fileWriteWorktree(req: FileWriteWorktreeReq): Promise<null>;
+  stagedTextRead(req: StagedTextReadReq): Promise<StagedText>;
+  stagedTextSave(req: StagedTextSaveReq): Promise<string>;
   fsReadDir(req: FsReadDirReq): Promise<FsEntry[]>;
   fsReadFile(req: FsReadFileReq): Promise<string>;
   fsWriteFile(req: FsWriteFileReq): Promise<null>;
@@ -246,12 +255,16 @@ export type Backend = {
   stageHunks(req: HunksReq): Promise<null>;
   unstageHunks(req: HunksReq): Promise<null>;
   revertHunks(req: HunksReq): Promise<null>;
+  stagingBlock(req: StagingBlockReq): Promise<null>;
+  stagingDiff(req: StagingDiffReq): Promise<StagingDiffResult>;
   diffFile(req: DiffFileReq): Promise<DiffFileResult>;
   diffFileAt(req: DiffFileAtReq): Promise<DiffFileResult>;
   diffRefs(req: DiffRefsReq): Promise<DiffRefsResult>;
   diffCombined(req: CombinedDiffReq): Promise<CombinedDiffResult>;
   commitCreate(req: CommitCreateReq): Promise<CommitResult>;
   commitHeadMessage(req: HeadMessageReq): Promise<string>;
+  commitKeepPreparedAmend(path: string, token: string): Promise<CommitResult>;
+  commitAmendTargets(req: HeadMessageReq): Promise<AmendCandidate[]>;
   logQuery(req: LogQueryReq): Promise<LogPage>;
   logUsers(path: string): Promise<LogUsers>;
   logLocate(req: LogLocateReq): Promise<LogLocation>;
@@ -414,6 +427,8 @@ export const tauriBackend: Backend = {
   vcsEnable: (req) => commands.vcsEnable(req),
   statusGet: (req) => commands.statusGet(req),
   fileWriteWorktree: (req) => commands.fileWriteWorktree(req),
+  stagedTextRead: (req) => commands.stagedTextRead(req),
+  stagedTextSave: (req) => commands.stagedTextSave(req),
   fsReadDir: (req) => commands.fsReadDir(req),
   fsReadFile: (req) => commands.fsReadFile(req),
   fsWriteFile: (req) => commands.fsWriteFile(req),
@@ -430,12 +445,16 @@ export const tauriBackend: Backend = {
   stageHunks: (req) => commands.stageHunks(req),
   unstageHunks: (req) => commands.unstageHunks(req),
   revertHunks: (req) => commands.revertHunks(req),
+  stagingBlock: (req) => commands.stagingBlock(req),
+  stagingDiff: (req) => commands.stagingDiff(req),
   diffFile: (req) => commands.diffFile(req),
   diffFileAt: (req) => commands.diffFileAt(req),
   diffRefs: (req) => commands.diffRefs(req),
   diffCombined: (req) => commands.diffCombined(req),
   commitCreate: (req) => commands.commitCreate(req),
   commitHeadMessage: (req) => commands.commitHeadMessage(req),
+  commitKeepPreparedAmend: (path, token) => commands.commitKeepPreparedAmend(path, token),
+  commitAmendTargets: (req) => commands.commitAmendTargets(req),
   logQuery: (req) => commands.logQuery(req),
   logUsers: (path) => commands.logUsers(path),
   logLocate: (req) => commands.logLocate(req),

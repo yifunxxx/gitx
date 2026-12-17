@@ -23,7 +23,7 @@ function resized(payload: { event?: Event; panes: { size: number }[] }) {
 
 <template>
   <Splitpanes
-    class="workspace-panels default-theme h-full"
+    class="workspace-panels h-full"
     :class="{ 'workspace-panels-single': maximized || !bottomVisible }"
     horizontal
     :maximize-panes="false"

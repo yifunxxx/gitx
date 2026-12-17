@@ -8,11 +8,12 @@ import { i18n } from "@/i18n";
 const mocks = vi.hoisted(() => ({
   workspace: {} as any,
   changes: {} as any,
-  backend: { commitCreate: vi.fn(), commitHeadMessage: vi.fn() },
+  backend: { commitCreate: vi.fn(), commitHeadMessage: vi.fn(), commitKeepPreparedAmend: vi.fn() },
   rewrite: { busy: false, refreshOpState: vi.fn() },
   branches: { refresh: vi.fn() },
   log: { load: vi.fn() },
   toast: vi.fn(),
+  dismissToast: vi.fn(),
 }));
 vi.mock("./workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
@@ -20,7 +21,7 @@ vi.mock("./changesStore", () => ({ useChangesStore: () => mocks.changes }));
 vi.mock("./rewriteStore", () => ({ useRewriteStore: () => mocks.rewrite }));
 vi.mock("./branchesStore", () => ({ useBranchesStore: () => mocks.branches }));
 vi.mock("./logStore", () => ({ useLogStore: () => mocks.log }));
-vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: mocks.toast, dismissToast: mocks.dismissToast }));
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -50,6 +51,7 @@ beforeEach(() => {
   mocks.changes = reactive({
     stagingMode: false,
     checkedPaths: ["first.txt"],
+    repositoryContentRevision: 0,
     checkedCommitSelection() {
       return this.checkedPaths.map((path: string) => ({ path, listIds: ["default"] }));
     },
@@ -207,6 +209,7 @@ it.each([false, true])(
     expect(store.message).toBe(sameText ? "submitted" : "new draft");
     expect(localStorage.getItem(key("A"))).toBe(store.message);
     expect(mocks.backend.commitCreate.mock.calls[0][0].message).toBe("submitted");
+    expect(store.messageHistory).toEqual(["submitted"]);
   },
 );
 
@@ -500,4 +503,138 @@ it("passes commit options only to the active repository", async () => {
   }));
   expect(store.author).toBe("");
   expect(store.authorDate).toBe("");
+});
+
+const earlier = {
+  target: { oid: "a".repeat(40), expectedHead: { oid: "b".repeat(40), symbolicRef: "refs/heads/main" }, useStaged: false },
+  subject: "Earlier subject",
+  message: "Earlier subject\n\nEarlier body",
+};
+
+it("loads an earlier subject and only writes the exact selection on explicit submission", async () => {
+  const store = useCommitStore();
+  store.message = "ordinary draft";
+  store.selectEarlierAmend(earlier);
+  expect(store.message).toBe(earlier.message);
+  expect(store.amend).toBe(true);
+  expect(mocks.backend.commitCreate).not.toHaveBeenCalled();
+  mocks.backend.commitCreate.mockResolvedValue({ ...committed, amended: true });
+  await store.commit();
+  expect(mocks.backend.commitCreate).toHaveBeenCalledExactlyOnceWith({
+    repoId: "id-A", path: "A", message: earlier.message, amend: true, noVerify: false,
+    changelistFiles: [{ path: "first.txt", listIds: ["default"] }],
+    options: { amendTarget: earlier.target },
+  });
+  expect(store.earlierAmend).toBeNull();
+  expect(store.message).toBe("ordinary draft");
+});
+
+it("keeps the earlier target, selection and draft after a conflict", async () => {
+  const store = useCommitStore();
+  store.selectEarlierAmend(earlier);
+  store.message = "my amendment";
+  mocks.backend.commitCreate.mockRejectedValue(new Error("conflict"));
+  await expect(store.commit()).rejects.toThrow("conflict");
+  expect(store.earlierAmend).toEqual(earlier);
+  expect(store.message).toBe("my amendment");
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+});
+
+const recoveryFailure = { code: "invalidArgument", args: { preparedAmendToken: "prepared" } };
+async function offerRecovery() {
+  const store = useCommitStore();
+  store.message = "ordinary draft";
+  store.selectEarlierAmend({ target: { oid: "old", expectedHead: { oid: "head", symbolicRef: "refs/heads/main" }, useStaged: false }, subject: "old", message: "prepared message" });
+  mocks.backend.commitCreate.mockRejectedValueOnce(recoveryFailure);
+  mocks.toast.mockReturnValueOnce("recovery-notice");
+  await expect(store.commit()).rejects.toBe(recoveryFailure);
+  expect(mocks.backend.commitKeepPreparedAmend).not.toHaveBeenCalled();
+  return { store, action: mocks.toast.mock.lastCall?.[0]?.action };
+}
+
+it("keeps only on explicit action and preserves newer edits and selection", async () => {
+  const { store, action } = await offerRecovery();
+  store.message = "new draft";
+  store.author = "New Author <new@example.invalid>";
+  mocks.changes.checkedPaths = ["new.txt"];
+  mocks.backend.commitKeepPreparedAmend.mockResolvedValueOnce(committed);
+  expect(action.disabled()).toBe(false);
+  action.onClick();
+  expect(action.onClick()).toBe(false);
+  expect(mocks.backend.commitKeepPreparedAmend).toHaveBeenCalledExactlyOnceWith("A", "prepared");
+  await flushPromises();
+  expect(store.message).toBe("new draft");
+  expect(store.author).toBe("New Author <new@example.invalid>");
+  expect(store.amend).toBe(false);
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+  expect(mocks.changes.refresh).toHaveBeenCalledWith(true);
+});
+
+it.each([
+  () => { ++mocks.workspace.navigation; },
+  () => { mocks.workspace.branch = { head: "other", detached: false }; },
+])("expires a recovery action when its workspace or branch changes", async (invalidate) => {
+  const { action } = await offerRecovery();
+  invalidate();
+  expect(action.disabled()).toBe(true);
+  expect(action.onClick()).toBe(false);
+  expect(mocks.dismissToast).toHaveBeenCalledWith("recovery-notice");
+  expect(mocks.backend.commitKeepPreparedAmend).not.toHaveBeenCalled();
+});
+
+
+it("does not expire Amend recovery on a status refresh of the same branch", async () => {
+  mocks.workspace.branch = { head: "main", detached: false };
+  const { action } = await offerRecovery();
+  mocks.workspace.branch = { head: "main", detached: false };
+  expect(action.disabled()).toBe(false);
+  expect(mocks.dismissToast).not.toHaveBeenCalled();
+});
+
+it("keeps a failed check visible, then replaces it with an explicit retry result", async () => {
+  const store = useCommitStore();
+  store.message = "keep this draft";
+  const waiting = deferred<typeof committed>();
+  mocks.backend.commitCreate.mockReturnValueOnce(waiting.promise);
+  const running = store.runChecks();
+  expect(store.checking).toBe(true);
+  waiting.reject({ code: "gitCommandFailed", message: "first.txt:1: trailing whitespace" });
+  await expect(running).rejects.toBeDefined();
+  expect(store.checking).toBe(false);
+  expect(store.checkResult).toEqual({ status: "failed", detail: "first.txt:1: trailing whitespace" });
+  expect(store.message).toBe("keep this draft");
+  mocks.backend.commitCreate.mockResolvedValueOnce({ sha: "", subject: "", amended: false });
+  await store.runChecks();
+  expect(store.checkResult).toEqual({ status: "passed" });
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["selection", () => mocks.changes.checkedPaths.push("second.txt")],
+  ["same status but different contents", () => mocks.changes.repositoryContentRevision++],
+  ["repository switch", () => mocks.workspace.navigation++],
+] as const)("discards a check that finished after %s changed", async (_label, invalidate) => {
+  const store = useCommitStore();
+  const waiting = deferred<typeof committed>();
+  mocks.backend.commitCreate.mockReturnValueOnce(waiting.promise);
+  const running = store.runChecks();
+  invalidate();
+  waiting.resolve(committed);
+  await running;
+  expect(store.checking).toBe(false);
+  expect(store.checkResult).toBeNull();
+  expect(mocks.toast).not.toHaveBeenCalled();
+});
+
+it("marks a whitespace error stale after content changes", async () => {
+  const store = useCommitStore();
+  store.message = "blocked draft";
+  store.checkWhitespace = true;
+  const error = { code: "gitCommandFailed", message: "first.txt:3: trailing whitespace", args: { commitCheck: "whitespace" } };
+  mocks.backend.commitCreate.mockRejectedValueOnce(error);
+  await expect(store.commit()).rejects.toEqual(error);
+  expect(store.checkResult).toEqual({ status: "failed", detail: error.message });
+  expect(store.message).toBe("blocked draft");
+  mocks.changes.repositoryContentRevision++;
+  expect(store.checkResult).toMatchObject({ status: "failed", stale: true });
 });

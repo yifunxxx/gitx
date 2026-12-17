@@ -2,6 +2,8 @@
 
 #![allow(clippy::result_large_err)]
 
+mod amend_ops;
+mod amend_recovery;
 mod branch_delete_guard;
 mod changelist_blobs;
 mod changelist_ops;
@@ -33,6 +35,7 @@ mod shelf_export;
 mod shelf_maintenance;
 mod shelf_ops;
 mod smart_ops;
+mod staged_text;
 mod startup_open;
 mod stash_ops;
 mod status;

@@ -60,6 +60,11 @@ Liquid Glass · Light / Dark 已采用新的玻璃材质；Liquid Glass · Syste
 | Changes list mode | Commit 文件列表树形/平铺 |
 | Log changed files list mode | Log 详情文件列表树形/平铺 |
 
+## 提交说明
+
+<!-- settings: blankLineAfterSubject limitSubject subjectLimit limitBody bodyLimit showRightMargin wrapAtMargin -->
+在 **版本控制 → 提交与更改** 可设置标题和正文之间的空行检查、两种长度限制（20–500 字符）和右边距参考线。默认开启空行检查和 72 字符的标题限制，正文限制与自动换行默认关闭。参考线优先采用已启用的正文限制，否则使用标题限制。开启正文限制后，可对过长正文点击 **重新排版**，也可以启用键入自动换行；这些设置不会阻止提交。
+
 ## Confirmation & Display
 
 <!-- settings: closeCommitTw commitControlsHidden groupBranches showRecentBranches showTags showUpdateInfo -->

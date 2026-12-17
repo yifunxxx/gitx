@@ -217,7 +217,11 @@ export function useRepositoryRefresh(refreshFiles?: () => Promise<void>) {
         if (payload.watchGeneration !== undefined && payload.watchGeneration !== nativeGeneration)
           return;
         if (payload.degraded) fallback = true;
-        if (payload.repoId === ws.repoId) schedule(payload.kinds);
+        if (payload.repoId !== ws.repoId) return;
+        // Identical porcelain status can hide new contents in an already modified file.
+        if (payload.kinds.some((kind) => kind === "worktree" || kind === "index" || kind === "refs"))
+          changes.noteRepositoryContentChange();
+        schedule(payload.kinds);
       });
       if (disposed) {
         cleanup();

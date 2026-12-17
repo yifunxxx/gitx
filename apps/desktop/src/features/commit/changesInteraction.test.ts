@@ -61,7 +61,7 @@ describe("Changes shortcuts", () => {
     const event = new KeyboardEvent("keydown", { key: "F4", bubbles: true, cancelable: true });
     wrapper.get('[role="tree"]').element.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    expect(wrapper.emitted("openFile")).toEqual([["a.txt"]]);
+    expect(wrapper.emitted("openFile")).toEqual([["a.txt", "staged"]]);
   });
 
   it.each(["altKey", "ctrlKey", "metaKey", "shiftKey", "isComposing", "repeat"])(
@@ -100,7 +100,8 @@ describe("Changes selection ownership", () => {
       expect(store.selectedPaths).toEqual(["a.txt"]);
       expect(store.selectedSection).toBe("staged");
       // Multi-selection does not repeatedly replace the visible Diff.
-      expect(wrapper.emitted("openDiff")).toEqual([["a.txt", "staged"]]);
+      expect(wrapper.emitted("openDiff")).toBeUndefined();
+      expect(wrapper.emitted("followPreview")).toEqual([["a.txt", "staged"]]);
     },
   );
 
