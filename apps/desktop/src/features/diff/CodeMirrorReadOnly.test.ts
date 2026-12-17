@@ -4,6 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { deleteCharBackward } from "@codemirror/commands";
 import CodeMirrorDiff from "./CodeMirrorDiff.vue";
+import { buildCollapsedSides } from "./collapsedDiff";
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 enableAutoUnmount(afterEach);
@@ -59,5 +60,33 @@ it.each(["left", "right", "unified"] as const)(
     expect(editor.state.facet(EditorState.readOnly)).toBe(true);
     editor.dispatch({ changes: { from: 0, insert: "changed" } });
     expect(editor.state.doc.toString()).not.toContain("changed");
+  },
+);
+
+it.each(["left", "right"] as const)(
+  "maps replacement marks through omitted source lines and alignment padding on the %s",
+  async (side) => {
+    const hunks = [
+      { index: 0, header: "@@ -12,1 +12,2 @@", oldStart: 12, oldLines: 1, newStart: 12, newLines: 2,
+        lines: [" unchanged", "+insert only"] },
+      { index: 1, header: "@@ -40 +41 @@", oldStart: 40, oldLines: 1, newStart: 41, newLines: 1,
+        lines: ["-x=1; y=3", "+x=2; y=4"] },
+    ];
+    const collapsed = buildCollapsedSides(hunks)[side];
+    const wrapper = mount(CodeMirrorDiff, {
+      props: { text: collapsed.text, hunks, side, enableInline: true, changedLines: collapsed.changed, lineMap: collapsed.lineMap },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const replacement = wrapper.get(".cm-diff-replace");
+    expect(replacement.text()).toBe(side === "left" ? "x=1; y=3" : "x=2; y=4");
+    const marks = replacement.findAll(side === "left" ? ".cm-diff-word-delete" : ".cm-diff-word-insert");
+    expect(marks.map((mark) => mark.text())).toEqual(side === "left" ? ["1", "3"] : ["2", "4"]);
+    if (side === "right") {
+      const inserted = wrapper.get(".cm-diff-insert");
+      expect(inserted.text()).toBe("insert only");
+      expect(inserted.find(".cm-diff-word-insert").exists()).toBe(false);
+    }
+    expect(wrapper.findAll(".cm-diff-replace")).toHaveLength(1);
   },
 );

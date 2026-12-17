@@ -151,7 +151,7 @@ function buildDecorations(
   const items: Item[] = [];
   const doInline = shouldInline(hunks, doc);
 
-  const replaced = props.changedLines ? new Set<number>() : replacementLines(hunks, unified ? "unified" : side === "left" ? "left" : "right");
+  const replaced = replacementLines(hunks, unified ? "unified" : side === "left" ? "left" : "right");
   if (unified) {
     let pos = 0;
     for (let i = 0; i < lines.length; i++) {
@@ -179,20 +179,20 @@ function buildDecorations(
     const { changed, kind } = changedLineSet(hunks, side);
     const lineMark = kind === "delete" ? deleteLine : insertLine;
     const wordMark = kind === "delete" ? deleteMark : insertMark;
+    const sides = doInline ? computeSideInlineRanges(hunks) : null;
+    const inline = side === "left" ? sides?.left : sides?.right;
+    // Collapsed panes insert blank alignment rows and omit unchanged ranges.
+    // The hunk-derived metadata uses original file line numbers.
+    const lineMap = props.changedLines ? props.lineMap : null;
     let pos = 0;
     for (let i = 0; i < lines.length; i++) {
-      if (changed.has(i + 1)) items.push({ from: pos, to: pos, deco: replaced.has(i + 1) ? modifyLine : lineMark });
-      pos += (lines[i]?.length ?? 0) + 1;
-    }
-    if (doInline && !props.changedLines) {
-      const sides = computeSideInlineRanges(hunks);
-      const inline = side === "left" ? sides.left : sides.right;
-      pos = 0;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i] ?? "";
-        pushInline(items, pos, line, inline.get(i + 1), wordMark);
-        pos += line.length + 1;
+      const line = lines[i] ?? "";
+      if (changed.has(i + 1)) {
+        const original = lineMap ? (lineMap[i] ?? 0) : i + 1;
+        items.push({ from: pos, to: pos, deco: replaced.has(original) ? modifyLine : lineMark });
+        pushInline(items, pos, line, inline?.get(original), wordMark);
       }
+      pos += line.length + 1;
     }
   }
 
