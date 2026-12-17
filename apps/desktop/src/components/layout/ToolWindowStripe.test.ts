@@ -206,3 +206,22 @@ it("opens a dock menu and moves a tool to the right side", async () => {
   expect(useLayoutStore().toolDock.commit).toBe("rightTop");
   wrapper.unmount();
 });
+
+
+it("selects and reopens each independent VCS tool through its stripe entry", async () => {
+  const left = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
+  const right = mount(ToolWindowStripe, { props: { side: "right" }, global: { plugins: [i18n] } });
+  const layout = useLayoutStore();
+  const log = left.get('[data-tool="git"]');
+  const terminal = right.get('[data-tool="terminal"]');
+  expect(log.attributes("aria-pressed")).toBe("true");
+  await terminal.trigger("click");
+  expect(layout.activeBottomTab).toBe("terminal");
+  expect(log.attributes("aria-pressed")).toBe("false");
+  expect(terminal.attributes("aria-pressed")).toBe("true");
+  await terminal.trigger("click");
+  expect(layout.bottomOpen).toBe(false);
+  await log.trigger("click");
+  expect(layout.activeBottomTab).toBe("log");
+  expect(layout.bottomOpen).toBe(true);
+});

@@ -1,8 +1,18 @@
 import { defineStore } from "pinia";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import type { CommitTwMode } from "@/lib/backend";
 import { getBackend } from "@/lib/backend";
-import { defaultToolDock, isDockSlot, type DockSlot, type ToolWindowId } from "./toolDock";
+import {
+  defaultToolDock,
+  dockSide,
+  isDockSlot,
+  isVcsTool,
+  tabForVcsTool,
+  vcsToolForTab,
+  type DockSlot,
+  type ToolWindowId,
+  type VcsToolTab,
+} from "./toolDock";
 
 const KEY = "gitx.layout.v1";
 
@@ -18,16 +28,25 @@ export const useLayoutStore = defineStore("layout", () => {
   const hiddenTools = ref<ToolWindowId[]>([]);
   const showToolNames = ref(false);
   const floatingCommitClosed = ref(false);
+  const activeBottomTab = ref<VcsToolTab>("log");
+  const activeVcsTool = computed(() => vcsToolForTab(activeBottomTab.value));
+  watch(
+    () => dockSide(toolDock.value[activeVcsTool.value]),
+    (side) => {
+      if (side !== "bottom") bottomMaximized.value = false;
+    },
+    { flush: "sync" },
+  );
 
   function moveTool(id: ToolWindowId, slot: DockSlot) {
     toolDock.value = { ...toolDock.value, [id]: slot };
-    if (id === "git" && !slot.startsWith("bottom")) bottomMaximized.value = false;
   }
 
   function hideTool(id: ToolWindowId) {
     if (!hiddenTools.value.includes(id)) hiddenTools.value = [...hiddenTools.value, id];
-    if (id === "git") bottomOpen.value = false;
-    else if (activeLeftTab.value === id) {
+    if (isVcsTool(id)) {
+      if (activeVcsTool.value === id) bottomOpen.value = false;
+    } else if (activeLeftTab.value === id) {
       leftOpen.value = false;
       if (id === "commit") floatingCommitClosed.value = true;
     }
@@ -35,8 +54,10 @@ export const useLayoutStore = defineStore("layout", () => {
 
   function showTool(id: ToolWindowId) {
     hiddenTools.value = hiddenTools.value.filter((tool) => tool !== id);
-    if (id === "git") bottomOpen.value = true;
-    else showLeftTab(id);
+    if (isVcsTool(id)) {
+      activeBottomTab.value = tabForVcsTool(id);
+      bottomOpen.value = true;
+    } else showLeftTab(id);
   }
 
   function resetToolDock() {
@@ -44,9 +65,6 @@ export const useLayoutStore = defineStore("layout", () => {
     hiddenTools.value = [];
     showToolNames.value = false;
   }
-  const activeBottomTab = ref<
-    "console" | "log" | "update" | "stash" | "shelf" | "stashesShelves" | "worktrees" | "terminal"
-  >("log");
   const activeEditorKind = ref<
     "welcome" | "diff" | "history" | "compare" | "repoAtRev" | "blame" | "merge" | "file"
   >("welcome");
@@ -203,6 +221,7 @@ export const useLayoutStore = defineStore("layout", () => {
     showTool,
     resetToolDock,
     activeBottomTab,
+    activeVcsTool,
     activeEditorKind,
     findActionOpen,
     globalSearchOpen,

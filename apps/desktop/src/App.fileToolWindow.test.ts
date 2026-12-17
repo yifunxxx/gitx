@@ -39,8 +39,8 @@ afterEach(() => {
 });
 
 function setupApp() {
-  const mounts = { commit: 0, file: 0 };
-  const content = (kind: "commit" | "file") =>
+  const mounts = { commit: 0, file: 0, vcs: 0 };
+  const content = (kind: keyof typeof mounts) =>
     defineComponent({
       setup() {
         const draft = ref("");
@@ -55,13 +55,13 @@ function setupApp() {
       plugins: [i18n],
       stubs: {
         TooltipProvider: { template: "<div><slot /></div>" },
-        WorkspacePanels: { template: '<div><slot name="editor" /></div>' },
+        WorkspacePanels: { template: '<div><slot name="editor" /><slot name="git" /></div>' },
         CommitToolWindow: content("commit"),
         FileToolWindow: content("file"),
         TitleBar: true,
         ToolWindowStripe: true,
         EditorTabs: true,
-        GitToolWindow: true,
+        GitToolWindow: content("vcs"),
         StatusBar: true,
         JobsPopup: true,
         FindActionPalette: true,
@@ -105,7 +105,7 @@ it("keeps Commit and File contents and shared width through switching and closin
   expect((wrapper.get('[data-panel="file"] input').element as HTMLInputElement).value).toBe(
     "file filter",
   );
-  expect(mounts).toEqual({ commit: 1, file: 1 });
+  expect(mounts).toMatchObject({ commit: 1, file: 1 });
   expect(layout.leftSize).toBe(35);
   expect((wrapper.findAll(".splitpanes__pane")[0]!.element as HTMLElement).style.width).toBe("35%");
 });
@@ -128,5 +128,22 @@ it("hides the floating Commit when File opens and restores the same Commit insta
   expect((wrapper.get('[data-panel="commit"] input').element as HTMLInputElement).value).toBe(
     "floating draft",
   );
-  expect(mounts).toEqual({ commit: 1, file: 1 });
+  expect(mounts).toMatchObject({ commit: 1, file: 1 });
+});
+
+
+it("preserves the tool host when switching between Log and a docked Terminal", async () => {
+  const { wrapper, mounts } = setupApp();
+  const layout = useLayoutStore();
+  await flushPromises();
+  const panel = wrapper.get('[data-panel="vcs"]').element;
+  expect(panel.closest('[data-workbench-dock]')?.getAttribute('data-workbench-dock')).toBe("bottom");
+  layout.moveTool("terminal", "rightTop");
+  layout.showTool("terminal");
+  await flushPromises();
+  expect(panel.closest('[data-workbench-dock]')?.getAttribute('data-workbench-dock')).toBe("right");
+  layout.showTool("git");
+  await flushPromises();
+  expect(panel.closest('[data-workbench-dock]')?.getAttribute('data-workbench-dock')).toBe("bottom");
+  expect(mounts.vcs).toBe(1);
 });

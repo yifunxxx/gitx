@@ -6,11 +6,15 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { activeFileDrag, currentFileDrag } from "@/features/file-tree/fileDrag";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-import { Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal } from "@lucide/vue";
+import {
+  Archive, ArrowDownToLine, Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal,
+  GitFork, Layers, List, Terminal,
+} from "@lucide/vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { markContextHandled } from "@/lib/contextMenu";
 import { useChangesStore } from "@/stores/changesStore";
-import { dockSlots, type DockSlot, type ToolWindowId } from "@/stores/toolDock";
+import { dockSlots, isVcsTool, type DockSlot, type ToolWindowId } from "@/stores/toolDock";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 const props = withDefaults(defineProps<{ side?: "left" | "right" }>(), { side: "left" });
 const layout = useLayoutStore();
@@ -55,21 +59,33 @@ onBeforeUnmount(leaveCommit);
 
 const changes = useChangesStore();
 const count = computed(() => changes.changed.length + changes.unversioned.length);
-const icons = { file: Folder, commit: GitCommitHorizontal, git: GitBranch };
-const tools = Object.keys(icons) as ToolWindowId[];
+const settings = useSettingsStore();
+const icons = {
+  file: Folder, commit: GitCommitHorizontal, git: GitBranch, updateInfo: ArrowDownToLine,
+  stashesShelves: Layers, stash: Archive, shelf: Layers, worktrees: GitFork, console: List, terminal: Terminal,
+};
+const tools = computed(() => (Object.keys(icons) as ToolWindowId[]).filter((id) => {
+  if (id === layout.activeVcsTool && layout.bottomOpen) return true;
+  const combined = settings.settings?.git?.combineStashesAndShelves !== false;
+  if (id === "stashesShelves") return combined;
+  if (id === "stash" || id === "shelf") return !combined;
+  return true;
+}));
 const groups = computed<DockSlot[]>(() =>
   props.side === "left"
     ? ["leftTop", "leftBottom", "bottomLeft"]
     : ["rightTop", "rightBottom", "bottomRight"],
 );
 function groupTools(slot: DockSlot) {
-  return tools.filter((id) => layout.toolDock[id] === slot && !layout.hiddenTools.includes(id));
+  return tools.value.filter((id) => layout.toolDock[id] === slot && (
+    !layout.hiddenTools.includes(id) || (id === layout.activeVcsTool && layout.bottomOpen)
+  ));
 }
 const visible = computed(
   () => props.side === "left" || groups.value.some((slot) => groupTools(slot).length),
 );
 function pressed(id: ToolWindowId) {
-  if (id === "git") return layout.bottomOpen;
+  if (isVcsTool(id)) return layout.bottomOpen && layout.activeVcsTool === id;
   return (
     layout.activeLeftTab === id &&
     (id === "commit" && layout.commitTwMode === "float"
@@ -78,8 +94,10 @@ function pressed(id: ToolWindowId) {
   );
 }
 function toggle(id: ToolWindowId) {
-  if (id === "git") layout.bottomOpen = !layout.bottomOpen;
-  else layout.toggleLeftTab(id);
+  if (isVcsTool(id)) {
+    if (pressed(id)) layout.bottomOpen = false;
+    else layout.showTool(id);
+  } else layout.toggleLeftTab(id);
 }
 const menu = ref<{ id: ToolWindowId | null; x: number; y: number } | null>(null);
 const moveAnchor = ref<HTMLElement | null>(null);

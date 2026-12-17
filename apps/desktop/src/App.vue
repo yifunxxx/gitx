@@ -19,7 +19,7 @@ import ToastHost from "@/components/common/ToastHost.vue";
 import DialogHost from "@/components/common/DialogHost.vue";
 import BranchesPopup from "@/features/branches/BranchesPopup.vue";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { dockSide } from "@/stores/toolDock";
+import { defaultToolDock, dockSide, vcsToolForTab } from "@/stores/toolDock";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useFileTreeStore } from "@/stores/fileTreeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -57,11 +57,13 @@ const layout = useLayoutStore();
 const primaryVisible = computed(
   () => layout.leftOpen && (layout.activeLeftTab === "file" || layout.commitTwMode !== "float"),
 );
-const primarySide = computed(() => dockSide(layout.toolDock[layout.activeLeftTab]));
-const gitSide = computed(() => dockSide(layout.toolDock.git));
+const primarySide = computed(() => dockSide(layout.toolDock?.[layout.activeLeftTab] ?? "leftTop"));
+const vcsTool = computed(() => vcsToolForTab(layout.activeBottomTab));
+const vcsDockSlot = computed(() => layout.toolDock?.[vcsTool.value] ?? defaultToolDock[vcsTool.value]);
+const vcsSide = computed(() => dockSide(vcsDockSlot.value));
 const sideVisible = (side: "left" | "right" | "bottom") =>
   (primaryVisible.value && primarySide.value === side) ||
-  (layout.bottomOpen && gitSide.value === side);
+  (layout.bottomOpen && vcsSide.value === side);
 const leftDockVisible = computed(() => sideVisible("left"));
 const rightDockVisible = computed(() => sideVisible("right"));
 const leftDock = ref<HTMLElement | null>(null);
@@ -69,7 +71,7 @@ const rightDock = ref<HTMLElement | null>(null);
 const bottomDock = ref<HTMLElement | null>(null);
 const docks = { left: leftDock, right: rightDock, bottom: bottomDock };
 const primaryTarget = computed(() => docks[primarySide.value].value);
-const gitTarget = computed(() => docks[gitSide.value].value);
+const vcsTarget = computed(() => docks[vcsSide.value].value);
 function editorResized(payload: { event?: Event; panes: { size: number }[] }) {
   if (!payload.event) return;
   if (leftDockVisible.value && payload.panes[0])
@@ -233,7 +235,7 @@ onUnmounted(() => {
         <div class="glass-workspace min-h-0 min-w-0 flex-1">
           <WorkspacePanels
             :bottom-visible="sideVisible('bottom')"
-            :can-maximize="layout.bottomOpen && gitSide === 'bottom'"
+            :can-maximize="layout.bottomOpen && vcsSide === 'bottom'"
           >
             <template #editor>
               <Splitpanes
@@ -271,7 +273,7 @@ onUnmounted(() => {
                   :aria-hidden="!rightDockVisible || undefined"
                   :inert="!rightDockVisible || undefined"
                 >
-                  <div ref="rightDock" class="workbench-dock flex h-full min-h-0 flex-col" />
+                  <div ref="rightDock" data-workbench-dock="right" class="workbench-dock flex h-full min-h-0 flex-col" />
                 </Pane>
               </Splitpanes>
               <Teleport :to="primaryTarget ?? 'body'" :disabled="!primaryTarget">
@@ -291,22 +293,22 @@ onUnmounted(() => {
                   <FileToolWindow v-show="layout.activeLeftTab === 'file'" />
                 </div>
               </Teleport>
-              <Teleport :to="gitTarget ?? 'body'" :disabled="!gitTarget">
+              <Teleport :to="vcsTarget ?? 'body'" :disabled="!vcsTarget">
                 <div
                   v-show="layout.bottomOpen"
                   class="min-h-0 min-w-0 flex-1"
                   :class="{
                     'order-last': ['leftBottom', 'rightBottom', 'bottomRight'].includes(
-                      layout.toolDock.git,
+                      vcsDockSlot,
                     ),
                   }"
                 >
-                  <GitToolWindow />
+                  <GitToolWindow :dock-slot="vcsDockSlot" />
                 </div>
               </Teleport>
             </template>
             <template #git
-              ><div ref="bottomDock" class="workbench-dock flex h-full min-h-0"
+              ><div ref="bottomDock" data-workbench-dock="bottom" class="workbench-dock flex h-full min-h-0"
             /></template>
           </WorkspacePanels>
         </div>
