@@ -363,6 +363,7 @@ export const useFileViewerStore = defineStore("fileViewer", () => {
   function setDocument(id: string, text: string) {
     const tab = tabs.value.find((t) => t.id === id);
     if (!tab || !tab.editable || tab.loading || tab.restorePending) return;
+    if (tab.text === text) return;
     editorSnapshots.delete(tab);
     tab.text = text;
     tab.dirty = text !== tab.baseline;
