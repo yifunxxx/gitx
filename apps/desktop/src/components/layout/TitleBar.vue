@@ -94,7 +94,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
 <template>
   <header
-    class="glass-chrome flex h-10 shrink-0 items-center gap-1 border-b bg-dbx-chrome px-2"
+    class="glass-chrome flex h-10 shrink-0 items-center gap-1 px-2"
     data-tauri-drag-region
   >
     <Tip :text="workspace.folderPath || t('toolbar.recentProjects')">

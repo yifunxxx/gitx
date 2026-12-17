@@ -285,7 +285,7 @@ function move(slot: DockSlot) {
   gap: 6px;
   padding: 3px 4px 5px;
   overflow-y: auto;
-  background: rgb(var(--dbx-chrome));
+  background: transparent;
 }
 .tool-stripe.named {
   flex-basis: 66px;

@@ -229,11 +229,11 @@ onUnmounted(() => {
 
 <template>
   <TooltipProvider :delay-duration="350" :skip-delay-duration="200">
-    <div class="glass-shell flex h-full min-h-0 flex-col overflow-hidden">
+    <div class="glass-shell workbench-frame flex h-full min-h-0 flex-col overflow-hidden">
       <TitleBar />
       <div class="flex min-h-0 flex-1">
         <ToolWindowStripe />
-        <div class="glass-workspace min-h-0 min-w-0 flex-1">
+        <div class="glass-workspace workbench-islands min-h-0 min-w-0 flex-1">
           <WorkspacePanels
             :bottom-visible="sideVisible('bottom')"
             :can-maximize="layout.bottomOpen && vcsSide === 'bottom'"
@@ -265,7 +265,7 @@ onUnmounted(() => {
                   "
                   :min-size="20"
                 >
-                  <EditorTabs />
+                  <div class="workbench-island h-full min-h-0"><EditorTabs /></div>
                 </Pane>
                 <Pane
                   :size="rightDockVisible ? layout.rightSize : 0"
@@ -280,7 +280,7 @@ onUnmounted(() => {
               <Teleport :to="primaryTarget ?? 'body'" :disabled="!primaryTarget">
                 <div
                   v-show="primaryVisible"
-                  class="min-h-0 min-w-0 flex-1"
+                  class="workbench-island min-h-0 min-w-0 flex-1"
                   :class="{
                     'order-last': ['leftBottom', 'rightBottom', 'bottomRight'].includes(
                       layout.toolDock[layout.activeLeftTab],
@@ -297,7 +297,7 @@ onUnmounted(() => {
               <Teleport :to="vcsTarget ?? 'body'" :disabled="!vcsTarget">
                 <div
                   v-show="layout.bottomOpen"
-                  class="min-h-0 min-w-0 flex-1"
+                  class="workbench-island min-h-0 min-w-0 flex-1"
                   :class="{
                     'order-last': ['leftBottom', 'rightBottom', 'bottomRight'].includes(
                       vcsDockSlot,
@@ -345,13 +345,36 @@ onUnmounted(() => {
 .editor-no-right > .splitpanes__splitter:nth-last-child(2) {
   display: none;
 }
-.workbench-dock {
-  gap: 1px;
-  background: var(--color-border);
+.workbench-frame {
+  --workbench-gap: 6px;
+  --workbench-radius: 10px;
+  background: rgb(var(--dbx-chrome));
 }
-.workbench-dock > div {
-  background: var(--color-sidebar);
+.workbench-island {
+  border-radius: var(--workbench-radius);
+  background: rgb(var(--dbx-content));
   overflow: hidden;
+}
+.workbench-dock {
+  gap: var(--workbench-gap);
+  background: transparent;
+}
+.workbench-island > :is(.bg-sidebar, .bg-dbx-content) {
+  background: rgb(var(--dbx-content));
+}
+.workbench-islands .workspace-panels > .splitpanes__pane,
+.workbench-islands .editor-panels > .splitpanes__pane {
+  background: transparent;
+}
+.workbench-islands .workspace-panels > .splitpanes__splitter,
+.workbench-islands .editor-panels > .splitpanes__splitter {
+  background: transparent;
+  border: 0 !important;
+  flex: 0 0 var(--workbench-gap);
+}
+.workbench-islands :is(.workspace-panels, .editor-panels) > .splitpanes__splitter:not(:hover)::before,
+.workbench-islands :is(.workspace-panels, .editor-panels) > .splitpanes__splitter:not(:hover)::after {
+  background: transparent;
 }
 .editor-panels > .splitpanes__pane {
   transition: none;
