@@ -61,7 +61,6 @@ it("initializes from the selected branch's upstream and sends both source and de
     "feature/local",
   );
   expect(submit(wrapper).attributes("disabled")).toBeDefined();
-  ready.resolve();
   await flushPromises();
   expect(mocks.sync.previewPush).toHaveBeenCalledWith(undefined, "feature/local", undefined);
   expect(wrapper.get<HTMLInputElement>('[aria-label="syncUi.remoteBranch"]').element.value).toBe(
@@ -75,6 +74,7 @@ it("initializes from the selected branch's upstream and sends both source and de
       remoteBranch: "review/remote",
     }),
   );
+  ready.resolve();
   wrapper.unmount();
 });
 

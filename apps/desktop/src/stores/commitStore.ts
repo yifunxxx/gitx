@@ -10,6 +10,7 @@ import { useRepositoryAction } from "@/composables/useRepositoryAction";
 import { useBranchesStore } from "./branchesStore";
 import { useLogStore } from "./logStore";
 import { i18n } from "@/i18n";
+import { timedAsync } from "@/lib/longTaskLog";
 import { commitNotice } from "@/features/commit/gitOperationNotices";
 
 export const useCommitStore = defineStore("commit", () => {
@@ -103,20 +104,19 @@ export const useCommitStore = defineStore("commit", () => {
     toast(commitNotice(result));
   }
 
-  async function refreshAfterCommit(source: ReturnType<typeof captureOperation>) {
-    // A refresh/storage failure must never turn a successful commit into a retry prompt.
-    await Promise.allSettled(
-      [
-        () => changes.refresh(),
-        () => useRewriteStore().refreshOpState(),
-        () => useBranchesStore().refresh(),
-        () => useLogStore().load(true, true),
-      ].map((refresh) =>
-        Promise.resolve().then(async () => {
-          if (source.current()) await refresh();
-        }),
-      ),
-    );
+  function refreshAfterCommit(source: ReturnType<typeof captureOperation>) {
+    // Keep the Changes/index refresh in the write lock. Log and refs are
+    // presentations: their own request generations reject stale reads.
+    const refresh = (label: string, read: () => Promise<unknown>) =>
+      Promise.resolve().then(() => source.current() ? timedAsync(label, read) : undefined);
+    void Promise.allSettled([
+      refresh("Commit refs refresh", () => useBranchesStore().refresh()),
+      refresh("Commit log refresh", () => useLogStore().load(true, true)),
+    ]);
+    return Promise.allSettled([
+      refresh("Commit status refresh", () => changes.refresh(true)),
+      refresh("Commit operation state refresh", () => useRewriteStore().refreshOpState()),
+    ]);
   }
 
   // Dialog submissions own their message and file selection. They share the
@@ -132,7 +132,7 @@ export const useCommitStore = defineStore("commit", () => {
     if (!source.current() || !source.path || !source.repoId) return;
     pendingPaths.add(source.path);
     try {
-      const result = await getBackend().commitCreate({
+      const result = await timedAsync("Git commit IPC", () => getBackend().commitCreate({
         repoId: source.repoId,
         path: source.path,
         message: text,
@@ -141,7 +141,7 @@ export const useCommitStore = defineStore("commit", () => {
         ...(selections
           ? { changelistFiles: selections.map((file) => ({ ...file, listIds: [...file.listIds] })) }
           : { paths: [...new Set(paths)] }),
-      });
+      }));
       if (source.current()) {
         notifyCommitted(result);
         await refreshAfterCommit(source);
@@ -211,14 +211,14 @@ export const useCommitStore = defineStore("commit", () => {
     }
     pendingPaths.add(source.path);
     try {
-      const result = await getBackend().commitCreate({
+      const result = await timedAsync("Git commit IPC", () => getBackend().commitCreate({
         repoId: source.repoId,
         path: source.path,
         message: message.value,
         amend: wasAmend,
         noVerify: !runHooks.value,
         ...(selections ? { changelistFiles: selections } : { paths }),
-      });
+      }));
       if (!source.current()) return result;
       notifyCommitted(result);
       if (revision === messageRevision) {

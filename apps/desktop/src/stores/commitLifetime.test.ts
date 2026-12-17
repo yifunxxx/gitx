@@ -445,3 +445,23 @@ it("keeps dialog commit success even when subsequent refresh fails", async () =>
   expect(mocks.toast).toHaveBeenCalledOnce();
   expect(store.committing).toBe(false);
 });
+
+it("releases the commit after status refresh even if history and refs are still loading", async () => {
+  const store = useCommitStore();
+  const history = deferred<void>();
+  const refs = deferred<void>();
+  mocks.log.load.mockReturnValue(history.promise);
+  mocks.branches.refresh.mockReturnValue(refs.promise);
+  mocks.backend.commitCreate.mockResolvedValue(committed);
+  store.message = "ready";
+  let result: unknown;
+  const commit = store.commit().then(value => { result = value; });
+  await flushPromises();
+  expect(result).toEqual(committed);
+  expect(store.committing).toBe(false);
+  expect(mocks.log.load).toHaveBeenCalledOnce();
+  expect(mocks.branches.refresh).toHaveBeenCalledOnce();
+  refs.resolve();
+  history.resolve();
+  await commit;
+});

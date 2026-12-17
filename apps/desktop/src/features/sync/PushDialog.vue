@@ -19,6 +19,7 @@ import { getBackend } from "@/lib/backend";
 import type { PushPreview } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
 import PushRejectedDialog from "./PushRejectedDialog.vue";
+import { timedAsync } from "@/lib/longTaskLog";
 import { formatErrorMessage } from "@/lib/errors";
 
 const { t } = useI18n();
@@ -101,11 +102,11 @@ async function refreshPreview(defaults = false) {
   loading.value = true;
   error.value = null;
   try {
-    const result = await sync.previewPush(
+    const result = await timedAsync("Git push preview IPC", () => sync.previewPush(
       remote.value.trim() || undefined,
       branch.value.trim() || undefined,
       remoteBranch.value.trim() || undefined,
-    );
+    ));
     if (!valid() || request !== generation) return;
     if (!result) throw new Error(t("syncUi.noRepository"));
     applyingDefaults = true;
@@ -127,20 +128,16 @@ async function refreshPreview(defaults = false) {
   }
 }
 
+function refreshRemotes() {
+  // The preview resolves its own remote and upstream. An unrelated full ref
+  // refresh must not block it or invalidate an otherwise good push target.
+  void Promise.resolve().then(() => valid() && branches.refresh(valid)).catch(() => {});
+}
+
 onMounted(async () => {
-  try {
-    await branches.refresh();
-    if (!valid()) return;
-    if (branches.error) throw new Error(branches.error);
-    await refreshPreview(true);
-  } catch (e) {
-    if (valid()) {
-      error.value = formatErrorMessage(e);
-      loading.value = false;
-    }
-  } finally {
-    initialized.value = true;
-  }
+  refreshRemotes();
+  await refreshPreview(true);
+  if (valid()) initialized.value = true;
 });
 
 async function defineRemote() {
@@ -150,8 +147,7 @@ async function defineRemote() {
     const name = defineName.value.trim() || "origin";
     await getBackend().remoteAdd({ path, name, url: defineUrl.value.trim(), fetchAfter: false });
     if (!valid()) return;
-    await branches.refresh();
-    if (!valid()) return;
+    refreshRemotes();
     applyingDefaults = true;
     remote.value = name;
     applyingDefaults = false;
@@ -254,7 +250,7 @@ async function ok() {
             <Select v-model="remote" :disabled="busy || repositoryChanged || !initialized">
               <SelectTrigger class="mt-1"><SelectValue /></SelectTrigger>
               <SelectContent
-                ><SelectItem v-for="r in branches.remotes" :key="r.name" :value="r.name">{{
+                ><SelectItem v-if="remote && !branches.remotes.some(r => r.name === remote)" :value="remote">{{ remote }}</SelectItem><SelectItem v-for="r in branches.remotes" :key="r.name" :value="r.name">{{
                   r.name
                 }}</SelectItem></SelectContent
               >

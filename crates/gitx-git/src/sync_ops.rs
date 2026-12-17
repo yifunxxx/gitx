@@ -603,8 +603,10 @@ impl GitRunner {
                 &branch
             }
         });
-        self.validate_push_branch(cwd, target_branch, cancel)
-            .await?;
+        if target_branch != branch {
+            self.validate_push_branch(cwd, target_branch, cancel)
+                .await?;
+        }
         let set_upstream = upstream_remote != remote_name || upstream_branch != target_branch;
         let target_ref = format!("refs/remotes/{remote_name}/{target_branch}");
         let tips = self.remote_tips(cwd, cancel).await?;
@@ -660,8 +662,10 @@ impl GitRunner {
     ) -> Result<PushResult, AppError> {
         let remote_branch = remote_branch.unwrap_or(branch);
         self.validate_push_branch(cwd, branch, cancel).await?;
-        self.validate_push_branch(cwd, remote_branch, cancel)
-            .await?;
+        if remote_branch != branch {
+            self.validate_push_branch(cwd, remote_branch, cancel)
+                .await?;
+        }
         if !self
             .remote_list(cwd, cancel)
             .await?

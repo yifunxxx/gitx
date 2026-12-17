@@ -16,6 +16,7 @@ import { i18n } from "@/i18n";
 import { submoduleFeedback } from "@/lib/submoduleFeedback";
 import { useConflictsStore } from "./conflictsStore";
 import { useRewriteStore } from "./rewriteStore";
+import { timedAsync } from "@/lib/longTaskLog";
 import { useStashShelfStore } from "./stashShelfStore";
 
 export const useSyncStore = defineStore("sync", () => {
@@ -268,7 +269,7 @@ export const useSyncStore = defineStore("sync", () => {
     const remote = useBranchesStore().remotes.find((r) => r.name === opts.remote);
     const url = remote?.pushUrl ?? remote?.fetchUrl ?? null;
     const run = async () => {
-      const result = await getBackend().pushRun({
+      const result = await timedAsync("Git push IPC", () => getBackend().pushRun({
         path,
         remote: opts.remote,
         branch: opts.branch,
@@ -276,7 +277,7 @@ export const useSyncStore = defineStore("sync", () => {
         setUpstream: opts.setUpstream,
         forceWithLease: opts.forceWithLease,
         pushTags: opts.pushTags ?? null,
-      });
+      }));
       if (request !== generation.value) return result;
       if (result.rejected) {
         toast({
@@ -287,7 +288,17 @@ export const useSyncStore = defineStore("sync", () => {
       } else {
         toast({ title: result.message });
       }
-      await afterSync(request);
+      if (!result.rejected) {
+        const refresh = (label: string, read: () => Promise<unknown>) =>
+          Promise.resolve().then(() => request === generation.value ? timedAsync(label, read) : undefined);
+        // A push changes refs (including upstream and followed tags), but does
+        // not alter the index, working files or stash/shelf collections.
+        void Promise.allSettled([
+          refresh("Push refs refresh", () => useBranchesStore().refresh()),
+          refresh("Push status refresh", () => useChangesStore().refresh(true)),
+          refresh("Push log refresh", () => useLogStore().load(true, true)),
+        ]);
+      }
       return result;
     };
     return runWithAuth(pushing, `Pushing to ${opts.remote}/${opts.branch}…`, "Push failed", run, url, request);

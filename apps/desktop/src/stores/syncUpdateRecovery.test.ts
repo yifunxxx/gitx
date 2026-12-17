@@ -180,3 +180,17 @@ it.each(["switch", "reopen"])("updates the credential action's disabled binding 
   action.onClick();
   expect(m.auth).toHaveBeenCalledOnce();
 });
+
+it("finishes Git push before background refreshes and does not reload stash", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  m.refresh.mockReturnValue(pending);
+  const pushed = { message: "Pushed", rejected: false };
+  m.push.mockResolvedValue(pushed);
+  const store = useSyncStore();
+  expect(await store.push({ remote: "origin", branch: "main", setUpstream: false, forceWithLease: false })).toEqual(pushed);
+  expect(store.pushing).toBe(false);
+  expect(m.refresh).toHaveBeenCalledTimes(3);
+  expect(m.stash).not.toHaveBeenCalled();
+  release();
+});
