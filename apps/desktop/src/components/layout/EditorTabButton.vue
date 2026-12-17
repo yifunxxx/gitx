@@ -2,6 +2,7 @@
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import FileTypeIcon from "@/components/files/FileTypeIcon.vue";
 import { X } from "@lucide/vue";
 import {
   ContextMenuRoot,
@@ -23,6 +24,7 @@ const props = defineProps<{
   menuEpoch: number;
   /** Unsaved edits — show a dirty mark on the tab. */
   dirty?: boolean;
+  fileName?: string;
 }>();
 const emit = defineEmits<{
   activate: [];
@@ -68,12 +70,12 @@ function restoreFocus(event: Event) {
     <ContextMenuTrigger as-child :disabled="busy">
       <div
         data-gitx-glass="tab"
-        class="glass-tab group flex shrink-0 items-center rounded-sm"
+        class="glass-tab group flex h-[26px] shrink-0 items-center rounded-md"
         :data-active="active"
         :class="
           active
-            ? 'bg-background text-foreground ring-1 ring-border'
-            : 'text-muted-foreground hover:bg-accent'
+            ? 'bg-secondary text-foreground ring-1 ring-inset ring-border'
+            : 'text-foreground hover:bg-accent'
         "
         @contextmenu.stop="trigger?.focus({ preventScroll: true })"
         @keydown="onKeydown"
@@ -86,7 +88,7 @@ function restoreFocus(event: Event) {
           :title="dirty ? title + ' •' : title"
           :aria-pressed="active"
           :aria-label="dirty ? title + ' (unsaved)' : title"
-          class="flex max-w-[180px] items-center gap-1 truncate rounded-sm px-2 py-0.5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
+          class="flex max-w-[180px] items-center gap-1.5 truncate rounded-md px-2 py-0.5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
           @click="emit('activate')"
         >
           <span
@@ -94,6 +96,7 @@ function restoreFocus(event: Event) {
             class="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-foreground"
             aria-hidden="true"
           />
+          <FileTypeIcon v-if="fileName" :name="fileName" class="size-3.5 shrink-0" />
           <span class="truncate">{{ title }}</span>
         </button>
         <button
@@ -103,7 +106,7 @@ function restoreFocus(event: Event) {
           :title="t('editorTabs.closeCurrent')"
           :aria-label="t('editorTabs.closeNamed', { title })"
           :disabled="busy"
-          class="mr-1 rounded p-0.5 opacity-0 hover:bg-accent focus:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+          class="mr-1 rounded p-0.5 hover:bg-accent focus:opacity-100 group-hover:opacity-100 disabled:opacity-40"
           @click.stop="close('current')"
         >
           <X class="h-3 w-3" />
