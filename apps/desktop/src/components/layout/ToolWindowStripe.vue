@@ -7,13 +7,14 @@ import { activeFileDrag, currentFileDrag } from "@/features/file-tree/fileDrag";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import {
-  Archive, ArrowDownToLine, Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal,
+  Archive, ArrowDownToLine, Bell, Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal,
   Layers, Terminal,
 } from "@lucide/vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { markContextHandled } from "@/lib/contextMenu";
 import { useChangesStore } from "@/stores/changesStore";
 import { dockSlots, isVcsTool, type DockSlot, type ToolWindowId } from "@/stores/toolDock";
+import { useNotifications } from "@/composables/useNotifications";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 const props = withDefaults(defineProps<{ side?: "left" | "right" }>(), { side: "left" });
@@ -60,7 +61,10 @@ onBeforeUnmount(leaveCommit);
 const changes = useChangesStore();
 const count = computed(() => changes.changed.length + changes.unversioned.length);
 const settings = useSettingsStore();
+const notices = useNotifications();
+const unread = computed(() => notices.value.filter((notice) => !notice.read).length);
 const icons = {
+  notifications: Bell,
   file: Folder, commit: GitCommitHorizontal, git: GitBranch, updateInfo: ArrowDownToLine,
   stashesShelves: Layers, stash: Archive, shelf: Layers, terminal: Terminal,
 };
@@ -85,6 +89,7 @@ const visible = computed(
   () => props.side === "left" || groups.value.some((slot) => groupTools(slot).length),
 );
 function pressed(id: ToolWindowId) {
+  if (id === "notifications") return layout.notificationsOpen;
   if (isVcsTool(id)) return layout.bottomOpen && layout.activeVcsTool === id;
   return (
     layout.activeLeftTab === id &&
@@ -94,6 +99,11 @@ function pressed(id: ToolWindowId) {
   );
 }
 function toggle(id: ToolWindowId) {
+  if (id === "notifications") {
+    if (layout.notificationsOpen) layout.notificationsOpen = false;
+    else layout.showTool(id);
+    return;
+  }
   if (isVcsTool(id)) {
     if (pressed(id)) layout.bottomOpen = false;
     else layout.showTool(id);
@@ -137,7 +147,7 @@ function move(slot: DockSlot) {
         type="button"
         :aria-pressed="pressed(id)"
         :aria-label="t(`toolWindows.${id}`)"
-        :title="t(`toolWindows.${id}`)"
+        :title="id === 'notifications' && unread ? t('notifications.unread', { count: unread }) : t(`toolWindows.${id}`)"
         @click="toggle(id)"
         @contextmenu="openMenu($event, id)"
         @dragover="id === 'commit' && hoverCommit($event)"
@@ -148,6 +158,9 @@ function move(slot: DockSlot) {
         <component :is="icons[id]" :size="19" :stroke-width="1.65" />
         <span v-if="id === 'commit' && count" class="change-badge">{{
           count > 99 ? "99+" : count
+        }}</span>
+        <span v-if="id === 'notifications' && unread" class="change-badge" data-notification-count>{{
+          unread > 99 ? "99+" : unread
         }}</span>
         <span v-if="layout.showToolNames" class="max-w-full truncate">{{
           t(`toolWindows.${id}`)

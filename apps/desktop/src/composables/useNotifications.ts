@@ -17,6 +17,10 @@ export function markNotificationsRead() {
     notices.value = notices.value.map((notice) => notice.read ? notice : { ...notice, read: true });
 }
 
+export function removeNotification(id: ToastItem["id"]) {
+  notices.value = notices.value.filter((notice) => notice.id !== id);
+}
+
 export function clearNotifications() {
   notices.value = [];
 }

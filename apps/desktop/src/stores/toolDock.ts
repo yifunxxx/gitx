@@ -22,9 +22,9 @@ export type VcsToolTab = (typeof vcsToolTabs)[VcsToolId] | GitTab;
 export function isGitTab(tab: unknown): tab is GitTab {
   return gitTabs.some((gitTab) => gitTab === tab);
 }
-export type ToolWindowId = "file" | "commit" | VcsToolId;
+export type ToolWindowId = "file" | "commit" | "notifications" | VcsToolId;
 export function isVcsTool(id: ToolWindowId): id is VcsToolId {
-  return id !== "file" && id !== "commit";
+  return id !== "file" && id !== "commit" && id !== "notifications";
 }
 export function tabForVcsTool(id: VcsToolId): VcsToolTab {
   return vcsToolTabs[id];
@@ -37,6 +37,7 @@ export function vcsToolForTab(tab: VcsToolTab | undefined): VcsToolId {
 export const defaultToolDock: Record<ToolWindowId, DockSlot> = {
   file: "leftTop",
   commit: "leftTop",
+  notifications: "rightTop",
   git: "bottomLeft",
   updateInfo: "bottomLeft",
   stashesShelves: "bottomLeft",

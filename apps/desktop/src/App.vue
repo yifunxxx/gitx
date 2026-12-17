@@ -9,6 +9,7 @@ import ToolWindowStripe from "@/components/layout/ToolWindowStripe.vue";
 import CommitToolWindow from "@/components/layout/CommitToolWindow.vue";
 import FileToolWindow from "@/components/layout/FileToolWindow.vue";
 import EditorTabs from "@/components/layout/EditorTabs.vue";
+import NotificationsToolWindow from "@/components/layout/NotificationsToolWindow.vue";
 import GitToolWindow from "@/components/layout/GitToolWindow.vue";
 import StatusBar from "@/components/layout/StatusBar.vue";
 import JobsPopup from "@/components/layout/JobsPopup.vue";
@@ -61,9 +62,12 @@ const primarySide = computed(() => dockSide(layout.toolDock?.[layout.activeLeftT
 const vcsTool = computed(() => vcsToolForTab(layout.activeBottomTab));
 const vcsDockSlot = computed(() => layout.toolDock?.[vcsTool.value] ?? defaultToolDock[vcsTool.value]);
 const vcsSide = computed(() => dockSide(vcsDockSlot.value));
+const notificationSlot = computed(() => layout.toolDock?.notifications ?? defaultToolDock.notifications);
+const notificationSide = computed(() => dockSide(notificationSlot.value));
 const sideVisible = (side: "left" | "right" | "bottom") =>
   (primaryVisible.value && primarySide.value === side) ||
-  (layout.bottomOpen && vcsSide.value === side);
+  (layout.bottomOpen && vcsSide.value === side) ||
+  (layout.notificationsOpen && notificationSide.value === side);
 const leftDockVisible = computed(() => sideVisible("left"));
 const rightDockVisible = computed(() => sideVisible("right"));
 const leftDock = ref<HTMLElement | null>(null);
@@ -71,6 +75,7 @@ const rightDock = ref<HTMLElement | null>(null);
 const bottomDock = ref<HTMLElement | null>(null);
 const docks = { left: leftDock, right: rightDock, bottom: bottomDock };
 const primaryTarget = computed(() => docks[primarySide.value].value);
+const notificationTarget = computed(() => docks[notificationSide.value].value);
 const vcsTarget = computed(() => docks[vcsSide.value].value);
 function editorResized(payload: { event?: Event; panes: { size: number }[] }) {
   if (!payload.event) return;
@@ -292,6 +297,12 @@ onUnmounted(() => {
                     v-show="layout.activeLeftTab === 'commit'"
                   />
                   <FileToolWindow v-show="layout.activeLeftTab === 'file'" />
+                </div>
+              </Teleport>
+              <Teleport v-if="layout.notificationsOpen" :to="notificationTarget ?? 'body'" :disabled="!notificationTarget">
+                <div class="workbench-island min-h-0 min-w-0 flex-1"
+                  :class="{ 'order-last': ['leftBottom', 'rightBottom', 'bottomRight'].includes(notificationSlot) }">
+                  <NotificationsToolWindow />
                 </div>
               </Teleport>
               <Teleport :to="vcsTarget ?? 'body'" :disabled="!vcsTarget">

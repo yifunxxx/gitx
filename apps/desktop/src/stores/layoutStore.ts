@@ -22,6 +22,7 @@ export const useLayoutStore = defineStore("layout", () => {
   const leftOpen = ref(true);
   const activeLeftTab = ref<"commit" | "file">("commit");
   const bottomOpen = ref(true);
+  const notificationsOpen = ref(false);
   const bottomMaximized = ref(false);
   const leftSize = ref(28);
   const bottomSize = ref(32);
@@ -50,7 +51,8 @@ export const useLayoutStore = defineStore("layout", () => {
 
   function hideTool(id: ToolWindowId) {
     if (!hiddenTools.value.includes(id)) hiddenTools.value = [...hiddenTools.value, id];
-    if (isVcsTool(id)) {
+    if (id === "notifications") notificationsOpen.value = false;
+    else if (isVcsTool(id)) {
       if (activeVcsTool.value === id) bottomOpen.value = false;
     } else if (activeLeftTab.value === id) {
       leftOpen.value = false;
@@ -60,7 +62,8 @@ export const useLayoutStore = defineStore("layout", () => {
 
   function showTool(id: ToolWindowId) {
     hiddenTools.value = hiddenTools.value.filter((tool) => tool !== id);
-    if (isVcsTool(id)) {
+    if (id === "notifications") notificationsOpen.value = true;
+    else if (isVcsTool(id)) {
       activeBottomTab.value = id === "git" ? lastGitTab.value : tabForVcsTool(id);
       bottomOpen.value = true;
     } else showLeftTab(id);
@@ -214,6 +217,7 @@ export const useLayoutStore = defineStore("layout", () => {
     leftOpen,
     activeLeftTab,
     bottomOpen,
+    notificationsOpen,
     bottomMaximized,
     leftSize,
     bottomSize,

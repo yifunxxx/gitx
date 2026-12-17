@@ -485,6 +485,7 @@
     "worktrees": "工作树"
   },
   "toolWindows": {
+    "notifications": "通知",
     "file": "文件",
     "commit": "提交",
     "git": "Git",
@@ -729,6 +730,9 @@
     "rollbackCheckout": "正在恢复原分支"
   },
   "notifications": {
+    "timeline": "时间线",
+    "dismiss": "移除此通知",
+    "close": "关闭通知",
     "title": "通知",
     "unread": "{count} 条未读通知",
     "clear": "清空",

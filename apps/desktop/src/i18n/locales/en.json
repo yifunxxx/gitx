@@ -485,6 +485,7 @@
     "worktrees": "Worktrees"
   },
   "toolWindows": {
+    "notifications": "Notifications",
     "file": "File",
     "commit": "Commit",
     "git": "Git",
@@ -729,6 +730,9 @@
     "rollbackCheckout": "Restoring previous branches"
   },
   "notifications": {
+    "timeline": "Timeline",
+    "dismiss": "Dismiss notification",
+    "close": "Close notifications",
     "title": "Notifications",
     "unread": "{count} unread notifications",
     "clear": "Clear all",
