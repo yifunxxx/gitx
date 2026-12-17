@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-17 QA445/QA446/QA447 已合入并发 v0.2.0：ff-only 合入 `codex/openidea-log-filters`（tip `a1d1ff0`，含 QA445–QA447；无打开 PR）。版本升至 **0.2.0**（非 0.1.107）。安装包与 Release 证据见后续条目；rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。
+2026-12-17 QA445/QA446/QA447 已发布 v0.2.0：ff-only 合入 `codex/openidea-log-filters`（tip `a1d1ff0`，含 `0354a4c` QA445、`62c8eb4` QA446、`dba201a` QA447；无打开 PR），删除远端交付头前 tip 未变。版本升至 **0.2.0**（非 0.1.107）；tag run `50038945461` Release Windows 成功；资源 `gitx_0.2.0_x64-setup.exe` / `gitx_0.2.0_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.0 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 
 QA447（用户反馈 / Commit 功能）：OpenIDEA Git 作者、日期、Signed-off-by、hooks、手动与提交前检查；核对 Staging / Changelist / 部分提交的统一入口。已接到原生 Git，空暂存的 Commit All 默认为关闭且仅选已跟踪改动；Run Commit Checks 检查实际待提交内容而不创建提交或运行钩子。组合前端回归 262 项、真实 Git 提交选项及局部提交安全回归 24 项、Windows 调试构建与生成绑定核对通过，原生确认选项弹层和手动检查入口，截图已放入英文指南；中英文均更新且站点构建通过。Windows 原生 Commit and Push 打开预览后成功推送至隔离裸仓库，双方 HEAD `5a531a8` 一致；`dba201a` 已推送。未移植依赖 IDE 的格式化、导入整理、Ruff、TODO 与测试运行配置，也未替换安装版。基础 master=d776f66、交付=62c8eb4；提交前合并纯文档的 master=d07677b。
 
