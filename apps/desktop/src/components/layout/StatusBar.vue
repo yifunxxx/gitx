@@ -1,15 +1,41 @@
 <script setup lang="ts">
 import { Bell, GitBranch, LoaderCircle, CircleAlert } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useJobsStore, type JobUi } from "@/stores/jobsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useBranchesStore } from "@/stores/branchesStore";
+import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
+import NoticeGlyph from "@/components/common/NoticeGlyph.vue";
+import { clearNotifications, markNotificationsRead, useNotifications } from "@/composables/useNotifications";
 
 const { t } = useI18n();
 const jobs = useJobsStore();
 const workspace = useWorkspaceStore();
 const branches = useBranchesStore();
+const notices = useNotifications();
+const notificationsOpen = ref(false);
+const notificationAnchor = ref({ x: 0, y: 0 });
+const unread = computed(() => notices.value.filter((notice) => !notice.read).length);
+const primaryPercent = computed(() => {
+  const value = jobs.running[0]?.percent;
+  return value == null || !Number.isFinite(value) ? null : Math.round(Math.min(100, Math.max(0, value)));
+});
+watch(unread, () => { if (notificationsOpen.value) markNotificationsRead(); });
+
+function toggleNotifications(event: MouseEvent) {
+  if (notificationsOpen.value) {
+    notificationsOpen.value = false;
+    return;
+  }
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  notificationAnchor.value = { x: rect.right - 360, y: rect.top };
+  jobs.closePopup();
+  markNotificationsRead();
+  notificationsOpen.value = true;
+}
+
 
 const branchText = computed(() => {
   if (!workspace.isRepo) return t("status.noRepo");
@@ -41,6 +67,7 @@ const jobsTitle = computed(() => {
 });
 
 function toggleJobsPopup(event: MouseEvent) {
+  notificationsOpen.value = false;
   if (jobs.popupOpen) {
     jobs.closePopup();
     return;
@@ -62,7 +89,7 @@ function toggleJobsPopup(event: MouseEvent) {
   >
     <button
       type="button"
-      class="flex min-w-0 max-w-[45%] items-center gap-1 rounded px-1 hover:bg-accent/60 hover:text-foreground"
+      class="flex min-w-0 max-w-[45%] items-center gap-1.5 rounded px-1 hover:bg-accent/60 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
       :aria-expanded="jobs.popupOpen"
       aria-haspopup="dialog"
       :aria-label="t('status.jobsTitle')"
@@ -80,7 +107,11 @@ function toggleJobsPopup(event: MouseEvent) {
         role="img"
       />
       <span class="truncate" role="status" aria-live="polite">{{ busyText }}</span>
-      <span v-if="jobs.count > 1" class="shrink-0">({{ jobs.count }})</span>
+      <span v-if="primaryPercent !== null" class="hidden h-1 w-12 shrink-0 overflow-hidden rounded-full bg-muted sm:block" aria-hidden="true">
+        <span class="block h-full rounded-full bg-primary" :style="{ width: `${primaryPercent}%` }" />
+      </span>
+      <span v-if="primaryPercent !== null" class="shrink-0 tabular-nums">{{ t('status.jobPercent', { percent: primaryPercent }) }}</span>
+      <span v-if="jobs.count > 1" class="shrink-0 rounded bg-accent px-1 tabular-nums">({{ jobs.count }})</span>
     </button>
     <div class="h-3 w-px bg-border" />
     <button
@@ -94,9 +125,34 @@ function toggleJobsPopup(event: MouseEvent) {
       <span v-if="branches.hasUnfetched" class="text-info">↓•</span>
     </button>
     <div class="flex-1" />
-    <div class="flex items-center gap-1">
-      <Bell class="h-3 w-3" />
-      <span>0</span>
-    </div>
+    <button type="button" class="flex shrink-0 items-center gap-1 rounded px-1 hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring"
+      aria-haspopup="dialog" :aria-expanded="notificationsOpen" :aria-label="t('notifications.title')"
+      :title="t('notifications.unread', { count: unread })" @click="toggleNotifications">
+      <Bell class="size-3.5" aria-hidden="true" />
+      <span v-if="unread" class="rounded bg-primary px-1 text-primary-foreground tabular-nums" data-notification-count>{{ unread }}</span>
+    </button>
   </footer>
+  <ContextMenuSurface role="dialog" :label="t('notifications.title')" :open="notificationsOpen"
+    :anchor-x="notificationAnchor.x" :anchor-y="notificationAnchor.y" :width="360"
+    :estimated-height="Math.min(notices.length, 6) * 64 + 72"
+    min-width-class="w-[360px] max-w-[calc(100vw-20px)]" @close="notificationsOpen = false">
+    <div class="flex items-center justify-between gap-2 border-b px-2.5 py-2">
+      <h2 class="text-xs font-semibold">{{ t('notifications.title') }}</h2>
+      <button type="button" class="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent disabled:opacity-50"
+        :disabled="!notices.length" @click="clearNotifications">{{ t('notifications.clear') }}</button>
+    </div>
+    <p v-if="!notices.length" class="px-2.5 py-4 text-xs text-muted-foreground">{{ t('notifications.empty') }}</p>
+    <ul v-else class="max-h-80 divide-y overflow-auto overscroll-contain">
+      <li v-for="notice in notices" :key="notice.id" class="flex items-start gap-2 px-2.5 py-2 text-xs">
+        <NoticeGlyph :tone="notice.tone" class="mt-0.5" />
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline gap-2">
+            <p class="min-w-0 flex-1 break-words font-medium">{{ notice.title }}</p>
+            <time class="shrink-0 text-[10px] text-muted-foreground" :datetime="new Date(notice.createdAt).toISOString()">{{ new Date(notice.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</time>
+          </div>
+          <p v-if="notice.description" class="mt-0.5 whitespace-pre-wrap break-words text-muted-foreground">{{ notice.description }}</p>
+        </div>
+      </li>
+    </ul>
+  </ContextMenuSurface>
 </template>

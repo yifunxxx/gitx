@@ -11,6 +11,12 @@ function keysOf(obj: Record<string, unknown>, prefix = ""): string[] {
 }
 
 describe("i18n key parity", () => {
+  it("defines notification text at the root in both locales", () => {
+    for (const messages of [en, zh]) {
+      expect(messages.notifications.title).toBeTruthy();
+      expect(messages.notifications.unread).toContain("{count}");
+    }
+  });
   it("zh-CN has the same keys as en", () => {
     expect(keysOf(zh).sort()).toEqual(keysOf(en).sort());
   });

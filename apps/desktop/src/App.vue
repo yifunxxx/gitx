@@ -175,6 +175,7 @@ onMounted(async () => {
     toast({
       title: i18n.global.t("git.detectFail"),
       description: msg,
+      tone: "error",
       persistent: true,
       action: {
         label: i18n.global.t("git.openSettings"),

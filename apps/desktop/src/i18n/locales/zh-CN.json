@@ -723,6 +723,12 @@
     "checkout": "正在检出",
     "rollbackCheckout": "正在恢复原分支"
   },
+  "notifications": {
+    "title": "通知",
+    "unread": "{count} 条未读通知",
+    "clear": "清空",
+    "empty": "本次会话暂无通知"
+  },
   "status": {
     "idle": "空闲",
     "busy": "{count} 个进程",

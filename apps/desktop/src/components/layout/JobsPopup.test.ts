@@ -145,6 +145,7 @@ it("disables cancel immediately, retains it after reopen and allows retry after 
   expect(mocks.toast).toHaveBeenCalledExactlyOnceWith({
     title: "status.cancelFailed",
     description: "IPC unavailable",
+    tone: "error",
   });
   expect(cancelButton().disabled).toBe(false);
   cancelButton().click();

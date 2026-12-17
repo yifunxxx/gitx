@@ -405,6 +405,7 @@ async function menuAction(action: FileAction) {
       .join("\n");
     try {
       await writeClipboardText(text);
+      if (target.current()) toast({ title: t("commitTw.copiedPath"), description: text, tone: "success" });
     } catch (error) {
       if (target.current())
         toast({ title: t("fileTree.actionFailed"), description: formatErrorMessage(error) });

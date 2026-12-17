@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { recordNotification } from "./useNotifications";
 
 export type ToastAction = {
   label: string;
@@ -6,11 +7,13 @@ export type ToastAction = {
   onClick: () => void | false;
 };
 
+export type ToastTone = "info" | "success" | "warning" | "error";
 export type ToastItem = {
   id: string;
   title: string;
   description?: string;
   persistent?: boolean;
+  tone?: ToastTone;
   action?: ToastAction;
 };
 
@@ -29,7 +32,7 @@ export function toast(input: Omit<ToastItem, "id">) {
         !t.action &&
         !t.persistent &&
         t.title === input.title &&
-        t.description === input.description,
+        t.description === input.description && (t.tone ?? "info") === (input.tone ?? "info"),
     );
     if (dup) {
       const prev = timers.get(dup.id);
@@ -45,6 +48,7 @@ export function toast(input: Omit<ToastItem, "id">) {
 
   const item: ToastItem = { id: crypto.randomUUID(), ...input };
   toasts.value = [...toasts.value, item];
+  recordNotification(item);
   // Leave time to read the result and reach the action with keyboard navigation.
   const ttl = item.persistent ? null : item.action ? 30000 : 2000;
   if (ttl != null) {

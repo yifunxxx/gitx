@@ -3,9 +3,11 @@ import { mount } from "@vue/test-utils";
 import { nextTick, ref } from "vue";
 import ToastHost from "./ToastHost.vue";
 import { dismissToast, toast, useToasts } from "@/composables/useToast";
+import { clearNotifications, useNotifications } from "@/composables/useNotifications";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
+  clearNotifications();
   for (const item of useToasts().value) dismissToast(item.id);
   vi.useRealTimers();
 });
@@ -51,4 +53,15 @@ it("leaves actions reachable for thirty seconds and clears dismissed timers", ()
   const second = toast({ title: "Another", action: { label: "Undo", onClick: vi.fn() } });
   dismissToast(second);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+
+it("deduplicates repeated banners and bounds the notification history separately", () => {
+  const id = toast({ title: "Same title" });
+  expect(toast({ title: "Same title" })).toBe(id);
+  expect(useNotifications().value).toHaveLength(1);
+  for (let index = 0; index < 52; index++) toast({ title: `Notice ${index}` });
+  expect(useNotifications().value).toHaveLength(50);
+  expect(useNotifications().value[0]?.title).toBe("Notice 51");
+  expect(useToasts().value).toHaveLength(5);
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { LoaderCircle } from "@lucide/vue";
+import { Activity, CircleAlert, LoaderCircle } from "@lucide/vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { useJobsStore, type JobUi } from "@/stores/jobsStore";
 import { toast } from "@/composables/useToast";
@@ -38,7 +38,7 @@ async function onCancel(id: string) {
   try {
     await jobs.cancel(id);
   } catch (error) {
-    toast({ title: t("status.cancelFailed"), description: formatErrorMessage(error) });
+    toast({ title: t("status.cancelFailed"), description: formatErrorMessage(error), tone: "error" });
   }
 }
 </script>
@@ -55,15 +55,17 @@ async function onCancel(id: string) {
     min-width-class="w-80 max-w-[calc(100vw-20px)]"
     @close="jobs.closePopup()"
   >
-    <div class="px-2 py-1 text-[11px] font-medium text-muted-foreground">
-      {{ t("status.jobsTitle") }}
+    <div class="flex items-center gap-2 border-b px-2.5 py-2 text-xs font-semibold">
+      <Activity class="size-4 text-muted-foreground" aria-hidden="true" />
+      <h2 class="flex-1">{{ t("status.jobsTitle") }}</h2>
+      <span v-if="jobs.running.length" class="rounded bg-accent px-1.5 text-[11px] tabular-nums">{{ jobs.running.length }}</span>
     </div>
-    <div v-if="jobs.refreshError" class="px-2 py-2 text-xs">
+    <div v-if="jobs.refreshError" class="m-1.5 rounded border border-destructive/30 bg-destructive/5 px-2 py-2 text-xs">
       <p
         role="alert"
         class="max-h-28 overflow-auto whitespace-pre-wrap break-words text-destructive"
       >
-        {{ t("status.jobsRefreshFailed") }} {{ jobs.refreshError }}
+        <CircleAlert class="mr-1 inline size-3.5" aria-hidden="true" />{{ t("status.jobsRefreshFailed") }} {{ jobs.refreshError }}
       </p>
       <button
         data-jobs-retry
@@ -93,7 +95,7 @@ async function onCancel(id: string) {
     <div
       v-for="job in jobs.running"
       :key="job.id"
-      class="flex items-start gap-2 rounded px-2 py-1.5"
+      class="mx-1 my-1 flex items-start gap-2 rounded border border-border/60 bg-muted/20 px-2 py-2"
     >
       <LoaderCircle
         class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none text-muted-foreground"

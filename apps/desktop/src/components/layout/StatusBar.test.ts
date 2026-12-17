@@ -3,6 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import StatusBar from "./StatusBar.vue";
 import { useJobsStore } from "@/stores/jobsStore";
+import { dismissToast, toast, useToasts } from "@/composables/useToast";
+import { clearNotifications, useNotifications } from "@/composables/useNotifications";
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), cancel: vi.fn() }));
@@ -23,6 +25,10 @@ vi.mock("@/stores/branchesStore", () => ({
 }));
 
 enableAutoUnmount(afterEach);
+afterEach(() => {
+  clearNotifications();
+  for (const item of useToasts().value) dismissToast(item.id);
+});
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.list.mockResolvedValue([]);
@@ -115,4 +121,24 @@ it("retains the running task title and indicates a failed queue refresh alongsid
   await flushPromises();
   expect(button.text()).toContain("status.jobsUnavailable");
   expect(button.text()).not.toContain("status.idle");
+});
+
+
+it("opens notification history, marks messages read, and retains expired toast content without actions", async () => {
+  const wrapper = mount(StatusBar, { attachTo: document.body });
+  const id = toast({ title: "Fetch failed", description: "Connection interrupted", tone: "error", action: { label: "Retry", onClick: vi.fn() } });
+  dismissToast(id);
+  await flushPromises();
+  expect(wrapper.get('[data-notification-count]').text()).toBe("1");
+  expect(useNotifications().value[0]).not.toHaveProperty("action");
+  await wrapper.get('[aria-label="notifications.title"]').trigger("click");
+  await flushPromises();
+  const panel = document.querySelector('[role="dialog"][aria-label="notifications.title"]');
+  expect(panel?.textContent).toContain("Fetch failed");
+  expect(panel?.textContent).toContain("Connection interrupted");
+  expect(wrapper.find('[data-notification-count]').exists()).toBe(false);
+  expect(useNotifications().value[0]?.read).toBe(true);
+  panel?.querySelector("button")?.click();
+  await flushPromises();
+  expect(panel?.textContent).toContain("notifications.empty");
 });

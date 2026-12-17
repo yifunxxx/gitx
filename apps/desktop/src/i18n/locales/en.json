@@ -723,6 +723,12 @@
     "checkout": "Checking out",
     "rollbackCheckout": "Restoring previous branches"
   },
+  "notifications": {
+    "title": "Notifications",
+    "unread": "{count} unread notifications",
+    "clear": "Clear all",
+    "empty": "No notifications in this session"
+  },
   "status": {
     "idle": "Idle",
     "busy": "{count} process(es)",
