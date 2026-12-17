@@ -285,7 +285,7 @@ it("keeps the focused connection available when the pointer leaves", async () =>
   expect(document.activeElement).toBe(trigger());
 });
 
-it("closes after the mouse focuses a connection and leaves the submenu", async () => {
+it("highlights a hovered connection without focusing its button and closes on leave", async () => {
   await fixture();
   vi.useFakeTimers();
   pointer(trigger(), "pointerenter");
@@ -296,7 +296,8 @@ it("closes after the mouse focuses a connection and leaves the submenu", async (
   // Model a separate pointer event after Vue has attached the new panel listeners.
   await vi.advanceTimersByTimeAsync(1);
   item.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
-  expect(document.activeElement).toBe(item);
+  expect(item.hasAttribute("data-pointer-active")).toBe(true);
+  expect(document.activeElement).toBe(child);
   pointer(child, "pointerleave");
   await vi.advanceTimersByTimeAsync(250);
   expect(menus()).toHaveLength(1);

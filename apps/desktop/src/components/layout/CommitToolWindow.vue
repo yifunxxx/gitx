@@ -800,7 +800,7 @@ async function runCtx(action: string) {
         >
           {{ t("commitTw.openTerminal") }}
         </button>
-        <div class="my-1 h-px bg-border" />
+        <div role="separator" />
       </template>
       <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
         <button
@@ -827,7 +827,7 @@ async function runCtx(action: string) {
         >
           {{ t("commitTw.openFile") }}
         </button>
-        <div class="my-1 h-px bg-border" />
+        <div role="separator" />
       </template>
       <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
         <button
@@ -848,7 +848,7 @@ async function runCtx(action: string) {
         >
           {{ t("commitTw.rollback") }}
         </button>
-        <div class="my-1 h-px bg-border" />
+        <div role="separator" />
         <button
           role="menuitem"
           v-if="changes.stagingMode && !ctxIsStaged && !ctxIsUnversioned"
@@ -913,7 +913,7 @@ async function runCtx(action: string) {
         </button>
       </template>
       <template v-if="ctxMenu && !ctxMenu.header && !ctxMenu.directory">
-        <div class="my-1 h-px bg-border" />
+        <div role="separator" />
         <button
           role="menuitem"
           v-if="!ctxIsUnversioned"
@@ -940,7 +940,7 @@ async function runCtx(action: string) {
         >
           {{ t("commitTw.createPatch") }}
         </button>
-        <div class="my-1 h-px bg-border" />
+        <div role="separator" />
         <button
           role="menuitem"
           type="button"
@@ -958,7 +958,7 @@ async function runCtx(action: string) {
         >
           {{ t("commitTw.untrack") }}
         </button>
-        <div class="my-1 h-px bg-border" />
+        <div role="separator" />
       </template>
       <template v-if="ctxMenu && !ctxMenu.header">
         <button
@@ -978,7 +978,7 @@ async function runCtx(action: string) {
           {{ t("commitTw.copyRelativePath") }}
         </button>
       </template>
-      <div class="my-1 h-px bg-border" />
+      <div role="separator" />
       <button
         role="menuitem"
         type="button"

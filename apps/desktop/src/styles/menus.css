@@ -1,0 +1,151 @@
+/* Shared by workbench context menus and portalled Reka menus. Reading panels
+   (notably the task queue) intentionally keep their own dialog layout. */
+:root {
+  --menu-paper: #fff;
+  --menu-edge: #d1d3d9;
+  --menu-ink: #000;
+  --menu-secondary: #6c707e;
+  --menu-disabled: #9fa2a8;
+  --menu-active: #d0dffe;
+  --menu-shadow: rgb(0 0 0 / 12%);
+}
+:root.dark {
+  --menu-paper: #26282c;
+  --menu-edge: #33353b;
+  --menu-ink: #dfe1e5;
+  --menu-secondary: #8c8f95;
+  --menu-disabled: #5f6269;
+  --menu-active: #2a4371;
+  --menu-shadow: rgb(0 0 0 / 45%);
+}
+:root[data-custom-accent] {
+  --menu-active: color-mix(
+    in srgb,
+    rgb(var(--workbench-accent)) 24%,
+    var(--menu-paper)
+  );
+}
+:root :is(.context-menu-panel, .dbx-floating-surface)[role="menu"] {
+  padding: 6px;
+  min-width: min(180px, 100vw - 20px);
+  max-width: min(420px, 100vw - 20px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--menu-edge);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px var(--menu-shadow);
+  color: var(--menu-ink);
+  outline: none;
+  font-size: 13px;
+  user-select: none;
+  animation: none;
+}
+:root:not([data-theme="liquid-glass"])
+  :is(.context-menu-panel, .dbx-floating-surface)[role="menu"] {
+  background: var(--menu-paper);
+}
+.context-menu-panel[role="menu"]:not([data-positioned]) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root .context-menu-panel[role="menu"][data-positioned],
+  :root .dbx-floating-surface[role="menu"][data-state="open"] {
+    animation: menu-in 80ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+:root [role="menu"] :is([role="separator"], hr) {
+  height: 1px;
+  margin: 4px 8px;
+  border: 0;
+  background: var(--menu-edge);
+}
+:root [role="menu"] [role^="menuitem"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  cursor: default;
+  transition: none;
+}
+:root [role="menu"] [role^="menuitem"].tool-option {
+  padding-left: 28px;
+}
+:root [role="menu"] [role^="menuitem"] > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+:root [role="menu"] [aria-haspopup="menu"] > :last-child {
+  flex: none;
+  width: 14px;
+  margin-left: auto;
+  color: var(--menu-secondary);
+}
+:root [role="menu"] [role^="menuitem"]:has(> .block + .block) {
+  display: block;
+  padding-block: 3px;
+}
+:root [role="menu"] [role^="menuitem"]:has(> span > .block + .block) {
+  padding-block: 4px;
+}
+:root [role="menu"] kbd {
+  max-width: 50%;
+  margin-left: auto;
+  padding: 0 0 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: none;
+  color: var(--menu-secondary);
+  font:
+    13px "Segoe UI Symbol",
+    system-ui,
+    sans-serif;
+}
+:root
+  [role="menu"]
+  [role^="menuitem"]:is(
+    [data-pointer-active],
+    [data-highlighted],
+    [data-state="open"]
+  ),
+:root
+  .context-menu-panel[role="menu"]:not(:has([data-pointer-active]))
+  [role^="menuitem"]:is(:focus, [aria-expanded="true"]) {
+  background: var(--menu-active);
+}
+:root
+  [role="menu"]
+  [role^="menuitem"]:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+  opacity: 1;
+  color: var(--menu-disabled);
+  background: transparent;
+}
+@media (forced-colors: active) {
+  :root
+    [role="menu"]
+    [role^="menuitem"]:is(:focus, [data-pointer-active], [data-highlighted]) {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}

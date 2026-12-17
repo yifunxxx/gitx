@@ -184,22 +184,3 @@ async function pick(id: string) {
     </MenuPortal>
   </MenuRoot>
 </template>
-
-<style>
-/* Teleported Reka content has a positioning wrapper; scope by menu class. */
-.vcs-menu [role="menuitem"] {
-  outline: none;
-}
-.vcs-menu [role="menuitem"][data-highlighted],
-.vcs-menu [role="menuitem"]:focus-visible,
-.vcs-menu [aria-haspopup="menu"][data-state="open"] {
-  background: var(--color-accent);
-}
-.vcs-menu [role="menuitem"]:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--color-ring);
-}
-.vcs-menu [role="menuitem"][data-disabled] {
-  opacity: 0.5;
-  cursor: default;
-}
-</style>

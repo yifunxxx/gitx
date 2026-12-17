@@ -3,6 +3,7 @@
 @import "./tokens.css";
 @import "./vcs-tokens.css";
 @import "./liquid-glass.css";
+@import "./menus.css";
 
 @theme inline {
   --color-background: rgb(var(--background));

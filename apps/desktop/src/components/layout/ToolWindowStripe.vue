@@ -111,6 +111,41 @@ function toggle(id: ToolWindowId) {
 }
 const menu = ref<{ id: ToolWindowId | null; x: number; y: number } | null>(null);
 const moveAnchor = ref<HTMLElement | null>(null);
+const moveSurface = ref<InstanceType<typeof ContextMenuSurface> | null>(null);
+const moveKeyboard = ref(false);
+let moveTimer: ReturnType<typeof setTimeout> | undefined;
+function cancelMoveTimer() {
+  clearTimeout(moveTimer);
+  moveTimer = undefined;
+}
+function closeMove() {
+  cancelMoveTimer();
+  moveAnchor.value = null;
+}
+function showMove(event: Event, keyboard = true) {
+  if (!keyboard && (event as PointerEvent).pointerType === "touch") return;
+  cancelMoveTimer();
+  const target = event.currentTarget as HTMLElement;
+  if (keyboard) {
+    moveKeyboard.value = true;
+    moveAnchor.value = target;
+    moveSurface.value?.focusFirst();
+  } else if (!moveAnchor.value) {
+    moveTimer = setTimeout(() => {
+      moveKeyboard.value = false;
+      moveAnchor.value = target;
+    }, 120);
+  }
+}
+function leaveMove(event: PointerEvent) {
+  if (event.pointerType === "touch") return;
+  cancelMoveTimer();
+  if (!moveAnchor.value || (moveKeyboard.value && moveSurface.value?.el?.contains(document.activeElement))) return;
+  const rect = moveSurface.value?.el?.getBoundingClientRect();
+  const toward = rect && (event.movementX > 0 ? event.clientX <= rect.left : event.movementX < 0 && event.clientX >= rect.right);
+  moveTimer = setTimeout(closeMove, toward ? 300 : 200);
+}
+onBeforeUnmount(cancelMoveTimer);
 function openMenu(event: MouseEvent, id: ToolWindowId | null) {
   markContextHandled(event);
   const button = event.currentTarget as HTMLElement;
@@ -119,7 +154,7 @@ function openMenu(event: MouseEvent, id: ToolWindowId | null) {
   menu.value = { id, x: event.clientX || rect.right, y: event.clientY || rect.top };
 }
 function close() {
-  moveAnchor.value = null;
+  closeMove();
   menu.value = null;
 }
 function move(slot: DockSlot) {
@@ -196,19 +231,19 @@ function move(slot: DockSlot) {
           layout.hideTool(menu.id);
           close();
         "
-        @pointerenter="moveAnchor = null"
+        @focus="closeMove"
       >
         {{ t("dock.hide") }}
       </button>
-      <div class="my-1 border-t" />
+      <div role="separator" />
       <button
         class="tool-option"
         role="menuitem"
         aria-haspopup="menu"
         :aria-expanded="!!moveAnchor"
-        @pointerenter="moveAnchor = $event.currentTarget as HTMLElement"
-        @keydown.right.prevent="moveAnchor = $event.currentTarget as HTMLElement"
-        @click="moveAnchor = $event.currentTarget as HTMLElement"
+        @pointerenter="showMove($event, false)"
+        @pointerleave="leaveMove"
+        @click="showMove($event)"
       >
         {{ t("dock.move") }}<ChevronRight class="ml-auto" :size="14" />
       </button>
@@ -219,7 +254,11 @@ function move(slot: DockSlot) {
         :width="208"
         :label="t('dock.move')"
         :submenu-anchor="moveAnchor"
-        @close="moveAnchor = null"
+        ref="moveSurface"
+        :focus-on-open="moveKeyboard"
+        @pointerenter="cancelMoveTimer"
+        @pointerleave="leaveMove"
+        @close="closeMove"
       >
         <button
           v-for="slot in dockSlots"
@@ -235,7 +274,7 @@ function move(slot: DockSlot) {
             t(`dock.${slot}`)
           }}
         </button>
-        <div class="my-1 border-t" />
+        <div role="separator" />
         <button
           role="menuitem"
           class="tool-option"
@@ -273,12 +312,12 @@ function move(slot: DockSlot) {
         {{ t("dock.reset") }}
       </button>
     </template>
-    <div class="my-1 border-t" />
+    <div role="separator" />
     <button
       role="menuitemcheckbox"
       :aria-checked="layout.showToolNames"
       class="tool-option"
-      @pointerenter="moveAnchor = null"
+      @focus="closeMove"
       @click="
         layout.showToolNames = !layout.showToolNames;
         close();
@@ -335,18 +374,5 @@ function move(slot: DockSlot) {
   padding: 0 3px;
   font-size: 9px;
   font-weight: 600;
-}
-.tool-option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 4px 8px 4px 26px;
-  border-radius: 4px;
-  font-size: 13px;
-  text-align: left;
-}
-.tool-option:is(:hover, :focus-visible):enabled {
-  background: rgb(var(--selection));
 }
 </style>

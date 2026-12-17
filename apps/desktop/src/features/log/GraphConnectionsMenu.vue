@@ -45,7 +45,7 @@ async function show(keyboard = true) {
 function hover(event: PointerEvent) {
   if (event.pointerType === "touch") return;
   clearTimers();
-  if (!open.value) openTimer = setTimeout(() => void show(false), 150);
+  if (!open.value) openTimer = setTimeout(() => void show(false), 120);
 }
 function leave(event: PointerEvent) {
   if (event.pointerType === "touch") return;

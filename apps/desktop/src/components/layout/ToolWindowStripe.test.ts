@@ -248,3 +248,28 @@ it("keeps Console and Worktrees on the same movable Git stripe and restores the 
   left.unmount();
   right.unmount();
 });
+
+it("delays dock hover, permits crossing the gutter and cancels on dismissal", async () => {
+  vi.useFakeTimers();
+  const wrapper = mount(ToolWindowStripe, { attachTo: document.body, global: { plugins: [i18n] } });
+  await wrapper.get('[data-tool="commit"]').trigger("contextmenu");
+  const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!;
+  trigger.dispatchEvent(new Event("pointerenter"));
+  await vi.advanceTimersByTimeAsync(119);
+  expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  const submenu = document.querySelectorAll('[role="menu"]')[1]!;
+  expect(submenu).toBeTruthy();
+  trigger.dispatchEvent(new Event("pointerleave"));
+  await vi.advanceTimersByTimeAsync(100);
+  submenu.dispatchEvent(new Event("pointerenter"));
+  await vi.advanceTimersByTimeAsync(300);
+  expect(submenu.isConnected).toBe(true);
+  submenu.dispatchEvent(new Event("pointerleave"));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(submenu.isConnected).toBe(false);
+  trigger.dispatchEvent(new Event("pointerenter"));
+  window.dispatchEvent(new Event("blur"));
+  await vi.advanceTimersByTimeAsync(300);
+  expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+});

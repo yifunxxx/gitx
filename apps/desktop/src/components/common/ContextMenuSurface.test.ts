@@ -286,3 +286,35 @@ it.each([false, true])(
     expect(document.activeElement).toBe(logical ? logicalOpener : opener);
   },
 );
+
+it("highlights on pointer movement without moving focus and continues from that row", async () => {
+  const { panel } = await fixture();
+  expect(panel().hasAttribute("data-positioned")).toBe(true);
+  const last = panel().querySelector<HTMLElement>("#last")!;
+  last.dispatchEvent(new Event("pointermove", { bubbles: true }));
+  expect(last.hasAttribute("data-pointer-active")).toBe(true);
+  expect(document.activeElement?.id).toBe("first");
+  const activate = vi.fn();
+  last.addEventListener("click", activate);
+  key("Enter");
+  expect(activate).toHaveBeenCalledOnce();
+  last.focus();
+  key("ArrowUp");
+  expect(last.hasAttribute("data-pointer-active")).toBe(false);
+  expect(document.activeElement?.id).toBe("first");
+});
+
+it("ignores disabled rows, consumes internal context clicks and closes on window deactivation", async () => {
+  const { menu, panel } = await fixture();
+  panel().querySelector(":disabled")!.dispatchEvent(new Event("pointermove", { bubbles: true }));
+  expect(panel().querySelector("[data-pointer-active]")).toBeNull();
+  const event = new MouseEvent("contextmenu", { cancelable: true, bubbles: true });
+  panel().dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(menu.emitted("close")).toBeUndefined();
+  window.dispatchEvent(new Event("blur"));
+  expect(menu.emitted("close")).toHaveLength(1);
+  await menu.setProps({ open: false });
+  window.dispatchEvent(new Event("blur"));
+  expect(menu.emitted("close")).toHaveLength(1);
+});

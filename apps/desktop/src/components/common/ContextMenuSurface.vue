@@ -68,6 +68,17 @@ let lastFocused: HTMLElement | null = null;
 let observer: MutationObserver | undefined;
 let generation = 0;
 let disposed = false;
+const positioned = ref(false);
+let hovered: HTMLElement | null = null;
+function highlight(item: HTMLElement | null) {
+  if (hovered === item) return;
+  hovered?.removeAttribute("data-pointer-active");
+  hovered = item;
+  hovered?.setAttribute("data-pointer-active", "");
+}
+function deactivate() {
+  if (props.open) emit("close");
+}
 const itemSelector = 'button, [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
 const controlSelector =
   'button, input:not([type="hidden"]), textarea, select, a[href], [tabindex]:not([tabindex="-1"])';
@@ -94,6 +105,7 @@ function enabledItems() {
   );
 }
 function focusItem(item: HTMLElement | undefined) {
+  highlight(null);
   const target = item ?? panel.value;
   target?.focus({ preventScroll: true });
   item?.scrollIntoView?.({ block: "nearest" });
@@ -102,6 +114,7 @@ function syncItems() {
   if (props.role === "menu") for (const item of items()) item.tabIndex = -1;
   const active = document.activeElement;
   const available = enabledItems();
+  if (hovered && !available.includes(hovered)) highlight(null);
   if (
     (active instanceof HTMLElement && items().includes(active) && !available.includes(active)) ||
     (active === document.body && lastFocused && !lastFocused.isConnected)
@@ -125,6 +138,9 @@ function restoreFocus() {
 }
 function endSession() {
   ++generation;
+  positioned.value = false;
+  highlight(null);
+  window.removeEventListener("blur", deactivate);
   window.removeEventListener("resize", onViewportResize);
   window.removeEventListener("scroll", onAnchorScroll, true);
   observer?.disconnect();
@@ -144,6 +160,7 @@ watch(
     }
     const request = ++generation;
     window.addEventListener("resize", onViewportResize);
+    if (props.role === "menu" && !props.submenuAnchor) window.addEventListener("blur", deactivate);
     if (props.submenuAnchor) window.addEventListener("scroll", onAnchorScroll, true);
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     resolveReturnFocus = props.resolveReturnFocus;
@@ -238,7 +255,12 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
   const available = enabledItems();
-  const index = available.indexOf(document.activeElement as HTMLElement);
+  const index = available.indexOf(hovered ?? (document.activeElement as HTMLElement));
+  if (event.key === "ArrowRight" && available[index]?.getAttribute("aria-haspopup") === "menu") {
+    event.preventDefault();
+    if (!event.repeat) available[index]!.click();
+    return;
+  }
   const next =
     event.key === "Home"
       ? 0
@@ -288,8 +310,14 @@ function onPointerMove(event: PointerEvent) {
   if (props.role === "dialog") return;
   if (event.pointerType === "touch") return;
   const item = ownTarget(event)?.closest<HTMLElement>(itemSelector);
-  if (item && item !== document.activeElement && enabledItems().includes(item))
-    item.focus({ preventScroll: true });
+  // Do not move DOM focus on every pointer event: WebView2 may lose the
+  // hover paint. Keyboard navigation continues from this visual selection.
+  if (!item || item.matches(':disabled, [aria-disabled="true"]')) return;
+  // Transfer keyboard ownership once when crossing levels, never per row.
+  if (panel.value && !panel.value.contains(document.activeElement) &&
+    (props.submenuAnchor || [...children].some((child) => child.contains(document.activeElement))))
+    panel.value.focus({ preventScroll: true });
+  highlight(item);
 }
 onBeforeUnmount(() => {
   disposed = true;
@@ -322,6 +350,7 @@ async function syncPlacement() {
       height || props.estimatedHeight,
     );
   } else place.value = refineMenuPlacement(el, props.anchorX, props.anchorY);
+  positioned.value = true;
 }
 
 function onAnchorScroll(event: Event) {
@@ -353,6 +382,7 @@ defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
       v-if="open"
       class="fixed inset-0"
       :class="submenuAnchor ? 'pointer-events-none z-[10000]' : 'z-[9998]'"
+      @pointerdown.self="role === 'menu' && emit('close')"
       @click="emit('close')"
       @contextmenu.prevent="emit('close')"
     >
@@ -361,6 +391,7 @@ defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
         ref="panel"
         :id="panelId"
         :role="role"
+        :data-positioned="positioned || undefined"
         :tabindex="role === 'dialog' ? 0 : -1"
         :aria-modal="role === 'dialog' ? true : undefined"
         :aria-label="label"
@@ -381,6 +412,7 @@ defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
           width: submenuAnchor ? `${width}px` : undefined,
           maxWidth: submenuAnchor ? 'calc(100vw - 20px)' : undefined,
         }"
+        @contextmenu.stop.prevent
         @click.stop
         @click.capture="onActivate"
         @keydown="onKeydown"
@@ -396,15 +428,3 @@ defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
     </div>
   </Teleport>
 </template>
-
-<style scoped>
-.context-menu-panel :deep([role="menuitem"]:focus) {
-  background: var(--color-accent);
-  outline: 1px solid var(--color-ring);
-  outline-offset: -1px;
-}
-.context-menu-panel :deep(button:disabled) {
-  cursor: default;
-  opacity: 0.5;
-}
-</style>
