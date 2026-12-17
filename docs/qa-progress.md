@@ -9,9 +9,9 @@
 - 自动验证：Commit、差异预览、快捷键、Stash/Shelf 和提交生命周期定向 163 项通过；类型/Vite/Windows Debug（独立 QA 标识，无安装包）和文档检查通过；中英文操作说明及 Windows 实机截图已更新。全量运行的 9 个失败均来自 `BranchHierarchy.test.ts`；从未修改的 `088ed67` 归档复跑，复现同样 9 个失败，另登记 QA453。
 - 原生验证：1282×802 窗口实点眼睛菜单及目录分组、Commit / Stashes & Shelves 切换保留草稿与勾选、嵌入差异且不裁切按钮、`Ctrl+Alt+Enter` 仅提交选中的 `src/theme.css` 并打开推送确认，推送到隔离的本机裸仓库；`HEAD` 和 `refs/heads/main` 均为 `b79e2b70f23c4b0632e306c9abaebcd9424b9728`，其他暂存/未跟踪内容保留，历史恢复成功。安装版未替换。
 - 限制：早期 Amend 的候选筛选和“先选目标、提交后安全重写”仍未按 OpenIDEA 复刻；项目／模块分组、未跟踪分组合并和 IDE 插件检查未移植；最低窗口尺寸、其他主题及全部右键动作未逐个原生走查。不称为整个 Commit 区完全复刻。需要继续补齐 Git 相关差异。
-- 基线：`origin/master=088ed67`，提交前再次确认交付分支尚不存在。该功能按用户授权独立提交并尝试推送。
+- 基线：`origin/master=088ed67`，提交前再次确认交付分支尚不存在。功能提交 `0ba4c290717b01127023ee04a655f8b3b03b3f44` 已独立推送到 `origin/codex/openidea-commit`，远端 SHA 已核对。
 
-2026-12-18 QA453（已复现的测试回归 / 基线）：源码 `088ed67` 上 `BranchHierarchy.test.ts` 9 个失败。部分用例仍期待顶部选择器单击/双击直接 checkout，与用户要求的二级菜单行为矛盾；Log 大树用例也需核对当前分类头所占行与遥远 refs 的滚动用例。下一步在 QA452 后同步远端、核对原生分支树及测试，再单独交付。
+2026-12-18 QA453（已复现的测试回归 / 基线）：源码 `088ed67` 上 `BranchHierarchy.test.ts` 9 个失败。部分用例仍期待顶部选择器单击/双击直接 checkout，与用户要求的二级菜单行为矛盾；Log 大树用例也需核对当前分类头所占行与遥远 refs 的滚动用例。修正测试：顶部弹层验证先出现指定分支的二级菜单、显式点击 Checkout 后才检出；Log 保留单击筛选／双击检出；6,000 refs 用例使用当前分类模型行数与标签排序复核滚动尾部。分支代码未重做。定向 30 项、完整前端 315 文件 / 4789 项（4 跳过）和类型检查通过。原生测试仓库核对 HEAD／本地／远程 › origin › feature／标签；点击收藏 `feature/keyboard` 后在组内前移且没有切换分支，折叠本地不影响其他类别，单击远程分支只筛选日志，顶部单击分支行只打开二级菜单。基线 `088ed67` + `0ba4c29`；本项独立提交，安装版未替换。
 
 2026-12-17 QA448–QA451 已发布 v0.2.1：合入 `cursor/openidea-log-filters-57bd`（mirror `codex/openidea-log-filters` tip `152f23c`；含 `796a291` QA448、`2b6c803` QA449、`fd46c3e` QA450、`181eaf9` QA451），删除远端交付头前 tip 未变。版本升至 **0.2.1**；tag run `50085081310` Release Windows 成功；资源 `gitx_0.2.1_x64-setup.exe` / `gitx_0.2.1_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.1 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 

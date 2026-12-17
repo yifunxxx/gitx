@@ -26,7 +26,7 @@ For a commit containing only part of one file, use [partial staging](./diff) and
 ## Create a normal commit
 
 1. Open Commit with `Alt+0` or `Ctrl+K`.
-2. Expand directories to inspect changes. Folder checkboxes include or exclude their files; the composer shows how many files are included. Use the tree toolbar to switch between a tree and flat paths, and drag the divider above the message to resize the composer. `M` means modified, `A` added, `D` deleted, and `?` untracked; renames include source information.
+2. Expand directories to inspect changes. Folder checkboxes include or exclude their files; the composer shows how many files are included. Use **View Options** (the eye icon) to switch between a directory tree and flat paths, and drag the divider above the message to resize the composer. `M` means modified, `A` added, `D` deleted, and `?` untracked; renames include source information.
 3. Double-click each file to open the full diff. Enable **Preview Diff** in the toolbar for an embedded diff of the selected file, or use **Select Opened File** to find the active editor’s changed file in the tree. Include new files in version control or check them in the commit scope.
 4. In Changelist mode, check the intended files. In Staging mode, use **Stage** in the context menu and review the Staged section. **Unstage** leaves disk edits intact.
 5. Enter a message: summarize the purpose on the first line, then add a blank line and details if needed. Check **Run Git hooks**, then Commit.
