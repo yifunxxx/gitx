@@ -1,20 +1,14 @@
 <script setup lang="ts">
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import {
-  Check,
   ChevronDown,
-  CloudDownload,
   FolderOpen,
   LoaderCircle,
   GitBranch,
-  History,
-  Menu,
   Moon,
-  RotateCcw,
   Search,
   Settings,
   Sun,
-  Upload,
 } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
@@ -27,9 +21,7 @@ import type { ActionContext } from "@/actions";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { useSyncStore } from "@/stores/syncStore";
 import { useWorkspaceOpen } from "@/composables/useWorkspaceOpen";
-import { useUpdateStore } from "@/stores/updateStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import RecentProjectsMenuItems from "./RecentProjectsMenuItems.vue";
 import ProjectBadge from "./ProjectBadge.vue";
@@ -40,9 +32,6 @@ const layout = useLayoutStore();
 const workspace = useWorkspaceStore();
 const branches = useBranchesStore();
 const settings = useSettingsStore();
-const sync = useSyncStore();
-const updateProjectLabel = computed(() => t(sync.updating ? "syncUi.updatingProject" : "toolbar.updateProject"));
-const updates = useUpdateStore();
 const { pending: opening, pendingPath } = useWorkspaceOpen();
 const projectMenuOpen = ref(false);
 const projectAnchor = ref({ x: 48, y: 40 });
@@ -108,20 +97,6 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
     class="glass-chrome flex h-10 shrink-0 items-center gap-1 border-b bg-dbx-chrome px-2"
     data-tauri-drag-region
   >
-    <Tip :text="t('toolbar.menu')">
-      <Button
-        variant="ghost"
-        size="icon"
-        class="glass-icon shrink-0"
-        :aria-label="t('toolbar.menu')"
-        aria-haspopup="menu"
-        :aria-expanded="layout.vcsPopupOpen"
-        @click="layout.vcsPopupOpen = true"
-      >
-        <Menu class="h-4 w-4" />
-      </Button>
-    </Tip>
-
     <Tip :text="workspace.folderPath || t('toolbar.recentProjects')">
       <Button
         variant="ghost"
@@ -173,68 +148,6 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
     <div data-gitx-glass="toolbar" class="glass-toolbar flex items-center gap-0.5">
       <GlassMaterial kind="toolbar" />
-      <Tip v-if="updates.updateAvailable" :text="updates.toolbarTooltip" side="bottom">
-        <button
-          type="button"
-          class="inline-flex h-7 items-center gap-1.5 rounded-full bg-foreground px-2.5 text-xs font-medium text-background transition-opacity hover:opacity-90"
-          data-testid="toolbar-update-button"
-          :aria-label="updates.toolbarTooltip"
-          @click="updates.openUpdateCenter()"
-        >
-          <CloudDownload class="h-3.5 w-3.5" />
-          <span>{{ t("updates.toolbarLabel") }}</span>
-        </button>
-      </Tip>
-      <Tip :text="updateProjectLabel">
-        <Button class="glass-icon"
-          variant="ghost"
-          size="sm"
-          :disabled="!workspace.isRepo || sync.updating"
-          :aria-label="updateProjectLabel"
-          :aria-busy="sync.updating"
-          @click="run('Vcs.UpdateProject')"
-        >
-          <RotateCcw
-            class="h-3.5 w-3.5"
-            :class="{ 'motion-safe:animate-[spin_1s_linear_infinite_reverse]': sync.updating }"
-          />
-          <span v-if="sync.updating" class="hidden text-xs motion-reduce:inline">{{ updateProjectLabel }}</span>
-        </Button>
-      </Tip>
-      <Tip :text="t('toolbar.commit')">
-        <Button class="glass-icon"
-          variant="ghost"
-          size="sm"
-          :aria-label="t('toolbar.commit')"
-          @click="run('CheckinProject')"
-        >
-          <Check class="h-3.5 w-3.5" />
-        </Button>
-      </Tip>
-      <Tip :text="t('toolbar.push')">
-        <Button class="glass-icon"
-          variant="ghost"
-          size="sm"
-          :disabled="!workspace.isRepo"
-          :aria-label="t('toolbar.push')"
-          @click="run('Git.Push')"
-        >
-          <Upload class="h-3.5 w-3.5" />
-        </Button>
-      </Tip>
-      <Tip :text="t('toolbar.showLog')">
-        <Button class="glass-icon"
-          variant="ghost"
-          size="sm"
-          :aria-label="t('toolbar.showLog')"
-          @click="
-            layout.bottomOpen = true;
-            layout.activeBottomTab = 'log';
-          "
-        >
-          <History class="h-3.5 w-3.5" />
-        </Button>
-      </Tip>
       <Tip :text="isDark ? t('toolbar.themeLight') : t('toolbar.themeDark')">
         <Button class="glass-icon"
           variant="ghost"
