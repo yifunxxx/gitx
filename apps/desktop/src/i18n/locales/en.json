@@ -241,6 +241,14 @@
     "settings": "Settings…"
   },
   "log": {
+    "filters": "Log filters",
+    "branchFilter": "Branch",
+    "userFilter": "User",
+    "dateFilter": "Date",
+    "pathFilter": "Paths",
+    "matchCase": "Match case",
+    "refreshHistory": "Refresh history",
+    "highlightCurrentBranch": "Highlight current branch",
     "hiddenParents": "Parents outside the current results: {parents}",
     "mergeParents": "Merge commit ({count} parents)",
     "copyRevision": "Copy Revision Number",
@@ -252,7 +260,7 @@
     "failed": "Log failed",
     "noRepoTitle": "No repository",
     "noRepoHint": "Open or create a Git repository to see history.",
-    "searchPlaceholder": "Search commit messages",
+    "searchPlaceholder": "Text or hash",
     "userPlaceholder": "User",
     "branchPlaceholder": "Branch / a..b",
     "pathsPlaceholder": "Paths",

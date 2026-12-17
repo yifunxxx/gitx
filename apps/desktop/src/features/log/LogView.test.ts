@@ -233,10 +233,14 @@ it("shows a pending index rebuild and enables retry after failure", async () => 
   wrapper.unmount();
 });
 
+function logFields(wrapper: ReturnType<typeof mountView>) {
+  return ["search", "user", "branch", "paths"].map(name => wrapper.get<HTMLInputElement>(`input[placeholder="log.${name}Placeholder"]`));
+}
+
 it("clears applied filters and stale drafts in the query sent by the Clear button", async () => {
   const wrapper = mountView();
   await flushPromises();
-  const fields = wrapper.findAll("input");
+  const fields = logFields(wrapper);
   await fields[0]!.setValue("old message");
   await fields[1]!.setValue("old author");
   await fields[2]!.setValue("old branch");
@@ -270,7 +274,7 @@ it("keeps other filter drafts when removing a chip and only sends them on Apply"
   log.setAuthorFilter("applied author");
   const wrapper = mountDetailsView();
   await flushPromises();
-  const fields = wrapper.findAll<HTMLInputElement>("input");
+  const fields = logFields(wrapper);
   await fields[0]!.setValue("new message");
   await fields[2]!.setValue("feature");
   await fields[3]!.setValue("path with spaces");
@@ -305,7 +309,7 @@ it("keeps other filter drafts when removing a chip and only sends them on Apply"
 it("discards unapplied drafts on Clear and on workspace change", async () => {
   const wrapper = mountView();
   await flushPromises();
-  const fields = wrapper.findAll<HTMLInputElement>("input").slice(0, 4);
+  const fields = logFields(wrapper);
   for (const field of fields) await field.setValue("unapplied");
   await wrapper
     .findAll("button")
@@ -327,7 +331,7 @@ it("retains individual filter arguments when editing another field", async () =>
   log.filters = { ...log.filters, authors, revisions, paths };
   const wrapper = mountView();
   await flushPromises();
-  const fields = wrapper.findAll<HTMLInputElement>("input");
+  const fields = logFields(wrapper);
   await fields[0]!.setValue("fix");
   await fields[0]!.trigger("keydown.enter");
   await flushPromises();

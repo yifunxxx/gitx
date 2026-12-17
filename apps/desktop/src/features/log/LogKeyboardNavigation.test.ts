@@ -342,6 +342,7 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     "keeps Go to focus and guards repeat lookups during a slow %s",
     async (outcome) => {
       await create(mode);
+      await wrapper.get("[data-log-locate]").trigger("click");
       const input = wrapper.get<HTMLInputElement>('input[placeholder="log.goToPlaceholder"]');
       const request = vi.spyOn(log(), "goToHashOrRef");
       let finish!: () => void;

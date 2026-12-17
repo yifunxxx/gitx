@@ -241,6 +241,14 @@
     "settings": "设置…"
   },
   "log": {
+    "filters": "日志筛选",
+    "branchFilter": "分支",
+    "userFilter": "用户",
+    "dateFilter": "日期",
+    "pathFilter": "路径",
+    "matchCase": "区分大小写",
+    "refreshHistory": "刷新历史",
+    "highlightCurrentBranch": "高亮当前分支",
     "hiddenParents": "父提交未显示在当前结果中：{parents}",
     "mergeParents": "合并提交（{count} 个父提交）",
     "copyRevision": "复制修订号",
@@ -252,7 +260,7 @@
     "failed": "加载 Log 失败",
     "noRepoTitle": "未打开仓库",
     "noRepoHint": "打开或创建 Git 仓库以查看历史。",
-    "searchPlaceholder": "搜索提交消息",
+    "searchPlaceholder": "文本或哈希",
     "userPlaceholder": "作者",
     "branchPlaceholder": "分支 / a..b",
     "pathsPlaceholder": "路径",

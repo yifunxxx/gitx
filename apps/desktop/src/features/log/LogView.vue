@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { ChevronDown, ChevronUp, Eye, Filter, LoaderCircle, Search } from "@lucide/vue";
+import { CaseSensitive, Check, ChevronDown, ChevronUp, Database, Eye, LoaderCircle, RefreshCw, Regex, Search, X } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -12,7 +12,6 @@ import ErrorState from "@/components/common/ErrorState.vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
 import { Button } from "@/components/ui/button";
-import { Tip } from "@/components/ui/tooltip";
 import { statusClass } from "@/features/commit/statusColor";
 import type { ChangesListMode, FileChangeKind, LogCommit, LogListMode } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
@@ -45,6 +44,8 @@ import {
 import { buildLogTreeRows, logTreeRowKey, type LogTreeRow } from "./buildLogTreeRows";
 import { timedSync } from "@/lib/longTaskLog";
 import { cancellableWait } from "@/lib/cancellableWait";
+
+import { currentBranchCommits } from "./currentBranchCommits";
 
 const { t } = useI18n();
 const log = useLogStore();
@@ -146,6 +147,46 @@ const [pathDraft, applyPath] = filterDraft(
 const datePreset = computed(() =>
   log.filters.since === "24.hours" ? "24h" : log.filters.since === "7.days" ? "7d" : "all",
 );
+const showCurrentBranch = ref(true);
+const currentBranch = computed(() => {
+  const revisions = log.filters.revisions;
+  const head = workspace.branch;
+  const onlyCurrent = revisions?.length === 1 && (revisions[0] === "HEAD" ||
+    (!head?.detached && !!head?.head && [head.head, `refs/heads/${head.head}`].includes(revisions[0]!)));
+  return showCurrentBranch.value && !onlyCurrent ? currentBranchCommits(log.commits) : new Set<string>();
+});
+const toolbarFilter = ref<"branch" | "user" | "paths" | "locate" | null>(null);
+const filterPanel = ref<HTMLElement | null>(null);
+const filterButton = ref<HTMLElement | null>(null);
+const filterFields = computed(() => [
+  { id: "branch" as const, label: "log.branchFilter", draft: revDraft, active: !!log.filters.revisions?.length },
+  { id: "user" as const, label: "log.userFilter", draft: authorDraft, active: !!log.filters.authors?.length },
+  { id: "paths" as const, label: "log.pathFilter", draft: pathDraft, active: !!log.filters.paths?.length },
+]);
+function closeToolbar(returnFocus = false) {
+  if (!toolbarFilter.value) return;
+  toolbarFilter.value = null;
+  if (returnFocus) filterButton.value?.focus({ preventScroll: true });
+}
+async function openToolbar(id: NonNullable<typeof toolbarFilter.value>, event: MouseEvent) {
+  if (toolbarFilter.value === id) return closeToolbar(true);
+  filterButton.value = event.currentTarget as HTMLElement;
+  toolbarFilter.value = id;
+  await nextTick();
+  filterPanel.value?.querySelector<HTMLInputElement>(`[data-log-field="${id}"] input`)?.focus();
+}
+function toggleSearchFlag(key: "regex" | "matchCase") {
+  log.filters = { ...log.filters, [key]: !log.filters[key] };
+  void applySearch();
+}
+function submitText() {
+  const text = textDraft.value.trim();
+  if (!log.filters.regex && /^[0-9a-f]{7,64}$/i.test(text)) {
+    log.goToInput = text;
+    return goToCommit();
+  }
+  return applySearch();
+}
 const selectedSet = computed(() => new Set(log.selectedShas));
 
 const { parents: parentLinks, pendingParent } = useLogParentLinks(selectCommit, (sha, ownsFocus) =>
@@ -841,6 +882,7 @@ function onInputEnter(event: KeyboardEvent, action: () => Promise<void>) {
 }
 
 async function applySearch() {
+  closeToolbar(true);
   applyText();
   applyAuthor();
   applyRevision();
@@ -1012,7 +1054,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col bg-sidebar" @click="closeMenus">
+  <div class="flex h-full min-h-0 flex-col bg-sidebar" @click="closeMenus(); closeToolbar()">
     <EmptyState
       v-if="!workspace.isRepo"
       :title="t('log.noRepoTitle')"
@@ -1024,124 +1066,52 @@ function onCommitContext(sha: string, e: MouseEvent) {
           <BranchesPane />
         </Pane>
         <Pane :size="50" min-size="30" data-log-history class="relative flex min-h-0 flex-col">
-          <div
-            data-log-filter-bar
-            class="flex min-h-8 shrink-0 flex-wrap items-center gap-1 bg-sidebar px-1.5 py-0.5 text-[11px]"
-          >
-            <Filter class="h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              ref="textInput"
-              v-model="textDraft"
-              class="h-6 w-32 min-w-24 flex-1 rounded border bg-background px-1.5"
-              :placeholder="t('log.searchPlaceholder')"
-              @keydown.enter="onInputEnter($event, applySearch)"
-            />
-            <input
-              v-model="authorDraft"
-              class="h-6 w-[5.25rem] rounded border bg-background px-1.5"
-              :placeholder="t('log.userPlaceholder')"
-              @keydown.enter="onInputEnter($event, applySearch)"
-            />
-            <input
-              v-model="revDraft"
-              class="h-6 w-[5.25rem] rounded border bg-background px-1.5"
-              :placeholder="t('log.branchPlaceholder')"
-              @keydown.enter="onInputEnter($event, applySearch)"
-            />
-            <input
-              v-model="pathDraft"
-              class="h-6 w-[5.25rem] rounded border bg-background px-1.5"
-              :placeholder="t('log.pathsPlaceholder')"
-              @keydown.enter="onInputEnter($event, applySearch)"
-            />
-            <Select
-              :model-value="datePreset"
-              @update:model-value="
-                (v) => {
-                  log.setDatePreset(String(v ?? 'all') as '24h' | '7d' | 'all');
-                  applySearch();
-                }
-              "
-            >
-              <SelectTrigger class="h-6 w-auto min-w-[4.75rem] text-[11px]">
-                <SelectValue :placeholder="t('log.anyDate')" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{{ t("log.anyDate") }}</SelectItem>
-                <SelectItem value="24h">{{ t("log.last24h") }}</SelectItem>
-                <SelectItem value="7d">{{ t("log.last7d") }}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Tip :text="t('log.applyTip')">
-              <Button size="xs" variant="secondary" :aria-busy="log.loading" @click="applySearch">
-                <span class="inline-flex h-3 w-3 shrink-0" aria-hidden="true">
-                  <LoaderCircle
-                    v-if="log.loading"
-                    class="h-3 w-3 animate-spin motion-reduce:animate-none"
-                  />
-                </span>
-                {{ t("common.apply") }}
-              </Button>
-            </Tip>
-            <Tip :text="t('log.clearTip')">
-              <Button size="xs" variant="ghost" @click="clearSearch">
-                {{ t("log.clear") }}
-              </Button>
-            </Tip>
-            <Tip :text="t('log.graphTip')">
-              <Button
-                size="xs"
-                variant="ghost"
-                :class="log.showGraphOptions ? 'bg-accent' : ''"
-                :aria-expanded="log.showGraphOptions"
-                @click="log.showGraphOptions = !log.showGraphOptions"
-              >
-                <Eye class="mr-1 h-3 w-3" />
-                {{ t("log.graph") }}
-              </Button>
-            </Tip>
-            <div class="flex min-w-[8rem] flex-1 items-center gap-1">
-              <span
-                aria-live="polite"
-                class="inline-flex h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                :title="log.locating ? t('log.locating') : undefined"
-              >
-                <LoaderCircle
-                  v-if="log.locating"
-                  class="h-full w-full animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-                <Search v-else class="h-full w-full" aria-hidden="true" />
-                <span v-if="log.locating" class="sr-only">{{ t("log.locating") }}</span>
-              </span>
-              <input
-                v-model="log.goToInput"
-                class="h-6 min-w-0 flex-1 rounded border bg-background px-1.5"
-                :placeholder="t('log.goToPlaceholder')"
-                :readonly="log.locating"
-                :aria-busy="log.locating"
-                @keydown.enter="onInputEnter($event, goToCommit)"
-              />
+          <div data-log-filter-bar class="log-toolbar" role="toolbar" :aria-label="t('log.filters')" @click.stop>
+            <div class="log-search">
+              <Search class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <input ref="textInput" v-model="textDraft" :placeholder="t('log.searchPlaceholder')"
+                :aria-label="t('log.searchPlaceholder')" @keydown.enter="onInputEnter($event, submitText)" />
+              <button type="button" class="log-icon" title="Regex" aria-label="Regex" :aria-pressed="!!log.filters.regex" @click="toggleSearchFlag('regex')"><Regex class="size-3.5" /></button>
+              <button type="button" class="log-icon" :title="t('log.matchCase')" :aria-label="t('log.matchCase')" :aria-pressed="!!log.filters.matchCase" @click="toggleSearchFlag('matchCase')"><CaseSensitive class="size-3.5" /></button>
             </div>
-            <span v-if="indexLabel" class="min-w-0 max-w-[7rem] truncate text-muted-foreground" :title="indexLabel">
-              {{ indexLabel }}
-            </span>
-            <Tip :text="t('log.rebuildIndexTip')">
-              <Button
-                size="xs"
-                variant="ghost"
-                :disabled="log.rebuildingIndex"
-                :aria-busy="log.rebuildingIndex"
-                @click="log.rebuildIndex()"
-              >
-                <LoaderCircle
-                  v-if="log.rebuildingIndex"
-                  class="h-3 w-3 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-                {{ log.rebuildingIndex ? t("log.rebuildingIndex") : t("log.rebuildIndex") }}
-              </Button>
-            </Tip>
+            <template v-for="field in filterFields" :key="field.id">
+              <Select v-if="field.id === 'paths'" :model-value="datePreset" @update:model-value="(v) => { log.setDatePreset(String(v ?? 'all') as '24h' | '7d' | 'all'); applySearch(); }">
+                <SelectTrigger class="log-filter-trigger gap-0.5 border-0 bg-transparent px-1 shadow-none" :title="t('log.dateFilter')">{{ datePreset === 'all' ? t('log.dateFilter') : t(datePreset === '24h' ? 'log.last24h' : 'log.last7d') }}</SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{{ t('log.anyDate') }}</SelectItem>
+                  <SelectItem value="24h">{{ t('log.last24h') }}</SelectItem>
+                  <SelectItem value="7d">{{ t('log.last7d') }}</SelectItem>
+                </SelectContent>
+              </Select>
+              <button type="button" class="log-filter-trigger" :aria-expanded="toolbarFilter === field.id"
+                :data-active-filter="field.active || undefined" @click="openToolbar(field.id, $event)">
+                {{ t(field.label) }} <ChevronDown class="size-3 opacity-60" />
+              </button>
+            </template>
+            <div class="log-tools">
+              <button class="log-icon" type="button" :title="t('log.applyTip')" :aria-busy="log.loading" @click="applySearch">
+                <LoaderCircle v-if="log.loading" class="size-3.5 animate-spin motion-reduce:animate-none" /><Check v-else class="size-3.5" />
+                <span class="sr-only">{{ t('common.apply') }}</span>
+              </button>
+              <button class="log-icon" type="button" :title="t('log.clearTip')" @click="clearSearch"><X class="size-3.5" /><span class="sr-only">{{ t('log.clear') }}</span></button>
+              <button class="log-icon" type="button" :title="t('log.refreshHistory')" @click="reloadFilters"><RefreshCw class="size-3.5" /><span class="sr-only">{{ t('log.refreshHistory') }}</span></button>
+              <button class="log-icon" type="button" :title="t('log.graphTip')" :aria-expanded="log.showGraphOptions" @click="log.showGraphOptions = !log.showGraphOptions"><Eye class="size-3.5" /><span class="sr-only">{{ t('log.graph') }}</span></button>
+              <button class="log-icon" type="button" :title="[t('log.rebuildIndexTip'), indexLabel].filter(Boolean).join(' · ')" :disabled="log.rebuildingIndex" :aria-busy="log.rebuildingIndex" @click="log.rebuildIndex()">
+                <LoaderCircle v-if="log.rebuildingIndex" class="size-3.5 animate-spin motion-reduce:animate-none" /><Database v-else class="size-3.5" />
+                <span class="sr-only">{{ log.rebuildingIndex ? t('log.rebuildingIndex') : t('log.rebuildIndex') }}</span>
+              </button>
+              <button class="log-icon" data-log-locate type="button" :title="t('log.goToPlaceholder')" :aria-expanded="toolbarFilter === 'locate'" @click="openToolbar('locate', $event)"><Search class="size-3.5" /><span class="sr-only">{{ t('log.goToPlaceholder') }}</span></button>
+            </div>
+          </div>
+          <div ref="filterPanel" v-show="toolbarFilter" class="log-filter-popup" @click.stop @keydown.esc.stop="closeToolbar(true)" @focusout="(event) => { if (event.relatedTarget && !filterPanel?.contains(event.relatedTarget as Node) && filterButton !== event.relatedTarget) closeToolbar(); }">
+            <label v-for="field in filterFields" v-show="toolbarFilter === field.id" :key="field.id" :data-log-field="field.id">
+              {{ t(field.label) }}
+              <input v-model="field.draft.value" :placeholder="t(`log.${field.id}Placeholder`)" @keydown.enter="onInputEnter($event, applySearch)" />
+            </label>
+            <label v-show="toolbarFilter === 'locate'" data-log-field="locate">
+              {{ t('log.goToPlaceholder') }}
+              <span v-if="log.locating" role="status" class="sr-only">{{ t('log.locating') }}</span><input v-model="log.goToInput" :placeholder="t('log.goToPlaceholder')" :readonly="log.locating" :aria-busy="log.locating" @keydown.enter="onInputEnter($event, goToCommit)" />
+            </label>
           </div>
 
           <div
@@ -1197,6 +1167,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
             <label class="flex items-center gap-1">
               <input v-model="log.showTagNames" type="checkbox" />
               {{ t("log.tagNames") }}
+            </label>
+            <label class="flex items-center gap-1">
+              <input v-model="showCurrentBranch" type="checkbox" /> {{ t('log.highlightCurrentBranch') }}
             </label>
             <label class="flex items-center gap-1" :title="t('log.longEdgesTip')">
               <input v-model="log.showLongEdges" type="checkbox" />
@@ -1339,6 +1312,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   :data-commit-sha="c.sha"
                   v-bind="commitOptionAttrs(c)"
                   :aria-selected="selectedSet.has(c.sha)"
+                  :data-current-branch="currentBranch.has(c.sha) || undefined"
                   :tabindex="commitTabRowInViewport && commitTabSha === c.sha ? 0 : -1"
                   @keydown="onCommitKeydown(c.sha, $event)"
                   :style="gridStyle"
@@ -1441,6 +1415,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   :data-commit-sha="row.commit.sha"
                   v-bind="commitOptionAttrs(row.commit)"
                   :aria-selected="selectedSet.has(row.commit.sha)"
+                  :data-current-branch="currentBranch.has(row.commit.sha) || undefined"
                   :tabindex="commitTabRowInViewport && commitTabSha === row.commit.sha ? 0 : -1"
                   @keydown="onCommitKeydown(row.commit.sha, $event)"
                   :style="gridStyle"
@@ -1853,3 +1828,21 @@ function onCommitContext(sha: string, e: MouseEvent) {
     </ContextMenuSurface>
   </div>
 </template>
+
+<style scoped>
+.log-toolbar { display: flex; align-items: center; min-height: 32px; flex: none; gap: 2px; padding-inline: 5px; overflow-x: auto; scrollbar-width: none; background: rgb(var(--background)); font-size: 12px; }
+.log-toolbar::-webkit-scrollbar { display: none; }
+.log-search { display: flex; align-items: center; min-width: 110px; max-width: 260px; flex: 1 1 175px; gap: 1px; padding-inline: 4px 1px; border: 1px solid rgb(var(--border)); border-radius: 5px; height: 26px; }
+.log-search:focus-within { border-color: rgb(var(--workbench-accent)); }
+.log-search input { min-width: 0; flex: 1; padding-inline: 3px; outline: none; }
+.log-filter-trigger, .log-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 5px; height: 24px; white-space: nowrap; }
+.log-filter-trigger { padding-inline: 4px; gap: 1px; }
+.log-tools { display: flex; gap: 0; margin-inline-start: auto; }
+.log-icon { width: 22px; color: rgb(var(--muted-foreground)); }
+.log-icon:hover, .log-filter-trigger:hover { background: rgb(var(--hover-surface)); color: rgb(var(--foreground)); }
+.log-icon[aria-pressed="true"], .log-icon[aria-expanded="true"], .log-filter-trigger[data-active-filter] { background: var(--menu-active); color: rgb(var(--foreground)); }
+.log-filter-popup { position: absolute; inset-block-start: 32px; inset-inline-start: 6px; z-index: 25; width: min(260px, 95%); border: 1px solid var(--menu-edge); border-radius: 10px; padding: 8px; background: var(--menu-paper); box-shadow: 0 6px 20px var(--menu-shadow); }
+.log-filter-popup label { display: grid; gap: 4px; }
+.log-filter-popup input { border: 1px solid rgb(var(--border)); border-radius: 5px; padding: 4px 6px; }
+[data-current-branch][aria-selected="false"]:not(:hover) { background: color-mix(in srgb, rgb(var(--workbench-accent)) 8%, rgb(var(--background))); }
+</style>
