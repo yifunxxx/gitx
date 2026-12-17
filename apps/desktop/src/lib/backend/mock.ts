@@ -818,6 +818,9 @@ export const mockBackend: Backend = {
   async workspaceRecent() {
     return { paths: [...(settings.recentWorkspaces ?? [])] };
   },
+  async sessionTakeRestore() {
+    return { paths: [] as string[] };
+  },
   async workspaceWatch() {
     return null;
   },

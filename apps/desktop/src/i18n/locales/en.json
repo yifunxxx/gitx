@@ -177,7 +177,8 @@
     "openProjectTitle": "Open project",
     "openProjectMessage": "A project is already open ({current}). Open “{next}” in this window or a new window?",
     "openInThisWindow": "This window",
-    "openInNewWindow": "New window"
+    "openInNewWindow": "New window",
+    "sessionPathMissing": "A previously open project is missing and was skipped"
   },
   "actions": {
     "refreshingStatus": "Refreshing status…",

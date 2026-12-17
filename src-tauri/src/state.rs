@@ -9,6 +9,8 @@ use tokio::sync::RwLock;
 pub struct AppState {
     pub settings: Arc<RwLock<AppSettings>>,
     pub settings_path: PathBuf,
+    /// Sidecar JSON next to settings.json for multi-window session restore.
+    pub session_path: PathBuf,
     pub git: Arc<RwLock<GitRunner>>,
     pub jobs: Arc<JobManager>,
     pub scheduler: Arc<RepoScheduler>,
@@ -52,9 +54,11 @@ impl AppState {
                 },
             );
         }
+        let session_path = gitx_meta::session_path(&settings_path);
         Self {
             settings: Arc::new(RwLock::new(settings)),
             settings_path,
+            session_path,
             git: Arc::new(RwLock::new(GitRunner::new(git_bin))),
             jobs: Arc::new(JobManager::new()),
             scheduler: Arc::new(RepoScheduler::new()),

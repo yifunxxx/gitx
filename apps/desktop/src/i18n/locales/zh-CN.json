@@ -177,7 +177,8 @@
     "openProjectTitle": "打开项目",
     "openProjectMessage": "当前已打开项目（{current}）。要将“{next}”在本窗口打开，还是开新窗口？",
     "openInThisWindow": "本窗口打开",
-    "openInNewWindow": "开新窗口"
+    "openInNewWindow": "开新窗口",
+    "sessionPathMissing": "上次打开的项目已不存在，已跳过"
   },
   "actions": {
     "refreshingStatus": "正在刷新状态…",

@@ -79,7 +79,8 @@ use commands::terminal::{
 };
 use commands::watch::{workspace_unwatch, workspace_watch};
 use commands::workspace::{
-    init_run, status_probe, vcs_enable, workspace_open, workspace_open_directory, workspace_recent,
+    init_run, session_take_restore, status_probe, vcs_enable, workspace_open,
+    workspace_open_directory, workspace_recent,
 };
 use commands::worktree::{
     worktree_add, worktree_default_path, worktree_list, worktree_lock, worktree_open_ref,
@@ -124,6 +125,7 @@ pub fn run() {
             workspace_watch,
             workspace_unwatch,
             workspace_recent,
+            session_take_restore,
             status_probe,
             init_run,
             vcs_enable,
@@ -345,8 +347,13 @@ pub fn run() {
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
                 // The event callback owns an AppHandle. Drop it before the app
                 // manager shuts down, and reject late watch registrations.
-                window.state::<AppState>().watcher.shutdown();
-                let terminals = window.state::<AppState>().terminals.clone();
+                let state = window.state::<AppState>();
+                let session_path = state.session_path.clone();
+                let _ = gitx_meta::update_open_session(&session_path, |session| {
+                    gitx_meta::forget_open_workspace(session, std::process::id());
+                });
+                state.watcher.shutdown();
+                let terminals = state.terminals.clone();
                 tauri::async_runtime::spawn_blocking(move || terminals.shutdown());
             }
         })

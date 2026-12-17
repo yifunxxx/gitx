@@ -334,4 +334,27 @@ pub async fn remember_recent_path(state: &AppState, path: &str) {
     let mut settings = state.settings.write().await;
     push_recent(&mut settings, path);
     let _ = save_app_settings(&state.settings_path, &settings);
+    // Open-session tracking is best-effort: a failed write must not undo open.
+    let _ = gitx_meta::update_open_session(&state.session_path, |session| {
+        gitx_meta::remember_open_workspace(session, path, std::process::id());
+    });
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRestoreRes {
+    pub paths: Vec<String>,
+}
+
+/// Cold-start restore list. Clears stale live window entries from a prior run.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_take_restore(
+    state: State<'_, AppState>,
+) -> Result<SessionRestoreRes, AppError> {
+    let mut paths = Vec::new();
+    gitx_meta::update_open_session(&state.session_path, |session| {
+        paths = gitx_meta::take_restore_workspaces(session);
+    })?;
+    Ok(SessionRestoreRes { paths })
 }

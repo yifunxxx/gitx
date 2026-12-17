@@ -4,11 +4,13 @@
 
 mod changelists;
 mod recent;
+mod session;
 mod shelf;
 mod transaction;
 
 pub use changelists::*;
 pub use recent::deduplicate_recent_workspaces;
+pub use session::*;
 pub use shelf::*;
 
 use gitx_core::{AppError, AppSettings, ErrorCode};

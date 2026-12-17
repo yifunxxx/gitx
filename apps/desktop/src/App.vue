@@ -44,6 +44,7 @@ import { useRepositoryRefresh } from "@/composables/useRepositoryRefresh";
 import { useAutoFetch } from "@/composables/useAutoFetch";
 import { useWindowTitle } from "@/composables/useWindowTitle";
 import { openStartupTarget } from "@/composables/openStartupTarget";
+import { restoreSessionWorkspaces } from "@/composables/restoreSessionWorkspaces";
 import { getBackend } from "@/lib/backend";
 import type { StartupOpenTarget } from "@/lib/backend";
 import { isTerminalToggle } from "@/features/terminal/terminalShortcut";
@@ -214,7 +215,12 @@ onMounted(async () => {
   try {
     const startup = await getBackend().appStartupOpenPath();
     if (disposed || workspace.folderPath) return;
-    await applyStartupTarget(startup);
+    if (startup?.path) {
+      await applyStartupTarget(startup);
+      return;
+    }
+    // Cold start with no argv target: reopen every project from last quit.
+    await restoreSessionWorkspaces(translate);
   } catch (err) {
     if (!disposed) {
       toast({ title: formatErrorMessage(err) });

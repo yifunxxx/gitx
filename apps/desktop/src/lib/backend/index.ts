@@ -109,6 +109,7 @@ import type {
   WorkspaceOpenReq,
   WorkspaceOpenRes,
   WorkspaceRecentRes,
+  SessionRestoreRes,
   InitRunReq,
   VcsEnableReq,
   RepoOpState,
@@ -222,6 +223,7 @@ export type Backend = {
   workspaceWatch(roots: RepoRoot[], generation: number): Promise<null>;
   workspaceUnwatch(generation: number): Promise<null>;
   workspaceRecent(): Promise<WorkspaceRecentRes>;
+  sessionTakeRestore(): Promise<SessionRestoreRes>;
   statusProbe(req: StatusProbeReq): Promise<JobHandle>;
   initRun(req: InitRunReq): Promise<WorkspaceOpenRes>;
   vcsEnable(req: VcsEnableReq): Promise<WorkspaceOpenRes>;
@@ -404,6 +406,7 @@ export const tauriBackend: Backend = {
   workspaceWatch: (roots, generation) => commands.workspaceWatch(roots, generation),
   workspaceUnwatch: (generation) => commands.workspaceUnwatch(generation),
   workspaceRecent: () => commands.workspaceRecent(),
+  sessionTakeRestore: () => commands.sessionTakeRestore(),
   statusProbe: (req) => commands.statusProbe(req),
   initRun: (req) => commands.initRun(req),
   vcsEnable: (req) => commands.vcsEnable(req),

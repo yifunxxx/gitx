@@ -13,14 +13,26 @@ const m = vi.hoisted(() => ({
   startUpdates: vi.fn(),
   stopUpdates: vi.fn(),
   run: vi.fn(),
+  startupPath: vi.fn(async () => null as { path: string; focusFile: string | null } | null),
+  restoreSession: vi.fn(),
 }));
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
     workspaceRecent: m.recent,
     gitDetect: m.gitDetect,
-    appStartupOpenPath: async () => null,
+    appStartupOpenPath: () => m.startupPath(),
   }),
 }));
+vi.mock("@/composables/restoreSessionWorkspaces", () => ({
+  restoreSessionWorkspaces: (...args: unknown[]) => m.restoreSession(...args),
+}));
+vi.mock("@/composables/openStartupTarget", () => ({
+  openStartupTarget: vi.fn(async () => undefined),
+}));
+vi.mock("@/lib/utils", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/utils")>("@/lib/utils");
+  return { ...actual, isTauri: () => true };
+});
 vi.mock("@/stores/settingsStore", () => ({
   useSettingsStore: () => ({ settings: null, load: m.settingsLoad }),
 }));
@@ -100,4 +112,18 @@ it("does not publish late Git detection feedback after unmount", async () => {
   await flushPromises();
   expect(m.append).not.toHaveBeenCalled();
   expect(m.toast).not.toHaveBeenCalled();
+});
+
+it("restores the previous session on a cold start without --open", async () => {
+  m.startupPath.mockResolvedValueOnce(null);
+  shallowMount(App);
+  await flushPromises();
+  expect(m.restoreSession).toHaveBeenCalledOnce();
+});
+
+it("does not restore the session when argv already targets a project", async () => {
+  m.startupPath.mockResolvedValueOnce({ path: "/from-argv", focusFile: null });
+  shallowMount(App);
+  await flushPromises();
+  expect(m.restoreSession).not.toHaveBeenCalled();
 });

@@ -96,6 +96,12 @@ export const commands = {
     return await TAURI_INVOKE("workspace_recent");
   },
   /**
+   * Cold-start restore list. Clears stale live window entries from a prior run.
+   */
+  async sessionTakeRestore(): Promise<SessionRestoreRes> {
+    return await TAURI_INVOKE("session_take_restore");
+  },
+  /**
    * Run `git status` as a Job and stream command/output to the Console via events.
    */
   async statusProbe(req: StatusProbeReq): Promise<JobHandle> {
@@ -1919,6 +1925,8 @@ export type WorkspaceOpenRes = {
   roots: RepoRoot[];
 };
 export type WorkspaceRecentRes = { paths: string[] };
+/** Cold-start restore list of previously open workspace roots. */
+export type SessionRestoreRes = { paths: string[] };
 export type WorktreeAddReq = {
   path: string;
   worktreePath: string;
