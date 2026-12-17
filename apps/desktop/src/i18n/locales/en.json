@@ -493,6 +493,9 @@
     "worktrees": "Worktrees"
   },
   "fileTree": {
+    "project": "Project",
+    "expandLoaded": "Expand loaded folders",
+    "collapseLoaded": "Collapse folders",
     "showToolWindow": "Show File Tool Window",
     "showCommitToolWindow": "Show Commit Tool Window",
     "filter": "Filter loaded files",

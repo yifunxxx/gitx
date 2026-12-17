@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import {
   Braces,
+  CircleSlash2,
   Coffee,
   File,
   FileCode2,
@@ -11,6 +12,7 @@ import {
   FileType2,
   Folder,
   FolderOpen,
+  GitBranch,
   Settings2,
 } from "@lucide/vue";
 
@@ -20,12 +22,19 @@ const props = withDefaults(
     kind?: "file" | "folder";
     expanded?: boolean;
     class?: string;
+    projectTree?: boolean;
+    changed?: boolean;
   }>(),
   { kind: "file", expanded: false },
 );
 
+const basename = computed(() => props.name.replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "");
+const gitIgnore = computed(() => [".gitignore", ".dockerignore", ".npmignore"].includes(basename.value));
+const gitFile = computed(() => [".gitattributes", ".gitmodules", ".gitconfig"].includes(basename.value));
 const icon = computed(() => {
   if (props.kind === "folder") return props.expanded ? FolderOpen : Folder;
+  if (props.projectTree && gitIgnore.value) return CircleSlash2;
+  if (props.projectTree && gitFile.value) return GitBranch;
   const base = props.name.replace(/\\/g, "/").split("/").pop() ?? props.name;
   const lower = base.toLowerCase();
   const ext = lower.includes(".") ? lower.slice(lower.lastIndexOf(".") + 1) : "";
@@ -50,6 +59,9 @@ const icon = computed(() => {
 });
 
 const tone = computed(() => {
+  if (props.projectTree && props.kind === "folder")
+    return props.changed ? "text-[rgb(var(--vcs-modified))]" : "text-muted-foreground";
+  if (props.projectTree && gitFile.value) return "text-orange-700 dark:text-orange-400";
   if (props.kind === "folder") return "text-amber-700/80 dark:text-amber-400/80";
   const base = props.name.replace(/\\/g, "/").split("/").pop() ?? props.name;
   const ext = base.includes(".") ? base.slice(base.lastIndexOf(".") + 1).toLowerCase() : "";

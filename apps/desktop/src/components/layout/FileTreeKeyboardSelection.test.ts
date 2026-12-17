@@ -422,3 +422,25 @@ it("allows deleting a replacement only after it is explicitly selected again", a
   await flushPromises();
   expect(m.run).toHaveBeenCalledExactlyOnceWith("delete", ["b.txt"]);
 });
+
+
+it("reopens the project disclosure and expands cached folders without probing unopened ones", async () => {
+  const root = wrapper.get('button[aria-controls][title="C:/plain"]');
+  expect(root.text()).toContain("plain");
+  expect(root.attributes("aria-expanded")).toBe("true");
+  await root.trigger("click");
+  expect(root.attributes("aria-expanded")).toBe("false");
+  expect(tree().isVisible()).toBe(false);
+  m.backend.fsReadDir.mockResolvedValueOnce([entry("first/known.txt")]);
+  await root.trigger("keydown", { key: "ArrowRight" });
+  expect(tree().isVisible()).toBe(true);
+  await row("first").get("button").trigger("click");
+  await flushPromises();
+  expect(wrapper.find('[data-path="first/known.txt"]').exists()).toBe(true);
+  const calls = m.backend.fsReadDir.mock.calls.length;
+  await wrapper.get('button[aria-label="fileTree.collapseLoaded"]').trigger("click");
+  expect(wrapper.find('[data-path="first/known.txt"]').exists()).toBe(false);
+  await wrapper.get('button[aria-label="fileTree.expandLoaded"]').trigger("click");
+  expect(wrapper.find('[data-path="first/known.txt"]').exists()).toBe(true);
+  expect(m.backend.fsReadDir).toHaveBeenCalledTimes(calls);
+});

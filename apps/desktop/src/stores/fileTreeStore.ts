@@ -350,6 +350,23 @@ export const useFileTreeStore = defineStore("fileTree", () => {
     if (expanded.has(path)) collapse(path);
     else await expand(path);
   }
+  function collapseLoadedFolders() {
+    expanded.clear();
+  }
+
+  function expandLoadedFolders() {
+    // Re-open only cached, reachable directories. Never walk the filesystem
+    // on an Expand All click, including in large or nested repositories.
+    const pending = [""];
+    for (let index = 0; index < pending.length; index++) {
+      const parent = pending[index]!;
+      for (const entry of directories.get(parent)?.entries ?? []) {
+        if (entry.kind !== "directory" || !directories.get(entry.path)?.entries) continue;
+        expanded.add(entry.path);
+        pending.push(entry.path);
+      }
+    }
+  }
   let refreshing: Promise<void> | null = null;
   let refreshAgain = false;
   async function refreshExpanded(): Promise<void> {
@@ -422,6 +439,8 @@ export const useFileTreeStore = defineStore("fileTree", () => {
     expand,
     collapse,
     toggle,
+    collapseLoadedFolders,
+    expandLoadedFolders,
     refreshExpanded,
     revealPath,
   };

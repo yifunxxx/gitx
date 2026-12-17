@@ -792,7 +792,7 @@ it("reports failures, supports root and child retry, and uses its own filter sco
   mocks.tree.error = "Denied";
   create();
   expect(wrapper.text()).toContain("Denied");
-  await wrapper.get("button:not([aria-label])").trigger("click");
+  await wrapper.findAll("button").find((button) => button.text() === "empty.retry")!.trigger("click");
   expect(mocks.tree.loadRoot).toHaveBeenCalledTimes(2);
   mocks.tree.error = null;
   mocks.tree.rows = [row("src", "directory", { error: "Denied", expanded: true })];

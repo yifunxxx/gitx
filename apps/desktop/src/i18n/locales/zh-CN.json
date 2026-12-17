@@ -493,6 +493,9 @@
     "worktrees": "工作树"
   },
   "fileTree": {
+    "project": "项目",
+    "expandLoaded": "展开已加载目录",
+    "collapseLoaded": "折叠目录",
     "showToolWindow": "显示文件工具窗",
     "showCommitToolWindow": "显示提交工具窗",
     "filter": "筛选已加载文件",

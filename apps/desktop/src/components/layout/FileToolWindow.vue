@@ -2,13 +2,17 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
+  ChevronsDownUp,
+  ChevronsUpDown,
   ChevronDown,
   ChevronRight,
   Crosshair,
   FilePlus,
+  FolderGit2,
   FolderPlus,
   LoaderCircle,
   RefreshCw,
+  Search,
   Trash2,
 } from "@lucide/vue";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -44,6 +48,7 @@ import {
   aggregateFolderChanges,
 } from "@/features/file-tree/projectFileStatus";
 import { relativeToRoot } from "@/lib/projectFilePath";
+import { folderDisplayName } from "@/lib/workspacePath";
 import { requestTerminalDirectory } from "@/features/terminal/terminalDirectoryRequest";
 import { commands } from "@/lib/backend/bindings";
 import { markContextHandled } from "@/lib/contextMenu";
@@ -71,6 +76,25 @@ const diffs = useDiffStore();
 const operations = useFileOperationsStore();
 const history = useHistoryStore();
 const locating = ref(false);
+const projectOpen = ref(true);
+const projectName = computed(() => folderDisplayName(workspace.folderPath) ?? workspace.folderPath);
+const projectTreeId = useId();
+watch(() => [workspace.folderPath, workspace.appliedOpenToken()], () => { projectOpen.value = true; });
+function toggleProject() {
+  projectOpen.value = !projectOpen.value;
+  if (!projectOpen.value) {
+    invalidateLocate();
+    closeMenu();
+  }
+}
+function expandLoaded() {
+  projectOpen.value = true;
+  files.expandLoadedFolders();
+}
+function collapseLoaded() {
+  files.collapseLoadedFolders();
+  closeMenu();
+}
 let locateRequest = 0;
 const tree = ref<HTMLElement | null>(null);
 const list = ref<{
@@ -107,7 +131,7 @@ const current = computed(() => files.rows[currentIndex.value]);
 const selectedPathSet = computed(() => new Set(files.selectedPaths));
 const selectedRows = computed(() => {
   const selected = selectedPathSet.value;
-  return selected.size ? files.rows.filter((row) => selected.has(row.path)) : [];
+  return projectOpen.value && selected.size ? files.rows.filter((row) => selected.has(row.path)) : [];
 });
 const dropTarget = ref<string | null>(null);
 let expandTimer: ReturnType<typeof setTimeout> | undefined;
@@ -209,6 +233,7 @@ async function locateCurrentFile() {
     return;
   }
   layout.showLeftTab("file");
+  projectOpen.value = true;
   const request = ++locateRequest;
   const current = () => !disposed && request === locateRequest;
   const focused = document.activeElement;
@@ -602,13 +627,13 @@ function drop(event: DragEvent, row?: FileRow) {
 <template>
   <section class="flex h-full min-h-0 flex-col bg-sidebar" data-gitx-context="projectFiles">
     <header
-      class="flex h-8 shrink-0 items-center justify-between border-b px-3 text-xs font-medium"
+      class="flex h-8 shrink-0 items-center justify-between gap-1 border-b px-2.5 text-xs font-medium"
       :class="dropTarget === '' ? 'ring-1 ring-inset ring-ring' : ''"
       @dragover.prevent="dragOver($event)"
       @drop.prevent="drop($event)"
     >
-      <span>{{ t("toolWindows.file") }}</span>
-      <div class="flex items-center gap-1">
+      <span class="min-w-0 truncate">{{ t("fileTree.project") }}</span>
+      <div class="flex shrink-0 items-center gap-0.5">
         <button
           v-for="operation in ['createFile', 'createDirectory'] as const"
           :key="operation"
@@ -617,7 +642,7 @@ function drop(event: DragEvent, row?: FileRow) {
           :disabled="!workspace.folderPath || operations.busy"
           :title="t(`fileOps.${operation}`)"
           :aria-label="t(`fileOps.${operation}`)"
-          @click="operate(operation, files.selectedPath ? current : undefined)"
+          @click="operate(operation, projectOpen && files.selectedPath ? current : undefined)"
         >
           <component :is="operation === 'createFile' ? FilePlus : FolderPlus" class="h-3.5 w-3.5" />
         </button>
@@ -652,6 +677,14 @@ function drop(event: DragEvent, row?: FileRow) {
         >
           <RefreshCw class="h-3.5 w-3.5" :class="files.loading ? 'animate-spin' : ''" />
         </button>
+        <button v-if="workspace.folderPath" type="button" class="rounded p-1 text-muted-foreground hover:bg-accent"
+          :title="t('fileTree.expandLoaded')" :aria-label="t('fileTree.expandLoaded')" @click="expandLoaded">
+          <ChevronsUpDown class="size-3.5" aria-hidden="true" />
+        </button>
+        <button v-if="workspace.folderPath" type="button" class="rounded p-1 text-muted-foreground hover:bg-accent"
+          :title="t('fileTree.collapseLoaded')" :aria-label="t('fileTree.collapseLoaded')" @click="collapseLoaded">
+          <ChevronsDownUp class="size-3.5" aria-hidden="true" />
+        </button>
       </div>
     </header>
     <EmptyState v-if="!workspace.folderPath" :title="t('empty.noFolder')" />
@@ -667,170 +700,183 @@ function drop(event: DragEvent, row?: FileRow) {
           operations.activityTitle
         }}</span>
       </div>
-      <div class="shrink-0 border-b p-2">
+      <label class="mx-2 my-1 flex shrink-0 items-center gap-1.5 rounded border border-input px-2 text-muted-foreground focus-within:border-ring">
+        <Search class="size-3 shrink-0" aria-hidden="true" />
         <input
           v-model="files.filter"
-          @input="invalidateLocate"
+          @input="projectOpen = true; invalidateLocate()"
           type="search"
           :aria-label="t('fileTree.filter')"
           :placeholder="t('fileTree.filter')"
-          class="w-full rounded border bg-background/50 px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-ring"
+          class="h-6 min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none"
         />
-      </div>
-      <ErrorState
-        v-if="files.error && !files.rows.length"
-        :title="t('fileTree.loadFailed')"
-        :message="files.error"
-      >
-        <button
-          type="button"
-          class="rounded border px-3 py-1 text-xs hover:bg-accent"
-          @click="files.loadRoot()"
+      </label>
+      <button type="button" :aria-expanded="projectOpen" :aria-controls="projectTreeId" :title="workspace.folderPath"
+        class="mx-1.5 flex h-6 shrink-0 items-center gap-1.5 rounded px-1.5 text-left text-xs hover:bg-hover-surface focus-visible:ring-1 focus-visible:ring-ring"
+        :class="projectOpen ? 'bg-accent/55' : ''" @click="toggleProject"
+        @keydown.left.prevent="projectOpen && toggleProject()" @keydown.right.prevent="!projectOpen && toggleProject()">
+        <component :is="projectOpen ? ChevronDown : ChevronRight" class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <FolderGit2 class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span class="max-w-[55%] shrink-0 truncate font-semibold">{{ projectName }}</span>
+        <span aria-hidden="true" class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{{ workspace.folderPath }}</span>
+      </button>
+      <div v-show="projectOpen" :id="projectTreeId" class="flex min-h-0 flex-1 flex-col">
+        <ErrorState
+          v-if="files.error && !files.rows.length"
+          :title="t('fileTree.loadFailed')"
+          :message="files.error"
         >
-          {{ t("empty.retry") }}
-        </button>
-      </ErrorState>
-      <div
-        v-else-if="files.loading && !files.rows.length"
-        class="flex items-center justify-center gap-2 p-6 text-xs text-muted-foreground"
-        role="status"
-      >
-        <LoaderCircle class="h-4 w-4 animate-spin" />{{ t("common.loading") }}
-      </div>
-      <div
-        v-else
-        ref="tree"
-        role="tree"
-        aria-multiselectable="true"
-        tabindex="0"
-        :aria-label="t('fileTree.tree')"
-        :aria-activedescendant="activeDescendant"
-        class="flex min-h-0 flex-1 flex-col text-xs outline-none"
-        @keydown="onKeydown"
-        @focus.self="ensureSelectionVisible"
-        @dragover="dragOver($event)"
-        @drop.prevent="drop($event)"
-        @dragleave="dragLeave"
-      >
+          <button
+            type="button"
+            class="rounded border px-3 py-1 text-xs hover:bg-accent"
+            @click="files.loadRoot()"
+          >
+            {{ t("empty.retry") }}
+          </button>
+        </ErrorState>
         <div
-          v-if="files.error"
-          class="flex items-center gap-2 px-2 py-1 text-destructive"
-          role="alert"
+          v-else-if="files.loading && !files.rows.length"
+          class="flex items-center justify-center gap-2 p-6 text-xs text-muted-foreground"
+          role="status"
         >
-          <span class="min-w-0 flex-1 truncate" :title="files.error">{{ files.error }}</span>
-          <button type="button" @click="files.loadRoot()">{{ t("empty.retry") }}</button>
+          <LoaderCircle class="h-4 w-4 animate-spin" />{{ t("common.loading") }}
         </div>
-        <EmptyState
-          v-if="!files.rows.length"
-          :title="t(files.filter ? 'fileTree.noMatches' : 'fileTree.empty')"
-        />
-        <VirtualList
+        <div
           v-else
-          ref="list"
-          :items="files.rows"
-          :item-height="24"
-          :overscan="16"
-          :get-key="(row) => row.key"
-          preserve-scroll-anchor
-          @scroll="onTreeListScroll"
+          ref="tree"
+          role="tree"
+          aria-multiselectable="true"
+          tabindex="0"
+          :aria-label="t('fileTree.tree')"
+          :aria-activedescendant="activeDescendant"
+          class="flex min-h-0 flex-1 flex-col text-xs outline-none"
+          @keydown="onKeydown"
+          @focus.self="ensureSelectionVisible"
+          @dragover="dragOver($event)"
+          @drop.prevent="drop($event)"
+          @dragleave="dragLeave"
         >
-          <template #default="{ item: row }">
-            <div
-              :id="rowId(row)"
-              role="treeitem"
-              :aria-label="row.name"
-              :aria-level="row.depth + 1"
-              :aria-selected="selectedPathSet.has(row.path)"
-              :aria-expanded="row.kind === 'directory' ? row.expanded : undefined"
-              :aria-busy="row.loading || undefined"
-              :data-path="row.path"
-              :data-kind="row.kind"
-              :title="
-                row.error ??
-                (row.kind === 'directory' && folderChanges.get(row.path)
-                  ? `${row.path} · ${t('fileTree.changedCount', { count: folderChanges.get(row.path) })}`
-                  : row.path)
-              "
-              class="flex h-6 cursor-default select-none items-center gap-1 pr-2 hover:bg-hover-surface"
-              :class="[
-                selectedPathSet.has(row.path) ? 'bg-accent' : '',
-                dropTarget === row.path ? 'ring-1 ring-inset ring-ring' : '',
-              ]"
-              :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
-              @click="click(row, $event)"
-              @dblclick="row.kind === 'file' && runAction('openFile', row)"
-              @contextmenu="openMenu(row, $event)"
-              :draggable="!operations.busy"
-              @dragstart="dragStart(row, $event)"
-              @dragend="
-                clearDrop();
-                endFileDrag();
-              "
-              @dragover.stop="dragOver($event, row)"
-              @drop.stop.prevent="drop($event, row)"
-            >
-              <button
-                v-if="row.kind === 'directory'"
-                type="button"
-                tabindex="-1"
-                class="flex h-4 w-4 shrink-0 items-center justify-center"
-                :aria-label="
-                  t(row.expanded ? 'pathTree.collapse' : 'pathTree.expand', { name: row.name })
+          <div
+            v-if="files.error"
+            class="flex items-center gap-2 px-2 py-1 text-destructive"
+            role="alert"
+          >
+            <span class="min-w-0 flex-1 truncate" :title="files.error">{{ files.error }}</span>
+            <button type="button" @click="files.loadRoot()">{{ t("empty.retry") }}</button>
+          </div>
+          <EmptyState
+            v-if="!files.rows.length"
+            :title="t(files.filter ? 'fileTree.noMatches' : 'fileTree.empty')"
+          />
+          <VirtualList
+            v-else
+            ref="list"
+            :items="files.rows"
+            :item-height="24"
+            :overscan="16"
+            :get-key="(row) => row.key"
+            preserve-scroll-anchor
+            @scroll="onTreeListScroll"
+          >
+            <template #default="{ item: row }">
+              <div
+                :id="rowId(row)"
+                role="treeitem"
+                :aria-label="row.name"
+                :aria-level="row.depth + 1"
+                :aria-selected="selectedPathSet.has(row.path)"
+                :aria-expanded="row.kind === 'directory' ? row.expanded : undefined"
+                :aria-busy="row.loading || undefined"
+                :data-path="row.path"
+                :data-kind="row.kind"
+                :title="
+                  row.error ??
+                  (row.kind === 'directory' && folderChanges.get(row.path)
+                    ? `${row.path} · ${t('fileTree.changedCount', { count: folderChanges.get(row.path) })}`
+                    : row.path)
                 "
-                @mousedown.prevent
-                @click.stop="
-                  select(row);
-                  files.toggle(row.path);
+                class="mx-1.5 flex h-6 cursor-default select-none items-center gap-1 rounded pr-2 hover:bg-hover-surface"
+                :class="[
+                  selectedPathSet.has(row.path) ? 'bg-selection text-selection-foreground' : '',
+                  dropTarget === row.path ? 'ring-1 ring-inset ring-ring' : '',
+                ]"
+                :style="{ paddingLeft: `${18 + row.depth * 14}px` }"
+                @click="click(row, $event)"
+                @dblclick="row.kind === 'file' && runAction('openFile', row)"
+                @contextmenu="openMenu(row, $event)"
+                :draggable="!operations.busy"
+                @dragstart="dragStart(row, $event)"
+                @dragend="
+                  clearDrop();
+                  endFileDrag();
                 "
-                @dblclick.stop
+                @dragover.stop="dragOver($event, row)"
+                @drop.stop.prevent="drop($event, row)"
               >
-                <LoaderCircle v-if="row.loading" class="h-3 w-3 animate-spin" />
-                <ChevronDown v-else-if="row.expanded" class="h-3 w-3" />
-                <ChevronRight v-else class="h-3 w-3" />
-              </button>
-              <span v-else class="w-4 shrink-0" />
-              <span
-                v-if="workspace.roots?.length > 1 && owner(row)"
-                class="max-w-20 truncate rounded border px-1 text-[10px] text-muted-foreground"
-                :title="owner(row)?.worktreeRoot"
-                >{{ owner(row)?.displayName }}</span
-              >
-              <FileTypeIcon
-                :name="row.name"
-                :kind="row.kind === 'directory' ? 'folder' : 'file'"
-                :expanded="row.expanded"
-              />
-              <span
-                v-if="row.kind === 'directory' && folderChanges.get(row.path)"
-                class="text-warning"
-                :aria-label="t('fileTree.changedCount', { count: folderChanges.get(row.path) })"
-                >●</span
-              >
-              <span
-                class="min-w-0 flex-1 truncate"
-                :class="change(row) ? statusClass(change(row)!.kind) : 'text-foreground'"
-                >{{ row.name }}</span
-              >
-              <span
-                v-if="change(row)"
-                class="shrink-0 font-mono text-[10px]"
-                :class="statusClass(change(row)!.kind)"
-                data-file-status
-                >{{ projectFileStatusLabel(change(row)!) }}</span
-              >
-              <button
-                v-if="row.error"
-                type="button"
-                class="shrink-0 text-destructive underline"
-                :aria-label="t('fileTree.retryDirectory', { name: row.name })"
-                @click.stop="files.expand(row.path)"
-                @dblclick.stop
-              >
-                {{ t("empty.retry") }}
-              </button>
-            </div>
-          </template>
-        </VirtualList>
+                <button
+                  v-if="row.kind === 'directory'"
+                  type="button"
+                  tabindex="-1"
+                  class="flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground"
+                  :aria-label="
+                    t(row.expanded ? 'pathTree.collapse' : 'pathTree.expand', { name: row.name })
+                  "
+                  @mousedown.prevent
+                  @click.stop="
+                    select(row);
+                    files.toggle(row.path);
+                  "
+                  @dblclick.stop
+                >
+                  <LoaderCircle v-if="row.loading" class="h-3 w-3 animate-spin motion-reduce:animate-none" />
+                  <ChevronDown v-else-if="row.expanded" class="h-3 w-3" />
+                  <ChevronRight v-else class="h-3 w-3" />
+                </button>
+                <span v-else class="w-4 shrink-0" />
+                <span
+                  v-if="workspace.roots?.length > 1 && owner(row)"
+                  class="max-w-20 truncate rounded border px-1 text-[10px] text-muted-foreground"
+                  :title="owner(row)?.worktreeRoot"
+                  >{{ owner(row)?.displayName }}</span
+                >
+                <FileTypeIcon
+                  :name="row.name"
+                  :kind="row.kind === 'directory' ? 'folder' : 'file'"
+                  :expanded="row.expanded"
+                  project-tree
+                  :changed="row.kind === 'directory' && !!folderChanges.get(row.path)"
+                />
+                <span
+                  class="min-w-0 flex-1 truncate"
+                  :class="change(row) ? statusClass(change(row)!.kind) : 'text-foreground'"
+                  >{{ row.name }}</span
+                >
+                <span v-if="row.kind === 'directory' && folderChanges.get(row.path)"
+                  class="shrink-0 rounded bg-accent px-1 text-[10px] text-muted-foreground"
+                  :aria-label="t('fileTree.changedCount', { count: folderChanges.get(row.path) })">
+                  {{ folderChanges.get(row.path) }}
+                </span>
+                <span
+                  v-if="change(row)"
+                  class="shrink-0 font-mono text-[10px]"
+                  :class="statusClass(change(row)!.kind)"
+                  data-file-status
+                  >{{ projectFileStatusLabel(change(row)!) }}</span
+                >
+                <button
+                  v-if="row.error"
+                  type="button"
+                  class="shrink-0 text-destructive underline"
+                  :aria-label="t('fileTree.retryDirectory', { name: row.name })"
+                  @click.stop="files.expand(row.path)"
+                  @dblclick.stop
+                >
+                  {{ t("empty.retry") }}
+                </button>
+              </div>
+            </template>
+          </VirtualList>
+        </div>
       </div>
     </template>
     <ContextMenuSurface
