@@ -9,11 +9,14 @@ const m = vi.hoisted(() => ({
   rewrite: {} as any,
   toast: vi.fn(),
   openDialog: vi.fn(),
+  changes: {} as any,
 }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => ({ stagingMode: false, checkedPaths: ["first.txt", "second.txt"] }) }));
+vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string, values?: { count: number }) => `${key}${values ? ` ${values.count}` : ""}` }) }));
+vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => m.changes }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: m.openDialog }));
-vi.mock("@/features/sync/PushDialog.vue", () => ({ default: { name: "PushDialog", template: "<div />" } }));
+vi.mock("@/features/sync/PushDialog.vue", () => ({
+  default: { name: "PushDialog", template: "<div />" },
+}));
 vi.mock("@/stores/commitStore", () => ({ useCommitStore: () => m.commit }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => m.workspace }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => m.rewrite }));
@@ -54,6 +57,13 @@ beforeEach(() => {
     setAmend: vi.fn(),
   });
   m.rewrite = reactive({ busy: false, fixupInto: vi.fn() });
+  m.changes = reactive({
+    stagingMode: false,
+    checkedPaths: ["first.txt", "second.txt"],
+    staged: [],
+    unstaged: [],
+    snapshot: null,
+  });
   wrapper = mount(CommitMessageEditor, {
     global: {
       stubs: {
@@ -77,6 +87,40 @@ beforeEach(() => {
 afterEach(() => wrapper.unmount());
 const submit = () =>
   wrapper.findAll("button").find((button) => button.text() === "commit.amendCommitAction")!;
+
+it("shows change states for only the selected commit files", async () => {
+  m.changes.snapshot = {
+    files: [
+      { path: "first.txt", origPath: null, indexStatus: ".", worktreeStatus: "M", kind: "modified" },
+      { path: "second.txt", origPath: null, indexStatus: "?", worktreeStatus: "?", kind: "untracked" },
+      { path: "ignored.txt", origPath: null, indexStatus: "!", worktreeStatus: "!", kind: "ignored" },
+      { path: "unselected.txt", origPath: null, indexStatus: ".", worktreeStatus: "D", kind: "deleted" },
+    ],
+  };
+  await flushPromises();
+  const summary = wrapper.get('[data-commit-message-toolbar] [data-commit-change-summary]');
+  expect(summary.attributes("title")).toContain("commit.statusModified 1");
+  expect(summary.attributes("title")).toContain("commit.statusAdded 1");
+  expect(summary.attributes("title")).not.toContain("commit.statusDeleted");
+  expect(summary.attributes("aria-live")).toBe("polite");
+});
+
+it("uses staged content for the message status when staging is enabled", async () => {
+  m.changes.stagingMode = true;
+  m.changes.staged = [{ path: "staged.txt" }];
+  m.changes.unstaged = [{ path: "unstaged.txt" }];
+  m.changes.checkedPaths = [];
+  m.changes.snapshot = {
+    files: [
+      { path: "staged.txt", origPath: null, indexStatus: "A", worktreeStatus: ".", kind: "added" },
+      { path: "unstaged.txt", origPath: null, indexStatus: ".", worktreeStatus: "M", kind: "modified" },
+    ],
+  };
+  await flushPromises();
+  const summary = wrapper.get('[data-commit-message-toolbar] [data-commit-change-summary]');
+  expect(summary.attributes("title")).toContain("commit.statusAdded 1");
+  expect(summary.attributes("title")).not.toContain("commit.statusModified");
+});
 
 it("shows loading, blocks submission and target selection, but allows cancel and typing", async () => {
   m.commit.amendLoading = true;
@@ -171,27 +215,29 @@ it.each([null, { outcome: "conflicts" }])(
   },
 );
 
-it('opens the Push confirmation only after this repository records a successful commit', async () => {
+it("opens the Push confirmation only after this repository records a successful commit", async () => {
   const pending = deferred<{ sha: string }>();
   m.commit.commit.mockReturnValue(pending.promise);
-  await wrapper.get('[data-commit-push]').trigger('click');
+  await wrapper.get("[data-commit-push]").trigger("click");
   expect(m.openDialog).not.toHaveBeenCalled();
-  expect(wrapper.get('[data-commit-push]').attributes('disabled')).toBeDefined();
-  pending.resolve({ sha: 'abc123' });
+  expect(wrapper.get("[data-commit-push]").attributes("disabled")).toBeDefined();
+  pending.resolve({ sha: "abc123" });
   await vi.waitFor(() => expect(m.openDialog).toHaveBeenCalledOnce());
 });
 
-it.each(['no-result', 'rejected', 'navigated'])("does not push when commit submission %s", async (outcome) => {
-  const pending = deferred<{ sha: string } | undefined>();
-  m.commit.commit.mockReturnValue(pending.promise);
-  await wrapper.get('[data-commit-push]').trigger('click');
-  if (outcome === 'navigated') ++m.workspace.navigation;
-  if (outcome === 'rejected') pending.reject(new Error('hook failed'));
-  else pending.resolve(outcome === 'navigated' ? { sha: 'abc123' } : undefined);
-  await flushPromises();
-  expect(m.openDialog).not.toHaveBeenCalled();
-});
-
+it.each(["no-result", "rejected", "navigated"])(
+  "does not push when commit submission %s",
+  async (outcome) => {
+    const pending = deferred<{ sha: string } | undefined>();
+    m.commit.commit.mockReturnValue(pending.promise);
+    await wrapper.get("[data-commit-push]").trigger("click");
+    if (outcome === "navigated") ++m.workspace.navigation;
+    if (outcome === "rejected") pending.reject(new Error("hook failed"));
+    else pending.resolve(outcome === "navigated" ? { sha: "abc123" } : undefined);
+    await flushPromises();
+    expect(m.openDialog).not.toHaveBeenCalled();
+  },
+);
 
 it("opens the commit options and runs checks without creating a commit", async () => {
   await wrapper.get('button[aria-label="commit.options"]').trigger("click");

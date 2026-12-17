@@ -2,7 +2,15 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { Pane, Splitpanes } from "splitpanes";
 import { useI18n } from "vue-i18n";
-import { ChevronsDownUp, ChevronsUpDown, Plus, Minus, RefreshCw, ListPlus, LoaderCircle } from "@lucide/vue";
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Plus,
+  Minus,
+  RefreshCw,
+  ListPlus,
+  LoaderCircle,
+} from "@lucide/vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
 import Skeleton from "@/components/common/Skeleton.vue";
@@ -11,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import ChangesTree from "@/features/commit/ChangesTree.vue";
 import CommitMessageEditor from "@/features/commit/CommitMessageEditor.vue";
+import CommitChangeSummary from "@/features/commit/CommitChangeSummary.vue";
 import RepoStateBanner from "@/features/merge/RepoStateBanner.vue";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useChangesStore, type ChangesSection } from "@/stores/changesStore";
@@ -98,6 +107,11 @@ watch(
 
 const changeTree = ref<InstanceType<typeof ChangesTree> | null>(null);
 const showMessageEditor = computed(() => !layout.commitControlsHidden);
+const toolbarChangeFiles = computed(() =>
+  (changes.snapshot?.files ?? []).filter(
+    (file) => file.kind !== "ignored" && file.indexStatus !== "!",
+  ),
+);
 const commitMessageSize = ref(37);
 function resizeCommitPanel(payload: { event?: Event; panes: { size: number }[] }) {
   if (payload.event && showMessageEditor.value && payload.panes[1])
@@ -213,7 +227,8 @@ async function stageSelected(target = captureSelection()) {
   if (!target.current() || !target.paths.length) return;
   if (target.section === "unversioned") await changes.add(target.paths);
   else await changes.stage(target.paths);
-  if (target.current()) toast({ title: t("actions.stage"), description: describeGitPaths(target.paths) });
+  if (target.current())
+    toast({ title: t("actions.stage"), description: describeGitPaths(target.paths) });
 }
 
 async function unstageSelected(target = captureSelection()) {
@@ -228,26 +243,32 @@ const indexActions = ["stage", "unstage"] as const;
 type SelectionIndexAction = (typeof indexActions)[number];
 type IndexAction = SelectionIndexAction | "stageAll";
 const pendingIndexAction = shallowRef<{ action: IndexAction; current: () => boolean } | null>(null);
-const busyIndexAction = computed(() => pendingIndexAction.value?.current() ? pendingIndexAction.value.action : null);
+const busyIndexAction = computed(() =>
+  pendingIndexAction.value?.current() ? pendingIndexAction.value.action : null,
+);
 const selectionIndexAction = computed<SelectionIndexAction | null>(() => {
   const section = changes.selectedSection;
   if (!workspace.isRepo || !changes.stagingMode || !changes.selectedPaths.length) return null;
   if (section !== "staged" && section !== "unstaged" && section !== "unversioned") return null;
   const available = new Set(changes.pathsForSection(section));
-  if (!changes.selectedPaths.every(path => available.has(path))) return null;
+  if (!changes.selectedPaths.every((path) => available.has(path))) return null;
   return section === "staged" ? "unstage" : "stage";
 });
 
-const canStageAll = computed(() =>
-  workspace.isRepo && changes.stagingMode && (changes.unstaged.length > 0 || changes.unversioned.length > 0),
+const canStageAll = computed(
+  () =>
+    workspace.isRepo &&
+    changes.stagingMode &&
+    (changes.unstaged.length > 0 || changes.unversioned.length > 0),
 );
 
 async function runToolbarIndexAction(action: IndexAction) {
   if (busyIndexAction.value) return;
   if (action === "stageAll" ? !canStageAll.value : selectionIndexAction.value !== action) return;
-  const target = action === "stageAll"
-    ? captureSelection([...changes.unstaged, ...changes.unversioned].map(file => file.path))
-    : captureSelection();
+  const target =
+    action === "stageAll"
+      ? captureSelection([...changes.unstaged, ...changes.unversioned].map((file) => file.path))
+      : captureSelection();
   if (!target.current()) return;
   const pending = { action, current: target.current };
   pendingIndexAction.value = pending;
@@ -636,74 +657,97 @@ async function runCtx(action: string) {
     <header class="flex h-8 shrink-0 items-center px-2.5 text-xs font-medium" data-commit-header>
       <span>{{ t("toolWindows.commit") }}</span>
     </header>
-    <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-0.5 px-1.5"
-      role="toolbar" :aria-label="t('commitTw.changesTree')" data-commit-toolbar>
-        <Tip :text="refreshStatusLabel">
+    <div
+      class="flex min-h-8 shrink-0 flex-wrap items-center gap-0.5 px-1.5"
+      role="toolbar"
+      :aria-label="t('commitTw.changesTree')"
+      data-commit-toolbar
+    >
+      <Tip :text="refreshStatusLabel">
+        <Button
+          variant="ghost"
+          size="icon"
+          :aria-label="refreshStatusLabel"
+          :aria-busy="changes.loading"
+          :aria-disabled="changes.loading || !workspace.isRepo"
+          :disabled="!workspace.isRepo"
+          @click="refreshStatus"
+        >
+          <RefreshCw
+            aria-hidden="true"
+            class="h-3.5 w-3.5"
+            :class="{ 'animate-spin motion-reduce:animate-none': changes.loading }"
+          />
+        </Button>
+      </Tip>
+      <FileListModeButton preference="changesListMode" />
+      <Tip v-if="changeTree" :text="t('commitTw.expandAll')">
+        <Button
+          variant="ghost"
+          size="icon"
+          :aria-label="t('commitTw.expandAll')"
+          @click="changeTree?.expandAll()"
+        >
+          <ChevronsUpDown aria-hidden="true" class="h-3.5 w-3.5" />
+        </Button>
+      </Tip>
+      <Tip v-if="changeTree" :text="t('commitTw.collapseAll')">
+        <Button
+          variant="ghost"
+          size="icon"
+          :aria-label="t('commitTw.collapseAll')"
+          @click="changeTree?.collapseAll()"
+        >
+          <ChevronsDownUp aria-hidden="true" class="h-3.5 w-3.5" />
+        </Button>
+      </Tip>
+      <!-- Show Diff removed (GIT-38): left-click already opens Diff. -->
+      <template v-if="changes.stagingMode">
+        <Tip v-for="action in indexActions" :key="action" :text="t(`actions.${action}`)">
           <Button
             variant="ghost"
             size="icon"
-            :aria-label="refreshStatusLabel"
-            :aria-busy="changes.loading"
-            :aria-disabled="changes.loading || !workspace.isRepo"
-            :disabled="!workspace.isRepo"
-            @click="refreshStatus"
+            :aria-label="t(`actions.${action}`)"
+            :aria-busy="busyIndexAction === action"
+            :aria-disabled="!!busyIndexAction || selectionIndexAction !== action"
+            :disabled="selectionIndexAction !== action && busyIndexAction !== action"
+            @click="runToolbarIndexAction(action)"
           >
-            <RefreshCw
+            <LoaderCircle
+              v-if="busyIndexAction === action"
               aria-hidden="true"
-              class="h-3.5 w-3.5"
-              :class="{ 'animate-spin motion-reduce:animate-none': changes.loading }"
+              class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
             />
+            <Plus v-else-if="action === 'stage'" aria-hidden="true" class="h-3.5 w-3.5" />
+            <Minus v-else aria-hidden="true" class="h-3.5 w-3.5" />
           </Button>
         </Tip>
-        <FileListModeButton preference="changesListMode" />
-        <Tip v-if="changeTree" :text="t('commitTw.expandAll')">
-          <Button variant="ghost" size="icon" :aria-label="t('commitTw.expandAll')" @click="changeTree?.expandAll()">
-            <ChevronsUpDown aria-hidden="true" class="h-3.5 w-3.5" />
+        <Tip :text="t('commitTw.stageAll')">
+          <Button
+            variant="ghost"
+            size="xs"
+            :disabled="!canStageAll && busyIndexAction !== 'stageAll'"
+            :aria-disabled="!!busyIndexAction || !canStageAll"
+            :aria-busy="busyIndexAction === 'stageAll'"
+            @click="runToolbarIndexAction('stageAll')"
+          >
+            <LoaderCircle
+              v-if="busyIndexAction === 'stageAll'"
+              aria-hidden="true"
+              class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+            />
+            {{ t("commitTw.stageAll") }}
           </Button>
         </Tip>
-        <Tip v-if="changeTree" :text="t('commitTw.collapseAll')">
-          <Button variant="ghost" size="icon" :aria-label="t('commitTw.collapseAll')" @click="changeTree?.collapseAll()">
-            <ChevronsDownUp aria-hidden="true" class="h-3.5 w-3.5" />
-          </Button>
-        </Tip>
-        <!-- Show Diff removed (GIT-38): left-click already opens Diff. -->
-        <template v-if="changes.stagingMode">
-          <Tip v-for="action in indexActions" :key="action" :text="t(`actions.${action}`)">
-            <Button
-              variant="ghost"
-              size="icon"
-              :aria-label="t(`actions.${action}`)"
-              :aria-busy="busyIndexAction === action"
-              :aria-disabled="!!busyIndexAction || selectionIndexAction !== action"
-              :disabled="selectionIndexAction !== action && busyIndexAction !== action"
-              @click="runToolbarIndexAction(action)"
-            >
-              <LoaderCircle v-if="busyIndexAction === action" aria-hidden="true" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-              <Plus v-else-if="action === 'stage'" aria-hidden="true" class="h-3.5 w-3.5" />
-              <Minus v-else aria-hidden="true" class="h-3.5 w-3.5" />
-            </Button>
-          </Tip>
-          <Tip :text="t('commitTw.stageAll')">
-            <Button
-              variant="ghost"
-              size="xs"
-              :disabled="!canStageAll && busyIndexAction !== 'stageAll'"
-              :aria-disabled="!!busyIndexAction || !canStageAll"
-              :aria-busy="busyIndexAction === 'stageAll'"
-              @click="runToolbarIndexAction('stageAll')"
-            >
-              <LoaderCircle v-if="busyIndexAction === 'stageAll'" aria-hidden="true" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-              {{ t("commitTw.stageAll") }}
-            </Button>
-          </Tip>
-        </template>
-        <template v-else>
-          <!-- Visible label → no tip with the same string (GIT-37). -->
-          <Button variant="ghost" size="xs" class="gap-1" @click="newChangelist()">
-            <ListPlus class="h-3.5 w-3.5" />
-            {{ t("changelist.new") }}
-          </Button>
-        </template>
+      </template>
+      <template v-else>
+        <!-- Visible label → no tip with the same string (GIT-37). -->
+        <Button variant="ghost" size="xs" class="gap-1" @click="newChangelist()">
+          <ListPlus class="h-3.5 w-3.5" />
+          {{ t("changelist.new") }}
+        </Button>
+      </template>
+      <CommitChangeSummary class="commit-summary-host ml-auto pr-1" :files="toolbarChangeFiles" />
     </div>
 
     <EmptyState
@@ -737,8 +781,13 @@ async function runCtx(action: string) {
     </ErrorState>
     <template v-else>
       <RepoStateBanner />
-      <Splitpanes horizontal class="commit-panes min-h-0 flex-1" :class="{ 'without-message': !showMessageEditor }"
-        :maximize-panes="false" @resized="resizeCommitPanel">
+      <Splitpanes
+        horizontal
+        class="commit-panes min-h-0 flex-1"
+        :class="{ 'without-message': !showMessageEditor }"
+        :maximize-panes="false"
+        @resized="resizeCommitPanel"
+      >
         <Pane :size="showMessageEditor ? 100 - commitMessageSize : 100" :min-size="33">
           <div class="flex h-full min-h-0 flex-col bg-sidebar">
             <div v-if="changes.loading && !changes.snapshot" class="space-y-2 p-2">
@@ -761,12 +810,21 @@ async function runCtx(action: string) {
                   {{ warning }}
                 </div>
               </div>
-              <ChangesTree ref="changeTree" @open-diff="openDiff" @open-file="openFile" @context="onContext" />
+              <ChangesTree
+                ref="changeTree"
+                @open-diff="openDiff"
+                @open-file="openFile"
+                @context="onContext"
+              />
             </template>
           </div>
         </Pane>
-        <Pane :size="showMessageEditor ? commitMessageSize : 0" :min-size="showMessageEditor ? 22 : 0"
-          :max-size="showMessageEditor ? 67 : 0" :aria-hidden="!showMessageEditor || undefined">
+        <Pane
+          :size="showMessageEditor ? commitMessageSize : 0"
+          :min-size="showMessageEditor ? 22 : 0"
+          :max-size="showMessageEditor ? 67 : 0"
+          :aria-hidden="!showMessageEditor || undefined"
+        >
           <CommitMessageEditor v-if="showMessageEditor" />
         </Pane>
       </Splitpanes>
@@ -993,13 +1051,22 @@ async function runCtx(action: string) {
 </template>
 
 <style scoped>
-.commit-panes { overflow: hidden; }
-.commit-panes > :deep(.splitpanes__pane) { min-width: 0; overflow: hidden; }
+.commit-panes {
+  overflow: hidden;
+}
+.commit-panes > :deep(.splitpanes__pane) {
+  min-width: 0;
+  overflow: hidden;
+}
 .commit-panes > :deep(.splitpanes__splitter) {
   height: 5px;
   border: 0;
   background: rgb(var(--hover-surface));
 }
-.commit-panes > :deep(.splitpanes__splitter:hover) { background: rgb(var(--workbench-accent) / 0.45); }
-.commit-panes.without-message > :deep(.splitpanes__splitter) { display: none; }
+.commit-panes > :deep(.splitpanes__splitter:hover) {
+  background: rgb(var(--workbench-accent) / 0.45);
+}
+.commit-panes.without-message > :deep(.splitpanes__splitter) {
+  display: none;
+}
 </style>
