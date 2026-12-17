@@ -134,3 +134,30 @@ pub async fn commit_amend_targets(
     git.commit_amend_targets(&PathBuf::from(req.path), &CancellationToken::new())
         .await
 }
+
+#[tauri::command]
+#[specta::specta]
+pub async fn commit_keep_prepared_amend(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    token: String,
+) -> Result<CommitResult, AppError> {
+    let cancel = CancellationToken::new();
+    let git = state.git.read().await;
+    let _permits = state
+        .scheduler
+        .acquire_repo_write(&git, &path, &cancel)
+        .await?;
+    let result = git
+        .keep_prepared_amend(&PathBuf::from(path), &token, &cancel)
+        .await?;
+    let _ = app.emit(
+        "console://line",
+        serde_json::json!({
+            "stream": "stdout",
+            "line": format!("[{}] {}", &result.sha[..7.min(result.sha.len())], result.subject)
+        }),
+    );
+    Ok(result)
+}

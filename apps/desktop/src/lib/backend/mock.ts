@@ -1038,6 +1038,9 @@ export const mockBackend: Backend = {
   async commitHeadMessage() {
     return amendMessage;
   },
+  async commitKeepPreparedAmend() {
+    throw new Error("There is no prepared amendment in the mock repository.");
+  },
   async commitAmendTargets() {
     return [];
   },

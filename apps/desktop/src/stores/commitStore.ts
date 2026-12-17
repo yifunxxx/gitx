@@ -1,9 +1,10 @@
 import { defineStore } from "pinia";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { getBackend, type AmendCandidate, type ChangelistCommitFile, type CommitOptions, type CommitResult } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useChangesStore } from "./changesStore";
-import { toast } from "@/composables/useToast";
+import { dismissToast, toast } from "@/composables/useToast";
+import { expireNotificationAction } from "@/composables/useNotifications";
 import { useRewriteStore } from "./rewriteStore";
 import { formatCommitError, formatErrorMessage } from "@/lib/errors";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
@@ -39,6 +40,19 @@ export const useCommitStore = defineStore("commit", () => {
   let messageRevision = 0;
   let selectionRevision = 0;
   let amendRequest = 0;
+  let recoveryToast: string | undefined;
+  let recoveryGeneration = 0;
+  let recoveryTimeout: ReturnType<typeof setTimeout> | undefined;
+
+  function expireRecovery() {
+    ++recoveryGeneration;
+    clearTimeout(recoveryTimeout);
+    if (recoveryToast) {
+      expireNotificationAction(recoveryToast);
+      dismissToast(recoveryToast);
+    }
+    recoveryToast = undefined;
+  }
 
   function storageWarning(path: string) {
     if (storageWarnings.has(path)) return;
@@ -97,6 +111,7 @@ export const useCommitStore = defineStore("commit", () => {
   );
 
   function resetSession() {
+    expireRecovery();
     ++amendRequest;
     earlierAmend.value = null;
     amend.value = false;
@@ -112,6 +127,8 @@ export const useCommitStore = defineStore("commit", () => {
   }
   const captureOperation = useRepositoryAction(resetSession);
   resetSession();
+  onScopeDispose(expireRecovery);
+  watch([() => workspace.branch?.head, () => workspace.branch?.detached], expireRecovery, { flush: "sync" });
 
   function notifyCommitted(result: CommitResult) {
     toast(commitNotice(result));
@@ -171,6 +188,7 @@ export const useCommitStore = defineStore("commit", () => {
     if (value === amend.value && !earlierAmend.value && (!value || !amendError.value)) return;
     const source = captureOperation();
     if (!source.current() || !source.path) return;
+    expireRecovery();
     const request = ++amendRequest;
     earlierAmend.value = null;
     if (!value) {
@@ -199,6 +217,7 @@ export const useCommitStore = defineStore("commit", () => {
 
   function selectEarlierAmend(candidate: AmendCandidate) {
     if (committing.value || useRewriteStore().busy || !captureOperation().current()) return;
+    expireRecovery();
     ++amendRequest;
     if (!amend.value) draftBeforeAmend = message.value;
     amend.value = true;
@@ -260,6 +279,28 @@ export const useCommitStore = defineStore("commit", () => {
           ...(checkWhitespace.value ? { checkWhitespace: true } : {}),
         };
     const hasOptions = Object.keys(options).length > 0;
+    const path = source.path;
+    const submittedAuthor = author.value;
+    const submittedDate = authorDate.value;
+    const request = amendRequest;
+    async function finish(result: CommitResult) {
+      if (!source.current() || !path) return;
+      messageHistory.value = recordCommitMessage(path, messageHistory.value, submittedMessage);
+      notifyCommitted(result);
+      if (author.value === submittedAuthor) author.value = "";
+      if (authorDate.value === submittedDate) authorDate.value = "";
+      if (revision === messageRevision) {
+        const nextDraft = wasAmend ? ordinaryDraft : "";
+        showMessage(nextDraft);
+        saveDraft(path, nextDraft);
+      }
+      amend.value = false;
+      earlierAmend.value = null;
+      ++amendRequest;
+      if (selection === selectionRevision) changes.setChecked([]);
+      await refreshAfterCommit(source);
+    }
+    if (!checksOnly) expireRecovery();
     pendingPaths.add(source.path);
     try {
       const result = await timedAsync(checksOnly ? "Git commit checks IPC" : "Git commit IPC", () => getBackend().commitCreate({
@@ -276,26 +317,47 @@ export const useCommitStore = defineStore("commit", () => {
         toast({ title: i18n.global.t("commit.checksPassed"), tone: "success" });
         return;
       }
-      messageHistory.value = recordCommitMessage(source.path, messageHistory.value, submittedMessage);
-      notifyCommitted(result);
-      author.value = "";
-      authorDate.value = "";
-      if (revision === messageRevision) {
-        const nextDraft = wasAmend ? ordinaryDraft : "";
-        showMessage(nextDraft);
-        saveDraft(source.path, nextDraft);
-      }
-      amend.value = false;
-      earlierAmend.value = null;
-      ++amendRequest;
-      if (selection === selectionRevision) changes.setChecked([]);
-      await refreshAfterCommit(source);
+      await finish(result);
       return result;
     } catch (e) {
       if (!source.current()) throw e;
-      const err = e as { code?: string; message?: string; gitStderr?: string };
+      const err = e as { code?: string; message?: string; gitStderr?: string; args?: { preparedAmendToken?: unknown } };
+      const token = err.args?.preparedAmendToken;
+      const expected = target.amendTarget?.expectedHead;
       if (checksOnly) {
         toast({ title: i18n.global.t("commit.checksFailed"), description: formatErrorMessage(e), persistent: true, tone: "error" });
+      } else if (path && expected && typeof token === "string") {
+        const generation = recoveryGeneration;
+        const available = () => generation === recoveryGeneration && source.current() && request === amendRequest
+          && !pendingPaths.has(path) && !useRewriteStore().busy;
+        const keep = async () => {
+          pendingPaths.add(path);
+          try {
+            const result = await getBackend().commitKeepPreparedAmend(path, token);
+            await finish(result);
+          } catch (error) {
+            if (source.current()) toast({ title: i18n.global.t("commit.keepPreparedAmendFailed"), description: formatErrorMessage(error), tone: "error" });
+          } finally {
+            pendingPaths.delete(path);
+          }
+        };
+        recoveryToast = toast({
+          title: i18n.global.t("commit.amendConflict"),
+          description: i18n.global.t("commit.amendConflictHint"),
+          tone: "error",
+          persistent: true,
+          actionInNotifications: true,
+          action: {
+            label: i18n.global.t("commit.keepPreparedAmend"),
+            disabled: () => !available(),
+            onClick: () => {
+              if (!available()) return false;
+              expireRecovery();
+              void keep();
+            },
+          },
+        });
+        recoveryTimeout = setTimeout(expireRecovery, 10 * 60 * 1000);
       } else if (err.code === "hookFailed") {
         toast({
           title: "Hook failed",

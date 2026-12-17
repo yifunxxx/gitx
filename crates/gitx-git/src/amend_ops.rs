@@ -14,6 +14,10 @@ const LIMIT: &str = "--max-count=20";
 fn invalid(message: impl Into<String>) -> AppError {
     AppError::new(ErrorCode::InvalidArgument, message)
 }
+fn replay_conflict() -> AppError {
+    invalid("This amendment conflicts with another commit. The branch and index were not changed.")
+        .with_args(serde_json::json!({ "amendReplayConflict": true }))
+}
 fn io(error: std::io::Error) -> AppError {
     AppError::new(ErrorCode::FsError, error.to_string())
 }
@@ -23,7 +27,7 @@ fn text(output: &[u8]) -> String {
 fn is_oid(value: &str) -> bool {
     matches!(value.len(), 40 | 64) && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
-fn ensure_idle(git_dir: &Path) -> Result<(), AppError> {
+pub(crate) fn ensure_idle(git_dir: &Path) -> Result<(), AppError> {
     if [
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
@@ -298,52 +302,96 @@ impl GitRunner {
         }
         let target_object = CommitObject::parse(&originals[0])?;
         let replay_index = pending.path().join("replay-index");
-        let mut tree = self
-            .replay_amend_patch(
-                cwd,
-                &replay_index,
-                &target.oid,
-                head,
-                &text(planned_tree),
-                cancel,
-            )
-            .await?;
-        let mut rewritten = self
-            .write_amended_object(
-                cwd,
-                &tree,
-                None,
-                &target_object,
-                Some((&selected, keep_author, keep_date)),
-                cancel,
-            )
-            .await?;
-        let amended_oid = rewritten.clone();
-        for (i, original) in originals.iter().enumerate().skip(1) {
-            tree = self
+        let replay: Result<(String, String), AppError> = async {
+            let mut tree = self
                 .replay_amend_patch(
                     cwd,
                     &replay_index,
-                    &rewritten,
-                    &chain[i - 1],
-                    &chain[i],
+                    &target.oid,
+                    head,
+                    &text(planned_tree),
                     cancel,
                 )
                 .await?;
-            rewritten = self
+            let mut rewritten = self
                 .write_amended_object(
                     cwd,
                     &tree,
-                    Some(&rewritten),
-                    &CommitObject::parse(original)?,
                     None,
+                    &target_object,
+                    Some((&selected, keep_author, keep_date)),
                     cancel,
                 )
                 .await?;
+            let amended_oid = rewritten.clone();
+            for (i, original) in originals.iter().enumerate().skip(1) {
+                tree = self
+                    .replay_amend_patch(
+                        cwd,
+                        &replay_index,
+                        &rewritten,
+                        &chain[i - 1],
+                        &chain[i],
+                        cancel,
+                    )
+                    .await?;
+                rewritten = self
+                    .write_amended_object(
+                        cwd,
+                        &tree,
+                        Some(&rewritten),
+                        &CommitObject::parse(original)?,
+                        None,
+                        cancel,
+                    )
+                    .await?;
+            }
+            if tree != text(planned_tree) {
+                return Err(replay_conflict());
+            }
+            Ok((amended_oid, rewritten))
         }
-        if tree != text(planned_tree) {
-            return Err(invalid("Replaying this amendment would change other content. The branch and index were not changed."));
-        }
+        .await;
+        let (amended_oid, rewritten) = match replay {
+            Ok(rewritten) => rewritten,
+            Err(mut error)
+                if error
+                    .args
+                    .as_ref()
+                    .and_then(|a| a.get("amendReplayConflict"))
+                    .is_some() =>
+            {
+                self.validate_amend_target(cwd, git_dir, target, cancel)
+                    .await?;
+                if super::partial_commit::index_bytes(&git_dir.join("index"))?.as_deref()
+                    != original_index
+                {
+                    return Err(invalid("The index changed while preparing the amendment."));
+                }
+                let subject = format!("amend! {}", target.oid);
+                let mut commit = selected.headers.to_vec();
+                commit.extend_from_slice(format!("\n\n{subject}\n\n").as_bytes());
+                commit.extend_from_slice(selected.message);
+                let token = self
+                    .prepare_amend_recovery(
+                        cwd,
+                        git_dir,
+                        crate::amend_recovery::PreparedAmend {
+                            head: &target.expected_head,
+                            subject,
+                            tree: &text(planned_tree),
+                            commit,
+                            original_index: &pending.path().join("original-index"),
+                            result_index: &result_index,
+                        },
+                        cancel,
+                    )
+                    .await?;
+                error.args = Some(serde_json::json!({ "preparedAmendToken": token }));
+                return Err(error);
+            }
+            Err(error) => return Err(error),
+        };
         let subject = self
             .run(
                 GitInvocation::new(cwd, ["show", "-s", "--format=%s", &amended_oid]),
@@ -469,12 +517,27 @@ impl GitRunner {
             ));
         }
         if !patch.stdout.is_empty() {
-            self.run(invoke(&["apply", "--cached", "--3way", "--whitespace=nowarn", "-"]).stdin(patch.stdout), cancel).await.map_err(|error| {
+            if let Err(error) = self
+                .run(
+                    invoke(&["apply", "--cached", "--3way", "--whitespace=nowarn", "-"])
+                        .stdin(patch.stdout),
+                    cancel,
+                )
+                .await
+            {
                 if error.exit_code == Some(1) {
-                    let detail = error.git_stderr.unwrap_or(error.message);
-                    invalid(format!("This amendment conflicts with another commit. The branch and index were not changed. {detail}"))
-                } else { error }
-            })?;
+                    let unmerged = self
+                        .run(
+                            invoke(&["ls-files", "--unmerged", "-z"]).stdout_limit(1),
+                            cancel,
+                        )
+                        .await?;
+                    if unmerged.stdout_bytes > 0 {
+                        return Err(replay_conflict());
+                    }
+                }
+                return Err(error);
+            }
         }
         let out = self.run(invoke(&["write-tree"]), cancel).await?;
         Ok(text(&out.stdout))

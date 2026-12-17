@@ -15,6 +15,7 @@ export type ToastItem = {
   persistent?: boolean;
   tone?: ToastTone;
   action?: ToastAction;
+  actionInNotifications?: boolean;
 };
 
 const toasts = ref<ToastItem[]>([]);

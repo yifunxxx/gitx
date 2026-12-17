@@ -4,6 +4,7 @@ import type { ToastItem } from "./useToast";
 export type Notice = Pick<ToastItem, "id" | "title" | "description" | "tone"> & {
   createdAt: number;
   read: boolean;
+  action?: ToastItem["action"];
 };
 const notices = ref<Notice[]>([]);
 const historyLimit = 50;
@@ -25,8 +26,15 @@ export function clearNotifications() {
   notices.value = [];
 }
 
-export function recordNotification({ id, title, description, tone }: ToastItem) {
-  // Store plain data; Undo and Retry are only available on the live toast.
-  const notice: Notice = { id, title, description, tone, createdAt: Date.now(), read: false };
+export function expireNotificationAction(id: string) {
+  const notice = notices.value.find((item) => item.id === id);
+  if (notice) delete notice.action;
+}
+
+export function recordNotification({ id, title, description, tone, action, actionInNotifications }: ToastItem) {
+  // Most transient Undo/Retry actions belong only to their popups.
+  const notice: Notice = { id, title, description, tone, createdAt: Date.now(), read: false,
+    ...(actionInNotifications && action ? { action } : {}),
+  };
   notices.value = [notice, ...notices.value].slice(0, historyLimit);
 }

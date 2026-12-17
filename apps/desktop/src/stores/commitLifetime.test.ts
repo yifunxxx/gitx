@@ -8,11 +8,12 @@ import { i18n } from "@/i18n";
 const mocks = vi.hoisted(() => ({
   workspace: {} as any,
   changes: {} as any,
-  backend: { commitCreate: vi.fn(), commitHeadMessage: vi.fn() },
+  backend: { commitCreate: vi.fn(), commitHeadMessage: vi.fn(), commitKeepPreparedAmend: vi.fn() },
   rewrite: { busy: false, refreshOpState: vi.fn() },
   branches: { refresh: vi.fn() },
   log: { load: vi.fn() },
   toast: vi.fn(),
+  dismissToast: vi.fn(),
 }));
 vi.mock("./workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
@@ -20,7 +21,7 @@ vi.mock("./changesStore", () => ({ useChangesStore: () => mocks.changes }));
 vi.mock("./rewriteStore", () => ({ useRewriteStore: () => mocks.rewrite }));
 vi.mock("./branchesStore", () => ({ useBranchesStore: () => mocks.branches }));
 vi.mock("./logStore", () => ({ useLogStore: () => mocks.log }));
-vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: mocks.toast, dismissToast: mocks.dismissToast }));
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -536,4 +537,55 @@ it("keeps the earlier target, selection and draft after a conflict", async () =>
   expect(store.earlierAmend).toEqual(earlier);
   expect(store.message).toBe("my amendment");
   expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+});
+
+const recoveryFailure = { code: "invalidArgument", args: { preparedAmendToken: "prepared" } };
+async function offerRecovery() {
+  const store = useCommitStore();
+  store.message = "ordinary draft";
+  store.selectEarlierAmend({ target: { oid: "old", expectedHead: { oid: "head", symbolicRef: "refs/heads/main" }, useStaged: false }, subject: "old", message: "prepared message" });
+  mocks.backend.commitCreate.mockRejectedValueOnce(recoveryFailure);
+  mocks.toast.mockReturnValueOnce("recovery-notice");
+  await expect(store.commit()).rejects.toBe(recoveryFailure);
+  expect(mocks.backend.commitKeepPreparedAmend).not.toHaveBeenCalled();
+  return { store, action: mocks.toast.mock.lastCall?.[0]?.action };
+}
+
+it("keeps only on explicit action and preserves newer edits and selection", async () => {
+  const { store, action } = await offerRecovery();
+  store.message = "new draft";
+  store.author = "New Author <new@example.invalid>";
+  mocks.changes.checkedPaths = ["new.txt"];
+  mocks.backend.commitKeepPreparedAmend.mockResolvedValueOnce(committed);
+  expect(action.disabled()).toBe(false);
+  action.onClick();
+  expect(action.onClick()).toBe(false);
+  expect(mocks.backend.commitKeepPreparedAmend).toHaveBeenCalledExactlyOnceWith("A", "prepared");
+  await flushPromises();
+  expect(store.message).toBe("new draft");
+  expect(store.author).toBe("New Author <new@example.invalid>");
+  expect(store.amend).toBe(false);
+  expect(mocks.changes.setChecked).not.toHaveBeenCalled();
+  expect(mocks.changes.refresh).toHaveBeenCalledWith(true);
+});
+
+it.each([
+  () => { ++mocks.workspace.navigation; },
+  () => { mocks.workspace.branch = { head: "other", detached: false }; },
+])("expires a recovery action when its workspace or branch changes", async (invalidate) => {
+  const { action } = await offerRecovery();
+  invalidate();
+  expect(action.disabled()).toBe(true);
+  expect(action.onClick()).toBe(false);
+  expect(mocks.dismissToast).toHaveBeenCalledWith("recovery-notice");
+  expect(mocks.backend.commitKeepPreparedAmend).not.toHaveBeenCalled();
+});
+
+
+it("does not expire Amend recovery on a status refresh of the same branch", async () => {
+  mocks.workspace.branch = { head: "main", detached: false };
+  const { action } = await offerRecovery();
+  mocks.workspace.branch = { head: "main", detached: false };
+  expect(action.disabled()).toBe(false);
+  expect(mocks.dismissToast).not.toHaveBeenCalled();
 });

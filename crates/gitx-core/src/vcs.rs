@@ -564,7 +564,7 @@ pub enum RewriteOutcome {
     NothingToCommit,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[derive(PartialEq, Eq, Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RewriteHead {
     pub oid: String,

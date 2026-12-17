@@ -258,6 +258,7 @@ export type Backend = {
   diffCombined(req: CombinedDiffReq): Promise<CombinedDiffResult>;
   commitCreate(req: CommitCreateReq): Promise<CommitResult>;
   commitHeadMessage(req: HeadMessageReq): Promise<string>;
+  commitKeepPreparedAmend(path: string, token: string): Promise<CommitResult>;
   commitAmendTargets(req: HeadMessageReq): Promise<AmendCandidate[]>;
   logQuery(req: LogQueryReq): Promise<LogPage>;
   logUsers(path: string): Promise<LogUsers>;
@@ -445,6 +446,7 @@ export const tauriBackend: Backend = {
   diffCombined: (req) => commands.diffCombined(req),
   commitCreate: (req) => commands.commitCreate(req),
   commitHeadMessage: (req) => commands.commitHeadMessage(req),
+  commitKeepPreparedAmend: (path, token) => commands.commitKeepPreparedAmend(path, token),
   commitAmendTargets: (req) => commands.commitAmendTargets(req),
   logQuery: (req) => commands.logQuery(req),
   logUsers: (path) => commands.logUsers(path),

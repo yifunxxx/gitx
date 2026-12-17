@@ -195,8 +195,7 @@ async fn stale_snapshot_and_published_target_do_not_change_the_index_or_tip() {
     assert_eq!(git(cwd, &["rev-parse", "HEAD"]).await, head);
 }
 
-#[tokio::test]
-async fn conflict_leaves_head_index_and_worktree_intact() {
+async fn prepare_conflict(use_staged: bool) -> (FixtureRepo, String, String, String) {
     let repo = history().await;
     let cwd = repo.path();
     let runner = GitRunner::new("git");
@@ -210,7 +209,8 @@ async fn conflict_leaves_head_index_and_worktree_intact() {
         .unwrap()
         .remove(0)
         .target;
-    target.use_staged = true;
+    target.use_staged = use_staged;
+    let target_oid = target.oid.clone();
     fs::write(cwd.join("target.txt"), "staged amendment\n").unwrap();
     git(cwd, &["add", "target.txt"]).await;
     fs::write(cwd.join("target.txt"), "unstaged amendment\n").unwrap();
@@ -221,8 +221,32 @@ async fn conflict_leaves_head_index_and_worktree_intact() {
         amend_target: Some(target),
         ..Default::default()
     };
+    fs::write(
+        cwd.join(".git/hooks/commit-msg"),
+        "#!/bin/sh\nprintf 'checked\\n' >> hook-runs.log\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(
+            cwd.join(".git/hooks/commit-msg"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    let paths = ["target.txt".to_owned()];
     let error = runner
-        .commit_create_with_options(cwd, "try amend", true, true, None, None, &options, &cancel)
+        .commit_create_with_options(
+            cwd,
+            "try amend",
+            true,
+            false,
+            (!use_staged).then_some(&paths[..]),
+            None,
+            &options,
+            &cancel,
+        )
         .await
         .unwrap_err();
     assert!(error.message.contains("conflicts"), "{error:?}");
@@ -232,6 +256,96 @@ async fn conflict_leaves_head_index_and_worktree_intact() {
         fs::read_to_string(cwd.join("target.txt")).unwrap(),
         "unstaged amendment\n"
     );
+    let token = error.args.unwrap()["preparedAmendToken"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (repo, token, target_oid, head.trim().to_owned())
+}
+
+#[tokio::test]
+async fn recovered_amend_appends_once_and_keeps_new_unrelated_staging() {
+    let (repo, token, target, head) = prepare_conflict(false).await;
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    fs::write(cwd.join("README.md"), "later staged change\n").unwrap();
+    git(cwd, &["add", "README.md"]).await;
+    fs::write(cwd.join("README.md"), "later worktree change\n").unwrap();
+    fs::write(cwd.join("target.txt"), "newer worktree edit\n").unwrap();
+    let result = runner
+        .keep_prepared_amend(cwd, &token, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(result.subject, format!("amend! {target}"));
+    assert_eq!(git(cwd, &["rev-parse", "HEAD^"]).await.trim(), head);
+    assert_eq!(
+        git(cwd, &["log", "-1", "--format=%B"]).await.trim(),
+        format!("amend! {target}\n\ntry amend")
+    );
+    assert_eq!(
+        git(cwd, &["show", "HEAD:target.txt"]).await,
+        "unstaged amendment\n"
+    );
+    assert_eq!(
+        git(cwd, &["show", ":target.txt"]).await,
+        "unstaged amendment\n"
+    );
+    assert_eq!(
+        git(cwd, &["show", ":README.md"]).await,
+        "later staged change\n"
+    );
+    assert_eq!(
+        fs::read_to_string(cwd.join("target.txt")).unwrap(),
+        "newer worktree edit\n"
+    );
+    assert_eq!(
+        fs::read_to_string(cwd.join("hook-runs.log"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    assert!(runner
+        .keep_prepared_amend(cwd, &token, &cancel)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn recovery_rejects_related_index_or_branch_changes() {
+    for change in ["index", "branch", "head", "operation"] {
+        let (repo, token, _, _) = prepare_conflict(true).await;
+        let cwd = repo.path();
+        let runner = GitRunner::new("git");
+        let cancel = CancellationToken::new();
+        match change {
+            "index" => {
+                git(cwd, &["add", "target.txt"]).await;
+            }
+            "branch" => {
+                git(cwd, &["checkout", "-b", "elsewhere"]).await;
+            }
+            "head" => {
+                git(cwd, &["reset", "--soft", "HEAD^"]).await;
+            }
+            _ => {
+                fs::write(cwd.join(".git/MERGE_HEAD"), "busy").unwrap();
+            }
+        }
+        let head = git(cwd, &["rev-parse", "HEAD"]).await;
+        let path = cwd.join(".git/index");
+        let index = fs::read(&path).unwrap();
+        assert!(
+            runner
+                .keep_prepared_amend(cwd, &token, &cancel)
+                .await
+                .is_err(),
+            "accepted {change}"
+        );
+        assert_eq!(git(cwd, &["rev-parse", "HEAD"]).await, head);
+        assert_eq!(fs::read(path).unwrap(), index);
+    }
 }
 
 #[tokio::test]

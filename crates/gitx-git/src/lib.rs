@@ -3,6 +3,7 @@
 #![allow(clippy::result_large_err)]
 
 mod amend_ops;
+mod amend_recovery;
 mod branch_delete_guard;
 mod changelist_blobs;
 mod changelist_ops;

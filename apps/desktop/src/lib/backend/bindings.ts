@@ -201,6 +201,9 @@ export const commands = {
   async commitAmendTargets(req: HeadMessageReq): Promise<AmendCandidate[]> {
     return await TAURI_INVOKE("commit_amend_targets", { req });
   },
+  async commitKeepPreparedAmend(path: string, token: string): Promise<CommitResult> {
+    return await TAURI_INVOKE("commit_keep_prepared_amend", { path, token });
+  },
   async logQuery(req: LogQueryReq): Promise<LogPage> {
     return await TAURI_INVOKE("log_query", { req });
   },
