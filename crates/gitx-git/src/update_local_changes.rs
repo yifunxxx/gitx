@@ -32,6 +32,8 @@ enum UpdateStashPhase {
     /// `stash apply` conflicted; worktree already has the restore attempt.
     /// Drop once conflicts are cleared (IDEA Update Project behavior).
     AppliedNeedsDrop,
+    /// Never drop automatically when the restore could not be verified.
+    RecoveryRequired,
 }
 
 fn save_marker(path: &Path, marker: &UpdateStashMarker) -> Result<(), AppError> {
@@ -137,8 +139,10 @@ impl GitRunner {
                 .as_nanos(),
             SAVE_ID.fetch_add(1, Ordering::Relaxed)
         );
+        // Like OpenIDEA, leave files Git does not track in place. Recreating an
+        // untracked project file during an update must not abort tracked restore.
         let saved = match self
-            .stash_create(cwd, &message, false, true, None, &recovery)
+            .stash_create(cwd, &message, false, false, None, &recovery)
             .await
         {
             Ok(()) => true,
@@ -176,6 +180,18 @@ impl GitRunner {
                 cancel,
             )
             .await;
+        let result = result.map_err(|mut error| {
+            let stderr = error.git_stderr.as_deref().unwrap_or(&error.message);
+            if stderr.contains("untracked working tree files would be overwritten")
+                || stderr.contains("Untracked working tree file")
+                || error.code == ErrorCode::UntrackedWouldBeOverwritten
+            {
+                error.code = ErrorCode::UntrackedWouldBeOverwritten;
+                error.message = format!("Incoming changes would overwrite an untracked file. Move it to a safe location, then run Update Project again.
+{stderr}");
+            }
+            error
+        });
         let Some((stash, marker_path)) = stash else {
             return result.map(|_| ());
         };
@@ -188,15 +204,85 @@ impl GitRunner {
                 return Err(error);
             }
             if let Err(restore) = self
-                .restore_update_changes(cwd, &stash.sha, &marker_path, &message, &recovery)
+                .restore_update_changes(cwd, &stash.sha, &marker_path, &message, false, &recovery)
                 .await
             {
                 error.message = format!("{} {}", error.message, restore.message);
             }
             return Err(error);
         }
-        self.restore_update_changes(cwd, &stash.sha, &marker_path, &message, &recovery)
+        self.restore_update_changes(cwd, &stash.sha, &marker_path, &message, true, &recovery)
             .await
+    }
+
+    /// The --index path first applies the staged patch without a three-way
+    /// merge. Check that step before touching the real worktree, then use an
+    /// isolated index to merge staged content when the patch context changed.
+    async fn check_update_index(
+        &self,
+        cwd: &Path,
+        sha: &str,
+        cancel: &CancellationToken,
+    ) -> Result<IndexRestore, AppError> {
+        let git = |args: &[&str]| GitInvocation::new(cwd, args.iter().copied());
+        let patch = self
+            .run(
+                git(&[
+                    "diff",
+                    "--binary",
+                    "--full-index",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--no-renames",
+                    "--src-prefix=a/",
+                    "--dst-prefix=b/",
+                    &format!("{sha}^1"),
+                    &format!("{sha}^2"),
+                    "--",
+                ]),
+                cancel,
+            )
+            .await?
+            .stdout;
+        if patch.is_empty()
+            || self
+                .run(
+                    git(&["apply", "--cached", "--check", "--whitespace=nowarn", "-"])
+                        .stdin(patch.clone()),
+                    cancel,
+                )
+                .await
+                .is_ok()
+        {
+            return Ok(IndexRestore::Direct);
+        }
+
+        // Until the WSL runner can guarantee an isolated GIT_INDEX_FILE, do
+        // not run the temporary-index commands against its real index.
+        if self.validate_partial_commit_backend(cwd).is_err() {
+            return Ok(IndexRestore::Unstaged);
+        }
+        let git_dir = self.git_dir(cwd, cancel).await?;
+        let dir = tempfile::tempdir_in(git_dir)
+            .map_err(|error| AppError::new(ErrorCode::FsError, error.to_string()))?;
+        let git_index = self.path_for_git_shell(cwd, &dir.path().join("index"))?;
+        let private = |args: &[&str]| git(args).env("GIT_INDEX_FILE", &git_index);
+        let before = self.run(git(&["write-tree"]), cancel).await?.stdout;
+        let before = String::from_utf8_lossy(&before).trim().to_owned();
+        self.run(private(&["read-tree", &before]), cancel).await?;
+        if self
+            .run(
+                private(&["apply", "--cached", "--3way", "--whitespace=nowarn", "-"]).stdin(patch),
+                cancel,
+            )
+            .await
+            .is_err()
+        {
+            return Ok(IndexRestore::Unstaged);
+        }
+        let merged = self.run(private(&["write-tree"]), cancel).await?.stdout;
+        let merged = String::from_utf8_lossy(&merged).trim().to_owned();
+        Ok(IndexRestore::Merged { before, merged })
     }
 
     async fn restore_update_changes(
@@ -205,21 +291,62 @@ impl GitRunner {
         sha: &str,
         marker_path: &Path,
         message: &str,
+        updated: bool,
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
-        // --index preserves staged vs unstaged edits. Never retry a failed
-        // application: Git may already have modified files or created conflicts.
-        if let Err(mut error) = self.stash_apply(cwd, sha, true, cancel).await {
-            // Apply already mutated the worktree; keep the stash until conflicts clear.
-            let _ = save_marker(
+        let mark = |phase| {
+            save_marker(
                 marker_path,
                 &UpdateStashMarker {
                     sha: sha.into(),
                     message: message.into(),
-                    phase: UpdateStashPhase::AppliedNeedsDrop,
+                    phase,
                 },
-            );
-            error.message = format!("Local changes need attention while restoring after Update Project. The saved copy is kept in Stash ({sha}). Resolve conflicts, or finish recovery from that stash. {}", error.message);
+            )
+        };
+        let index = if updated {
+            self.check_update_index(cwd, sha, cancel)
+                .await
+                .unwrap_or(IndexRestore::Unstaged)
+        } else {
+            IndexRestore::Direct
+        };
+        // Never replay a failed application; Git may have already changed files.
+        if let Err(mut error) = self
+            .stash_apply(cwd, sha, matches!(index, IndexRestore::Direct), cancel)
+            .await
+        {
+            let conflicts = self.unmerged_paths(cwd, cancel).await;
+            if conflicts.as_ref().is_ok_and(|paths| !paths.is_empty()) {
+                let _ = mark(UpdateStashPhase::AppliedNeedsDrop);
+                error.code = ErrorCode::MergeConflict;
+                error.args = Some(serde_json::json!({"updateRestoreConflict": true, "stash": sha}));
+                error.message = format!("Resolve the conflicts between the update and your local changes. The original changes are saved in Stash ({sha}) until conflicts are resolved.");
+            } else {
+                let _ = mark(UpdateStashPhase::RecoveryRequired);
+                error.message = format!("Could not restore all local changes after Update Project. The original changes are still in Stash ({sha}). {}", error.message);
+            }
+            return Err(error);
+        }
+        let index_result = match index {
+            IndexRestore::Direct => Ok(()),
+            IndexRestore::Merged { before, merged } if before == merged => Ok(()),
+            IndexRestore::Merged { before, merged } => self
+                .run(
+                    GitInvocation::new(cwd, ["read-tree", "-m", "-i", &before, &merged])
+                        .kind(OpKind::Write),
+                    cancel,
+                )
+                .await
+                .map(|_| ()),
+            IndexRestore::Unstaged => Err(AppError::new(
+                ErrorCode::StashFailed,
+                "Saved staged changes could not be merged separately.",
+            )),
+        };
+        if let Err(mut error) = index_result {
+            let _ = mark(UpdateStashPhase::RecoveryRequired);
+            error.message = format!("Local files were restored, but their staged state could not be restored. The original staged changes remain in Stash ({sha}). {}", error.message);
             return Err(error);
         }
         match self.stash_drop(cwd, sha, cancel).await {
@@ -228,19 +355,18 @@ impl GitRunner {
                 Ok(())
             }
             Err(mut error) => {
-                let _ = save_marker(
-                    marker_path,
-                    &UpdateStashMarker {
-                        sha: sha.into(),
-                        message: message.into(),
-                        phase: UpdateStashPhase::AppliedNeedsDrop,
-                    },
-                );
+                let _ = mark(UpdateStashPhase::AppliedNeedsDrop);
                 error.message = format!("Local changes were restored, but the saved copy remains in Stash ({sha}); do not apply it again. {}", error.message);
                 Err(error)
             }
         }
     }
+}
+
+enum IndexRestore {
+    Direct,
+    Merged { before: String, merged: String },
+    Unstaged,
 }
 
 #[cfg(test)]

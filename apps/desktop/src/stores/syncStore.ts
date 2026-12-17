@@ -9,7 +9,7 @@ import { useLogStore } from "./logStore";
 import { useLayoutStore } from "./layoutStore";
 import { useJobsStore } from "./jobsStore";
 import { toast } from "@/composables/useToast";
-import { formatErrorMessage } from "@/lib/errors";
+import { formatErrorMessage, invokeErrorCode } from "@/lib/errors";
 import { handleAuthFailure } from "@/composables/useCredentials";
 import { isAuthError } from "@/lib/auth";
 import { i18n } from "@/i18n";
@@ -17,6 +17,7 @@ import { submoduleFeedback } from "@/lib/submoduleFeedback";
 import { useConflictsStore } from "./conflictsStore";
 import { useRewriteStore } from "./rewriteStore";
 import { timedAsync } from "@/lib/longTaskLog";
+import { openDialog } from "@/composables/useDialog";
 import { useStashShelfStore } from "./stashShelfStore";
 
 export const useSyncStore = defineStore("sync", () => {
@@ -54,11 +55,12 @@ export const useSyncStore = defineStore("sync", () => {
     remoteUrl: string | null | (() => string | null),
     request: number,
     message?: string,
+    reportExpected?: (error: unknown) => boolean,
   ) {
     const jobs = useJobsStore();
     const current = () => request === generation.value;
     function reportFailure(error: unknown) {
-      if (current())
+      if (current() && !reportExpected?.(error))
         toast({ title: failureTitle, description: formatErrorMessage(error), persistent: true });
     }
     async function tracked<R>(operation: (id: string) => Promise<R>) {
@@ -77,7 +79,7 @@ export const useSyncStore = defineStore("sync", () => {
       try {
         return await run(id);
       } catch (error) {
-        if (!current()) throw error;
+        if (!current() || reportExpected?.(error)) throw error;
         // Resolve once after recovery refreshes the refs, and keep the same
         // target when the user reopens this prompt from its error toast.
         const url = typeof remoteUrl === "function" ? remoteUrl() : remoteUrl;
@@ -232,7 +234,40 @@ export const useSyncStore = defineStore("sync", () => {
       await afterSync(request);
       return info;
     };
-    return runWithAuth(updating, `Updating project (${strategy})…`, "Update Project failed", run, url, request, "Fetching…");
+    function reportUpdateAttention(error: unknown) {
+      const code = invokeErrorCode(error);
+      if (code === "untrackedWouldBeOverwritten") {
+        toast({
+          title: i18n.global.t("syncUi.untrackedUpdateBlocked"),
+          description: i18n.global.t("syncUi.untrackedUpdateHelp"),
+          persistent: true,
+        });
+        return true;
+      }
+      if (code !== "mergeConflict" || typeof error !== "object" || !error || !("args" in error)) return false;
+      const args = error.args as { updateRestoreConflict?: boolean; stash?: string } | null;
+      if (!args?.updateRestoreConflict) return false;
+      const current = () => request === generation.value;
+      toast({
+        title: i18n.global.t("syncUi.updateRestoreConflicts"),
+        description: i18n.global.t("syncUi.updateRestoreConflictHelp", { stash: args.stash }),
+        persistent: true,
+        action: {
+          label: i18n.global.t("actions.resolveConflicts"),
+          disabled: () => !current(),
+          onClick: () => {
+            if (!current()) return false;
+            void import("@/features/merge/ConflictsDialog.vue").then(({ default: ConflictsDialog }) => {
+              if (current()) return openDialog(ConflictsDialog, {});
+            }).catch((error) => {
+              if (current()) toast({ title: formatErrorMessage(error), tone: "error" });
+            });
+          },
+        },
+      });
+      return true;
+    }
+    return runWithAuth(updating, `Updating project (${strategy})…`, "Update Project failed", run, url, request, "Fetching…", reportUpdateAttention);
   }
 
   async function previewPush(

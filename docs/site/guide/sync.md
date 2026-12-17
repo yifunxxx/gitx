@@ -45,7 +45,7 @@ HTTPS 和 SSH 使用 Git 的认证环境。HTTPS 弹窗出现时输入用户名�
 
 按 `Ctrl+T`。选择 **Merge remote changes**、**Rebase onto remote branch** 或 **Reset to remote branch**。最后一种会移除不在远端分支上的本地提交，需要先保留要用的历史。
 
-有本地修改时，软件可按 **Clean tree method** 使用 Stash 或 Shelf 暂存，并在适当阶段恢复。若冲突、暂停或合并尚待提交，恢复可能延后；按状态横幅处理，再检查本地修改是否恢复。Update Info 显示本次更新结果，可从底部标签查看。
+更新会暂存已跟踪的本地改动，成功后尽量按原样恢复暂存和未暂存内容。未跟踪文件保留在原位；如果传入文件会覆盖它，先移走该文件或将其添加到 Git 再重试。恢复本地改动时若产生冲突，可从通知打开 **解决冲突**，原始改动保存在 Stash 中。无冲突的更新结果可从底部的 Update Info 查看。
 
 勾选“不再显示选项”后，后续使用设置中的策略；需要重新确认时到 Settings 开启 **Show options before update**。
 

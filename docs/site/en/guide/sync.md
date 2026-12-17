@@ -45,7 +45,7 @@ Avoid incompatible option combinations. Check the preview and Git's validation m
 
 Press `Ctrl+T`. Choose **Merge remote changes**, **Rebase onto remote branch**, or **Reset to remote branch**. Reset removes local commits absent from the remote branch; preserve any history you need first.
 
-When local changes exist, gitx can save them using the configured **Clean tree method**, Stash or Shelf, and restore them at the appropriate stage. Conflicts, pauses, or a pending merge commit may delay restoration. Follow the state banner, then check that local changes returned. The **Update Info** tab summarizes the update.
+Update Project saves tracked local changes and restores staged and unstaged edits after updating. Untracked files stay in place. If an incoming path would overwrite an untracked file, move it or add it to Git before retrying. If restoring local changes causes conflicts, open **Resolve Conflicts** from the notification. The original changes stay in Stash while you resolve them.
 
 If you select “Do not show options next time,” subsequent updates use Settings. Turn **Show options before update** back on to restore the dialog.
 

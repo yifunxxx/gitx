@@ -130,12 +130,14 @@ async fn restore_conflict_keeps_exact_saved_copy_and_remote_commit() {
     commit(&other, "README.md", "remote\n");
     git(&other, &["push"]);
     fs::write(cwd.join("README.md"), "local\n").unwrap();
+    git(cwd, &["add", "README.md"]);
     let runner = GitRunner::new("git");
     let token = CancellationToken::new();
     let error = runner
         .update_project_run(cwd, UpdateMethod::Rebase, &token)
         .await
         .unwrap_err();
+    assert_eq!(error.code, ErrorCode::MergeConflict);
     let saved = runner.stash_list(cwd, &token).await.unwrap();
     assert_eq!(saved.len(), 1);
     assert!(error.message.contains(&saved[0].sha));
@@ -177,27 +179,119 @@ async fn resolving_restore_conflicts_drops_the_update_project_stash() {
 }
 
 #[tokio::test]
-async fn untracked_collision_keeps_remote_file_and_saved_local_bytes() {
+async fn untracked_collision_keeps_local_bytes_and_can_retry() {
+    for method in [
+        UpdateMethod::Merge,
+        UpdateMethod::Rebase,
+        UpdateMethod::Reset,
+    ] {
+        let repo = FixtureBuilder::new().build("with-remote").unwrap();
+        let cwd = repo.path();
+        git(cwd, &["config", "core.autocrlf", "false"]);
+        let old = git(cwd, &["rev-parse", "HEAD"]);
+        let other = peer(cwd);
+        commit(&other, "new.txt", "remote\n");
+        git(&other, &["push"]);
+        fs::write(cwd.join("new.txt"), "local untracked\n").unwrap();
+        fs::write(cwd.join("README.md"), "staged draft\n").unwrap();
+        git(cwd, &["add", "README.md"]);
+        let runner = GitRunner::new("git");
+        let token = CancellationToken::new();
+        assert!(runner
+            .update_project_run(cwd, method, &token)
+            .await
+            .is_err());
+        assert_eq!(git(cwd, &["rev-parse", "HEAD"]), old);
+        assert_eq!(
+            fs::read_to_string(cwd.join("new.txt")).unwrap(),
+            "local untracked\n"
+        );
+        assert_eq!(git(cwd, &["show", ":README.md"]), "staged draft");
+        assert!(runner.stash_list(cwd, &token).await.unwrap().is_empty());
+        fs::rename(cwd.join("new.txt"), cwd.join("my-draft.txt")).unwrap();
+        runner
+            .update_project_run(cwd, method, &token)
+            .await
+            .unwrap();
+        assert_eq!(git(cwd, &["show", "HEAD:new.txt"]), "remote");
+        assert_eq!(git(cwd, &["show", ":README.md"]), "staged draft");
+    }
+}
+
+#[tokio::test]
+async fn generated_untracked_config_stays_in_place_during_update() {
     let repo = FixtureBuilder::new().build("with-remote").unwrap();
     let cwd = repo.path();
     git(cwd, &["config", "core.autocrlf", "false"]);
     let other = peer(cwd);
-    commit(&other, "new.txt", "remote\n");
+    commit(&other, "incoming.txt", "remote\n");
     git(&other, &["push"]);
-    fs::write(cwd.join("new.txt"), "local untracked\n").unwrap();
+    fs::create_dir(cwd.join(".openidea")).unwrap();
+    fs::write(cwd.join(".openidea/.gitignore"), "original\n").unwrap();
+    fs::write(cwd.join(".git/hooks/post-merge"), "#!/bin/sh\nmkdir -p .openidea\nif ! test -e .openidea/.gitignore; then echo recreated > .openidea/.gitignore; fi\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(
+            cwd.join(".git/hooks/post-merge"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    fs::write(cwd.join("README.md"), "staged\n").unwrap();
+    git(cwd, &["add", "README.md"]);
     let runner = GitRunner::new("git");
     let token = CancellationToken::new();
-    assert!(runner
+    runner
         .update_project_run(cwd, UpdateMethod::Merge, &token)
         .await
-        .is_err());
-    let saved = runner.stash_list(cwd, &token).await.unwrap();
-    assert_eq!(saved.len(), 1);
+        .unwrap();
     assert_eq!(
-        git(cwd, &["show", &format!("{}^3:new.txt", saved[0].sha)]),
-        "local untracked"
+        fs::read_to_string(cwd.join(".openidea/.gitignore")).unwrap(),
+        "original\n"
     );
-    assert_eq!(fs::read_to_string(cwd.join("new.txt")).unwrap(), "remote\n");
+    assert_eq!(git(cwd, &["show", ":README.md"]), "staged");
+    assert!(runner.stash_list(cwd, &token).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn restores_staged_edit_when_adjacent_upstream_edit_invalidates_patch_context() {
+    let repo = FixtureBuilder::new().build("with-remote").unwrap();
+    let cwd = repo.path();
+    git(cwd, &["config", "core.autocrlf", "false"]);
+    let base = (0..30).map(|i| format!("line {i}\n")).collect::<String>();
+    commit(cwd, "README.md", &base);
+    git(cwd, &["push"]);
+    let other = peer(cwd);
+    // Two lines apart: changes do not overlap, but the staged patch's context no longer matches.
+    let remote = base.replace("line 3\n", "upstream\n");
+    commit(&other, "README.md", &remote);
+    git(&other, &["push"]);
+    let staged = base.replace("line 5\n", "staged edit\n");
+    fs::write(cwd.join("README.md"), &staged).unwrap();
+    git(cwd, &["add", "README.md"]);
+    fs::write(
+        cwd.join("README.md"),
+        staged.replace("line 20\n", "unstaged edit\n"),
+    )
+    .unwrap();
+    let runner = GitRunner::new("git");
+    let token = CancellationToken::new();
+    runner
+        .update_project_run(cwd, UpdateMethod::Rebase, &token)
+        .await
+        .unwrap();
+    assert_eq!(
+        git(cwd, &["show", ":README.md"]),
+        remote.replace("line 5\n", "staged edit\n").trim_end()
+    );
+    assert_eq!(
+        fs::read_to_string(cwd.join("README.md")).unwrap(),
+        remote
+            .replace("line 5\n", "staged edit\n")
+            .replace("line 20\n", "unstaged edit\n")
+    );
+    assert!(runner.stash_list(cwd, &token).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -210,6 +304,8 @@ async fn rebase_conflict_defers_restoration_until_after_abort() {
     git(&other, &["push"]);
     commit(cwd, "README.md", "local commit\n");
     fs::write(cwd.join("draft.txt"), "untracked draft\n").unwrap();
+    fs::write(cwd.join("staged.txt"), "staged draft\n").unwrap();
+    git(cwd, &["add", "staged.txt"]);
     let runner = GitRunner::new("git");
     let token = CancellationToken::new();
     let error = runner
@@ -219,13 +315,17 @@ async fn rebase_conflict_defers_restoration_until_after_abort() {
     let saved = runner.stash_list(cwd, &token).await.unwrap();
     assert_eq!(saved.len(), 1);
     assert!(error.message.contains(&saved[0].sha));
-    assert!(!cwd.join("draft.txt").exists());
+    assert_eq!(
+        fs::read_to_string(cwd.join("draft.txt")).unwrap(),
+        "untracked draft\n"
+    );
     assert!(!git(cwd, &["ls-files", "-u"]).is_empty());
     git(cwd, &["rebase", "--abort"]);
     runner
         .stash_apply(cwd, &saved[0].sha, true, &token)
         .await
         .unwrap();
+    assert_eq!(git(cwd, &["show", ":staged.txt"]), "staged draft");
     assert_eq!(
         fs::read_to_string(cwd.join("draft.txt")).unwrap(),
         "untracked draft\n"

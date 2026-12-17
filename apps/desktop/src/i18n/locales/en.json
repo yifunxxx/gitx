@@ -119,6 +119,10 @@
     "expand": "Expand {name}"
   },
   "syncUi": {
+    "untrackedUpdateBlocked": "Update paused to protect untracked files",
+    "untrackedUpdateHelp": "Incoming changes would overwrite a local untracked file. Move it or add it to Git, then try again. Your files were not overwritten.",
+    "updateRestoreConflicts": "Resolve local changes after update",
+    "updateRestoreConflictHelp": "The update was applied. Resolve conflicts with your local changes. The original changes are kept in Stash ({stash}) until you finish.",
     "pulling": "Pulling changes…",
     "updateMerge": "Merge remote changes",
     "updateRebase": "Rebase onto remote branch",

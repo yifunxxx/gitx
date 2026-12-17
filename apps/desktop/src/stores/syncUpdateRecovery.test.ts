@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   op: vi.fn(),
   stash: vi.fn(),
   toast: vi.fn(),
+  dialog: vi.fn(),
   auth: vi.fn(),
   finished: vi.fn(),
 }));
@@ -38,6 +39,8 @@ vi.mock("./layoutStore", () => ({ useLayoutStore: () => ({}) }));
 vi.mock("./jobsStore", () => ({
   useJobsStore: () => ({ started: vi.fn(), begin: m.begin, progress: vi.fn(), finished: m.finished }),
 }));
+vi.mock("@/composables/useDialog", () => ({ openDialog: m.dialog }));
+vi.mock("@/features/merge/ConflictsDialog.vue", () => ({ default: {} }));
 vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
 vi.mock("@/composables/useCredentials", () => ({ handleAuthFailure: m.auth }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (s: string) => s } } }));
@@ -193,4 +196,31 @@ it("finishes Git push before background refreshes and does not reload stash", as
   expect(m.refresh).toHaveBeenCalledTimes(3);
   expect(m.stash).not.toHaveBeenCalled();
   release();
+});
+
+
+it("offers the conflict resolver for an applied update with restore conflicts", async () => {
+  const error = { code: "mergeConflict", args: { updateRestoreConflict: true, stash: "abc" } };
+  m.update.mockRejectedValue(error);
+  await expect(useSyncStore().updateProject("merge")).rejects.toBe(error);
+  expect(m.auth).not.toHaveBeenCalled();
+  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "syncUi.updateRestoreConflicts" }));
+  const action = m.toast.mock.calls.at(-1)![0].action;
+  action.onClick();
+  await vi.waitFor(() => expect(m.dialog).toHaveBeenCalledOnce());
+  m.ws.navigation++;
+  expect(await action.onClick()).toBe(false);
+  expect(m.dialog).toHaveBeenCalledOnce();
+});
+
+it("explains an untracked overwrite without a generic Git error or a retry action", async () => {
+  const error = { code: "untrackedWouldBeOverwritten", message: "raw Git output" };
+  m.update.mockRejectedValue(error);
+  await expect(useSyncStore().updateProject("merge")).rejects.toBe(error);
+  expect(m.auth).not.toHaveBeenCalled();
+  expect(m.toast).toHaveBeenCalledExactlyOnceWith({
+    title: "syncUi.untrackedUpdateBlocked",
+    description: "syncUi.untrackedUpdateHelp",
+    persistent: true,
+  });
 });

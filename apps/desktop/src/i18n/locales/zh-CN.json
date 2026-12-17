@@ -119,6 +119,10 @@
     "expand": "展开 {name}"
   },
   "syncUi": {
+    "untrackedUpdateBlocked": "更新已暂停，以保护未跟踪文件",
+    "untrackedUpdateHelp": "传入的改动会覆盖本地未跟踪文件。请移走该文件或将其添加到 Git，然后重试。本地文件未被覆盖。",
+    "updateRestoreConflicts": "更新完成，需解决本地改动冲突",
+    "updateRestoreConflictHelp": "远程更新已应用。请解决本地改动与更新之间的冲突；原始改动仍保存在 Stash（{stash}）中。",
     "pulling": "正在拉取更改…",
     "updateMerge": "合并远程更改",
     "updateRebase": "变基到远程分支",
