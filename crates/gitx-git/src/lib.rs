@@ -34,6 +34,7 @@ mod shelf_export;
 mod shelf_maintenance;
 mod shelf_ops;
 mod smart_ops;
+mod staged_text;
 mod startup_open;
 mod stash_ops;
 mod status;

@@ -61,7 +61,7 @@ describe("Changes shortcuts", () => {
     const event = new KeyboardEvent("keydown", { key: "F4", bubbles: true, cancelable: true });
     wrapper.get('[role="tree"]').element.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    expect(wrapper.emitted("openFile")).toEqual([["a.txt"]]);
+    expect(wrapper.emitted("openFile")).toEqual([["a.txt", "staged"]]);
   });
 
   it.each(["altKey", "ctrlKey", "metaKey", "shiftKey", "isComposing", "repeat"])(

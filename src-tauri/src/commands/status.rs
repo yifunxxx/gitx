@@ -70,3 +70,62 @@ pub async fn file_write_worktree(
     git.file_write_worktree(&path, &req.file_path, &req.content, &cancel)
         .await
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedTextReadReq {
+    pub path: String,
+    pub file_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedText {
+    pub text: String,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedTextSaveReq {
+    pub path: String,
+    pub file_path: String,
+    pub version: String,
+    pub text: String,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn staged_text_read(
+    state: State<'_, AppState>,
+    req: StagedTextReadReq,
+) -> Result<StagedText, AppError> {
+    let git = state.git.read().await;
+    let path = PathBuf::from(&req.path);
+    let (text, version) = git
+        .staged_text(&path, &req.file_path, &CancellationToken::new())
+        .await?;
+    Ok(StagedText { text, version })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn staged_text_save(
+    state: State<'_, AppState>,
+    req: StagedTextSaveReq,
+) -> Result<String, AppError> {
+    let git = state.git.read().await;
+    let cancel = CancellationToken::new();
+    let _permits = state
+        .scheduler
+        .acquire_repo_write(&git, &req.path, &cancel)
+        .await?;
+    git.save_staged_text(
+        &PathBuf::from(&req.path),
+        &req.file_path,
+        &req.version,
+        &req.text,
+        &cancel,
+    )
+    .await
+}

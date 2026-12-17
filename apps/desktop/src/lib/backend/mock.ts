@@ -64,6 +64,7 @@ let settings = structuredClone(defaultSettings);
 let amendMessage = "Initial commit\n";
 let nextSha = 2;
 const workspaceTexts = new Map<string, string>();
+const stagedTexts = new Map<string, { text: string; version: string }>();
 
 const files: FileChange[] = [
   {
@@ -865,6 +866,22 @@ export const mockBackend: Backend = {
       });
     }
     return null;
+  },
+  async stagedTextRead(req) {
+    const file = files.find((file) => file.path === req.filePath);
+    if (!file || [".", "D", "?", "U"].includes(file.indexStatus) || file.kind === "unmerged") {
+      throw new Error("No staged version of this file exists.");
+    }
+    return stagedTexts.get(JSON.stringify([req.path, req.filePath])) ?? {
+      text: `// Staged version of ${req.filePath}\n`, version: "initial",
+    };
+  },
+  async stagedTextSave(req) {
+    const current = await this.stagedTextRead(req);
+    if (current.version !== req.version) throw new Error("The staged version changed.");
+    const version = `staged-${nextSha++}`;
+    stagedTexts.set(JSON.stringify([req.path, req.filePath]), { text: req.text, version });
+    return version;
   },
   async fsReadDir(req) {
     const prefix = req.dir ? `${req.dir}/` : "";

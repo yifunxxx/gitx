@@ -353,8 +353,15 @@ function openDiff(path: string, section: ChangesSection) {
   void openChangeDiff(path, section);
 }
 
-function openFile(path: string) {
-  void files.open(path);
+function canOpenChangeSource(path: string, section: ChangesSection) {
+  if (section === "conflicts") return false;
+  if (section === "staged") return changes.staged.some((file) => file.path === path && file.indexStatus !== "D");
+  return !changes.snapshot?.files.some((file) => file.path === path && file.worktreeStatus === "D");
+}
+
+function openFile(path: string, section: ChangesSection) {
+  if (!canOpenChangeSource(path, section)) return;
+  return section === "staged" ? files.openStaged(path) : files.open(path);
 }
 
 function captureSelection(paths = changes.selectedPaths, section = changes.selectedSection) {
@@ -774,7 +781,7 @@ async function runCtx(action: string) {
         if (path) await history.openFileHistory(path);
         break;
       case "openFile":
-        if (path) await files.open(path);
+        if (path && target.section) await openFile(path, target.section);
         break;
       case "commit":
         await commitFilesSelected(target);
@@ -1295,9 +1302,10 @@ async function runCtx(action: string) {
           role="menuitem"
           type="button"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          :disabled="!ctxMenu.target.paths[0] || !canOpenChangeSource(ctxMenu.target.paths[0], ctxMenu.section)"
           @click="runCtx('openFile')"
         >
-          {{ t("commitTw.openFile") }}
+          {{ t(ctxIsStaged ? "editor.openStagedVersion" : "commitTw.openFile") }}
         </button>
         <div role="separator" />
       </template>

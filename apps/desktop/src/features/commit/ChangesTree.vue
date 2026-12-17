@@ -68,7 +68,7 @@ async function dropOnList(event: DragEvent, row: Row) {
 }
 const emit = defineEmits<{
   openDiff: [path: string, section: ChangesSection];
-  openFile: [path: string];
+  openFile: [path: string, section: ChangesSection];
   context: [
     payload: {
       path: string | null;
@@ -601,7 +601,7 @@ function onKeydown(event: KeyboardEvent) {
       emit("openDiff", filePath(row)!, row.section);
     }
   } else if (event.key === "F4") {
-    if (filePath(row)) emit("openFile", filePath(row)!);
+    if (filePath(row)) emit("openFile", filePath(row)!, row.section);
   } else if (multi || changes.stagingMode) {
     if (filePath(row)) {
       changes.select(filePath(row)!, row.section, true);

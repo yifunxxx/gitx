@@ -32,6 +32,15 @@
     "welcome": "Welcome to gitx"
   },
   "editor": {
+    "stagedTitle": "{file} (Staged)",
+    "stagedBanner": "This is the staged version of {file}",
+    "showLocalVersion": "Show Local Version",
+    "openStagedVersion": "Show Staged Version",
+    "compareStaged": "Compare",
+    "compareStagedHead": "Compare with HEAD",
+    "compareStagedLocal": "Compare with Local Version",
+    "reloadStaged": "Reload Staged Version",
+    "reloadStagedConfirm": "Discard your edits and reload the staged version?",
     "formatDocument": "Format Document",
     "formatting": "Formatting document…",
     "formatFailed": "Formatting failed; the document is unchanged. ",

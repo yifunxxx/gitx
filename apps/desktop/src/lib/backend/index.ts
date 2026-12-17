@@ -97,6 +97,9 @@ import type {
   RepoStateRes,
   StatusGetReq,
   FileWriteWorktreeReq,
+  StagedTextReadReq,
+  StagedTextSaveReq,
+  StagedText,
   StatusProbeReq,
   StatusSnapshot,
   TagCreateReq,
@@ -231,6 +234,8 @@ export type Backend = {
   vcsEnable(req: VcsEnableReq): Promise<WorkspaceOpenRes>;
   statusGet(req: StatusGetReq): Promise<StatusSnapshot>;
   fileWriteWorktree(req: FileWriteWorktreeReq): Promise<null>;
+  stagedTextRead(req: StagedTextReadReq): Promise<StagedText>;
+  stagedTextSave(req: StagedTextSaveReq): Promise<string>;
   fsReadDir(req: FsReadDirReq): Promise<FsEntry[]>;
   fsReadFile(req: FsReadFileReq): Promise<string>;
   fsWriteFile(req: FsWriteFileReq): Promise<null>;
@@ -416,6 +421,8 @@ export const tauriBackend: Backend = {
   vcsEnable: (req) => commands.vcsEnable(req),
   statusGet: (req) => commands.statusGet(req),
   fileWriteWorktree: (req) => commands.fileWriteWorktree(req),
+  stagedTextRead: (req) => commands.stagedTextRead(req),
+  stagedTextSave: (req) => commands.stagedTextSave(req),
   fsReadDir: (req) => commands.fsReadDir(req),
   fsReadFile: (req) => commands.fsReadFile(req),
   fsWriteFile: (req) => commands.fsWriteFile(req),

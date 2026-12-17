@@ -125,6 +125,12 @@ export const commands = {
   async fileWriteWorktree(req: FileWriteWorktreeReq): Promise<null> {
     return await TAURI_INVOKE("file_write_worktree", { req });
   },
+  async stagedTextRead(req: StagedTextReadReq): Promise<StagedText> {
+    return await TAURI_INVOKE("staged_text_read", { req });
+  },
+  async stagedTextSave(req: StagedTextSaveReq): Promise<string> {
+    return await TAURI_INVOKE("staged_text_save", { req });
+  },
   async fsReadDir(req: FsReadDirReq): Promise<FsEntry[]> {
     return await TAURI_INVOKE("fs_read_dir", { req });
   },
@@ -1157,6 +1163,9 @@ export type FileHistoryReq = {
   limit?: number;
   allBranches?: boolean;
 };
+export type StagedText = { text: string; version: string };
+export type StagedTextReadReq = { path: string; filePath: string };
+export type StagedTextSaveReq = { path: string; filePath: string; version: string; text: string };
 export type FileWriteWorktreeReq = {
   repoId: string;
   path: string;

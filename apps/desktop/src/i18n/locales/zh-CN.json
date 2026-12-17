@@ -32,6 +32,15 @@
     "welcome": "欢迎使用 gitx"
   },
   "editor": {
+    "stagedTitle": "{file}（已暂存）",
+    "stagedBanner": "这是 {file} 的暂存版本",
+    "showLocalVersion": "显示本地版本",
+    "openStagedVersion": "显示暂存版本",
+    "compareStaged": "比较",
+    "compareStagedHead": "与 HEAD 比较",
+    "compareStagedLocal": "与本地版本比较",
+    "reloadStaged": "重新加载暂存版本",
+    "reloadStagedConfirm": "放弃当前编辑，重新加载暂存版本？",
     "formatDocument": "格式化文档",
     "formatting": "正在格式化文档…",
     "formatFailed": "格式化失败，正文未修改。",

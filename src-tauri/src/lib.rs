@@ -69,7 +69,7 @@ use commands::stash::{
     stash_apply, stash_branch, stash_clear, stash_create, stash_drop, stash_list, stash_pop,
     stash_restore,
 };
-use commands::status::{file_write_worktree, status_get};
+use commands::status::{file_write_worktree, staged_text_read, staged_text_save, status_get};
 use commands::sync::{
     fetch_run, ls_remote_check, pull_run, push_preview, push_run, submodule_update, sync_fork,
     update_project_run,
@@ -131,6 +131,8 @@ pub fn run() {
             vcs_enable,
             status_get,
             file_write_worktree,
+            staged_text_read,
+            staged_text_save,
             fs_read_dir,
             fs_mutate,
             fs_search_files,
