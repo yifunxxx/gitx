@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
-import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
+import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent, PopoverAnchor } from "reka-ui";
 import { ChevronDown, History, Search, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -25,6 +25,10 @@ const commit = useCommitStore();
 const changes = useChangesStore();
 const optionsOpen = ref(false);
 const historyOpen = ref(false);
+const historyList = ref<HTMLElement | null>(null);
+let historySource: ReturnType<typeof captureOperation> | null = null;
+let historyFromShortcut = false;
+let historyReturnToField = false;
 const messageField = ref<InstanceType<typeof CommitMessageField> | null>(null);
 const submitting = ref(false);
 const messageOptions = computed(() => resolveCommitMessageSettings(settings.settings?.git?.commitMessage));
@@ -52,22 +56,58 @@ watch([needsSubjectSeparator, longBodyLine], ([blank, long]) => {
 }, { immediate: true });
 
 
+function historyItems() {
+  return Array.from(historyList.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+}
+function onHistoryOpenChange(open: boolean, fromShortcut = false) {
+  if (open) {
+    const source = captureOperation();
+    if (historyDisabled.value || !source.current()) return;
+    historySource = source;
+    historyFromShortcut = fromShortcut;
+    historyReturnToField = false;
+  }
+  historyOpen.value = open;
+}
+function onHistoryShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+      !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+      event.key.toLowerCase() !== "m" || historyDisabled.value || historyOpen.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) onHistoryOpenChange(true, true);
+}
+async function focusHistory(event: Event) {
+  event.preventDefault();
+  await nextTick();
+  if (historyOpen.value && historySource?.current()) historyItems()[0]?.focus({ preventScroll: true });
+}
+function onHistoryCloseFocus(event: Event) {
+  if (historyOpen.value) {
+    event.preventDefault();
+    return;
+  }
+  if (!historySource?.current()) event.preventDefault();
+  else if (historyReturnToField) {
+    event.preventDefault();
+    messageField.value?.focus();
+  }
+  historySource = null;
+  historyFromShortcut = historyReturnToField = false;
+}
 function navigateHistory(event: KeyboardEvent) {
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-  const items = Array.from((event.currentTarget as HTMLElement).querySelectorAll("button"));
+  if (event.key === "Escape") {
+    historyReturnToField = historyFromShortcut;
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  const items = historyItems();
   if (!items.length) return;
   const current = items.indexOf(document.activeElement as HTMLButtonElement);
-  const next =
-    event.key === "Home"
-      ? 0
-      : event.key === "End"
-        ? items.length - 1
-        : event.key === "ArrowDown"
-          ? (current + 1) % items.length
-          : current <= 0
-            ? items.length - 1
-            : current - 1;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+    event.key === "ArrowDown" ? (current + 1) % items.length : (current <= 0 ? items.length - 1 : current - 1);
   event.preventDefault();
+  event.stopPropagation();
   items[next]?.focus();
 }
 const commitsAll = computed(
@@ -155,9 +195,14 @@ const captureOperation = useRepositoryAction(() => {
   ++amendListRequest;
   amendOpen.value = false;
   optionsOpen.value = false;
+  historySource = null;
   historyOpen.value = false;
 });
 const modeBusy = computed(() => commit.committing || rewrite.busy || submitting.value);
+const historyDisabled = computed(() => modeBusy.value || !commit.messageHistory.length);
+watch(historyDisabled, (disabled) => {
+  if (disabled) historyOpen.value = false;
+});
 const submitDisabled = computed(
   () => modeBusy.value || commit.amendLoading || !!commit.amendError || !commit.message.trim(),
 );
@@ -216,11 +261,11 @@ async function onAmendChange(e: Event) {
   await commit.setAmend((e.target as HTMLInputElement).checked);
 }
 
-async function restoreMessage(message: string) {
+function restoreMessage(message: string) {
+  if (!historySource?.current() || historyDisabled.value || !commit.messageHistory.includes(message)) return;
+  historyReturnToField = true;
   commit.message = message;
   historyOpen.value = false;
-  await nextTick();
-  messageField.value?.focus();
 }
 
 async function runChecks() {
@@ -254,7 +299,8 @@ async function submit(push = false) {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col bg-sidebar" data-commit-composer>
+  <PopoverRoot :open="historyOpen" @update:open="onHistoryOpenChange">
+  <div class="flex h-full min-h-0 flex-col bg-sidebar" data-commit-composer @keydown.capture="onHistoryShortcut">
     <div
       class="commit-summary-host flex h-8 min-w-0 shrink-0 flex-nowrap items-center gap-x-2 overflow-x-auto px-2 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       data-commit-message-toolbar
@@ -346,13 +392,14 @@ async function submit(push = false) {
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
-      <PopoverRoot v-model:open="historyOpen">
         <PopoverTrigger as-child>
           <Button
             size="icon"
             variant="ghost"
             class="size-7 shrink-0"
-            :disabled="modeBusy || !commit.messageHistory.length"
+            :disabled="historyDisabled"
+            aria-haspopup="menu"
+            aria-keyshortcuts="Control+M"
             :aria-label="t('commit.messageHistory')"
             :title="t('commit.messageHistory')"
             data-commit-message-history
@@ -365,24 +412,35 @@ async function submit(push = false) {
             side="top"
             align="start"
             :side-offset="3"
-            :aria-label="t('commit.messageHistory')"
-            class="z-[70] max-h-[calc(7*32px+8px)] min-w-48 max-w-[min(36rem,calc(100vw-16px))] overflow-y-auto rounded-md border bg-popover p-1 text-xs text-popover-foreground shadow-lg outline-none"
-            data-commit-message-history-list
-            @keydown="navigateHistory"
+            role="presentation"
+            class="commit-history-popup z-[70] overflow-y-auto rounded-md border bg-popover p-1 font-mono text-popover-foreground shadow-lg outline-none"
+            :style="{ '--history-columns': `${subjectLimit}ch` }"
+            @open-auto-focus="focusHistory"
+            @close-auto-focus="onHistoryCloseFocus"
           >
-            <button
-              v-for="(message, index) in commit.messageHistory"
-              :key="index"
-              type="button"
-              class="block h-8 w-full truncate rounded px-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-              :title="message"
-              @click="restoreMessage(message)"
+            <div
+              ref="historyList"
+              role="menu"
+              :aria-label="t('commit.recentMessages')"
+              class="commit-history-list"
+              data-commit-message-history-list
+              @keydown.capture="navigateHistory"
             >
-              {{ message.replace(/\r\n?|\n/g, " ⏎ ") }}
-            </button>
+              <button
+                v-for="message in commit.messageHistory"
+                :key="message"
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                class="commit-history-item block w-full truncate rounded px-2 text-left hover:bg-accent focus:bg-accent focus:outline-none"
+                :title="message"
+                @click="restoreMessage(message)"
+              >
+                {{ message.replace(/\r\n?|\n/g, " ⏎ ") }}
+              </button>
+            </div>
           </PopoverContent>
         </PopoverPortal>
-      </PopoverRoot>
       <span class="flex-1" />
       <span
         v-if="messageOptions.limitSubject && subjectLength > subjectLimit"
@@ -408,6 +466,7 @@ async function submit(push = false) {
           {{ t("commit.amendRetry") }}
         </Button>
       </div>
+      <PopoverAnchor as-child>
       <CommitMessageField
         ref="messageField"
         v-model="commit.message"
@@ -421,6 +480,7 @@ async function submit(push = false) {
           }
         "
       />
+      </PopoverAnchor>
     </div>
     <div
       v-if="needsSubjectSeparator"
@@ -558,9 +618,25 @@ async function submit(push = false) {
       </PopoverRoot>
     </div>
   </div>
+  </PopoverRoot>
 </template>
 
 <style scoped>
+.commit-history-popup {
+  --history-row: max(24px, calc(1em + 8px));
+  min-width: min(180px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(7 * var(--history-row) + 10px);
+  overflow-x: hidden;
+  font-size: 12.5px;
+}
+.commit-history-list {
+  max-width: calc(var(--history-columns) + 24px);
+}
+.commit-history-item {
+  height: var(--history-row);
+}
+
 .commit-actions {
   padding: 8px 6px 10px 10px;
 }

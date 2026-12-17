@@ -1226,6 +1226,7 @@
     "bodyLineTooLong": "正文第 {line} 行超过 {limit} 个字符。",
     "reformatBody": "重新排版",
     "subjectLength": "标题行长度",
+    "recentMessages": "最近的提交说明",
     "messageHistory": "提交说明历史",
     "amendAndPush": "修订并推送…",
     "succeeded": "已提交更改",

@@ -79,6 +79,7 @@ beforeEach(() => {
     snapshot: null,
   });
   wrapper = mount(CommitMessageEditor, {
+    attachTo: document.body,
     global: {
       stubs: {
         PopoverPortal: { template: "<slot />" },
@@ -96,10 +97,52 @@ it("shows the OpenIDEA-style message history menu and restores the selected full
   await trigger.trigger("click");
   await flushPromises();
   const history = wrapper.get("[data-commit-message-history-list]");
-  expect(history.text()).toContain("previous subject");
+  expect(history.attributes("role")).toBe("menu");
+  expect(history.text()).toContain("previous subject ⏎ previous body");
   await history.get("button").trigger("click");
   expect(m.commit.message).toBe("previous subject\nprevious body");
 });
+it("opens history from the message with Ctrl+M and restores focus after Escape or selection", async () => {
+  m.commit.messageHistory = ["most recent", "older subject\n\nolder body"];
+  const field = wrapper.get<HTMLElement>(".cm-content");
+  field.element.focus();
+  const open = async () => {
+    await field.trigger("keydown", { key: "m", ctrlKey: true });
+    await flushPromises();
+    return wrapper.get('[role="menu"]');
+  };
+  let menu = await open();
+  let items = menu.findAll('[role="menuitem"]');
+  expect(document.activeElement).toBe(items[0]!.element);
+  await items[0]!.trigger("keydown", { key: "ArrowDown" });
+  expect(document.activeElement).toBe(items[1]!.element);
+  await items[1]!.trigger("keydown", { key: "Escape" });
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  expect(document.activeElement).toBe(field.element);
+  expect(m.commit.message).toBe("draft");
+
+  menu = await open();
+  items = menu.findAll('[role="menuitem"]');
+  await items[0]!.trigger("keydown", { key: "End" });
+  expect(document.activeElement).toBe(items[1]!.element);
+  await items[1]!.trigger("click");
+  await flushPromises();
+  expect(m.commit.message).toBe("older subject\n\nolder body");
+  expect(document.activeElement).toBe(field.element);
+});
+
+it("cannot restore a stale history row after changing repositories", async () => {
+  await wrapper.get("[data-commit-message-history]").trigger("click");
+  await flushPromises();
+  const row = wrapper.get('[role="menuitem"]');
+  m.workspace.navigation++;
+  await row.trigger("click");
+  await flushPromises();
+  expect(m.commit.message).toBe("draft");
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+});
+
 const submit = () =>
   wrapper.findAll("button").find((button) => button.text() === "commit.amendCommitAction")!;
 const setMessage = (value: string) => {

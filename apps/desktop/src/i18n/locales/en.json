@@ -1226,6 +1226,7 @@
     "bodyLineTooLong": "Body line {line} is longer than {limit} characters.",
     "reformatBody": "Reformat",
     "subjectLength": "Subject line length",
+    "recentMessages": "Recent commit messages",
     "messageHistory": "Commit Message History",
     "amendAndPush": "Amend and Push…",
     "succeeded": "Changes committed",

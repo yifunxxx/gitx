@@ -48,7 +48,7 @@ The message editor warns if the subject exceeds 72 characters or runs directly i
 
 ![Commit and the side-by-side diff](/screenshots/commit-diff-en.jpg)
 
-The history icon above the message restores a previous message from the current repository. Press `Ctrl+Enter` to commit, or `Ctrl+Alt+Enter` to commit and open Push (use `⌘` instead of `Ctrl` on macOS). The status legend counts included files by change type, not by the highlighted rows.
+Click the history icon or press `Ctrl+M` in the message field to open recent messages for this repository. Use the arrow keys and `Enter` to restore the full message, or `Esc` to close the menu and keep your draft. Press `Ctrl+Enter` to commit, or `Ctrl+Alt+Enter` to commit and open Push (use `⌘` instead of `Ctrl` on macOS). The status legend counts included files by change type, not by the highlighted rows.
 
 **Commit and Push** connects the commit entry point to the Push dialog. In a narrow panel, the buttons can wrap while keeping their text labels. You still need to inspect the push destination. A refresh warning after a successful commit does not mean the commit failed; check Log before retrying.
 
