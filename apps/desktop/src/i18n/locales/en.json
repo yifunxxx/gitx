@@ -784,7 +784,9 @@
       "keymap": "Keymap",
       "about": "About & Updates"
     },
+    "accentColor": {"theme": "Theme default", "blue": "Blue", "teal": "Teal", "purple": "Purple", "orange": "Orange", "custom": "Custom accent color"},
     "fields": {
+      "accentColor": "Accent color",
       "showIgnoredInFileTree": "Show ignored files in File tool window",
       "showHiddenInFileTree": "Show hidden files in File tool window",
       "theme": "Theme",

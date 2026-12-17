@@ -281,3 +281,24 @@ it("narrows the grouped navigation to matching settings and restores the previou
   expect(host.get('nav [aria-current="page"]').text()).toBe("Project Files");
   expect(host.findAll("nav section")).toHaveLength(3);
 });
+
+it("previews, cancels, saves and resets OpenIDEA-style accent swatches", async () => {
+  const style = document.documentElement.style;
+  await host.get('[data-accent="teal"]').trigger('click');
+  expect(style.getPropertyValue('--workbench-accent')).toBe('36 163 148');
+  await button('Cancel').trigger('click');
+  await flushPromises();
+  expect(style.getPropertyValue('--workbench-accent')).toBe('');
+  await open();
+  await host.get('input[type="color"]').setValue('#8844cc');
+  expect(style.getPropertyValue('--workbench-accent')).toBe('136 68 204');
+  await button('OK').trigger('click');
+  await flushPromises();
+  expect(store.settings!.appearance.accentColor).toBe('#8844cc');
+  await open();
+  await host.get('[data-accent="theme"]').trigger('click');
+  await button('OK').trigger('click');
+  await flushPromises();
+  expect(style.getPropertyValue('--workbench-accent')).toBe('');
+  expect(store.settings!.appearance.accentColor).toBeNull();
+});

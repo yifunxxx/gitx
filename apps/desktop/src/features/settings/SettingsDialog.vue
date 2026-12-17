@@ -25,6 +25,7 @@ import {
   matchField,
   type SettingField,
 } from "./schema";
+import AccentColorPicker from "./AccentColorPicker.vue";
 import KeymapPanel from "./KeymapPanel.vue";
 import AboutUpdatesPanel from "./AboutUpdatesPanel.vue";
 import { cloneJson } from "@/lib/clone";
@@ -310,6 +311,11 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
                     </SelectItem>
                   </SelectContent>
                 </Select>
+
+                <AccentColorPicker v-else-if="field.control.kind === 'accent'"
+                  :id="`${idPrefix}-${field.id}`" :label-id="`${idPrefix}-${field.id}-label`"
+                  :model-value="String(fieldValue(field) ?? '')"
+                  @update:model-value="onFieldChange(field, $event || null)" />
 
                 <label
                   v-else-if="field.control.kind === 'boolean'"

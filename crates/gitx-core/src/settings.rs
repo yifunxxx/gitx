@@ -11,6 +11,8 @@ pub struct AppearanceSettings {
     pub theme: String,
     pub palette: String,
     pub corner_style: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_color: Option<String>,
 }
 
 impl Default for AppearanceSettings {
@@ -19,6 +21,7 @@ impl Default for AppearanceSettings {
             theme: "system".into(),
             palette: "pearl".into(),
             corner_style: "small".into(),
+            accent_color: None,
         }
     }
 }

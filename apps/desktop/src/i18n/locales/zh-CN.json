@@ -784,7 +784,9 @@
       "keymap": "快捷键",
       "about": "关于与更新"
     },
+    "accentColor": {"theme": "跟随主题", "blue": "蓝色", "teal": "青色", "purple": "紫色", "orange": "橙色", "custom": "自定义强调色"},
     "fields": {
+      "accentColor": "强调色",
       "showIgnoredInFileTree": "在文件工具窗中显示被忽略的文件",
       "showHiddenInFileTree": "在文件工具窗中显示隐藏文件",
       "theme": "主题",

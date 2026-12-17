@@ -140,3 +140,18 @@ html[data-corner-style="none"] {
   --dbx-radius-lg: 0;
   --dbx-radius-xl: 0;
 }
+
+/* The tab accent retains the theme's own blue when no swatch overrides it. */
+:root {
+  --workbench-accent: 56 113 225;
+}
+:root.dark {
+  --workbench-accent: 96 165 250;
+}
+:root[data-custom-accent] {
+  --ring: var(--workbench-accent);
+  --selection: var(--workbench-accent) / 0.32;
+}
+:root.dark[data-custom-accent] {
+  --selection: var(--workbench-accent) / 0.45;
+}

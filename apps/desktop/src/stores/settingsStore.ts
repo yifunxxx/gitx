@@ -129,6 +129,15 @@ export const useSettingsStore = defineStore("settings", () => {
     root.dataset.theme = isGlassTheme(theme) ? "liquid-glass" : "standard";
     root.dataset.cornerStyle = appearance.cornerStyle || "small";
     root.dataset.palette = appearance.palette || "pearl";
+    const accent = appearance.accentColor?.trim();
+    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
+      const channels = [1, 3, 5].map((index) => parseInt(accent.slice(index, index + 2), 16)).join(" ");
+      root.style.setProperty("--workbench-accent", channels);
+      root.dataset.customAccent = "true";
+    } else {
+      root.style.removeProperty("--workbench-accent");
+      delete root.dataset.customAccent;
+    }
   }
 
   function watchSystemTheme() {

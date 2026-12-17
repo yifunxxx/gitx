@@ -5,6 +5,7 @@ export type SettingControl =
   | { kind: "number"; min?: number; max?: number; step?: number }
   | { kind: "boolean" }
   | { kind: "select"; options: { value: string; labelKey: string }[] }
+  | { kind: "accent" }
   | { kind: "stringList"; placeholder?: string }
   | { kind: "path"; testAction?: "gitExecutable" };
 
@@ -55,6 +56,14 @@ export const SETTINGS_PAGES: SettingPage[] = [
             { value: "liquid-glass-dark", labelKey: "settings.theme.glassDark" },
           ],
         },
+        scope: "app",
+      },
+      {
+        id: "accentColor",
+        titleKey: "settings.fields.accentColor",
+        keywords: ["accent", "color", "highlight", "配色", "强调色", "高亮"],
+        path: "appearance.accentColor",
+        control: { kind: "accent" },
         scope: "app",
       },
       {
