@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   navigation: 0,
 }));
+vi.mock("@/features/commit/useAmendTree", () => ({ useAmendTree: () => ({ value: null, __v_isRef: true }) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/stores/workspaceStore", () => ({
@@ -170,69 +171,35 @@ it("opens Commit view settings at the trigger and wires its menu toggles", async
   expect(mocks.changes.toggleShowIgnored).toHaveBeenCalledOnce();
 });
 
-it("shares the toolbar write guard with Stage All and retries its exact paths after failure", async () => {
+it("stages all tracked changes from the plus button without adding untracked files or duplicating a pending write", async () => {
   mocks.changes.stagingMode = true;
   mocks.changes.selectedSection = "unstaged";
-  mocks.changes.pathsForSection = () => ["first.txt"];
-  mocks.changes.unstaged = [{ path: "first.txt" }];
-  mocks.changes.unversioned = [{ path: "new.txt" }];
+  mocks.changes.unstaged = [
+    { path: "first.txt", worktreeStatus: "M" },
+    { path: "new-name.txt", worktreeStatus: "R", origPath: "old-name.txt" },
+  ];
+  mocks.changes.unversioned = [{ path: "untracked.txt" }];
   let reject!: (error: Error) => void;
-  const write = vi.fn().mockReturnValueOnce(
-    new Promise((_, fail) => {
-      reject = fail;
-    }),
-  );
+  const write = vi.fn().mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
   mocks.changes.stage = write;
   await flushPromises();
-  const all = wrapper.get('button[aria-label="commitTw.stageAll"]');
-  const stage = wrapper.get('button[aria-label="actions.stage"]');
+  const toolbar = wrapper.get("[data-commit-toolbar]");
+  const all = toolbar.get('button[aria-label="commitTw.stageAllTracked"]');
+  expect(toolbar.find('button[aria-label="actions.stage"]').exists()).toBe(false);
+  expect(toolbar.find('button[aria-label="actions.unstage"]').exists()).toBe(false);
   await all.trigger("click");
   await all.trigger("click");
-  await stage.trigger("click");
-  expect(write).toHaveBeenCalledExactlyOnceWith(["first.txt", "new.txt"]);
+  const paths = ["first.txt", "new-name.txt", "old-name.txt"];
+  expect(write).toHaveBeenCalledExactlyOnceWith(paths);
   expect(all.attributes("aria-busy")).toBe("true");
   reject(new Error("index busy"));
   await flushPromises();
   expect(mocks.toast).toHaveBeenCalledWith({ title: "index busy" });
   await all.trigger("click");
-  expect(write).toHaveBeenCalledTimes(2);
-  const single = deferred<void>();
-  write.mockReturnValueOnce(single.promise);
-  await stage.trigger("click");
-  await all.trigger("click");
-  expect(write).toHaveBeenCalledTimes(3);
-  single.resolve();
+  expect(write.mock.calls).toEqual([[paths], [paths]]);
   mocks.changes.unstaged = [];
-  mocks.changes.unversioned = [];
   await flushPromises();
   expect(all.attributes("disabled")).toBeDefined();
-});
-
-it("only stages a live unstaged selection and suppresses repeated toolbar writes", async () => {
-  mocks.changes.stagingMode = true;
-  mocks.changes.selectedSection = "staged";
-  mocks.changes.pathsForSection = () => ["first.txt"];
-  const pending = deferred<void>();
-  mocks.changes.stage = vi.fn().mockReturnValue(pending.promise);
-  await flushPromises();
-  const stage = wrapper.get<HTMLButtonElement>('button[aria-label="actions.stage"]').element;
-  stage.click();
-  expect(mocks.changes.stage).not.toHaveBeenCalled();
-  expect(stage.disabled).toBe(true);
-  mocks.changes.selectedSection = "unstaged";
-  await flushPromises();
-  stage.click();
-  stage.click();
-  await flushPromises();
-  expect(mocks.changes.stage).toHaveBeenCalledExactlyOnceWith(["first.txt"]);
-  expect(stage.getAttribute("aria-busy")).toBe("true");
-  pending.resolve();
-  await flushPromises();
-  for (const selection of [[], ["vanished.txt"], ["first.txt", "vanished.txt"]]) {
-    mocks.changes.selectedPaths = selection;
-    await flushPromises();
-    expect(stage.disabled).toBe(true);
-  }
 });
 
 it("guards manual status refresh while loading and when there is no repository", async () => {

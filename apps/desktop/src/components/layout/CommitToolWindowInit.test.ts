@@ -21,6 +21,7 @@ const m = vi.hoisted(() => ({
   choose: vi.fn(),
   changes: {} as any,
 }));
+vi.mock("@/features/commit/useAmendTree", () => ({ useAmendTree: () => ({ value: null, __v_isRef: true }) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => m }));

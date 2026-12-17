@@ -1026,7 +1026,7 @@
     "float": "Float",
     "toggleControls": "Toggle Commit Controls",
     "viewAs": "View as",
-    "stageAll": "Stage All",
+    "stageAllTracked": "Stage All Tracked",
     "ignored": "Ignored",
     "untrackTitle": "Stop tracking",
     "untrackAlsoIgnore": "Also add to .gitignore?",

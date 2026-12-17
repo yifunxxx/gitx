@@ -35,6 +35,7 @@ const m = vi.hoisted(() => ({
   choose: vi.fn(),
   toast: vi.fn(),
 }));
+vi.mock("@/features/commit/useAmendTree", () => ({ useAmendTree: () => ({ value: null, __v_isRef: true }) }));
 vi.mock("@/lib/backend", async () => {
   const { withBackendActivity } = await import("@/lib/backend/activity");
   const backend = withBackendActivity({

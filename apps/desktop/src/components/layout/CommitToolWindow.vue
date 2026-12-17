@@ -6,10 +6,8 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Plus,
-  Minus,
   RefreshCw,
   ListPlus,
-  Layers,
   Eye,
   Check,
   LoaderCircle,
@@ -442,53 +440,27 @@ async function unstageSelected(target = captureSelection()) {
     });
 }
 
-const indexActions = ["stage", "unstage"] as const;
-type SelectionIndexAction = (typeof indexActions)[number];
-type IndexAction = SelectionIndexAction | "stageAll";
-const pendingIndexAction = shallowRef<{
-  action: IndexAction;
-  current: () => boolean;
-} | null>(null);
-const busyIndexAction = computed(() =>
-  pendingIndexAction.value?.current() ? pendingIndexAction.value.action : null,
-);
-const selectionIndexAction = computed<SelectionIndexAction | null>(() => {
-  const section = changes.selectedSection;
-  if (!workspace.isRepo || !changes.stagingMode || !changes.selectedPaths.length) return null;
-  if (section !== "staged" && section !== "unstaged" && section !== "unversioned") return null;
-  const available = new Set(changes.pathsForSection(section));
-  if (!changes.selectedPaths.every((path) => available.has(path))) return null;
-  return section === "staged" ? "unstage" : "stage";
-});
+const pendingTrackedStage = shallowRef<ChangesTarget | null>(null);
+const stagingTracked = computed(() => pendingTrackedStage.value?.current() ?? false);
+const canStageTracked = computed(() => workspace.isRepo && changes.stagingMode && changes.unstaged.length > 0);
 
-const canStageAll = computed(
-  () =>
-    workspace.isRepo &&
-    changes.stagingMode &&
-    (changes.unstaged.length > 0 || changes.unversioned.length > 0),
-);
-
-async function runToolbarIndexAction(action: IndexAction) {
-  if (busyIndexAction.value) return;
-  if (action === "stageAll" ? !canStageAll.value : selectionIndexAction.value !== action) return;
-  const target =
-    action === "stageAll"
-      ? captureSelection([...changes.unstaged, ...changes.unversioned].map((file) => file.path))
-      : captureSelection();
+async function stageAllTracked() {
+  if (!canStageTracked.value || stagingTracked.value) return;
+  const paths = new Set<string>();
+  for (const file of changes.unstaged) {
+    paths.add(file.path.replace(/[\\/]$/, ""));
+    if (file.worktreeStatus === "R" && file.origPath) paths.add(file.origPath);
+  }
+  const target = captureSelection([...paths], "unstaged");
   if (!target.current()) return;
-  const pending = { action, current: target.current };
-  pendingIndexAction.value = pending;
+  pendingTrackedStage.value = target;
   try {
-    if (action === "stage") await stageSelected(target);
-    else if (action === "unstage") await unstageSelected(target);
-    else {
-      await changes.stage(target.paths);
-      if (target.current()) toast({ title: t("commitTw.stageAll") });
-    }
+    await changes.stage(target.paths);
+    if (target.current()) toast({ title: t("commitTw.stageAllTracked"), description: describeGitPaths(target.paths) });
   } catch (error) {
     if (target.current()) toast({ title: formatErrorMessage(error) });
   } finally {
-    if (pendingIndexAction.value === pending) pendingIndexAction.value = null;
+    if (pendingTrackedStage.value === target) pendingTrackedStage.value = null;
   }
 }
 
@@ -914,12 +886,12 @@ async function runCtx(action: string) {
         class="flex min-h-0 flex-1 flex-col outline-none"
       >
         <div
-          class="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-0 px-1.5 py-0.5"
           role="toolbar"
           :aria-label="t('commitTw.changesTree')"
           data-commit-toolbar
         >
-          <div class="flex shrink-0 items-center gap-0.5" data-commit-toolbar-primary>
+          <div class="flex max-w-full flex-wrap items-center gap-0.5" data-commit-toolbar-primary>
             <Tip :text="refreshStatusLabel">
               <Button
                 variant="ghost"
@@ -940,47 +912,25 @@ async function runCtx(action: string) {
                 />
               </Button>
             </Tip>
-            <template v-if="changes.stagingMode">
-              <Tip v-for="action in indexActions" :key="action" :text="t(`actions.${action}`)">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="h-7 w-7 shrink-0"
-                  :aria-label="t(`actions.${action}`)"
-                  :aria-busy="busyIndexAction === action"
-                  :aria-disabled="!!busyIndexAction || selectionIndexAction !== action"
-                  :disabled="selectionIndexAction !== action && busyIndexAction !== action"
-                  @click="runToolbarIndexAction(action)"
-                >
-                  <LoaderCircle
-                    v-if="busyIndexAction === action"
-                    aria-hidden="true"
-                    class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-                  />
-                  <Plus v-else-if="action === 'stage'" aria-hidden="true" class="h-3.5 w-3.5" />
-                  <Minus v-else aria-hidden="true" class="h-3.5 w-3.5" />
-                </Button>
-              </Tip>
-              <Tip :text="t('commitTw.stageAll')">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="h-7 w-7 shrink-0"
-                  :aria-label="t('commitTw.stageAll')"
-                  :disabled="!canStageAll && busyIndexAction !== 'stageAll'"
-                  :aria-disabled="!!busyIndexAction || !canStageAll"
-                  :aria-busy="busyIndexAction === 'stageAll'"
-                  @click="runToolbarIndexAction('stageAll')"
-                >
-                  <LoaderCircle
-                    v-if="busyIndexAction === 'stageAll'"
-                    aria-hidden="true"
-                    class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-                  />
-                  <Layers v-else aria-hidden="true" class="h-3.5 w-3.5" />
-                </Button>
-              </Tip>
-            </template>
+            <Tip v-if="changes.stagingMode" :text="t('commitTw.stageAllTracked')">
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7 shrink-0"
+                :aria-label="t('commitTw.stageAllTracked')"
+                :disabled="!canStageTracked && !stagingTracked"
+                :aria-disabled="stagingTracked || !canStageTracked"
+                :aria-busy="stagingTracked"
+                @click="stageAllTracked"
+              >
+                <LoaderCircle
+                  v-if="stagingTracked"
+                  aria-hidden="true"
+                  class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                />
+                <Plus v-else aria-hidden="true" class="h-3.5 w-3.5" />
+              </Button>
+            </Tip>
             <Tip :text="t('commitTw.rollback')">
               <Button
                 variant="ghost"
@@ -1044,9 +994,6 @@ async function runCtx(action: string) {
                 <Download aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-          </div>
-          <span class="mx-1 h-4 w-px shrink-0 bg-border" role="separator" />
-          <div class="ml-auto flex shrink-0 items-center gap-0.5" data-commit-toolbar-view>
             <Button
               ref="changesViewTrigger"
               variant="ghost"
@@ -1127,6 +1074,8 @@ async function runCtx(action: string) {
                 <PanelRight aria-hidden="true" class="size-3.5" />
               </Button>
             </Tip>
+          </div>
+          <div class="ml-auto flex max-w-full flex-wrap items-center gap-0.5" data-commit-toolbar-view>
             <Tip :text="t('commitTw.selectOpenedFile')">
               <Button
                 variant="ghost"
