@@ -29,6 +29,7 @@ let wrapper: VueWrapper;
 let outside: HTMLButtonElement;
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -111,13 +112,13 @@ describe.each([
     search.focus();
     key(search, "ArrowDown");
     await flushPromises();
-    expect(activeName()).toBe("feature/a");
+    expect(activeName()).toBe(kind === "pane" ? "main" : "feature/a");
     key(document.activeElement!, "ArrowDown");
     await flushPromises();
-    expect(activeName()).toBe("feature/b");
+    expect(activeName()).toBe(kind === "pane" ? "feature/a" : "feature/b");
     key(document.activeElement!, "ArrowUp");
     await flushPromises();
-    expect(activeName()).toBe("feature/a");
+    expect(activeName()).toBe(kind === "pane" ? "main" : "feature/a");
     expect(mocks.log.applyFilters).not.toHaveBeenCalled();
     expect(mocks.branches.checkout).not.toHaveBeenCalled();
     expect(mocks.branches.toggleFavorite).not.toHaveBeenCalled();
@@ -141,14 +142,14 @@ describe.each([
     expect(activeName()).toBe("v1");
     key(document.activeElement!, "Home");
     await flushPromises();
-    expect(activeName()).toBe("feature/a");
+    expect(activeName()).toBe(kind === "pane" ? "main" : "feature/a");
     key(document.activeElement!, "ArrowUp");
     await flushPromises();
-    expect(activeName()).toBe("feature/a");
+    expect(activeName()).toBe(kind === "pane" ? "main" : "feature/a");
   });
   it("keeps recent, local, remote and tag identities distinct", async () => {
     mocks.branches.filteredLocal = [entry("same")];
-    mocks.branches.filteredRemote = [entry("same", "remoteBranch")];
+    mocks.branches.filteredRemote = [entry("origin/same", "remoteBranch")];
     mocks.branches.filteredTags = [entry("same", "tag")];
     mocks.branches.refs.recent = ["same"];
     await create(component);
@@ -187,7 +188,7 @@ describe.each([
     expect(activeName()).toBe("local/0000");
     key(document.activeElement!, "End");
     await flushPromises();
-    expect(activeName()).toBe("v1999");
+    expect(activeName()).toBe(kind === "pane" ? "v0000" : "v1999");
     expect(port.scrollTop).toBeGreaterThan(160000);
     expect(wrapper.get("[data-vl-window]").element.childElementCount).toBeLessThan(60);
     key(document.activeElement!, "Home");
@@ -201,7 +202,7 @@ describe.each([
     key(start, "ArrowDown");
     key(start, "ArrowDown", { repeat: true });
     await flushPromises();
-    expect(activeName()).toBe("main");
+    expect(activeName()).toBe(kind === "pane" ? "origin/main" : "main");
     expect(mocks.branches.checkout).not.toHaveBeenCalled();
   });
   it("counts folder rows in the page distance", async () => {
@@ -350,7 +351,7 @@ describe.each([
     await flushPromises();
     key(document.activeElement!, "ArrowDown");
     await flushPromises();
-    expect(activeName()).toBe("main");
+    expect(activeName()).toBe(kind === "pane" ? "origin/main" : "main");
   });
   it("leaves an empty menu command inert after the focused reference disappears", async () => {
     const port = await create(component);

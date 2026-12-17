@@ -1327,6 +1327,7 @@
     "toggleFavorite": "收藏或取消收藏分支 {name}",
     "search": "搜索分支…",
     "searchWithActions": "搜索分支和操作…",
+    "head": "HEAD (当前分支)",
     "local": "本地",
     "remote": "远程",
     "tags": "标签",

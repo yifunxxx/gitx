@@ -2,7 +2,7 @@
 import BranchSync from "@/features/branches/BranchSync.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Search } from "@lucide/vue";
+import { ChevronDown, ChevronRight, Folder, Search } from "@lucide/vue";
 import RefGlyph from "@/components/common/RefGlyph.vue";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -19,7 +19,7 @@ import NewBranchDialog from "./NewBranchDialog.vue";
 import RenameBranchDialog from "./RenameBranchDialog.vue";
 import CompareBranchesDialog from "./CompareBranchesDialog.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
-import { branchListRows, type BranchListRow } from "./branchListRows";
+import { logBranchListRows, type LogBranchListRow } from "./logBranchListRows";
 import { currentRevision } from "./refTargets";
 import { notifyBranchDeleted } from "./branchRestoreToast";
 import type { RefEntry } from "@/lib/backend";
@@ -48,18 +48,36 @@ const captureAction = useRepositoryAction(() => {
 
 const groupByDir = computed(() => settings.settings?.git?.groupBranchesByDirectory ?? true);
 const showTags = computed(() => settings.settings?.git?.showTags ?? true);
+const searchActive = computed(() => !!branches.search?.trim());
+const collapseStorageKey = computed(
+  () => `gitx.logBranches.collapsed:${workspace.repoPath ?? ""}`,
+);
+function readCollapsedGroups() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(collapseStorageKey.value) ?? "[]");
+    return new Set<string>(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === "string") : []);
+  } catch {
+    return new Set<string>();
+  }
+}
+const collapsedGroups = ref(readCollapsedGroups());
+const searchCollapsedGroups = ref(new Set<string>());
+const visibleCollapsedGroups = computed(() =>
+  searchActive.value ? searchCollapsedGroups.value : collapsedGroups.value,
+);
 
 const rows = computed(() =>
-  branchListRows(
+  logBranchListRows(
     branches.filteredLocal,
     branches.filteredRemote,
     branches.filteredTags,
     groupByDir.value,
     showTags.value,
-    [],
+    visibleCollapsedGroups.value,
+    searchActive.value,
   ),
 );
-const rowKey = (row: BranchListRow) => row.key;
+const rowKey = (row: LogBranchListRow) => row.key;
 const list = ref<BranchListHandle | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
 const { onFocusIn, onListKeydown, onSearchKeydown } = useBranchListKeyboard(
@@ -70,9 +88,34 @@ const { onFocusIn, onListKeydown, onSearchKeydown } = useBranchListKeyboard(
 );
 watch(
   () => branches.search,
-  () => list.value?.scrollToIndex(0),
+  (value, previous) => {
+    if (value !== previous) searchCollapsedGroups.value = new Set();
+    list.value?.scrollToIndex(0);
+  },
   { flush: "post" },
 );
+watch(
+  () => workspace.repoPath,
+  () => {
+    collapsedGroups.value = readCollapsedGroups();
+    searchCollapsedGroups.value = new Set();
+  },
+);
+
+function toggleBranchGroup(key: string) {
+  const target = searchActive.value ? searchCollapsedGroups : collapsedGroups;
+  const next = new Set(target.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  target.value = next;
+  if (!searchActive.value) {
+    try {
+      localStorage.setItem(collapseStorageKey.value, JSON.stringify([...next]));
+    } catch {
+      // The branch tree remains usable when browser storage is disabled.
+    }
+  }
+}
 
 onMounted(() => {
   if (!ownsWorkspaceInitialReads(workspace)) void branches.refresh();
@@ -102,6 +145,12 @@ async function afterBranchChange(source: ReturnType<typeof captureAction>) {
 async function onSelect(entry: RefEntry) {
   branches.selectedFullName = entry.fullName;
   log.setRevisions([entry.fullName]);
+  await log.applyFilters();
+}
+
+async function onSelectHead(entry: RefEntry | null) {
+  branches.selectedFullName = entry?.fullName ?? null;
+  log.setRevisions(["HEAD"]);
   await log.applyFilters();
 }
 
@@ -261,10 +310,11 @@ async function onPush(entry: RefEntry) {
   });
 }
 
-function rowClass(entry: RefEntry | undefined) {
-  if (!entry) return "hover:bg-accent";
-  const active = log.filters.revisions?.includes(entry.fullName);
-  return ["hover:bg-accent", active ? "bg-selection/40" : "", entry.isHead ? "font-medium" : ""];
+function rowClass(entry: RefEntry | null | undefined, head = false) {
+  const active = head
+    ? log.filters.revisions?.includes("HEAD")
+    : entry && log.filters.revisions?.includes(entry.fullName);
+  return ["hover:bg-accent", active ? "bg-selection/40" : "", entry?.isHead ? "font-medium" : ""];
 }
 </script>
 
@@ -295,19 +345,41 @@ function rowClass(entry: RefEntry | undefined) {
     >
       <template #default="{ item: row }">
         <div
-          v-if="row.kind === 'header'"
-          class="flex h-full items-center px-3 text-[11px] font-medium text-primary"
+          v-if="row.kind === 'head'"
+          :data-branch-key="row.key"
+          class="mx-1 flex h-full min-w-0 items-center gap-1.5 rounded pr-2 text-left hover:bg-accent"
+          :class="rowClass(row.entry, true)"
+          @contextmenu="openRefMenu(row.entry, $event)"
         >
-          {{ t(`branches.${row.section}`) }}
+          <button
+            type="button"
+            class="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            :aria-label="t('branches.head')"
+            data-branch-target
+            @click="onSelectHead(row.entry)"
+          >
+            <RefGlyph kind="branch" />
+            <span class="min-w-0 flex-1 truncate">{{ t("branches.head") }}</span>
+            <RefGlyph v-if="row.entry?.isHead" kind="check" />
+          </button>
         </div>
-        <div
-          v-else-if="row.kind === 'folder'"
-          class="flex h-full min-w-0 items-center pr-2 text-[11px] text-muted-foreground"
-          :style="{ paddingLeft: `${12 + Math.min(row.depth, 6) * 12}px` }"
-          :title="row.title"
+        <button
+          v-else-if="row.kind === 'group' || row.kind === 'remoteGroup' || row.kind === 'folder'"
+          type="button"
+          class="mx-1 flex h-full min-w-0 items-center gap-1.5 rounded pr-2 text-left text-muted-foreground hover:bg-accent hover:text-foreground"
+          :style="{ paddingLeft: `${row.kind === 'group' ? 6 : 12 + Math.min(row.kind === 'folder' ? row.depth : 0, 6) * 12}px` }"
+          :title="row.kind === 'folder' ? row.title : undefined"
+          :aria-expanded="row.expanded"
+          :data-branch-group="row.key"
+          @click="toggleBranchGroup(row.key)"
         >
-          <span class="truncate">{{ row.label }}/</span>
-        </div>
+          <ChevronDown v-if="row.expanded" aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
+          <ChevronRight v-else aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
+          <Folder aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
+          <span class="min-w-0 truncate text-[11px] font-medium">
+            {{ row.kind === "group" ? t(`branches.${row.section}`) : row.label }}
+          </span>
+        </button>
         <div
           v-else-if="row.kind === 'ref'"
           :data-branch-key="row.key"
@@ -342,7 +414,7 @@ function rowClass(entry: RefEntry | undefined) {
           </button>
         </div>
         <button
-          v-else
+          v-else-if="row.kind === 'emptyRemote'"
           type="button"
           class="h-full px-3 text-left text-[11px] text-muted-foreground hover:text-foreground"
           @click="

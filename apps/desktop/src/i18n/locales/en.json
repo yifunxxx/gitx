@@ -1327,6 +1327,7 @@
     "toggleFavorite": "Toggle favorite branch {name}",
     "search": "Search branches…",
     "searchWithActions": "Search branches and actions…",
+    "head": "HEAD (Current Branch)",
     "local": "Local",
     "remote": "Remote",
     "tags": "Tags",

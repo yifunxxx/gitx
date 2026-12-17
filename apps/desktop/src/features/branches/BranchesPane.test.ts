@@ -30,6 +30,7 @@ vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -43,6 +44,27 @@ afterEach(() => vi.unstubAllGlobals());
 function mountPane() {
   return shallowMount(BranchesPane, { global: { stubs: { VirtualList: false } } });
 }
+
+it("shows the HEAD row and categorized collapsible branch groups", async () => {
+  const wrapper = mountPane();
+  wrapper.get('button[aria-label="branches.head"]');
+  const localGroup = wrapper.get('[data-branch-group="section:local"]');
+  expect(localGroup.attributes("aria-expanded")).toBe("true");
+  await localGroup.trigger("click");
+  await flushPromises();
+  expect(wrapper.find('button[aria-label="branches.toggleFavorite"]').exists()).toBe(false);
+  expect(wrapper.find('[data-branch-group="section:local"]').attributes("aria-expanded")).toBe("false");
+  wrapper.unmount();
+});
+
+it("filters the log to HEAD when its row is clicked", async () => {
+  const wrapper = mountPane();
+  await wrapper.get('button[aria-label="branches.head"]').trigger("click");
+  await flushPromises();
+  expect(mocks.log.setRevisions).toHaveBeenCalledWith(["HEAD"]);
+  expect(mocks.log.applyFilters).toHaveBeenCalled();
+  wrapper.unmount();
+});
 
 it("keeps favorite clicks separate from branch selection and checkout", async () => {
   const wrapper = mountPane();
