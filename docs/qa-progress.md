@@ -9,7 +9,7 @@ QA448（用户图 1 / 已复现布局问题）：Log 分支菜单宽度调整为
 QA449（用户图 2、3 / Commit 功能改进）：Commit 工作区工具栏显示新增、修改、删除计数并排除 ignored 文件；消息工具栏按本次实际勾选或暂存的文件统计，不把未选内容计入。窄栏改用 + / ~ / − 计数并保留可访问说明；Commit 使用主按钮底色，Commit and Push 使用次级描边。组件定向回归 35 项、desktop 类型检查、Vite 生产构建通过。原生桌面界面未验证；暂不记为原生界面验收。基线 master=9c22ccf、交付=796a291；功能提交 `2b6c803` 已推送；origin/codex/openidea-log-filters 经 ls-remote 核对为 `2b6c803e5bb51121dbd1e477836097dc96d1c92f`。
 
 
-QA450（用户反馈 / 视觉改进）：按 OpenIDEA 移除 Liquid Glass 工作区外围亮边和投影；统一滚动条 10px 轨道、6px 圆角、32px 最小滑块及明暗主题透明度。既有工作区卡片 6px 间隔、10px 圆角与 OpenIDEA 一致，保留不变。WorkspacePanels 与 GlassMaterial 定向回归 9 项、desktop 类型检查、Vite 生产构建通过。原生窗口未验收，启动窗口的自动化动作被策略拒绝。基线 master=9c22ccf、交付=96a6b97；提交/推送待执行。
+QA450（用户反馈 / 视觉改进）：按 OpenIDEA 移除 Liquid Glass 工作区外围亮边和投影；统一滚动条 10px 轨道、6px 圆角、32px 最小滑块及明暗主题透明度。既有工作区卡片 6px 间隔、10px 圆角与 OpenIDEA 一致，保留不变。WorkspacePanels 与 GlassMaterial 定向回归 9 项、desktop 类型检查、Vite 生产构建通过。原生窗口未验收，启动窗口的自动化动作被策略拒绝。基线 master=9c22ccf、交付=96a6b97；功能提交 `fd46c3e` 已推送；origin/codex/openidea-log-filters 经 ls-remote 核对为 `fd46c3edc0e1f5332142972573717d651d2479a7`。
 
 2026-12-17 QA445/QA446/QA447 已发布 v0.2.0：ff-only 合入 `codex/openidea-log-filters`（tip `a1d1ff0`，含 `0354a4c` QA445、`62c8eb4` QA446、`dba201a` QA447；无打开 PR），删除远端交付头前 tip 未变。版本升至 **0.2.0**（非 0.1.107）；tag run `50038945461` Release Windows 成功；资源 `gitx_0.2.0_x64-setup.exe` / `gitx_0.2.0_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.0 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 
