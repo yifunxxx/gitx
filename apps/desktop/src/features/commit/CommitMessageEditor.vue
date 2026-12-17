@@ -5,6 +5,7 @@ import { ChevronDown, CircleCheck, History, LoaderCircle, RefreshCw, Search, Set
 import { useI18n } from "vue-i18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useChangesStore } from "@/stores/changesStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useCommitStore } from "@/stores/commitStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ const { t } = useI18n();
 const settings = useSettingsStore();
 const commit = useCommitStore();
 const changes = useChangesStore();
+const workspace = useWorkspaceStore();
 const options = shallowRef<{
   kind: "author" | "gear";
   anchor: HTMLButtonElement;
@@ -156,6 +158,7 @@ const includedFiles = computed(() => {
     return [{ ...file, kind } as typeof file];
   });
 });
+const completionPaths = computed(() => includedFiles.value.map((file) => file.path));
 const rewrite = useRewriteStore();
 const amendOpen = ref(false);
 const amendQuery = ref("");
@@ -548,6 +551,8 @@ async function submit(push = false) {
         :ariaLabel="t('commit.messagePlaceholder')"
         :margin="marginColumn"
         :wrap-column="wrapColumn"
+        :completion-paths="completionPaths"
+        :completion-scope="workspace.repoPath"
         @submit="
           (push) => {
             if (!submitDisabled) void submit(push);

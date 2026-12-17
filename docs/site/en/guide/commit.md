@@ -52,6 +52,8 @@ Click the history icon or press `Ctrl+M` in the message field to open recent mes
 
 **Commit and Push** connects the commit entry point to the Push dialog. In a narrow panel, the buttons can wrap while keeping their text labels. You still need to inspect the push destination. A refresh warning after a successful commit does not mean the commit failed; check Log before retrying.
 
+In the commit message, `Ctrl+Space` suggests repository-relative paths from the files included in this commit. After five matching characters, a filename may appear automatically. Use the arrow keys and `Enter` or `Tab` to accept, or `Esc` to close. If no automatic suggestion is selected, `Enter` inserts a new line.
+
 ## Organize work with changelists
 
 1. Click **New Changelist** and enter a name such as `Search improvements`.

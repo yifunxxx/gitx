@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
+import { closeCompletion, commitPathCompletion } from "./commitPathCompletion";
 import { insideCodeFence, reflowCommitBody, typingBreak } from "./commitMessageFormatting";
 
 const props = defineProps<{
@@ -11,6 +12,8 @@ const props = defineProps<{
   ariaLabel: string;
   margin?: number;
   wrapColumn?: number;
+  completionPaths?: readonly string[];
+  completionScope?: string | null;
 }>();
 const emit = defineEmits<{
   "update:modelValue": [value: string];
@@ -54,6 +57,7 @@ onMounted(() => {
           return [tx, { changes: { from, to: from + 1, insert: "\n" }, sequential: true }];
         }),
         history(),
+        commitPathCompletion(() => props.completionPaths ?? []),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         placeholder(props.placeholder),
         EditorView.contentAttributes.of({
@@ -94,6 +98,10 @@ watch(
     });
   },
 );
+
+watch([() => props.completionPaths, () => props.completionScope], () => {
+  if (view) closeCompletion(view);
+});
 
 onBeforeUnmount(() => {
   view?.destroy();
@@ -147,5 +155,38 @@ defineExpose({ focus: () => view?.focus(), addSubjectSeparator, reformatBody });
   background-repeat: no-repeat;
   background-size: 1px 100%;
   background-position: calc(12px + var(--commit-message-margin)) 0;
+}
+.commit-message-field :deep(.gitx-commit-completion) {
+  z-index: 50;
+  max-width: min(360px, 85vw);
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid rgb(var(--border));
+  border-radius: 8px;
+  background: rgb(var(--popover));
+  color: rgb(var(--popover-foreground));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
+}
+.commit-message-field :deep(.gitx-commit-completion ul) {
+  max-height: 192px;
+  min-width: 100px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.commit-message-field :deep(.gitx-commit-completion ul li) {
+  height: 24px;
+  line-height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+.commit-message-field :deep(.gitx-commit-completion ul li[aria-selected]),
+.commit-message-field :deep(.gitx-commit-completion ul li:hover) {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-foreground));
+}
+.commit-message-field :deep(.gitx-commit-completion .cm-completionMatchedText) {
+  color: rgb(var(--primary));
+  font-weight: 600;
+  text-decoration: none;
 }
 </style>
