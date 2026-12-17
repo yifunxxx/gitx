@@ -1076,7 +1076,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
             </div>
             <template v-for="field in filterFields" :key="field.id">
               <Select v-if="field.id === 'paths'" :model-value="datePreset" @update:model-value="(v) => { log.setDatePreset(String(v ?? 'all') as '24h' | '7d' | 'all'); applySearch(); }">
-                <SelectTrigger class="log-filter-trigger gap-0.5 border-0 bg-transparent px-1 shadow-none" :title="t('log.dateFilter')">{{ datePreset === 'all' ? t('log.dateFilter') : t(datePreset === '24h' ? 'log.last24h' : 'log.last7d') }}</SelectTrigger>
+                <SelectTrigger class="log-filter-trigger w-auto gap-0.5 border-0 bg-transparent px-1 shadow-none" :title="t('log.dateFilter')">{{ datePreset === 'all' ? t('log.dateFilter') : t(datePreset === '24h' ? 'log.last24h' : 'log.last7d') }}</SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{{ t('log.anyDate') }}</SelectItem>
                   <SelectItem value="24h">{{ t('log.last24h') }}</SelectItem>
