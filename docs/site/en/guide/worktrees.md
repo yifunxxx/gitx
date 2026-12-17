@@ -4,7 +4,7 @@
 
 A worktree shares a Git repository's objects and references while providing another independent working directory. Keep development intact while opening a separate folder for a fix or review.
 
-1. Open **Show Worktrees** through Find Action, or run **New Worktree** directly.
+1. Open **Git → Worktrees** (or **Show Worktrees** through Find Action), or run **New Worktree** from the branch menu.
 2. Enter a starting reference such as `HEAD`, `main`, `origin/feature/search`, or a commit SHA.
 3. Enter a new branch name if needed and choose whether to Track.
 4. Inspect the suggested directory or choose another. Avoid overwriting an existing working directory.

@@ -5,7 +5,7 @@ Patches transfer file changes without requiring another person to have your loca
 ## Create a patch from local changes
 
 1. Open a repository and select the intended files in Changes. If no rows are selected, the command uses checked files; with neither, it uses the default scope.
-2. Run **Create Patch** from the VCS menu or Find Action.
+2. Run **Create Patch** from Find Action.
 3. Wait for the success message and note its output path and byte count. The default is `gitx/changes.patch` within Git's metadata directory; later exports reuse it, so copy an earlier patch elsewhere if you need to retain it.
 4. Open the generated `.patch` and verify its scope. This entry point may write directly to a default path instead of showing Shelf's Save As dialog.
 

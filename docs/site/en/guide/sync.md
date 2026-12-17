@@ -2,7 +2,7 @@
 
 ## Configure a remote
 
-Open **Manage Remotes** from the VCS menu or Find Action. Add a name, usually `origin`, and the repository URL, then save. You can edit or remove existing remotes. **Fetch on add remote** controls whether adding one immediately fetches it. Removing a remote configuration does not delete the server repository.
+Open **Manage Remotes** from the branch dropdown (**Remotes…**) or Find Action. Add a name, usually `origin`, and the repository URL, then save. You can edit or remove existing remotes. **Fetch on add remote** controls whether adding one immediately fetches it. Removing a remote configuration does not delete the server repository.
 
 HTTPS and SSH use Git's authentication environment. For an HTTPS credential prompt, enter the username and password or access token required by the server; choose whether to remember it. Configure SSH keys and host access in your system first. gitx does not provide a complete GitHub account, PR Review, or GitLab MR management center.
 
@@ -19,7 +19,7 @@ HTTPS and SSH use Git's authentication environment. For an HTTPS credential prom
 
 Set **Auto-fetch interval** in Settings > Git to 1–1440 minutes and save; 0 disables it. Opening or switching repositories, or changing the interval, starts a full interval. It fetches all remotes of the active repository without merging your branch. A successful manual Fetch restarts the interval.
 
-Hidden windows, an offline system, and running tasks defer it. On resuming, at most one Fetch runs; missed intervals do not accumulate. The bottom-left task queue shows the cancellable background Fetch. A later write to the same repository cancels it and takes priority. An already started Fetch may finish after disabling the setting or changing repositories, but its old result does not populate the current view.
+Hidden windows, an offline system, and running tasks defer it. On resuming, at most one Fetch runs; missed intervals do not accumulate. The bottom-right task queue shows the cancellable background Fetch. A later write to the same repository cancels it and takes priority. An already started Fetch may finish after disabling the setting or changing repositories, but its old result does not populate the current view.
 
 Background Fetch never opens the credential dialog automatically. Use **Fetch now** in its notification to authenticate. Other errors notify after three consecutive failures; inspect Console for details. Each failure streak produces one notification while interval retries continue. Repositories without remotes are skipped.
 

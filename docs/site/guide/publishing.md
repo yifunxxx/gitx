@@ -23,7 +23,7 @@ node scripts/check-docs-output.mjs
 pnpm docs:preview
 ```
 
-`docs:reference` 更新从应用动作生成的功能索引与默认快捷键。`docs:build` 先核对双语配对、72 个已注册命令、设置覆盖、图片和本地链接，再构建；新增动作未归属指南时会报错，需要更新覆盖映射和教程。
+`docs:reference` 更新从应用动作生成的功能索引与默认快捷键。`docs:build` 先核对双语配对、已注册命令、设置覆盖、图片和本地链接，再构建；新增动作未归属指南时会报错，需要更新覆盖映射和教程。
 
 ## 目录约定
 

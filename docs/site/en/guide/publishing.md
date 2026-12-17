@@ -23,7 +23,7 @@ node scripts/check-docs-output.mjs
 pnpm docs:preview
 ```
 
-`docs:reference` regenerates the feature index and default shortcuts from registered app actions. `docs:build` checks language pairing, the 72 registered commands, settings coverage, images, and local links before building. New unmapped actions fail validation and require a guide and coverage mapping.
+`docs:reference` regenerates the feature index and default shortcuts from registered app actions. `docs:build` checks language pairing, the registered commands, settings coverage, images, and local links before building. New unmapped actions fail validation and require a guide and coverage mapping.
 
 ## File layout
 

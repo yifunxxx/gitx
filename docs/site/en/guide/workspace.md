@@ -1,18 +1,18 @@
 # Workspace & navigation
 
-## The five main areas
+## Main workspace
 
 ![The main workspace with Commit, Diff, and Log](/screenshots/commit-diff-en.jpg)
 
 | Area | Purpose |
 | --- | --- |
-| Top toolbar | Project switching, branches, VCS menu, Update Project, Commit, Push, history, theme, Find Action, and Settings |
-| Left stripe | **Commit** manages changes; **File** browses the entire folder; **Git** opens or hides the bottom tool window |
-| Left panel | The selected Commit or File view; drag the divider to change its width |
-| Center editor | Tabs for files, diffs, comparisons, historical revisions, and conflict resolution |
-| Bottom tool window and status bar | Log, Update Info, Stashes & Shelves, Console, Terminal, and Worktrees when opened; the status bar shows background jobs and the current branch |
+| Top toolbar | Click the project name to open or switch local projects. The branch dropdown contains branch and sync commands. The other shortcuts are theme, Find Action, and Settings. |
+| Tool stripes | Open Project, Commit, Git, Update Info, Stash/Shelf, Terminal, or Notifications. Open the overflow menu for entries that are not pinned. |
+| Editor | File, Diff, Compare, History, and Merge tabs. The highlighted rounded tab is active; click its close button or use its context menu. |
+| Git tool window | **Log**, **Console**, and **Worktrees** share one tool window. Log shows branches, the commit graph, and the selected commit’s files and details. |
+| Status and notifications | The queue icon at the far right of the status bar tracks running jobs. The bell at the top right opens notification history, including completed operations. |
 
-Click an active tool-window entry to hide its panel. Drag dividers to resize panes. The Git panel's upper-right maximize button expands it; click again to restore the layout.
+Click an active tool icon to hide its panel. Right-click a tool icon and use **Move to** to change its dock position. Drag dividers to resize panes, and click the expand button in the Git tool window to enlarge it or restore its size. Dialogs with draggable headers can be repositioned without moving the workbench.
 
 ## Open and switch projects
 
@@ -44,4 +44,4 @@ Search for **Commit Tool Window** in Find Action, or use **Settings → Git → 
 
 ## Refresh and background work
 
-File changes normally refresh automatically; press `Ctrl+R` when needed. Local refresh checks disk state. **Fetch** contacts a remote repository. Long operations appear under **Background processes** in the status bar. Switching views does not cancel them. See [Console and jobs](./terminal) when an operation fails.
+File changes normally refresh automatically; press `Ctrl+R` when needed. Local refresh checks disk state. **Fetch** contacts a remote repository. Long operations appear under the **Background processes** icon at the far right of the status bar. Switching views does not cancel them. See [Console and jobs](./terminal) when an operation fails.

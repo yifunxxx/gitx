@@ -6,11 +6,12 @@ Press `Ctrl+,` or the toolbar gear. Choose a page on the left, or search by name
 
 ## Appearance and Project Files
 
-<!-- settings: theme locale cornerStyle palette showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
+<!-- settings: theme accentColor locale cornerStyle palette showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
 
 | Setting | Explanation |
 | --- | --- |
 | Theme | System, Light, Dark, and system/light/dark Liquid Glass variants; preview and save |
+| Accent color | Use the theme default, one of four swatches, or the custom picker. The change previews immediately; Apply/OK saves it, and Cancel restores the last saved appearance. |
 | Language | English or 简体中文; independent of the documentation language |
 | Corner style | Small, Large, or None |
 | Palette | Pearl or Graphite base colors |

@@ -6,13 +6,14 @@ Double-click a file in Changes, or select it and press `Ctrl+D`. First inspect t
 
 | Direction | Meaning |
 | --- | --- |
+| HEAD → Local (Changelist) | Last commit versus disk: all working-file changes, including blocks that can be assigned to a changelist |
 | HEAD → Staged | Last commit versus index: content already prepared for committing |
 | Staged → Local | Index versus disk: content not yet staged |
 | Revision → Revision / Local | Two commits, or historical content versus the working file; generally a reading view |
 
-![A Staged-to-Local side-by-side diff](/screenshots/commit-diff-en.jpg)
+![A HEAD-to-Local side-by-side diff with character highlights](/screenshots/commit-diff-en.jpg)
 
-Red marks removed content and green marks additions. Left-hand line numbers belong to the old version; right-hand numbers belong to the new version. Renames use the corresponding path on each side.
+Pure removals and additions use red and green line backgrounds. Replaced blocks have a pale blue background, with red and green highlights on the actual characters that changed. Both the side-by-side and unified views use this distinction. Left-hand line numbers belong to the old version; right-hand numbers belong to the new version. Renames use the corresponding path on each side.
 
 ## Reading controls
 
@@ -27,6 +28,7 @@ Each block has buttons in the right pane's gutter, or beside the block in Unifie
 | Direction | Button | Result |
 | --- | --- | --- |
 | Staged → Local | **+ Stage block** | Put only this block in the index, keeping other local edits |
+| HEAD → Local (Changelist) | Last commit versus disk: all working-file changes, including blocks that can be assigned to a changelist |
 | HEAD → Staged | **− Unstage block** | Remove this block from the index, leaving the working file unchanged |
 | Staged → Local / HEAD → Local | **→ Restore block** | Restore this block from the left with one click, keeping other blocks and the index |
 
