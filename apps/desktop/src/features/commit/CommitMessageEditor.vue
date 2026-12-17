@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
 import { ChevronDown, Upload, History, Search, Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useChangesStore } from "@/stores/changesStore";
 import { useCommitStore } from "@/stores/commitStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
 import { Button } from "@/components/ui/button";
 import CommitChangeSummary from "./CommitChangeSummary.vue";
 import CommitMessageField from "./CommitMessageField.vue";
+import { resolveCommitMessageSettings } from "./commitMessageFormatting";
 import { Tip } from "@/components/ui/tooltip";
 import { getBackend, type AmendCandidate } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
@@ -16,17 +18,39 @@ import { formatErrorMessage } from "@/lib/errors";
 import { openDialog } from "@/composables/useDialog";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 
+const emit = defineEmits<{ "inspection-rows": [rows: number] }>();
 const { t } = useI18n();
+const settings = useSettingsStore();
 const commit = useCommitStore();
 const changes = useChangesStore();
 const optionsOpen = ref(false);
 const historyOpen = ref(false);
 const messageField = ref<InstanceType<typeof CommitMessageField> | null>(null);
 const submitting = ref(false);
-const subjectLimit = 72;
-const messageStart = computed(() => commit.message.split(/\r\n?|\n/, 2));
-const subjectLength = computed(() => (messageStart.value[0] ?? "").length);
-const needsSubjectSeparator = computed(() => !!messageStart.value[1]?.trim());
+const messageOptions = computed(() => resolveCommitMessageSettings(settings.settings?.git?.commitMessage));
+const messageLines = computed(() => commit.message.split(/\r\n?|\n/));
+const subjectLength = computed(() => (messageLines.value[0] ?? "").length);
+const subjectLimit = computed(() => messageOptions.value.subjectLimit);
+const needsSubjectSeparator = computed(() =>
+  messageOptions.value.blankLineAfterSubject && !!messageLines.value[1]?.trim(),
+);
+const longBodyLine = computed(() => {
+  if (!messageOptions.value.limitBody) return 0;
+  const limit = messageOptions.value.bodyLimit;
+  return 1 + messageLines.value.findIndex((line, index) => index > 0 && line.length > limit);
+});
+const marginColumn = computed(() => {
+  const { showRightMargin, limitSubject, limitBody, bodyLimit, subjectLimit } = messageOptions.value;
+  if (!showRightMargin) return;
+  if (limitBody) return bodyLimit;
+  if (limitSubject) return subjectLimit;
+});
+const wrapColumn = computed(() => messageOptions.value.limitBody && messageOptions.value.wrapAtMargin
+  ? messageOptions.value.bodyLimit : undefined);
+watch([needsSubjectSeparator, longBodyLine], ([blank, long]) => {
+  emit("inspection-rows", Number(blank) + Number(!!long));
+}, { immediate: true });
+
 
 function navigateHistory(event: KeyboardEvent) {
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -288,7 +312,7 @@ async function submit(push = false) {
       </PopoverRoot>
       <span class="flex-1" />
       <span
-        v-if="subjectLength > subjectLimit"
+        v-if="messageOptions.limitSubject && subjectLength > subjectLimit"
         class="shrink-0 text-[11px] text-amber-600 dark:text-amber-400"
         :title="t('commit.subjectLength')"
         >{{ subjectLength }}/{{ subjectLimit }}</span
@@ -316,6 +340,8 @@ async function submit(push = false) {
         v-model="commit.message"
         :placeholder="t('commit.messagePlaceholder')"
         :ariaLabel="t('commit.messagePlaceholder')"
+        :margin="marginColumn"
+        :wrap-column="wrapColumn"
         @submit="
           (push) => {
             if (!submitDisabled) void submit(push);
@@ -336,6 +362,23 @@ async function submit(push = false) {
         @click="messageField?.addSubjectSeparator()"
       >
         {{ t("commit.addBlankLine") }}
+      </button>
+    </div>
+    <div
+      v-if="longBodyLine"
+      role="status"
+      data-commit-body-inspection
+      class="flex h-6 min-w-0 shrink-0 items-center justify-between gap-1 px-2 text-[11px] text-amber-700 dark:text-amber-300"
+    >
+      <span class="min-w-0 truncate" :title="t('commit.bodyLineTooLong', { line: longBodyLine, limit: messageOptions.bodyLimit })">
+        {{ t("commit.bodyLineTooLong", { line: longBodyLine, limit: messageOptions.bodyLimit }) }}
+      </span>
+      <button
+        type="button"
+        class="shrink-0 rounded text-primary hover:underline focus-visible:outline-ring"
+        @click="messageField?.reformatBody(messageOptions.bodyLimit)"
+      >
+        {{ t("commit.reformatBody") }}
       </button>
     </div>
     <div class="commit-actions flex min-w-0 shrink-0 items-center gap-1.5 px-2 py-2" data-commit-actions>

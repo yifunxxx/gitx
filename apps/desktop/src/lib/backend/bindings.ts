@@ -836,6 +836,15 @@ export type CombinedDiffResult = {
   totalFiles: number;
   files: CombinedDiffFile[];
 };
+export type CommitMessageSettings = {
+  blankLineAfterSubject: boolean;
+  limitSubject: boolean;
+  subjectLimit: number;
+  limitBody: boolean;
+  bodyLimit: number;
+  showRightMargin: boolean;
+  wrapAtMargin: boolean;
+};
 export type CommitOptions = {
   amendTarget?: AmendTarget | null;
   author?: string | null;
@@ -1288,6 +1297,7 @@ export type GitSettings = {
    * Commit TW Changes list: directory tree or flat paths.
    */
   changesListMode?: ChangesListMode;
+  commitMessage?: CommitMessageSettings;
   /**
    * Log Changed Files pane: directory tree or flat paths (independent of Changes).
    */

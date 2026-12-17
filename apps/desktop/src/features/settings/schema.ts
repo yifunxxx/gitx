@@ -1,3 +1,5 @@
+import { messageLengthRange } from "@/features/commit/commitMessageFormatting";
+
 /** Declarative Settings schema (#117–#119). Paths use dotted keys into AppSettings. */
 
 export type SettingControl =
@@ -19,6 +21,8 @@ export type SettingField = {
   control: SettingControl;
   /** Scope label for search / source chip */
   scope?: "app" | "repo" | "shared";
+  /** At least one referenced boolean must be on to edit this field. */
+  enabledWhenAny?: string[];
 };
 
 export const SETTINGS_GROUPS = [
@@ -299,6 +303,66 @@ export const SETTINGS_PAGES: SettingPage[] = [
             { value: "float", labelKey: "commitTw.float" },
           ],
         },
+        scope: "app",
+      },
+      {
+        id: "blankLineAfterSubject",
+        titleKey: "settings.fields.blankLineAfterSubject",
+        keywords: ["commit message", "提交说明"],
+        path: "git.commitMessage.blankLineAfterSubject",
+        control: { kind: "boolean" },
+        scope: "app",
+      },
+      {
+        id: "limitSubject",
+        titleKey: "settings.fields.limitSubject",
+        keywords: ["commit message", "提交说明"],
+        path: "git.commitMessage.limitSubject",
+        control: { kind: "boolean" },
+        scope: "app",
+      },
+      {
+        id: "subjectLimit",
+        titleKey: "settings.fields.subjectLimit",
+        keywords: ["commit message", "提交说明"],
+        path: "git.commitMessage.subjectLimit",
+        enabledWhenAny: ["git.commitMessage.limitSubject"],
+        control: { kind: "number", ...messageLengthRange },
+        scope: "app",
+      },
+      {
+        id: "limitBody",
+        titleKey: "settings.fields.limitBody",
+        keywords: ["commit message", "提交说明"],
+        path: "git.commitMessage.limitBody",
+        control: { kind: "boolean" },
+        scope: "app",
+      },
+      {
+        id: "bodyLimit",
+        titleKey: "settings.fields.bodyLimit",
+        keywords: ["commit message", "提交说明"],
+        path: "git.commitMessage.bodyLimit",
+        enabledWhenAny: ["git.commitMessage.limitBody"],
+        control: { kind: "number", ...messageLengthRange },
+        scope: "app",
+      },
+      {
+        id: "showRightMargin",
+        titleKey: "settings.fields.showRightMargin",
+        keywords: ["commit message", "提交说明"],
+        path: "git.commitMessage.showRightMargin",
+        enabledWhenAny: ["git.commitMessage.limitSubject", "git.commitMessage.limitBody"],
+        control: { kind: "boolean" },
+        scope: "app",
+      },
+      {
+        id: "wrapAtMargin",
+        titleKey: "settings.fields.wrapAtMargin",
+        keywords: ["commit message", "提交说明"],
+        path: "git.commitMessage.wrapAtMargin",
+        enabledWhenAny: ["git.commitMessage.limitBody"],
+        control: { kind: "boolean" },
         scope: "app",
       },
       {

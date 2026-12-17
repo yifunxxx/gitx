@@ -302,3 +302,28 @@ it("previews, cancels, saves and resets OpenIDEA-style accent swatches", async (
   expect(style.getPropertyValue('--workbench-accent')).toBe('');
   expect(store.settings!.appearance.accentColor).toBeNull();
 });
+
+it("preserves defaults for old settings and saves valid commit message settings together", async () => {
+  await button("Commit & Changes").trigger("click");
+  function field(label: string) {
+    const id = host.findAll("label").find((item) => item.text() === label)?.attributes("for");
+    return host.get(`input[id="${id}"]`);
+  }
+  const body = field("Body line limit (characters)");
+  const wrap = field("Wrap when typing reaches right margin");
+  expect(body.attributes("disabled")).toBeDefined();
+  expect(wrap.attributes("disabled")).toBeDefined();
+  await field("Limit body line").setValue(true);
+  expect(body.attributes("disabled")).toBeUndefined();
+  await body.setValue(19);
+  expect(body.attributes("aria-invalid")).toBe("true");
+  await button("Apply").trigger("click");
+  expect(backend.settingsSet).not.toHaveBeenCalled();
+  await body.setValue(40);
+  await wrap.setValue(true);
+  await button("Apply").trigger("click");
+  await flushPromises();
+  expect(store.settings!.git.commitMessage).toMatchObject({
+    limitBody: true, bodyLimit: 40, wrapAtMargin: true, limitSubject: true, subjectLimit: 72,
+  });
+});

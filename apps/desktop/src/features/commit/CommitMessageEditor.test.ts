@@ -13,12 +13,14 @@ const m = vi.hoisted(() => ({
   toast: vi.fn(),
   openDialog: vi.fn(),
   changes: {} as any,
+  settings: {} as any,
 }));
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({
     t: (key: string, values?: { count: number }) => `${key}${values ? ` ${values.count}` : ""}`,
   }),
 }));
+vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => m.settings }));
 vi.mock("@/stores/changesStore", () => ({ useChangesStore: () => m.changes }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: m.openDialog }));
 vi.mock("@/features/sync/PushDialog.vue", () => ({
@@ -66,6 +68,7 @@ beforeEach(() => {
     selectEarlierAmend: vi.fn(),
   });
   m.rewrite = reactive({ busy: false });
+  m.settings = reactive({ settings: { git: { commitMessage: {} } } });
   m.changes = reactive({
     stagingMode: false,
     checkedPaths: ["first.txt", "second.txt"],
@@ -348,3 +351,46 @@ it.each(["Subject", "Subject\n", "Subject\n  \nBody"])(
     expect(wrapper.find("[data-commit-message-inspection]").exists()).toBe(false);
   },
 );
+
+it("lets workspace settings control message warnings and the right margin without relaunch", async () => {
+  m.settings.settings.git.commitMessage = {
+    limitSubject: false, blankLineAfterSubject: false, limitBody: true, bodyLimit: 20,
+    showRightMargin: true,
+  };
+  setMessage(`${"long subject ".repeat(9)}\nThis line is over the configured body margin.`);
+  await flushPromises();
+  expect(wrapper.find("[data-commit-message-inspection]").exists()).toBe(false);
+  expect(wrapper.get("[data-commit-body-inspection]").text()).toContain("commit.bodyLineTooLong");
+  expect(wrapper.get("[data-commit-message-editor]").attributes("data-message-margin")).toBe("20");
+  m.settings.settings.git.commitMessage.showRightMargin = false;
+  await flushPromises();
+  expect(wrapper.get("[data-commit-message-editor]").attributes("data-message-margin")).toBeUndefined();
+});
+
+it("reformats body prose without changing the subject, list or trailer and undoes in one step", async () => {
+  m.settings.settings.git.commitMessage = { limitBody: true, bodyLimit: 20, wrapAtMargin: true };
+  const previous = "Do not reflow this long subject\n\none two three four five six seven\n- leave this long list line intact\nSigned-off-by: Name <n@example.org>";
+  setMessage(previous);
+  await flushPromises();
+  await wrapper.get("[data-commit-body-inspection] button").trigger("click");
+  expect(m.commit.message).toBe(previous.replace("four five", "four\nfive"));
+  const editor = EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)!;
+  expect(undo(editor)).toBe(true);
+  expect(m.commit.message).toBe(previous);
+});
+
+it("wraps newly typed body text as a single CodeMirror transaction, never the subject", async () => {
+  m.settings.settings.git.commitMessage = { limitBody: true, bodyLimit: 20, wrapAtMargin: true };
+  await flushPromises();
+  const prior = "A very long commit subject\n\none two three four";
+  m.commit.message = prior;
+  await flushPromises();
+  const editor = EditorView.findFromDOM(wrapper.get(".cm-editor").element as HTMLElement)!;
+  const end = editor.state.doc.length;
+  editor.dispatch({ changes: { from: end, insert: " five" }, selection: { anchor: end + 5 }, userEvent: "input.type" });
+  expect(m.commit.message).toBe(`${prior}\nfive`);
+  expect(undo(editor)).toBe(true);
+  expect(m.commit.message).toBe(prior);
+  editor.dispatch({ changes: { from: 2, insert: "very " }, selection: { anchor: 7 }, userEvent: "input.type" });
+  expect(m.commit.message).toBe(prior.replace("A very", "A very very"));
+});
