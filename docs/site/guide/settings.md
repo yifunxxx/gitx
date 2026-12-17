@@ -6,11 +6,12 @@
 
 ## 外观与项目文件
 
-<!-- settings: theme locale cornerStyle palette showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
+<!-- settings: theme accentColor locale cornerStyle palette showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
 
 | 设置 | 说明 |
 | --- | --- |
 | Theme / 主题 | System、Light、Dark，以及随系统/浅色/深色的 Liquid Glass；选择后预览并保存 |
+| Accent color / 强调色 | 选择主题默认、四个预设色或自定义色。可即时预览；应用或确定后保存，取消则恢复上次保存的外观。 |
 | Language / 语言 | English / 简体中文；与文档网站的语言独立 |
 | Corner style / 圆角 | Small、Large、None，改变界面圆角 |
 | Palette / 配色 | Pearl、Graphite，选择基础配色 |

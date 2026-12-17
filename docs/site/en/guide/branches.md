@@ -2,7 +2,7 @@
 
 ## Find and check out a branch
 
-Click the current branch in the toolbar, or use Branches beside Log. Search by name; slash-separated names can be grouped into directories. Stars mark favorites, and recent branches make it easier to return. Settings controls grouping, recent branches, and tag visibility.
+Click the current branch in the toolbar, or use Branches beside Log. Search by name; slash-separated names can be grouped into directories. Stars mark favorites, and recent branches make it easier to return. Settings controls grouping, recent branches, and tag visibility. The toolbar popup also searches Git actions such as Update Project, Push, and Remotes. Blue ↙ means incoming changes, green ↗ means outgoing commits. Branch rows show known counts; the title bar shows only the arrows. An incoming arrow can also indicate remote changes available to fetch.
 
 In the branch popup opened from the toolbar or status bar, **a single click on a branch name checks it out**; the star button only changes its favorite state. In the Branches panel beside Log, a single click selects or inspects a branch; **double-click or choose Checkout to switch**. Afterward, check the toolbar and Log's HEAD marker. If local edits would be overwritten, save, commit, or stash/shelve them before switching.
 

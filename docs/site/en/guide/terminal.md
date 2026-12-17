@@ -2,11 +2,11 @@
 
 ## Integrated terminal
 
-Click **Terminal** or press `Ctrl+backtick` to toggle it. Open a folder first, then use **+** to create a session. Windows offers PowerShell and Command Prompt. This is a real shell that executes commands in its working directory.
+Click the **Terminal** tool icon or press `Ctrl+backtick` to toggle it. Open a folder first, then use **+** to create a session or the adjacent menu to choose a shell. Windows offers PowerShell and Command Prompt. This is a real shell that executes commands in its working directory.
 
 1. Check the session's **Started in** directory.
 2. Enter a command and press Enter.
-3. Use the session selector to switch terminals. Hiding the panel retains sessions; closing a session stops its process.
+3. Click a session tab to switch terminals. Hiding the panel retains sessions; click the close icon on a tab to stop that session.
 4. Use **Open in Terminal** from a File directory's context menu to start in that directory.
 
 Up to 16 sessions can remain open. After switching projects, do not infer an existing shell's directory from the new project name. Check it before running commands. Terminal scrollback is bounded, not unlimited log storage.
@@ -37,13 +37,13 @@ The web demonstration backend does not provide an interactive terminal. Use the 
 
 ## Console
 
-**Console** displays Git output, errors, and operation messages. It is not an interactive shell; selecting text there does not execute it. Inspect the entry for the relevant failed operation when troubleshooting authentication, hooks, paths, or Git errors.
+Open **Git → Console** to view Git output, errors, and operation messages. It is not an interactive shell; selecting text there does not execute it. Inspect the entry for the relevant failed operation when troubleshooting authentication, hooks, paths, or Git errors.
 
 Review paths, repository addresses, and personal information before sharing logs. Console retention is bounded; save needed logs separately for long-term records.
 
 ## Background jobs
 
-Click **Background processes** in the status bar to inspect unfinished operations. Clone, Fetch, Push, comparisons, updates, and file reads may appear here. Completed tasks are removed; this queue does not retain history.
+Click the **Background processes** icon at the far right of the status bar to inspect unfinished operations. Clone, Fetch, Push, comparisons, updates, and file reads may appear here. Completed tasks are removed. For completed operation messages, open **Notifications** using the bell at the top right. Notifications identify operations with a short heading and a description, such as a commit subject and short hash or a stash name.
 
 - Details show a phase message, progress, or **Running…**. Writes to the same repository may be waiting for another operation to finish.
 - Opening the queue checks running processes. If reading fails, known tasks remain visible with a warning that the list may be incomplete. Click **Retry** to read it again. The status bar also flags the failure; it does not confirm that no tasks are running.

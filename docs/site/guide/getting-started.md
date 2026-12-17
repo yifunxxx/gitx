@@ -22,6 +22,8 @@ git config user.email "you@example.com"
 
 ## 打开、克隆或创建
 
+正常重启时，gitx 会重新打开上一次会话中的项目。找不到的目录会被跳过，并在通知中说明。需要打开其他项目时，可使用顶部项目菜单或下表的入口。
+
 | 场景 | 入口 | 操作与结果 |
 | --- | --- | --- |
 | 电脑已有项目 | 欢迎页 **Open Folder** 或 `Ctrl+O` | 选择文件夹；软件检测其中的 Git 仓库。普通文件夹也能浏览编辑 |
@@ -40,13 +42,13 @@ git config user.email "you@example.com"
 5. 输入有意义的 Commit message，例如 `Add project introduction`；保留 **Run Git hooks**，点击 **Commit**。
 6. 在底部 **Log** 检查新增提交，确认说明和文件正确。成功后本次已提交的修改从待提交列表消失；其他未提交修改仍保留。
 
-![Commit、差异和 Log 的实际界面](/screenshots/commit-diff-zh.png)
+![Commit、差异和 Log 的实际界面](/screenshots/commit-diff-zh.jpg)
 
 图中左侧负责选择提交内容，中间显示两个版本的差异，底部显示提交历史。截图为中文界面，英文版布局一致。
 
 ## 把提交推送到远程
 
-按 `Ctrl+Shift+K` 打开 **Push**。没有 remote 时先添加远程名称与 URL；核对本地分支、远程分支、待推送提交，并按需要启用 upstream，再 Push。完整流程见[远程仓库与同步](./sync)。
+在顶部分支下拉菜单选择「推送…」，或按 `Ctrl+Shift+K`。没有 remote 时先添加远程名称与 URL；核对本地分支、远程分支、待推送提交，并按需要启用 upstream，再 Push。完整流程见[远程仓库与同步](./sync)。
 
 **Commit 成功只表示本地历史更新。Push 成功才表示提交已发送到远程。** 文件保存、提交和推送是三个不同步骤。
 

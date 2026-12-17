@@ -12,7 +12,7 @@ File shows the workspace's files, including unchanged ones. It also works with o
 
 Locate shows a spinner while reading directories. If a filter hides the target, it is cleared after the file is found. Switching projects or editor tabs, or changing the tree selection/filter, cancels the pending locate so it cannot jump back to an old target. If reading a directory fails, click Locate again to retry.
 
-![The File tree and text editor](/screenshots/files-en.jpg)
+![The Project tool window with a file tree and open editor tabs](/screenshots/files-en.jpg)
 
 Git markers show changes. Parent-directory markers summarize changed descendants. With compact directories enabled, a loaded single-child directory chain can appear as `src/components/ui`.
 
@@ -30,7 +30,7 @@ Existing destinations are not silently overwritten. A batch can partly succeed; 
 
 Files that fail to recycle keep their editor drafts and unsaved markers, so you can save or retry deleting them. A tab closes only after its file is recycled successfully and its draft still matches the confirmed content. Edits made during confirmation or recycling remain open with a notice that the file was deleted on disk.
 
-Once confirmed work starts, File and the bottom-left task queue show its name and workspace path, then follow the refresh and opening stages until the work finishes. Waiting for confirmation does not start a running task. Saving a file in an ordinary non-Git folder also appears in the queue.
+Once confirmed work starts, File and the bottom-right task queue show its name and workspace path, then follow the refresh and opening stages until the work finishes. Waiting for confirmation does not start a running task. Saving a file in an ordinary non-Git folder also appears in the queue.
 
 Disk results are reported immediately with the source folder, operation and completed/failed counts, without waiting for the directory refresh. Counts refer to selected file or folder entries, not every file inside a folder. Failure notices remain until dismissed. Switching projects does not cancel an operation already dispatched; its result still identifies the source folder and does not update the new project's tree or editors. If a later view update fails, refresh the view instead of repeating the file operation.
 

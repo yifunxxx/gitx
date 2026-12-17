@@ -8,7 +8,7 @@
 
 ## 优势
 
-- 主界面清晰：Commit / Changes、Log、Diff、Stash 同窗可用
+- 可移动的 Git 工具窗、按目录分组的提交树，以及带字符高亮的双栏差异
 - 浅色 / 深色 / 跟随系统主题；新版液态玻璃支持折射、高光、悬浮和按压回弹，中英双语
 - 原生桌面壳（Tauri）+ 真实 Git 引擎，不是浏览器页套壳
 - 对标 IDEA 内置 Git 体验，面向日常本地工作流
@@ -44,9 +44,9 @@ pnpm tauri:dev
 
 ![Welcome](./docs/screenshots/welcome.png)
 
-液态玻璃 · 浅色 — 仓库主视图（Changes + Log）：
+深色主题 — 提交树、双栏差异和 Git 日志：
 
-![Repository](./docs/screenshots/repo.png)
+![Windows 原生应用中的提交树、字符差异与 Git 日志](./docs/site/public/screenshots/commit-diff-zh.jpg)
 
 液态玻璃 · 深色 — Welcome：
 

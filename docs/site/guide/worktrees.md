@@ -4,7 +4,7 @@
 
 Worktree 让一个 Git 仓库共享对象和引用，同时拥有多个独立工作目录。适合保留开发现场，另开目录修复问题或审查代码。
 
-1. 通过 Find Action 打开 **Show Worktrees**，或直接执行 **New Worktree**。
+1. 打开 **Git → 工作树**（也可通过 Find Action 执行 **Show Worktrees**），或从顶部的分支菜单选择 **New Worktree**。
 2. 填写起点，例如 `HEAD`、`main`、`origin/feature/search` 或提交 SHA。
 3. 需要新分支时输入分支名；按需要启用 Track。
 4. 核对建议目录，也可以浏览或填写其他目录；避免覆盖已有工作目录。

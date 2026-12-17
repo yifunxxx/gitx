@@ -22,6 +22,8 @@ Press `Ctrl+,`, open **Settings → Appearance → Language**, and choose **Engl
 
 ## Open, clone, or create a repository
 
+On a normal restart, gitx reopens the projects from the last session. A missing folder is skipped and reported in Notifications. Use the project menu or the actions below to open a different project.
+
 | Situation | Entry point | Steps and result |
 | --- | --- | --- |
 | The project is on your computer | Welcome → **Open Folder**, or `Ctrl+O` | Select its folder. gitx detects Git repositories; ordinary folders also support browsing and editing |
@@ -46,7 +48,7 @@ The left panel selects commit content, the center compares versions, and the bot
 
 ## Push the commit
 
-Press `Ctrl+Shift+K` for **Push**. Add a remote name and URL if none exists. Verify the local branch, remote branch, outgoing commits, and upstream option before pushing. See the [full synchronization workflow](./sync).
+Choose **Push…** from the branch dropdown or press `Ctrl+Shift+K`. Add a remote name and URL if none exists. Verify the local branch, remote branch, outgoing commits, and upstream option before pushing. See the [full synchronization workflow](./sync).
 
 **A successful commit updates local history. A successful push sends commits to the remote.** Saving a file, committing, and pushing are separate steps.
 

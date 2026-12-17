@@ -2,13 +2,15 @@
 
 ## Browse Log
 
-Click **Show Log** in the toolbar or **Log** in the bottom panel. Graph lines show parent relationships; rows show messages, authors, dates, and branch/tag labels. Select a commit to read its full message, parents, and Changed Files. Open a changed file to inspect that commit's diff.
+Click the **Git** tool icon, then select **Log**. Graph lines show parent relationships; rows show messages, authors, dates, and branch/tag labels. Select a commit to read its full message, parents, and Changed Files. Open a changed file to inspect that commit's diff.
 
 **Go to hash / branch / tag** adds a task while resolving the target and reading its history window. Once found, the target is selected and scrolled into view while its details load independently. Slow or failed details do not block navigation; retry a failed read in the details area. The same applies when the left arrow key jumps to a parent that has not been loaded yet.
 
 While reading, the details area and task queue identify the revision being loaded. On failure, the details area keeps the error and a **Retry** button. Retrying details preserves multiple selections and the Shift-range anchor. A successfully loaded empty commit explicitly shows that it has no changed files, distinguishing it from loading or failure.
 
 Clicking the focused commit again, or pressing an arrow key beyond the first or last row, keeps loaded details visible and shares any pending read. Adjusting multiple selections without changing the focus also avoids another read. After a failure, click the commit or **Retry** to read it again. Changing commits, reloading history, or a change in commit metadata still refreshes the details.
+
+A faint blue background marks commits reachable from the current HEAD in the loaded history. Unmerged side branches are not tinted. Filtering to HEAD or the current branch hides the tint; the active selection uses a stronger highlight.
 
 ![Example commit graph and branch list](/screenshots/history-en.jpg)
 
@@ -20,8 +22,8 @@ Use **Page Up / Page Down** to move the selection by the current viewport height
 
 ## Filter and locate commits
 
-1. Enter message text, authors, branches/revision ranges such as `main..feature/search`, or file paths.
-2. Choose a date condition and click **Apply**, or press Enter in a filter field. **Clear** removes filters.
+1. Use **Text or hash** for a message or hash; the adjacent buttons toggle regular expressions and case matching.
+2. Use the **Branch**, **User**, **Date**, and **Paths** menus to narrow the results. Enter applies text fields; the checkmark applies the filters and the cross clears them.
 3. Additional controls include date/topological ordering, First parent, and hiding merge commits.
 4. Enter a revision in **Go to Hash / Branch / Tag** and press Enter to locate it. If it is outside the loaded window, related history is loaded. Use the return-to-latest entry point to return to the current tip.
 
@@ -65,7 +67,7 @@ If the initial history query or a filter fails, the filter bar stays available s
 
 **Rebuild index** rebuilds a local index used for filtering; it does not create or rewrite commits. If filters return nothing, Clear them and check the revision scope.
 
-While a history query is running, **Loading commit history…** appears and the bottom-left task queue identifies the repository. The task disappears only after the query settles; only a genuine empty response shows no matches. While rebuilding, the button shows **Rebuilding…** and the bottom-left task queue identifies the repository's index task. You can keep filtering and browsing. Returning to the same repository does not start a duplicate rebuild. Completion updates the index status; after a failure, read the error and retry with the enabled button.
+While a history query is running, **Loading commit history…** appears and the bottom-right task queue identifies the repository. The task disappears only after the query settles; only a genuine empty response shows no matches. While rebuilding, the button shows **Rebuilding…** and the bottom-right task queue identifies the repository's index task. You can keep filtering and browsing. Returning to the same repository does not start a duplicate rebuild. Completion updates the index status; after a failure, read the error and retry with the enabled button.
 
 ## Compare commits or compare with local
 
@@ -104,7 +106,7 @@ Load more checks the preceding page's last record and historical path. If added,
 
 ## Browse the repository at a revision
 
-File history pages, revision diffs, directories, and file contents appear in the bottom-left task queue while being read, with their target and source repository. Revision-specific reads also show the revision. Click the task indicator to inspect concurrent reads. Entries end on success or failure; errors remain in their panels with retry controls. Closing a tab or switching projects does not prematurely mark a pending read as finished or send its result to the new page.
+File history pages, revision diffs, directories, and file contents appear in the bottom-right task queue while being read, with their target and source repository. Revision-specific reads also show the revision. Click the task indicator to inspect concurrent reads. Entries end on success or failure; errors remain in their panels with retry controls. Closing a tab or switching projects does not prematurely mark a pending read as finished or send its result to the new page.
 
 Select a Log commit and use **Show Repository at Revision** in its context menu. Alternatively, press `Ctrl+Shift+O` and enter HEAD, a branch, tag, or commit. Browse directories and choose a file to read its historical text. **Up** goes to the parent, **Show History** opens file history, and **Compare with Local** compares it with the working file.
 

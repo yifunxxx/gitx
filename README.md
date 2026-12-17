@@ -8,7 +8,7 @@ Built with Tauri 2 + Vue 3 + Rust. Default UI language is English; 简体中文 
 
 ## Why gitx
 
-- Clear main layout: Commit / Changes, Log, Diff, Stash in one window
+- Dockable Git tools, a grouped Commit tree, and side-by-side diffs with character highlights
 - Light / dark / system themes; new Liquid Glass with refraction, highlights, hover and elastic press feedback; English + 简体中文
 - Native desktop shell (Tauri) with a real Git engine, not a thin wrapper around a browser tab
 - Inspired by IntelliJ IDEA’s Git tooling — aimed at day-to-day local workflow
@@ -44,9 +44,9 @@ Liquid Glass · Light — Welcome:
 
 ![Welcome](./docs/screenshots/welcome.png)
 
-Liquid Glass · Light — repository (Changes + Log):
+Repository workspace in Dark mode — Commit, side-by-side Diff, and Git Log:
 
-![Repository](./docs/screenshots/repo.png)
+![Commit tree, character-level Diff, and Git Log in the Windows desktop app](./docs/site/public/screenshots/commit-diff-en.jpg)
 
 Liquid Glass · Dark — Welcome:
 
