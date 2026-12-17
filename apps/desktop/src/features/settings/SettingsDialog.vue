@@ -236,7 +236,7 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
       :aria-busy="saving"
     >
       <GlassMaterial kind="dialog" />
-      <div class="flex items-center gap-3 border-b px-4 py-3">
+      <div data-dialog-titlebar class="flex items-center gap-3 border-b px-4 py-3">
         <h2 class="text-sm font-semibold">{{ t("settings.title") }}</h2>
         <input
           v-model="search"

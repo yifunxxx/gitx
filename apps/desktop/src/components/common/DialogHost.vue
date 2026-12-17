@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vDialogDrag } from "./dialogDrag";
 import { nextTick, onUnmounted, watch } from "vue";
 import { closeDialog, useDialogStack } from "@/composables/useDialog";
 
@@ -84,6 +85,7 @@ onUnmounted(() => {
   <div
     v-for="(dialog, index) in stack"
     :key="dialog.id"
+    v-dialog-drag
     class="pointer-events-none fixed inset-0 z-[80] [&>*]:pointer-events-auto"
     v-show="index === stack.length - 1"
     :data-dialog-host="dialog.id"

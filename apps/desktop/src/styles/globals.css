@@ -146,3 +146,23 @@ select:disabled {
       transform 100ms ease;
   }
 }
+
+[data-dialog-host] [data-drag-handle] {
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-ui-button], [data-tool], [role="toolbar"] button):enabled {
+    transition-property: background-color, color, border-color, opacity, transform, scale;
+    transition-duration: 120ms, 120ms, 120ms, 120ms, 100ms, 90ms;
+  }
+  :is([data-ui-button], [data-tool], [role="toolbar"] button):enabled:active {
+    scale: 0.95;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-dialog-host] .animate-in, [data-dialog-host] [role="dialog"] {
+    animation: none !important;
+  }
+}
