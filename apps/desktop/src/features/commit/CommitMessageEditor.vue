@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent, PopoverAnchor } from "reka-ui";
-import { ChevronDown, History, Search, Settings } from "@lucide/vue";
+import { ChevronDown, History, Search, Settings, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useChangesStore } from "@/stores/changesStore";
@@ -15,6 +15,7 @@ import { Tip } from "@/components/ui/tooltip";
 import { getBackend, type AmendCandidate } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
+import { formatCommitTime } from "@/lib/commitTime";
 import { openDialog } from "@/composables/useDialog";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 
@@ -23,7 +24,26 @@ const { t } = useI18n();
 const settings = useSettingsStore();
 const commit = useCommitStore();
 const changes = useChangesStore();
-const optionsOpen = ref(false);
+const options = shallowRef<{
+  kind: "author" | "gear";
+  anchor: HTMLButtonElement;
+  source: ReturnType<typeof captureOperation>;
+} | null>(null);
+const optionsPanel = ref<HTMLElement | null>(null);
+const authorDateId = useId();
+const optionsDateInput = ref<HTMLInputElement | null>(null);
+const optionsAuthorInput = ref<HTMLInputElement | null>(null);
+const optionsGear = ref<InstanceType<typeof Button> | null>(null);
+let optionsReturnFocus: typeof options.value = null;
+const authorLabel = computed(() => {
+  const value = commit.author?.trim() ?? "";
+  return value.replace(/\s*<[^<>]*>$/, "") || value;
+});
+const authorDateLabel = computed(() => {
+  if (!commit.authorDate) return "";
+  const date = new Date(commit.authorDate).valueOf();
+  return Number.isFinite(date) ? formatCommitTime(date / 1000) : "";
+});
 const historyOpen = ref(false);
 const historyList = ref<HTMLElement | null>(null);
 let historySource: ReturnType<typeof captureOperation> | null = null;
@@ -194,7 +214,8 @@ function focusAmendSearch(event: Event) {
 const captureOperation = useRepositoryAction(() => {
   ++amendListRequest;
   amendOpen.value = false;
-  optionsOpen.value = false;
+  closeOptions();
+  optionsReturnFocus = null;
   historySource = null;
   historyOpen.value = false;
 });
@@ -268,9 +289,58 @@ function restoreMessage(message: string) {
   historyOpen.value = false;
 }
 
-async function runChecks() {
+function closeOptions(restoreFocus = false) {
+  optionsReturnFocus = restoreFocus ? options.value : null;
+  options.value = null;
+}
+function toggleOptions(kind: "author" | "gear", event: MouseEvent) {
   if (modeBusy.value) return;
-  optionsOpen.value = false;
+  if (options.value?.kind === kind) {
+    closeOptions(true);
+    return;
+  }
+  const source = captureOperation();
+  const anchor = event.currentTarget;
+  if (anchor instanceof HTMLButtonElement && source.current()) {
+    optionsReturnFocus = null;
+    options.value = { kind, anchor, source };
+  }
+}
+async function focusOptions(event: Event) {
+  event.preventDefault();
+  await focusOptionsPanel(options.value);
+}
+watch(options, (opened, previous) => {
+  if (opened && previous && opened.kind !== previous.kind) void focusOptionsPanel(opened);
+});
+async function focusOptionsPanel(opened: typeof options.value) {
+  await nextTick();
+  if (!opened?.source.current() || options.value !== opened) return;
+  if (opened.kind === "author") {
+    optionsAuthorInput.value?.focus({ preventScroll: true });
+    optionsAuthorInput.value?.select();
+  } else optionsPanel.value?.focus({ preventScroll: true });
+}
+function focusOptionsOrigin(event: Event) {
+  event.preventDefault();
+  const origin = optionsReturnFocus;
+  optionsReturnFocus = null;
+  if (!origin?.source.current() || options.value) return;
+  const anchor = origin.anchor.isConnected ? origin.anchor : optionsGear.value?.$el;
+  anchor?.focus({ preventScroll: true });
+}
+function clearAuthorDate() {
+  if (modeBusy.value || !options.value?.source.current()) return;
+  commit.authorDate = "";
+  optionsDateInput.value?.focus({ preventScroll: true });
+}
+function keepOptionsOnTrigger(event: Event) {
+  if (event.target instanceof Element && event.target.closest("[data-commit-options-trigger]"))
+    event.preventDefault();
+}
+async function runChecks() {
+  if (modeBusy.value || !options.value?.source.current()) return;
+  closeOptions(true);
   await commit.runChecks().catch(() => undefined);
 }
 
@@ -514,6 +584,28 @@ async function submit(push = false) {
         {{ t("commit.reformatBody") }}
       </button>
     </div>
+    <PopoverRoot :open="!!options" @update:open="(open) => { if (!open && options) closeOptions(); }">
+    <div
+      v-if="authorLabel || authorDateLabel || options?.kind === 'author'"
+      class="flex min-w-0 shrink-0 flex-wrap items-baseline gap-x-1 px-3 pt-1 text-xs text-muted-foreground"
+      data-commit-author-summary
+    >
+      <template v-if="authorLabel || options?.kind === 'author'">
+        <span>{{ t("commit.byAuthor") }}</span>
+        <button
+          type="button"
+          class="min-w-0 truncate rounded text-primary hover:underline focus-visible:outline-ring"
+          data-commit-options-trigger="author"
+          aria-haspopup="dialog"
+          :aria-expanded="options?.kind === 'author'"
+          :aria-label="t('commit.editAuthor')"
+          :title="commit.author"
+          :disabled="modeBusy"
+          @click="toggleOptions('author', $event)"
+        >{{ authorLabel || t("commit.editAuthor") }}</button>
+      </template>
+      <span v-if="authorDateLabel" :title="t('commit.authorDate')">{{ authorDateLabel }}</span>
+    </div>
     <div class="commit-actions flex min-w-0 shrink-0 flex-wrap items-center gap-1.5" data-commit-actions>
       <button
         type="button"
@@ -536,49 +628,73 @@ async function submit(push = false) {
       >
         <span class="min-w-0">{{ pushLabel }}</span>
       </Button>
-      <PopoverRoot v-model:open="optionsOpen">
-        <PopoverTrigger as-child>
-          <Button
-            size="icon"
-            variant="ghost"
-            class="ml-auto size-7 shrink-0"
-            :disabled="modeBusy"
-            :aria-label="t('commit.options')"
-            :title="t('commit.options')"
-          >
-            <Settings class="size-4" aria-hidden="true" />
-          </Button>
-        </PopoverTrigger>
+      <Button
+        ref="optionsGear"
+        size="icon"
+        variant="ghost"
+        class="ml-auto size-7 shrink-0"
+        data-commit-options-trigger="gear"
+        aria-haspopup="dialog"
+        :aria-expanded="options?.kind === 'gear'"
+        :disabled="modeBusy"
+        :aria-label="t('commit.options')"
+        :title="t('commit.options')"
+        @click="toggleOptions('gear', $event)"
+      >
+        <Settings class="size-4" aria-hidden="true" />
+      </Button>
+    </div>
+    <PopoverAnchor :reference="options?.anchor" as="span" class="hidden" />
         <PopoverPortal>
           <PopoverContent
             side="top"
             align="start"
-            :side-offset="5"
+            :side-offset="4"
             :aria-label="t('commit.options')"
-            class="z-[70] grid w-80 max-w-[calc(100vw-16px)] gap-3 rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-lg outline-none"
-            @open-auto-focus.prevent
+            class="commit-options-popup z-[70] overflow-y-auto rounded-md border bg-popover px-4 pt-1 pb-3 text-[13px] text-popover-foreground shadow-lg outline-none"
+            @open-auto-focus="focusOptions"
+            @close-auto-focus="focusOptionsOrigin"
+            @escape-key-down.prevent="closeOptions(true)"
+            @interact-outside="keepOptionsOnTrigger"
           >
-            <fieldset class="grid gap-2" :disabled="modeBusy">
-              <legend class="mb-2 font-semibold">Git</legend>
+            <div ref="optionsPanel" tabindex="-1" class="outline-none">
+            <fieldset class="min-w-0" :disabled="modeBusy">
+              <legend class="sr-only">Git</legend>
+              <div aria-hidden="true" class="commit-options-title">Git</div>
+              <div class="commit-options-body">
               <label class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
                 {{ t("commit.author") }}
                 <input
+                  ref="optionsAuthorInput"
                   v-model="commit.author"
+                  autocomplete="off"
                   :placeholder="commit.amend ? t('commit.keepAuthor') : 'Name <email@example.com>'"
                   class="w-full rounded-md border bg-background px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 />
               </label>
-              <label
-                class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2"
-                :title="commit.amend ? t('commit.keepAuthorDate') : undefined"
-              >
-                {{ t("commit.authorDate") }}
-                <input
-                  v-model="commit.authorDate"
-                  type="datetime-local"
-                  class="w-full rounded-md border bg-background px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-              </label>
+              <div class="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
+                <label :for="authorDateId">{{ t("commit.authorDate") }}</label>
+                <div class="flex min-w-0 flex-wrap items-center justify-end gap-1">
+                  <input
+                    :id="authorDateId"
+                    ref="optionsDateInput"
+                    v-model="commit.authorDate"
+                    type="datetime-local"
+                    step="1"
+                    :title="commit.amend ? t('commit.keepAuthorDate') : t('commit.defaultAuthorDate')"
+                    class="min-w-0 flex-[1_1_min(100%,185px)] rounded-md border bg-background px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  />
+                  <Button
+                    v-if="commit.authorDate"
+                    size="icon"
+                    variant="ghost"
+                    class="size-6 shrink-0"
+                    :aria-label="t('commit.clearAuthorDate')"
+                    :title="t('commit.clearAuthorDate')"
+                    @click="clearAuthorDate"
+                  ><X class="size-3.5" aria-hidden="true" /></Button>
+                </div>
+              </div>
               <label class="flex items-center gap-2" :title="t('commit.signOffTip')">
                 <input v-model="commit.signOff" type="checkbox" class="accent-foreground" />
                 {{ t("commit.signOff") }}
@@ -591,11 +707,12 @@ async function submit(push = false) {
                 />
                 {{ t("commit.commitAllWhenNothingStaged") }}
               </label>
+              </div>
             </fieldset>
-            <fieldset class="grid gap-2 border-t pt-2" :disabled="modeBusy">
-              <legend class="pr-2 font-semibold">
-                {{ t("commit.commitChecks") }}
-              </legend>
+            <fieldset class="min-w-0" :disabled="modeBusy">
+              <legend class="sr-only">{{ t("commit.commitChecks") }}</legend>
+              <div aria-hidden="true" class="commit-options-title">{{ t("commit.commitChecks") }}</div>
+              <div class="commit-options-body">
               <label class="flex items-center gap-2">
                 <input v-model="commit.runHooks" type="checkbox" class="accent-foreground" />
                 {{ t("commit.runHooks") }}
@@ -604,19 +721,21 @@ async function submit(push = false) {
                 <input v-model="commit.checkWhitespace" type="checkbox" class="accent-foreground" />
                 {{ t("commit.checkWhitespace") }}
               </label>
+              </div>
             </fieldset>
             <button
               type="button"
-              class="w-fit rounded text-primary hover:underline focus-visible:outline-ring"
+              data-run-commit-checks
+              class="mt-3 w-fit rounded text-primary hover:underline focus-visible:outline-ring"
               :disabled="modeBusy"
               @click="runChecks"
             >
               {{ t("commit.runChecks") }}
             </button>
+            </div>
           </PopoverContent>
         </PopoverPortal>
-      </PopoverRoot>
-    </div>
+    </PopoverRoot>
   </div>
   </PopoverRoot>
 </template>
@@ -637,6 +756,27 @@ async function submit(push = false) {
   height: var(--history-row);
 }
 
+.commit-options-popup {
+  width: min(384px, calc(100vw - 16px));
+  max-height: min(560px, 80vh, var(--reka-popover-content-available-height, 80vh));
+}
+.commit-options-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+.commit-options-title::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: rgb(var(--border));
+}
+.commit-options-body {
+  display: grid;
+  gap: 6px;
+  padding-inline-start: 16px;
+}
 .commit-actions {
   padding: 8px 6px 10px 10px;
 }

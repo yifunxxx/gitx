@@ -10,7 +10,7 @@ In Changelist mode, **Eye → Group By → Staging State** shows staged and unst
 
 Unresolved files appear once under **Merge Conflicts**, above both changelists and staging groups. They are not included by a checkbox or a normal stage command. Right-click the group or file and choose **Resolve Conflicts…** to open the merge tools. **Show Diff** still opens a read-only comparison.
 
-Use the gear in the Commit panel to set the author (`Name <email>`), author date, sign-off, and Git hooks. Leave the author and date blank in Amend mode to keep the original values. Sign-off adds a `Signed-off-by` trailer, not a GPG or SSH signature. In Staging mode, **Commit All when Nothing Is Staged** includes tracked changes only, and a nonempty index still commits only staged content.
+Use the gear in the Commit panel to set the author (`Name <email>`), author date, sign-off, and Git hooks. Overrides appear under the message. Click the author name to edit it or use the clear button next to the date to restore the default. Leave the author and date blank in Amend mode to keep the original values. Sign-off adds a `Signed-off-by` trailer, not a GPG or SSH signature. In Staging mode, **Commit All when Nothing Is Staged** includes tracked changes only, and a nonempty index still commits only staged content.
 
 ![Commit options in the Windows desktop app](/screenshots/commit-options-en.jpg)
 

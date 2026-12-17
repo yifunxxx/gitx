@@ -372,9 +372,48 @@ it("opens the commit options and runs checks without creating a commit", async (
   const options = wrapper.get('[aria-label="commit.options"][role="dialog"]');
   await options.get('input[type="datetime-local"]').setValue("2005-04-03T02:01");
   expect(m.commit.authorDate).toBe("2005-04-03T02:01");
-  await options.get("button").trigger("click");
+  await options.get("[data-run-commit-checks]").trigger("click");
   expect(m.commit.runChecks).toHaveBeenCalledOnce();
   expect(m.commit.commit).not.toHaveBeenCalled();
+});
+
+it("shows the author and date under the message, and gives each options entry its own focus", async () => {
+  const gear = wrapper.get('button[data-commit-options-trigger="gear"]');
+  await gear.trigger("click");
+  await flushPromises();
+  const popup = () => wrapper.get('[aria-label="commit.options"][role="dialog"]');
+  const authorInput = () => popup().get<HTMLInputElement>('input:not([type])');
+  expect(document.activeElement).not.toBe(authorInput().element);
+  await authorInput().setValue("Sample Author <qa@example.invalid>");
+  await popup().get('input[type="datetime-local"]').setValue("2005-04-03T02:01:09");
+  const summary = wrapper.get("[data-commit-author-summary]");
+  const author = summary.get('button[data-commit-options-trigger="author"]');
+  expect(author.text()).toBe("Sample Author");
+  expect(author.attributes("title")).toBe("Sample Author <qa@example.invalid>");
+  expect(summary.find('[title="commit.authorDate"]').exists()).toBe(true);
+  await author.trigger("click");
+  await flushPromises();
+  expect(author.attributes("aria-expanded")).toBe("true");
+  expect(gear.attributes("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(authorInput().element);
+  expect(authorInput().element.selectionEnd).toBe(m.commit.author.length);
+  await popup().get('[aria-label="commit.clearAuthorDate"]').trigger("click");
+  expect(m.commit.authorDate).toBe("");
+  expect(summary.find('[title="commit.authorDate"]').exists()).toBe(false);
+  await authorInput().trigger("keydown", { key: "Escape" });
+  await flushPromises();
+  expect(author.attributes("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(author.element);
+});
+
+it("closes commit options on navigation without running a check against the next repository", async () => {
+  await wrapper.get('button[data-commit-options-trigger="gear"]').trigger("click");
+  await flushPromises();
+  const action = wrapper.get('[data-run-commit-checks]');
+  m.workspace.navigation++;
+  await action.trigger("click");
+  expect(m.commit.runChecks).not.toHaveBeenCalled();
+  expect(wrapper.find('[data-run-commit-checks]').exists()).toBe(false);
 });
 
 it("keeps the actions outside the scrollable message body with full accessible labels", async () => {
