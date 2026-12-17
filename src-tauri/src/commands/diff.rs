@@ -67,58 +67,136 @@ pub async fn diff_file(
         git.read_diff_blob_at(&cwd, right_rev, &file_path, &cancel),
     )?;
 
-    let binary = left_bytes.as_ref().is_some_and(|b| is_probably_binary(b))
-        || right_bytes.as_ref().is_some_and(|b| is_probably_binary(b));
-    let large = too_large(left_bytes.as_deref()) || too_large(right_bytes.as_deref());
-
-    if binary || large {
-        return Ok(DiffFileResult {
-            path: req.file_path,
-            left_label: side_label(req.left).into(),
-            right_label: side_label(req.right).into(),
-            left_text: None,
-            right_text: None,
-            binary,
-            too_large: large,
-            hunks: Vec::new(),
-            encoding: "utf-8".into(),
-            eol_mismatch: false,
-        });
-    }
-
-    let left_text = decode_lossy(left_bytes.as_deref());
-    let right_text = decode_lossy(right_bytes.as_deref());
-    let eol_mismatch = texts_eol_mismatch(
-        left_text.as_deref().unwrap_or(""),
-        right_text.as_deref().unwrap_or(""),
-    );
-    let ignore = req.ignore_whitespace;
-    let left_for_diff = left_text.clone();
-    let right_for_diff = right_text.clone();
-
-    // Offload Myers/Histogram CPU off the async worker.
-    let hunks = tokio::task::spawn_blocking(move || {
-        compute_hunks(
-            left_for_diff.as_deref(),
-            right_for_diff.as_deref(),
-            &DiffComputeOptions {
-                ignore_whitespace: ignore,
-            },
+    let sides = (req.left, req.right);
+    tokio::task::spawn_blocking(move || {
+        compare_bytes(
+            &req.file_path,
+            sides,
+            left_bytes.as_deref(),
+            right_bytes.as_deref(),
+            req.ignore_whitespace,
+            req.include_texts,
         )
     })
     .await
-    .map_err(|e| AppError::new(ErrorCode::Internal, format!("diff join: {e}")))?;
+    .map_err(diff_join_error)
+}
 
-    Ok(DiffFileResult {
-        path: req.file_path,
-        left_label: side_label(req.left).into(),
-        right_label: side_label(req.right).into(),
-        left_text: if req.include_texts { left_text } else { None },
-        right_text: if req.include_texts { right_text } else { None },
-        binary: false,
-        too_large: false,
+fn diff_join_error(error: tokio::task::JoinError) -> AppError {
+    AppError::new(ErrorCode::Internal, format!("diff join: {error}"))
+}
+
+fn compare_bytes(
+    path: &str,
+    sides: (DiffSide, DiffSide),
+    left: Option<&[u8]>,
+    right: Option<&[u8]>,
+    ignore_whitespace: IgnoreWhitespace,
+    include_texts: bool,
+) -> DiffFileResult {
+    let binary = left.is_some_and(is_probably_binary) || right.is_some_and(is_probably_binary);
+    let large = too_large(left) || too_large(right);
+    let left_text = if binary || large {
+        None
+    } else {
+        decode_lossy(left)
+    };
+    let right_text = if binary || large {
+        None
+    } else {
+        decode_lossy(right)
+    };
+    let eol_mismatch = !binary
+        && !large
+        && texts_eol_mismatch(
+            left_text.as_deref().unwrap_or(""),
+            right_text.as_deref().unwrap_or(""),
+        );
+    let hunks = if binary || large {
+        Vec::new()
+    } else {
+        compute_hunks(
+            left_text.as_deref(),
+            right_text.as_deref(),
+            &DiffComputeOptions { ignore_whitespace },
+        )
+    };
+    DiffFileResult {
+        path: path.into(),
+        left_label: side_label(sides.0).into(),
+        right_label: side_label(sides.1).into(),
+        left_text: if include_texts { left_text } else { None },
+        right_text: if include_texts { right_text } else { None },
+        binary,
+        too_large: large,
         hunks,
         encoding: "utf-8".into(),
         eol_mismatch,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StagingDiffReq {
+    pub path: String,
+    pub file_path: String,
+    pub head_path: Option<String>,
+    pub index_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StagingDiffResult {
+    pub head_to_index: DiffFileResult,
+    pub index_to_local: DiffFileResult,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn staging_diff(
+    state: State<'_, AppState>,
+    req: StagingDiffReq,
+) -> Result<StagingDiffResult, AppError> {
+    if req.file_path.is_empty() {
+        return Err(AppError::new(ErrorCode::FsError, "empty file path"));
+    }
+    let cwd = PathBuf::from(&req.path);
+    let git = state.git.read().await;
+    let cancel = CancellationToken::new();
+    // Read index once, so the center always describes the same content for both pairs.
+    let (head, index, local) = tokio::try_join!(
+        git.read_diff_blob_at(
+            &cwd,
+            "HEAD",
+            req.head_path.as_deref().unwrap_or(&req.file_path),
+            &cancel
+        ),
+        git.read_diff_blob_at(
+            &cwd,
+            "INDEX",
+            req.index_path.as_deref().unwrap_or(&req.file_path),
+            &cancel
+        ),
+        git.read_diff_blob_at(&cwd, "WORKTREE", &req.file_path, &cancel),
+    )?;
+    tokio::task::spawn_blocking(move || StagingDiffResult {
+        head_to_index: compare_bytes(
+            &req.file_path,
+            (DiffSide::Head, DiffSide::Index),
+            head.as_deref(),
+            index.as_deref(),
+            IgnoreWhitespace::default(),
+            true,
+        ),
+        index_to_local: compare_bytes(
+            &req.file_path,
+            (DiffSide::Index, DiffSide::Worktree),
+            index.as_deref(),
+            local.as_deref(),
+            IgnoreWhitespace::default(),
+            true,
+        ),
     })
+    .await
+    .map_err(diff_join_error)
 }

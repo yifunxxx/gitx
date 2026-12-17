@@ -3,7 +3,7 @@ import { ref, shallowRef, watch } from "vue";
 import { getBackend } from "@/lib/backend";
 import { formatErrorMessage } from "@/lib/errors";
 import { revisionLabel } from "@/lib/revisionLabel";
-import type { DiffFileResult, DiffSide, IgnoreWhitespace } from "@/lib/backend";
+import type { DiffFileResult, DiffSide, IgnoreWhitespace, StagingDiffResult } from "@/lib/backend";
 import { useWorkspaceStore } from "./workspaceStore";
 import { useLayoutStore } from "./layoutStore";
 import { sameDiffResult } from "@/features/diff/sameDiffResult";
@@ -28,6 +28,7 @@ export type DiffTab = {
   ignoreWhitespace: IgnoreWhitespace;
   collapseUnchanged: boolean;
   kind: "file" | "combined" | "compare";
+  staging?: { headPath?: string; indexPath?: string; result?: StagingDiffResult };
   commitPreview?: boolean;
   /** Changes only when this tab receives different content. */
   contentVersion?: number;
@@ -193,6 +194,22 @@ export const useDiffStore = defineStore("diff", () => {
     await reloadTab(id);
   }
 
+  async function openStagingDiff(path: string, headPath?: string, indexPath?: string) {
+    if (!workspace.repoPath || !workspace.repoId) return;
+    const id = `three-side:${JSON.stringify([path, headPath, indexPath])}`;
+    const tab = ensureTab({
+      id, path, left: "head", right: "worktree", kind: "file", staging: { headPath, indexPath },
+      title: path.split("/").at(-1) ?? path,
+      result: null, loading: true, unified: false, ignoreWhitespace: "none", collapseUnchanged: false,
+    });
+    const stale = staleTabs.delete(id);
+    activeId.value = id;
+    layout.activeEditorKind = "diff";
+    const pending = pendingReads.get(id);
+    if (pending && !stale) return pending;
+    if (stale || !tab.staging?.result) await reloadTab(id);
+  }
+
   async function openRevDiff(
     filePath: string,
     leftRev: string,
@@ -271,6 +288,15 @@ export const useDiffStore = defineStore("diff", () => {
       let result: DiffFileResult;
       // Re-read live fields after possible concurrent patches.
       const live = liveTab(id)!;
+      if (live.staging) {
+        const result = await backend.stagingDiff({ path: workspace.repoPath!, filePath: live.path,
+          headPath: live.staging.headPath ?? null, indexPath: live.staging.indexPath ?? null });
+        if (!isCurrent(id, gen)) return;
+        const prev = liveTab(id)?.staging?.result;
+        if (prev && sameDiffResult(prev.headToIndex, result.headToIndex) && sameDiffResult(prev.indexToLocal, result.indexToLocal)) return;
+        patchTab(id, { staging: { ...live.staging, result }, contentVersion: ++nextContentVersion });
+        return;
+      }
       if ((live.leftRev !== undefined && live.rightRev !== undefined) || live.leftPath) {
         result = await backend.diffFileAt({
           repoId: workspace.repoId,
@@ -395,6 +421,7 @@ export const useDiffStore = defineStore("diff", () => {
     savePaneViewState,
     getPaneViewState,
     openFileDiff,
+    openStagingDiff,
     openRevDiff,
     closeTab,
     setUnified,

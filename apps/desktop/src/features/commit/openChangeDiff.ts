@@ -50,3 +50,15 @@ export function openChangeDiff(path: string, section: ChangesSection, commitPrev
     ? diffs.openFileDiff(path, left, right, options)
     : diffs.openFileDiff(path, left, right);
 }
+
+
+export function openStagingDiff(path: string) {
+  const changes = useChangesStore();
+  const staged = changes.staged.find((file) => file.path === path);
+  const local = changes.unstaged.find((file) => file.path === path);
+  // An unstaged rename uses the source name for both HEAD and index; a
+  // staged rename already moved the stage-zero entry to the new name.
+  const indexPath = !staged && local?.origPath ? local.origPath : undefined;
+  const headPath = staged?.origPath ?? indexPath;
+  return useDiffStore().openStagingDiff(path, headPath ?? undefined, indexPath);
+}

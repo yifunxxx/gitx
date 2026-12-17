@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import EditorTabButton from "./EditorTabButton.vue";
 import { confirmDialog } from "@/composables/useConfirm";
 import WelcomeView from "@/features/welcome/WelcomeView.vue";
+import StagingDiffViewer from "@/features/diff/StagingDiffViewer.vue";
 import DiffViewer from "@/features/diff/DiffViewer.vue";
 import FileHistoryView from "@/features/history/FileHistoryView.vue";
 import RepoAtRevisionView from "@/features/history/RepoAtRevisionView.vue";
@@ -238,8 +239,13 @@ function showWorkspace() {
     </div>
 
     <div class="min-h-0 flex-1">
+      <StagingDiffViewer
+        v-if="layout.activeEditorKind === 'diff' && activeDiff?.staging"
+        :key="activeDiff.id"
+        :tab-id="activeDiff.id"
+      />
       <DiffViewer
-        v-if="layout.activeEditorKind === 'diff' && activeDiff"
+        v-else-if="layout.activeEditorKind === 'diff' && activeDiff"
         :key="activeDiff.id"
         :tab-id="activeDiff.id"
       />

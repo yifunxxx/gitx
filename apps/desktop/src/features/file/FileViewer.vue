@@ -35,7 +35,7 @@ import { getAction } from "@/actions/registry";
 import { useFileViewerStore, type FileViewerTab } from "@/stores/fileViewerStore";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { confirmDialog } from "@/composables/useConfirm";
-import { openChangeDiff } from "@/features/commit/openChangeDiff";
+import { openChangeDiff, openStagingDiff } from "@/features/commit/openChangeDiff";
 import { parseSource, restoreEndings, sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
 import { changedHunkAnchors, hunkActionGutter } from "@/features/diff/hunkActions";
 import { rollbackHunk } from "@/features/diff/rollbackHunk";
@@ -62,9 +62,11 @@ function showStagedCompare(event: MouseEvent) {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
   stagedCompare.value = { x: rect.left, y: rect.bottom + 2 };
 }
-function compareStaged(otherSide: "staged" | "unstaged") {
+function compareStaged(otherSide: "staged" | "unstaged" | "three") {
   stagedCompare.value = null;
-  if (tab.value?.source === "index") void openChangeDiff(tab.value.path, otherSide);
+  if (tab.value?.source !== "index") return;
+  if (otherSide === "three") void openStagingDiff(tab.value.path);
+  else void openChangeDiff(tab.value.path, otherSide);
 }
 async function reloadStaged() {
   const target = tab.value;
@@ -689,6 +691,9 @@ function menuShortcut(action: MenuAction) {
           </button>
           <button role="menuitem" type="button" class="w-full px-2 py-1.5 text-left text-xs" @click="compareStaged('unstaged')">
             {{ t("editor.compareStagedLocal") }}
+          </button>
+          <button role="menuitem" type="button" class="w-full px-2 py-1.5 text-left text-xs" @click="compareStaged('three')">
+            {{ t("diff.compareThree") }}
           </button>
         </ContextMenuSurface>
       </template>

@@ -36,7 +36,7 @@ import RepoStateBanner from "@/features/merge/RepoStateBanner.vue";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useChangesStore, type ChangesSection } from "@/stores/changesStore";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { openChangeDiff } from "@/features/commit/openChangeDiff";
+import { openChangeDiff, openStagingDiff } from "@/features/commit/openChangeDiff";
 import { focusCommitUi } from "@/features/commit/focusCommitUi";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
@@ -800,6 +800,10 @@ async function runCtx(action: string) {
       case "showDiff":
         if (path && target.section) await openChangeDiff(path, target.section);
         break;
+      case "showThreeSideDiff":
+        if (path && changes.stagingMode && target.section !== "conflicts" && target.section !== "ignored")
+          await openStagingDiff(path);
+        break;
       case "showHistory":
         if (path) await history.openFileHistory(path);
         break;
@@ -1315,6 +1319,15 @@ async function runCtx(action: string) {
           @click="runCtx('showDiff')"
         >
           {{ t("commitTw.showDiff") }}
+        </button>
+        <button
+          role="menuitem"
+          type="button"
+          class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
+          v-if="changes.stagingMode && ctxMenu.section !== 'conflicts' && ctxMenu.section !== 'ignored'"
+          @click="runCtx('showThreeSideDiff')"
+        >
+          {{ t("diff.showThreeSide") }}
         </button>
         <button
           role="menuitem"

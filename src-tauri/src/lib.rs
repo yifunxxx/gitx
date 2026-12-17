@@ -29,7 +29,7 @@ use commands::content_search::{
     fs_content_search_page, fs_replace_content, fs_start_content_search, fs_stop_content_search,
 };
 use commands::credential::{credential_session_clear, credential_session_set};
-use commands::diff::diff_file;
+use commands::diff::{diff_file, staging_diff};
 use commands::filesystem::{fs_read_dir, fs_read_file, fs_write_file};
 use commands::filesystem_ops::fs_mutate;
 use commands::filesystem_search::{fs_cancel_search, fs_search_files};
@@ -151,6 +151,7 @@ pub fn run() {
             stage_hunks,
             unstage_hunks,
             diff_file,
+            staging_diff,
             diff_file_at,
             diff_refs,
             diff_combined,
