@@ -118,6 +118,7 @@ beforeEach(async () => {
     global: {
       stubs: {
         VirtualList: false,
+        LogLoadMore: false,
         Splitpanes: { template: "<div><slot /></div>" },
         Pane: { template: "<div><slot /></div>" },
         Tip: { template: "<span><slot /></span>" },
@@ -134,6 +135,18 @@ afterEach(() => {
   useLogStore().$dispose();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it.each(["flat", "tree"] as const)("puts Load more after the rows inside the %s scrollport", async (mode) => {
+  mocks.settings.settings.git.logListMode = mode;
+  await paint();
+  const scrollport = port().element;
+  const footer = scrollport.querySelector("[data-log-load-more]")?.parentElement;
+  expect(footer).toBe(scrollport.lastElementChild);
+  expect(footer?.previousElementSibling?.querySelector("[data-vl-window]")).not.toBeNull();
+  useLogStore().truncated = false;
+  await paint();
+  expect(wrapper.find("[data-log-load-more]").exists()).toBe(false);
 });
 
 it("loads the next page once after a bottom scroll burst settles", async () => {

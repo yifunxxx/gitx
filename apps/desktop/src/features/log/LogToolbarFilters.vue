@@ -19,7 +19,6 @@ type Editor = "branches" | "authors" | "date" | "paths" | "tree";
 const popup = ref<Popup | null>(null);
 const editor = ref<Editor | null>(null);
 const group = ref<"local" | "remote" | null>(null);
-const branchListMaxHeight = ref(320);
 const anchor = shallowRef<HTMLElement>();
 const point = ref({ x: 0, y: 0 });
 const recent = shallowRef<LogFilters[]>([]);
@@ -94,10 +93,6 @@ async function open(kind: Popup, event: MouseEvent) {
   anchor.value = event.currentTarget;
   const rect = anchor.value.getBoundingClientRect();
   point.value = { x: rect.left, y: rect.bottom + 3 };
-  if (kind === "branch") {
-    const roomBelow = Math.max(0, window.innerHeight - point.value.y - 10);
-    branchListMaxHeight.value = Math.max(0, Math.min(320, roomBelow - 96));
-  }
   popup.value = kind;
   editor.value = null;
   group.value = null;
@@ -263,7 +258,7 @@ function describe(item: LogFilters) {
 
   <ContextMenuSurface :open="!!popup" :anchor-x="point.x" :anchor-y="point.y" :width="editor ? 420 : popup === 'branch' ? 360 : 290"
     :min-width-class="editor ? 'w-[min(420px,calc(100vw-20px))]' : popup === 'branch' ? 'w-[min(360px,calc(100vw-20px))]' : 'w-[min(290px,calc(100vw-20px))]'"
-    :estimated-height="editor ? 450 : popup === 'branch' ? branchListMaxHeight + 96 : 300" :prefer-below="popup === 'branch'" :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
+    :estimated-height="editor ? 450 : popup === 'branch' ? 560 : 300" :prefer-below="!editor && popup === 'branch'" :scroll-inside="!editor && popup === 'branch'" :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
     :resolve-return-focus="() => anchor ?? null" @close="close">
     <form v-if="editor" id="gitx-log-filter-editor" class="grid gap-2 px-2 py-1 text-xs" @submit.prevent="save">
       <strong>{{ t(`log.filterEdit_${editor}`) }}</strong>
@@ -298,7 +293,7 @@ function describe(item: LogFilters) {
     </form>
     <template v-else-if="popup === 'branch'">
       <input ref="branchSearch" v-model="draft" class="field branch-search" :placeholder="t('branches.search')" :aria-label="t('branches.search')" />
-      <div class="branch-list" :style="{ maxHeight: `${branchListMaxHeight}px` }">
+      <div class="branch-list">
         <button type="button" class="menu-row branch-ref" :aria-current="branchValues.includes('HEAD') ? 'true' : undefined" @click="applyBranches(['HEAD'])">
           <GitBranch class="branch-icon" /><span class="branch-label">{{ t('log.filterHead') }}</span>
           <Check v-if="branchValues.includes('HEAD')" class="branch-check" />
@@ -365,8 +360,9 @@ function describe(item: LogFilters) {
 .menu-row { display: block; width: 100%; min-height: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 3px 7px; border-radius: 5px; font-size: 12px; }
 .menu-row:disabled { opacity: .45; }
 .group-row { display: flex; justify-content: space-between; align-items: center; }
-.branch-search { display: block; width: 100%; margin-bottom: 4px; }
-.branch-list { overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
+.branch-search { flex: none; display: block; width: 100%; margin-bottom: 4px; }
+/* Grow with content up to the panel's viewport maxHeight; only the list scrolls. */
+.branch-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
 .branch-caption { padding: 5px 8px 2px; }
 .branch-group { min-height: 28px; gap: 7px; padding: 4px 8px; }
 .branch-chevron, .branch-icon, .branch-star, .branch-check { width: 14px; height: 14px; flex: none; }
@@ -379,7 +375,7 @@ function describe(item: LogFilters) {
 .branch-check { margin-left: auto; color: rgb(var(--primary)); }
 .branch-match { border-radius: 2px; background: color-mix(in srgb, rgb(var(--primary)) 18%, transparent); color: inherit; }
 .branch-empty { display: block; padding: 8px; color: rgb(var(--muted-foreground)); font-size: 12px; }
-.branch-select { display: flex; align-items: center; justify-content: space-between; width: calc(100% + 8px); min-height: 34px; margin: 5px -4px -4px; padding: 5px 9px; border-top: 1px solid rgb(var(--border)); text-align: left; font-size: 12px; }
+.branch-select { flex: none; display: flex; align-items: center; justify-content: space-between; width: calc(100% + 8px); min-height: 34px; margin: 5px -4px -4px; padding: 5px 9px; border-top: 1px solid rgb(var(--border)); text-align: left; font-size: 12px; }
 .branch-select:hover { background: rgb(var(--hover-surface)); }
 .menu-caption { display: block; padding: 3px 7px; font-size: 11px; color: rgb(var(--muted-foreground)); }
 .option-list { max-height: 230px; overflow: auto; }

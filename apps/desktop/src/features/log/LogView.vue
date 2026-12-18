@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { ArrowDownWideNarrow, CaseSensitive, Check, Cherry, ChevronDown, ChevronUp, Database, Eye, LoaderCircle, RefreshCw, Regex, Search, X } from "@lucide/vue";
+import { ArrowDownWideNarrow, CaseSensitive, Check, Cherry, ChevronUp, Database, Eye, LoaderCircle, RefreshCw, Regex, Search, X } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -11,6 +11,7 @@ import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
+import LogLoadMore from "./LogLoadMore.vue";
 import { Button } from "@/components/ui/button";
 import { statusClass } from "@/features/commit/statusColor";
 import type { ChangesListMode, FileChangeKind, LogCommit, LogFilters, LogListMode } from "@/lib/backend";
@@ -473,7 +474,10 @@ function scheduleLoadMore(el: HTMLElement) {
       !source.current() ||
       commitListRef.value?.el !== el ||
       commitListRef.value.pointerDown ||
-      !nearListBottom(el)
+      !nearListBottom(el) ||
+      pagingBlocked.value ||
+      !log.truncated ||
+      pagingButtonFocused(el)
     )
       return;
     void log.loadMore();
@@ -955,7 +959,6 @@ const commitListRef = ref<{
 } | null>(null);
 const newerControls = ref<HTMLDivElement | null>(null);
 const showNewer = computed(() => log.startOffset > 0);
-const loadMoreButton = ref<HTMLButtonElement | null>(null);
 const showLoadMore = computed(() => log.truncated || log.loadingMore);
 const pagingBlocked = computed(
   () => log.loading || log.loadingPrevious || log.loadingMore || log.locating,
@@ -965,12 +968,23 @@ watch(showNewer, (visible) => {
     commitListRef.value?.el?.focus({ preventScroll: true });
   }
 });
-watch(showLoadMore, (visible) => {
-  // Before the final page removes the footer, keep keyboard navigation in Log.
-  if (!visible && loadMoreButton.value && document.activeElement === loadMoreButton.value) {
-    commitListRef.value?.el?.focus({ preventScroll: true });
+function pagingButtonFocused(port: HTMLElement) {
+  const active = document.activeElement;
+  return !!active?.hasAttribute("data-log-load-more") && port.contains(active);
+}
+watch([showLoadMore, () => log.commits.length], ([visible, count], [, previousCount]) => {
+  // The footer disappears or moves to the end of the newly appended page.
+  // Keep keyboard focus at the reader's current position in either case.
+  const port = commitListRef.value?.el;
+  if ((!visible || count > previousCount) && port && pagingButtonFocused(port)) {
+    port.focus({ preventScroll: true });
   }
 });
+function requestOlderPage() {
+  if (pagingBlocked.value) return;
+  cancelLoadMore();
+  void log.loadMore();
+}
 const commitTabSha = computed(() => log.selectedSha ?? commitNavigation.value.shas[0]);
 const commitTabRowInViewport = computed(() => {
   const position = commitNavigation.value.positions.get(commitTabSha.value ?? "");
@@ -1029,7 +1043,7 @@ function onListScroll(e: Event) {
   scrollLeft.value = el.scrollLeft;
   // Defer load-more while the scrollbar thumb is being dragged — appending
   // rows mid-drag changes scrollHeight and makes the thumb jam (GIT-40).
-  if (commitListRef.value?.pointerDown || !nearListBottom(el)) {
+  if (commitListRef.value?.pointerDown || !log.truncated || pagingBlocked.value || !nearListBottom(el)) {
     cancelLoadMore();
     return;
   }
@@ -1388,6 +1402,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   >
                 </button>
               </template>
+              <template #scroll-footer>
+                <LogLoadMore v-if="showLoadMore" :busy="log.loadingMore" :blocked="pagingBlocked" @load="requestOlderPage" />
+              </template>
             </VirtualList>
             <VirtualList
               v-else
@@ -1481,26 +1498,10 @@ function onCommitContext(sha: string, e: MouseEvent) {
                   >
                 </button>
               </template>
+              <template #scroll-footer>
+                <LogLoadMore v-if="showLoadMore" :busy="log.loadingMore" :blocked="pagingBlocked" @load="requestOlderPage" />
+              </template>
             </VirtualList>
-            <div v-if="showLoadMore" class="flex h-8 shrink-0 items-center justify-center">
-              <button
-                ref="loadMoreButton"
-                type="button"
-                class="inline-flex h-6 min-w-28 items-center justify-center gap-1 rounded px-2 text-xs text-muted-foreground transition-colors focus-visible:outline-ring motion-reduce:transition-none"
-                :class="pagingBlocked ? 'cursor-default' : 'hover:bg-hover-surface hover:text-foreground'"
-                :aria-disabled="pagingBlocked"
-                :aria-busy="log.loadingMore"
-                @click="!pagingBlocked && log.loadMore()"
-              >
-                <LoaderCircle
-                  v-if="log.loadingMore"
-                  class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-                <ChevronDown v-else class="h-3.5 w-3.5" aria-hidden="true" />
-                {{ log.loadingMore ? t("log.loadingMore") : t("log.loadMore") }}
-              </button>
-            </div>
           </div>
 
           <div
