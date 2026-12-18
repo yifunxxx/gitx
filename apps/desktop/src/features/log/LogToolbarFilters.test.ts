@@ -101,6 +101,24 @@ it("uses the wider IDEA-style branch picker with collapsible groups and boundary
   expect(wordMatchIndices("feature/parser", "missing")).toBeNull();
 });
 
+it("keeps the branch picker under its trigger in a short viewport", async () => {
+  const trigger = widget.get('[data-log-filter-trigger="branch"]').element;
+  const anchorY = window.innerHeight - 75;
+  vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(30, anchorY - 27, 70, 24));
+  const panelHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(400);
+  try {
+    await open("branch");
+    const panel = document.querySelector<HTMLElement>(".context-menu-panel")!;
+    expect(panel.style.top).toBe(`${anchorY}px`);
+    expect(panel.style.maxHeight).toBe("65px");
+    expect(panel.classList.contains("overflow-y-auto")).toBe(false);
+    expect(panel.querySelector(".branch-list")?.contains(panel.querySelector(".branch-select"))).toBe(false);
+    expect(panel.querySelector(".branch-list")?.contains(panel.querySelector(".branch-search"))).toBe(false);
+  } finally {
+    panelHeight.mockRestore();
+  }
+});
+
 it("combines full-history authors, Me, inclusive dates and a lazy path tree, then restores the query", async () => {
   await open("user");
   await click("log.filterSelect");

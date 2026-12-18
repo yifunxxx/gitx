@@ -17,6 +17,8 @@ const props = withDefaults(
     estimatedHeight?: number;
     /** Keep compact pickers attached to their trigger; let their content shrink to the space below. */
     preferBelow?: boolean;
+    /** Let a flex child scroll while surrounding controls stay in place. */
+    scrollInside?: boolean;
     minWidthClass?: string;
     label?: string;
     panelId?: string;
@@ -353,7 +355,7 @@ async function syncPlacement() {
       el.offsetWidth || props.width,
       height || props.estimatedHeight,
     );
-  } else place.value = refineMenuPlacement(el, props.anchorX, props.anchorY);
+  } else place.value = refineMenuPlacement(el, props.anchorX, props.anchorY, undefined, props.preferBelow);
   positioned.value = true;
 }
 
@@ -399,9 +401,10 @@ defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
         :tabindex="role === 'dialog' ? 0 : -1"
         :aria-modal="role === 'dialog' ? true : undefined"
         :aria-label="label"
-        class="context-menu-panel pointer-events-auto absolute z-[9999] overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 shadow-lg ring-1 ring-foreground/10"
+        class="context-menu-panel pointer-events-auto absolute z-[9999] overscroll-contain rounded-md border bg-popover p-1 shadow-lg ring-1 ring-foreground/10"
         :class="[
           minWidthClass,
+          scrollInside ? 'flex flex-col overflow-hidden' : 'overflow-y-auto',
           {
             'focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]':
               role === 'dialog',
