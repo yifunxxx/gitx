@@ -509,15 +509,13 @@ async function stashSelected(target: ChangesTarget) {
       target.paths.some((path) => unversionedPaths.value.has(path)),
   });
   if (!ok || !target.current()) return;
-  layout.bottomOpen = true;
-  layout.activeBottomTab = stashShelf.combineTab ? "stashesShelves" : "stash";
+  layout.showSavedChanges("stash", stashShelf.combineTab);
 }
 
 async function shelveSelected(target: ChangesTarget) {
   if (!target.current()) return;
   if (!(await stashShelf.promptShelf(target.paths)) || !target.current()) return;
-  layout.bottomOpen = true;
-  layout.activeBottomTab = stashShelf.combineTab ? "stashesShelves" : "shelf";
+  layout.showSavedChanges("shelf", stashShelf.combineTab);
 }
 
 async function rollbackSelected(target: ChangesTarget) {

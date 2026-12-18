@@ -11,7 +11,7 @@ Neither is automatic cloud backup. Use exported patches or another backup method
 
 ## Create a stash
 
-1. Click the **Stashes & Shelves** tool icon and choose **Stash…**, or run **Stash Changes** from Find Action.
+1. Open **Commit → Stashes & Shelves** and choose **Stash…**, or run **Stash Changes** from Find Action.
 2. Enter a recognizable message and review the checked files.
 3. **Include untracked** includes new files. Without it, those files are not backed up by this operation.
 4. **Keep index** retains staged content, useful when putting the rest of your work aside.

@@ -7,7 +7,6 @@ import { useI18n } from "vue-i18n";
 import { gitTabs, type DockSlot, type GitTab } from "@/stores/toolDock";
 import LogView from "@/features/log/LogView.vue";
 import UpdateInfoView from "@/features/sync/UpdateInfoView.vue";
-import StashShelfView from "@/features/stash/StashShelfView.vue";
 import WorktreesView from "@/features/worktrees/WorktreesView.vue";
 import ConsoleView from "./ConsoleView.vue";
 const TerminalView = defineAsyncComponent(() => import("@/features/terminal/TerminalView.vue"));
@@ -89,15 +88,6 @@ watch(
     </div>
     <div v-if="layout.activeBottomTab === 'update'" class="min-h-0 flex-1">
       <UpdateInfoView />
-    </div>
-    <div v-else-if="layout.activeBottomTab === 'stashesShelves'" class="min-h-0 flex-1">
-      <StashShelfView mode="combined" />
-    </div>
-    <div v-else-if="layout.activeBottomTab === 'stash'" class="min-h-0 flex-1">
-      <StashShelfView mode="stash" />
-    </div>
-    <div v-else-if="layout.activeBottomTab === 'shelf'" class="min-h-0 flex-1">
-      <StashShelfView mode="shelf" />
     </div>
   </div>
 </template>

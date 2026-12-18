@@ -11,7 +11,7 @@
 
 ## 创建 Stash
 
-1. 点击侧栏「Stash 与 Shelf」图标，然后选择 **Stash…**；也可以从查找动作执行 **Stash Changes**。
+1. 打开 **Commit → Stashes & Shelves**，然后选择 **Stash…**；也可以从查找动作执行 **Stash Changes**。
 2. 输入能识别任务的说明，核对文件勾选范围。
 3. **Include untracked** 包含未跟踪文件；没有选中时新文件不会因此得到备份。
 4. **Keep index** 保留暂存区状态，适合把其余工作暂时放下。

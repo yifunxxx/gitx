@@ -5,6 +5,9 @@
 ## 当前进度
 
 2026-12-18 QA452–QA479 已发布 v0.2.2：合入 `cursor/openidea-commit-f3c3`（mirror `codex/openidea-commit` tip `adac3dc`；OpenIDEA Commit 工作台重组、三方暂存差异、早期 Amend、提交说明历史/格式/补全、作者覆盖与检查反馈等），删除远端交付头前 tip 未变。版本升至 **0.2.2**；tag run `50184104311` Release Windows 成功；资源 `gitx_0.2.2_x64-setup.exe` / `gitx_0.2.2_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.2 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
+2026-12-18 QA481（代码和自动验证完成 / 用户要求）：移除重复的 Stash / Shelf 工具窗口；查找动作、暂存或搁置后的跳转和恢复提示统一打开 Commit 内的标签，保留合并／分开标签设置。类型、定向 409 通过、1 跳过，文档检查通过。原生外观随 QA482 验证。
+
+2026-12-18 QA480（代码和自动验证完成 / OpenIDEA `CommitMessageCompletion`、`commitTrailers`）：支持五类 Git 尾注，从当前仓库 Git 历史按需加载作者，选择后替换当前行及单步撤销，防止切仓和异步编辑显示旧候选。定向 216 通过、1 跳过；类型、Vite、Windows Debug、文档检查通过。此项未单独验证原生点击，未替换安装版。中英文指南已更新。
 
 2026-12-18 QA479（代码和自动验证完成，原生交互待复测 / OpenIDEA `CommitMessageCompletion`、`commitFileCompletion`）：Commit 消息编辑器为纳入提交的文件提供自动文件名提示，Ctrl+Space 在光标附近打开相对路径补全，支持键盘选择、匹配高亮、单步撤销和切仓清理。未选择自动提示时 Enter 仍换行。Commit 定向 208 项通过、1 跳过，另复跑左侧分支分类相关 `BranchHierarchy` 21 项通过；类型、Vite、Windows Debug、文档检查通过。系统更新窗口仍在前台，原生补全位置和深浅主题待实测；安装版未替换。中英文指南已更新。Git trailer 作者补全、检查阻止后的显式「仍然提交」以及全套布局与状态的逐项视觉核对仍待完成。本项独立提交到交付分支。
 

@@ -7,15 +7,14 @@ import { activeFileDrag, currentFileDrag } from "@/features/file-tree/fileDrag";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import {
-  Archive, ArrowDownToLine, Bell, Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal,
-  Layers, Terminal,
+  ArrowDownToLine, Bell, Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal,
+  Terminal,
 } from "@lucide/vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { markContextHandled } from "@/lib/contextMenu";
 import { useChangesStore } from "@/stores/changesStore";
 import { dockSlots, isVcsTool, type DockSlot, type ToolWindowId } from "@/stores/toolDock";
 import { useNotifications } from "@/composables/useNotifications";
-import { useSettingsStore } from "@/stores/settingsStore";
 
 const props = withDefaults(defineProps<{ side?: "left" | "right" }>(), { side: "left" });
 const layout = useLayoutStore();
@@ -60,28 +59,21 @@ onBeforeUnmount(leaveCommit);
 
 const changes = useChangesStore();
 const count = computed(() => changes.changed.length + changes.unversioned.length + (changes.conflicted?.length ?? 0));
-const settings = useSettingsStore();
 const notices = useNotifications();
 const unread = computed(() => notices.value.filter((notice) => !notice.read).length);
 const icons = {
   notifications: Bell,
   file: Folder, commit: GitCommitHorizontal, git: GitBranch, updateInfo: ArrowDownToLine,
-  stashesShelves: Layers, stash: Archive, shelf: Layers, terminal: Terminal,
+  terminal: Terminal,
 };
-const tools = computed(() => (Object.keys(icons) as ToolWindowId[]).filter((id) => {
-  if (id === layout.activeVcsTool && layout.bottomOpen) return true;
-  const combined = settings.settings?.git?.combineStashesAndShelves !== false;
-  if (id === "stashesShelves") return combined;
-  if (id === "stash" || id === "shelf") return !combined;
-  return true;
-}));
+const tools = Object.keys(icons) as ToolWindowId[];
 const groups = computed<DockSlot[]>(() =>
   props.side === "left"
     ? ["leftTop", "leftBottom", "bottomLeft"]
     : ["rightTop", "rightBottom", "bottomRight"],
 );
 function groupTools(slot: DockSlot) {
-  return tools.value.filter((id) => layout.toolDock[id] === slot && (
+  return tools.filter((id) => layout.toolDock[id] === slot && (
     !layout.hiddenTools.includes(id) || (id === layout.activeVcsTool && layout.bottomOpen)
   ));
 }

@@ -52,6 +52,8 @@ Staging 模式下，顶部工具栏的 `+` 会暂存所有已跟踪文件的改�
 
 编辑提交说明时，按 `Ctrl+Space` 可补全本次提交包含文件的仓库相对路径。输入至少五个匹配字符后可自动提示文件名。用方向键选择，按 `Enter` 或 `Tab` 接受，按 `Esc` 关闭；未选中自动候选时，`Enter` 仍然换行。
 
+另起一行输入 `Co-authored-by:`、`Signed-off-by:`、`Reviewed-by:`、`Acked-by:` 或 `Tested-by:`，可从当前仓库的 Git 历史中选择 `姓名 <邮箱>`。补全只修改提交说明，不更改提交作者。
+
 ## 使用 Changelist 拆分任务
 
 1. 点击 **New Changelist**，输入 `Search improvements` 等名称。

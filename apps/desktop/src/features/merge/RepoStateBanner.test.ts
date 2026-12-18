@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => mocks.rewrite }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
+vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({ combineTab: true }) }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => mocks.layout }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: mocks.dialog }));
 vi.mock("./ConflictsDialog.vue", () => ({ default: {} }));
@@ -26,7 +27,7 @@ beforeEach(() => {
       return this.navigation;
     },
   });
-  mocks.layout = reactive({ bottomOpen: false, activeBottomTab: "log" });
+  mocks.layout = reactive({ showSavedChanges: vi.fn() });
   mocks.rewrite = reactive({
     busy: false,
     opState: {
@@ -55,8 +56,7 @@ it("shows explicit recovery after external completion and opens the Stash pane",
   await button("恢复本地修改")!.trigger("click");
   expect(mocks.rewrite.restoreSmartChanges).toHaveBeenCalledOnce();
   await button("查看 Stash")!.trigger("click");
-  expect(mocks.layout.bottomOpen).toBe(true);
-  expect(mocks.layout.activeBottomTab).toBe("stashesShelves");
+  expect(mocks.layout.showSavedChanges).toHaveBeenCalledWith("stash", true);
 });
 it.each([
   ["saved", true, "请先提交或撤销"],

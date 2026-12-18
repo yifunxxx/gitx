@@ -10,9 +10,6 @@ export type DockSlot = (typeof dockSlots)[number];
 const vcsToolTabs = {
   git: "log",
   updateInfo: "update",
-  stashesShelves: "stashesShelves",
-  stash: "stash",
-  shelf: "shelf",
   terminal: "terminal",
 } as const;
 export type VcsToolId = keyof typeof vcsToolTabs;
@@ -40,9 +37,6 @@ export const defaultToolDock: Record<ToolWindowId, DockSlot> = {
   notifications: "rightTop",
   git: "bottomLeft",
   updateInfo: "bottomLeft",
-  stashesShelves: "bottomLeft",
-  stash: "bottomLeft",
-  shelf: "bottomLeft",
   terminal: "bottomRight",
 };
 export function isDockSlot(value: unknown): value is DockSlot {

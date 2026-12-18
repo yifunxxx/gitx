@@ -8,6 +8,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { openDialog } from "@/composables/useDialog";
 import ConflictsDialog from "./ConflictsDialog.vue";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
+import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 
 const rewrite = useRewriteStore();
@@ -27,8 +28,7 @@ const recoveryText = computed(() => {
   return t(saved.canRestore ? "merge.smartRecoveryReady" : "merge.smartRecoveryPaused");
 });
 function showStash() {
-  layout.activeBottomTab = "stashesShelves";
-  layout.bottomOpen = true;
+  layout.showSavedChanges("stash", useStashShelfStore().combineTab);
 }
 async function run(action: () => Promise<unknown>) {
   const source = capture();

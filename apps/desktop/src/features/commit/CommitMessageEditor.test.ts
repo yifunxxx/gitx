@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   rewrite: {} as any,
   targets: vi.fn(),
   details: vi.fn(),
+  logUsers: vi.fn(),
   toast: vi.fn(),
   openDialog: vi.fn(),
   changes: {} as any,
@@ -32,7 +33,7 @@ vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => m.workspace,
 }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => m.rewrite }));
-vi.mock("@/lib/backend", () => ({ getBackend: () => ({ commitAmendTargets: m.targets, logCommitDetails: m.details }) }));
+vi.mock("@/lib/backend", () => ({ getBackend: () => ({ commitAmendTargets: m.targets, logCommitDetails: m.details, logUsers: m.logUsers }) }));
 vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -522,4 +523,32 @@ it("shows check progress and the failure detail, and retries without committing"
   expect(m.commit.runChecks).toHaveBeenCalledOnce();
   expect(m.commit.commit).not.toHaveBeenCalled();
   expect(m.commit.message).toBe("draft");
+});
+
+it("loads trailer authors once per repository session and discards late results after a switch", async () => {
+  const previous = deferred<{ identities: string[] }>();
+  m.logUsers.mockReturnValueOnce(previous.promise)
+    .mockResolvedValueOnce({ identities: ["Second Repo <second@example.invalid>"] });
+  const field = wrapper.get<HTMLElement>(".cm-content");
+  const view = EditorView.findFromDOM(field.element)!;
+  const openTrailer = async () => {
+    const insert = "Reviewed-by: ";
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert }, selection: { anchor: insert.length } });
+    await field.trigger("keydown", { key: " ", code: "Space", ctrlKey: true });
+  };
+  await openTrailer();
+  await vi.waitFor(() => expect(m.logUsers).toHaveBeenCalledWith("A"));
+  m.workspace.repoPath = "B";
+  m.workspace.repoId = "B";
+  m.workspace.navigation++;
+  await flushPromises();
+  await openTrailer();
+  await vi.waitFor(() => expect(wrapper.get("[role=option]").text()).toBe("Second Repo <second@example.invalid>"));
+  previous.resolve({ identities: ["First Repo <first@example.invalid>"] });
+  await flushPromises();
+  expect(wrapper.findAll("[role=option]").map((option) => option.text())).toEqual(["Second Repo <second@example.invalid>"]);
+  await field.trigger("keydown", { key: "Escape" });
+  await openTrailer();
+  await vi.waitFor(() => expect(wrapper.get("[role=option]").text()).toBe("Second Repo <second@example.invalid>"));
+  expect(m.logUsers.mock.calls).toEqual([["A"], ["B"]]);
 });
