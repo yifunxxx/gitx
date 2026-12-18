@@ -159,6 +159,32 @@ const includedFiles = computed(() => {
   });
 });
 const completionPaths = computed(() => includedFiles.value.map((file) => file.path));
+const completionScope = computed(() => JSON.stringify([workspace.repoPath, workspace.repoId, workspace.navigationToken()]));
+let completionAuthorCache: {
+  scope: string;
+  identityList?: readonly string[];
+  validUntil: number;
+  pending?: Promise<readonly string[]>;
+} | undefined;
+function loadCompletionAuthors(): readonly string[] | Promise<readonly string[]> {
+  const source = captureOperation();
+  if (!source.path || !source.current()) return [];
+  const scope = completionScope.value;
+  if (completionAuthorCache?.scope !== scope) completionAuthorCache = { scope, validUntil: 0 };
+  const cache = completionAuthorCache;
+  if (cache.pending) return cache.pending;
+  if (cache.identityList && Date.now() < cache.validUntil) return cache.identityList;
+  cache.pending = getBackend().logUsers(source.path)
+    .then(({ identities }) => {
+      if (!source.current()) return [];
+      cache.identityList = identities;
+      cache.validUntil = Date.now() + 5 * 60_000;
+      return identities;
+    })
+    .catch(() => source.current() ? cache.identityList ?? [] : [])
+    .finally(() => { cache.pending = undefined; });
+  return cache.pending;
+}
 const rewrite = useRewriteStore();
 const amendOpen = ref(false);
 const amendQuery = ref("");
@@ -552,7 +578,8 @@ async function submit(push = false) {
         :margin="marginColumn"
         :wrap-column="wrapColumn"
         :completion-paths="completionPaths"
-        :completion-scope="workspace.repoPath"
+        :completion-scope="completionScope"
+        :load-completion-authors="loadCompletionAuthors"
         @submit="
           (push) => {
             if (!submitDisabled) void submit(push);

@@ -54,6 +54,8 @@ Click the history icon or press `Ctrl+M` in the message field to open recent mes
 
 In the commit message, `Ctrl+Space` suggests repository-relative paths from the files included in this commit. After five matching characters, a filename may appear automatically. Use the arrow keys and `Enter` or `Tab` to accept, or `Esc` to close. If no automatic suggestion is selected, `Enter` inserts a new line.
 
+On a new line, type `Co-authored-by:`, `Signed-off-by:`, `Reviewed-by:`, `Acked-by:`, or `Tested-by:` to suggest authors from the current Git history. Choose a `Name <email>` with the keyboard or mouse. This edits the commit message only; it does not change the commit author.
+
 ## Organize work with changelists
 
 1. Click **New Changelist** and enter a name such as `Search improvements`.

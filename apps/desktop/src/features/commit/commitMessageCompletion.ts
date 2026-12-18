@@ -36,25 +36,54 @@ export function pathCompletionItems(paths: readonly string[], fragment: string, 
     nameOf(a.label).localeCompare(nameOf(b.label)) || a.label.localeCompare(b.label)));
 }
 
-export function commitPathCompletion(paths: () => readonly string[]) {
+const gitTrailer = /^(?:co-authored-by|signed-off-by|reviewed-by|acked-by|tested-by):/i;
+
+function trailerContext(context: CompletionContext) {
+  const line = context.state.doc.lineAt(context.pos);
+  const beforeCaret = line.text.slice(0, context.pos - line.from);
+  const key = gitTrailer.exec(beforeCaret)?.[0];
+  if (!key) return null;
+  return { from: line.from + key.length, value: beforeCaret.slice(key.length) };
+}
+
+function trailerItems(identities: readonly string[], fragment: string) {
+  const query = fragment.trim().toLowerCase();
+  const labels = new Set(identities.map((identity) => identity.trim()).filter((identity) => /^[^<>\r\n]+ <[^<>\s]+>$/.test(identity)));
+  return [...labels].flatMap((label) => {
+    const match = findMatch(label, query);
+    const lower = label.toLowerCase();
+    return match ? [{ label, match, rank: lower.startsWith(query) ? 0 : lower.includes(query) ? 1 : 2 }] : [];
+  }).sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label));
+}
+
+export function commitMessageCompletion(
+  paths: () => readonly string[],
+  authors: () => Promise<readonly string[]> | readonly string[],
+) {
   let selectFirst = false;
-  const source = (context: CompletionContext) => {
-    if (context.view?.composing || !context.state.selection.main.empty) return null;
-    const fragment = context.matchBefore(pathToken);
-    const text = fragment?.text ?? "";
-    selectFirst = context.explicit;
-    const items = pathCompletionItems(paths(), text, context.explicit);
-    if (!items.length || (items.length === 1 && items[0]?.label === text)) return null;
+
+  function result(
+    context: CompletionContext,
+    items: { label: string; match: number[] }[],
+    from: number,
+    autoSelect: boolean,
+    isTrailer = false,
+  ) {
+    if (context.aborted || !items.length) return null;
+    selectFirst = autoSelect;
     const matches = new Map(items.map(({ label, match }) => [label, match.flatMap((i) => [i, i + 1])]));
     return {
-      from: fragment?.from ?? context.pos,
-      filter: false,
+      from,
+      filter: false as const,
       options: items.map(({ label }): Completion => ({
         label,
         apply(view, option, from, to) {
+          const insert = isTrailer ? ` ${option.label}` : option.label;
+          // Replace the remainder of the current trailer line, including text right of the caret.
+          const end = isTrailer ? view.state.doc.lineAt(from).to : to;
           view.dispatch({
-            changes: { from, to, insert: option.label },
-            selection: EditorSelection.cursor(from + option.label.length),
+            changes: { from, to: end, insert },
+            selection: EditorSelection.cursor(from + insert.length),
             annotations: [isolateHistory.of("full"), pickedCompletion.of(option)],
             userEvent: "input.complete",
           });
@@ -62,6 +91,28 @@ export function commitPathCompletion(paths: () => readonly string[]) {
       })),
       getMatch: (option: Completion) => matches.get(option.label) ?? [],
     };
+  }
+
+  const source = (context: CompletionContext) => {
+    if (context.view?.composing || !context.state.selection.main.empty) return null;
+    const trailer = trailerContext(context);
+    if (trailer) {
+      const withAuthors = (identities: readonly string[]) => {
+        const items = trailerItems(identities, trailer.value);
+        // A completed identity should not reopen the list as the editor catches up.
+        if (items.length === 1 && items[0]?.label === trailer.value.trim()) return null;
+        return result(context, items, trailer.from, true, true);
+      };
+      const identities = authors();
+      if (!(identities instanceof Promise)) return withAuthors(identities);
+      context.addEventListener("abort", () => undefined, { onDocChange: true });
+      return identities.then(withAuthors);
+    }
+    const fragment = context.matchBefore(pathToken);
+    const text = fragment?.text ?? "";
+    const items = pathCompletionItems(paths(), text, context.explicit);
+    if (items.length === 1 && items[0]?.label === text) return null;
+    return result(context, items, fragment?.from ?? context.pos, context.explicit);
   };
   return [
     autocompletion({ override: [source], selectOnOpen: false, maxRenderedOptions: 30,

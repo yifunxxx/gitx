@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
-import { closeCompletion, commitPathCompletion } from "./commitPathCompletion";
+import { closeCompletion, commitMessageCompletion } from "./commitMessageCompletion";
 import { insideCodeFence, reflowCommitBody, typingBreak } from "./commitMessageFormatting";
 
 const props = defineProps<{
@@ -14,6 +14,7 @@ const props = defineProps<{
   wrapColumn?: number;
   completionPaths?: readonly string[];
   completionScope?: string | null;
+  loadCompletionAuthors?: () => Promise<readonly string[]> | readonly string[];
 }>();
 const emit = defineEmits<{
   "update:modelValue": [value: string];
@@ -57,7 +58,10 @@ onMounted(() => {
           return [tx, { changes: { from, to: from + 1, insert: "\n" }, sequential: true }];
         }),
         history(),
-        commitPathCompletion(() => props.completionPaths ?? []),
+        commitMessageCompletion(
+          () => props.completionPaths ?? [],
+          () => props.loadCompletionAuthors?.() ?? [],
+        ),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         placeholder(props.placeholder),
         EditorView.contentAttributes.of({
