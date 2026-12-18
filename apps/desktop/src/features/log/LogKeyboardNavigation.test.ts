@@ -81,6 +81,7 @@ async function create(mode: "flat" | "tree", grouped = false) {
         Tip: { template: "<span><slot /></span>" },
         Button: { template: "<button><slot /></button>" },
         VirtualList: false,
+        LogLoadMore: false,
         ContextMenuSurface: false,
         Teleport: false,
       },
@@ -215,6 +216,18 @@ describe.each(["flat", "tree"] as const)("%s Log keyboard", (mode) => {
     expect(port.getAttribute("role")).toBe("listbox");
     expect(port.getAttribute("aria-label")).toBe("toolWindows.log");
     expect(port.getAttribute("aria-multiselectable")).toBe("true");
+  });
+
+  it("returns focus to the list when an appended page moves the footer away", async () => {
+    await create(mode);
+    log().truncated = true;
+    await render();
+    const button = wrapper.get<HTMLButtonElement>("[data-log-load-more]").element;
+    button.focus();
+    log().commits = [...log().commits, commit(2000)];
+    await render();
+    expect(button.isConnected).toBe(true);
+    expect(document.activeElement).toBe(port);
   });
 
   it("does not steal another control's focus when pagination ends", async () => {

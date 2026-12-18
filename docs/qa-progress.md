@@ -4,9 +4,9 @@
 
 ## 当前进度
 
-2026-12-18 QA483 已修复：分支筛选由弹层统一限制可用高度，仅分支列表滚动；搜索和底部选择固定。28 项定向测试及 Windows Debug 构建通过；Windows 测试版使用 101 个本地分支，在 800/600 CSS 像素视口以滚轮确认只有列表滚动，搜索和进入高级选择也通过。安装版未替换；提交后核对远端交付分支。
+2026-12-18 QA483 已修复：分支筛选由弹层统一限制可用高度，仅分支列表滚动；搜索和底部选择固定。28 项定向测试及 Windows Debug 构建通过；Windows 测试版使用 101 个本地分支，在 800/600 CSS 像素视口以滚轮确认只有列表滚动，搜索和进入高级选择也通过。安装版未替换；已独立提交并推送 `ab53394`，远端完整 SHA 已核对。
 
-2026-12-18 登记 QA484（用户截图与代码确认）：Git Log 的 Load more 固定在提交列表下沿，查看上方提交时仍显示。改为按当前列表的滚动位置显示，验证平铺、树模式、后续分页和键盘访问。
+2026-12-18 QA484 已修复：Load more 位于已加载提交之后，滚到该处才进入视野，向上滚或下一页追加后离开视野。保留滚动触发的防抖分页、加载防重和按需获取；追加或抵达末页时将按钮焦点还给列表，避免跳转。平铺/树模式、分页、键盘及虚拟列表 228 项定向通过；类型、生产与 Windows Debug 构建通过。Windows 测试版用 701 个真实 Git 提交验证平铺顶部隐藏、页底出现、滚回隐藏、自动追加且保持位置和末页移除；树模式由自动测试覆盖。更新双语指南，安装版未替换。
 
 2026-12-18 已发布 v0.2.4：合入 `cursor/openidea-commit-9b07`（mirror `codex/openidea-commit` tip `0c53b779`；Commit 内 OpenIDEA 风格 Stash 检查器），删除远端交付头前 tip 未变。版本升至 **0.2.4**；Release Windows 见发版证据；资源 `gitx_0.2.4_x64-setup.exe` / `gitx_0.2.4_x64_en-US.msi`；中英双语 notes 写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.4 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 2026-12-18 QA480–QA481 已发布 v0.2.3：合入 `cursor/openidea-commit-9b07`（mirror `codex/openidea-commit` tip `a7cc337`；提交说明 Git trailer 作者补全、Stash/Shelf 仅保留在 Commit 工具窗口），删除远端交付头前 tip 未变。版本升至 **0.2.3**；Release Windows 见发版证据；资源 `gitx_0.2.3_x64-setup.exe` / `gitx_0.2.3_x64_en-US.msi`；中英双语 notes 写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.3 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。

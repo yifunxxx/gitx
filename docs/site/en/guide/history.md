@@ -44,7 +44,7 @@ While a query is pending, you can still select commits, use Ctrl/Shift for multi
 
 Background refresh also preserves selections that still exist. If the focused commit disappears, details move to another selected commit. If the Shift-range anchor disappears, further ranges start at the current commit. Background refresh respects deliberate deselection; applying a query again still restores a single selection.
 
-Scrolling to a boundary loads additional history; use Load more or newer-record controls when shown. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
+**Load more** scrolls into view after the last loaded commit and leaves view when you scroll back up. Automatic loading at the boundary still works; use the newer-record controls above the list when viewing an older history window. Wide graphs can be inspected horizontally. The graph column is another presentation of the same commits.
 
 Hover over a graph line to see its branch label or short hash; a joining curve shows the destination lane's label. Hover over a dot for the current commit's references or short hash. Clicking, double-clicking, or right-clicking an ordinary line still operates on the commit in that row.
 

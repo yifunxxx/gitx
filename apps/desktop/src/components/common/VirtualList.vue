@@ -6,11 +6,13 @@ import {
   onMounted,
   onUnmounted,
   ref,
+  useSlots,
   watch,
   type ObjectDirective,
 } from "vue";
 import { isPerfLogEnabled, perfLog } from "@/lib/longTaskLog";
 
+const slots = useSlots();
 const props = withDefaults(
   defineProps<{
     items: T[];
@@ -450,7 +452,12 @@ watch(
       }
       scrollTop.value = root.value.scrollTop;
     }
-    const max = Math.max(0, totalH.value - viewportH.value);
+    // A scroll footer sits after the row spacer and also counts toward the boundary.
+    const max = Math.max(
+      0,
+      totalH.value - viewportH.value,
+      slots["scroll-footer"] ? root.value.scrollHeight - root.value.clientHeight : 0,
+    );
     if (scrollTop.value > max && root.value) {
       root.value.scrollTop = max;
       scrollTop.value = max;
@@ -531,6 +538,7 @@ defineExpose({
           </div>
         </div>
       </div>
+      <slot name="scroll-footer" />
     </div>
     <!-- Footer outside the scrollport so it does not inflate scrollHeight mid-drag. -->
     <slot name="footer" />
