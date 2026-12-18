@@ -85,6 +85,11 @@ export const useLayoutStore = defineStore("layout", () => {
   const commitControlsHidden = ref(false);
   const commitContent = ref<"changes" | "stash" | "shelf" | "combined">("changes");
 
+  function showSavedChanges(kind: "stash" | "shelf", combined: boolean) {
+    commitContent.value = combined ? "combined" : kind;
+    showTool("commit");
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -240,6 +245,7 @@ export const useLayoutStore = defineStore("layout", () => {
     commitTwMode,
     commitControlsHidden,
     commitContent,
+    showSavedChanges,
     setCommitTwMode,
     showLeftTab,
     toggleLeftTab,

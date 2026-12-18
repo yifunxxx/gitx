@@ -42,8 +42,7 @@ export function registerM6Actions() {
     async run() {
       const layout = useLayoutStore();
       const stash = useStashShelfStore();
-      layout.bottomOpen = true;
-      layout.activeBottomTab = stash.combineTab ? "stashesShelves" : "stash";
+      layout.showSavedChanges("stash", stash.combineTab);
       await stash.refresh();
     },
   });
@@ -122,8 +121,7 @@ export function registerM6Actions() {
       const shelf = useStashShelfStore();
       if (await shelf.promptImportShelf()) {
         const layout = useLayoutStore();
-        layout.bottomOpen = true;
-        layout.activeBottomTab = shelf.combineTab ? "stashesShelves" : "shelf";
+        layout.showSavedChanges("shelf", shelf.combineTab);
       }
     },
   });
