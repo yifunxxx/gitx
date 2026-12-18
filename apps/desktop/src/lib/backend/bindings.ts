@@ -486,6 +486,9 @@ export const commands = {
   async stashApply(req: StashRefReq): Promise<null> {
     return await TAURI_INVOKE("stash_apply", { req });
   },
+  async stashApplyFile(req: StashApplyFileReq): Promise<null> {
+    return await TAURI_INVOKE("stash_apply_file", { req });
+  },
   async stashPop(req: StashRefReq): Promise<null> {
     return await TAURI_INVOKE("stash_pop", { req });
   },
@@ -1847,6 +1850,7 @@ export type SmartRecovery = {
 };
 export type SmartRestoreReq = { path: string; sha: string };
 export type SquashCommitsReq = { path: string; shas: string[]; message: string };
+export type StashApplyFileReq = { path: string; stashRef: string; filePath: string; untracked: boolean };
 export type StashBranchReq = { path: string; branch: string; stashRef: string };
 export type StashCreateReq = {
   path: string;

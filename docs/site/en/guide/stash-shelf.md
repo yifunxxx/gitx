@@ -17,7 +17,7 @@ Neither is automatic cloud backup. Use exported patches or another backup method
 4. **Keep index** retains staged content, useful when putting the rest of your work aside.
 5. Confirm, then check that the record exists and inspect the changes left in the working tree.
 
-![The Stashes & Shelves panel](/screenshots/stash-en.jpg)
+Select a stash to inspect the saved files. Drag the divider to resize the list and file tree. Double-click a file to compare the saved content with its original base, or choose **Compare with Local**. **Apply Selected Changes** applies the selected file while keeping the stash.
 
 ## Restore or remove a stash
 

@@ -68,7 +68,7 @@ use commands::shelf::{
     shelf_preview, shelf_rename, shelf_restore, shelf_unshelve,
 };
 use commands::stash::{
-    stash_apply, stash_branch, stash_clear, stash_create, stash_drop, stash_list, stash_pop,
+    stash_apply, stash_apply_file, stash_branch, stash_clear, stash_create, stash_drop, stash_list, stash_pop,
     stash_restore,
 };
 use commands::status::{file_write_worktree, staged_text_read, staged_text_save, status_get};
@@ -257,6 +257,7 @@ pub fn run() {
             stash_list,
             stash_create,
             stash_apply,
+            stash_apply_file,
             stash_pop,
             stash_drop,
             stash_clear,

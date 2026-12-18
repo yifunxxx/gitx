@@ -166,6 +166,108 @@ impl GitRunner {
         ))
     }
 
+    /// Apply the saved delta for one exact file without touching the index or dropping the stash.
+    pub async fn stash_apply_file(
+        &self,
+        cwd: &Path,
+        stash_ref: &str,
+        path: &str,
+        untracked: bool,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        let saved = self.resolve_stash(cwd, stash_ref, cancel).await?;
+        let parent = format!("{}^1", saved.sha);
+        let revision = if untracked {
+            self.log_commit_details(cwd, &saved.sha, cancel)
+                .await?
+                .parents
+                .get(2)
+                .cloned()
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::InvalidArgument,
+                        "stash has no untracked snapshot",
+                    )
+                })?
+        } else {
+            saved.sha
+        };
+        let changes = self.commit_changed_files(cwd, &revision, cancel).await?;
+        let file = changes
+            .iter()
+            .find(|file| file.path == path)
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCode::InvalidArgument,
+                    "file is not in the selected stash snapshot",
+                )
+            })?;
+        // A literal pathspec can still select descendants of a file that was replaced by a directory.
+        let endpoints = [Some(path), file.orig_path.as_deref()];
+        if changes
+            .iter()
+            .filter(|other| other.path != path)
+            .any(|other| {
+                [Some(other.path.as_str()), other.orig_path.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|other| {
+                        endpoints.into_iter().flatten().any(|selected| {
+                            other == selected
+                                || other
+                                    .strip_prefix(selected)
+                                    .is_some_and(|suffix| suffix.starts_with('/'))
+                        })
+                    })
+            })
+        {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "the selected stash file overlaps another saved path",
+            ));
+        }
+        let mut args = vec![
+            "--literal-pathspecs",
+            if untracked { "diff-tree" } else { "diff" },
+        ];
+        if untracked {
+            args.extend(["--root", "-r", "--no-commit-id", "-p"]);
+        }
+        args.extend([
+            "--binary",
+            "--full-index",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-M",
+        ]);
+        if !untracked {
+            args.push(&parent);
+        }
+        args.extend([&revision, "--", path]);
+        if let Some(original) = &file.orig_path {
+            args.push(original);
+        }
+        let patch = self
+            .run(GitInvocation::new(cwd, args).kind(OpKind::Read), cancel)
+            .await?
+            .stdout;
+        if patch.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::NothingToCommit,
+                "no saved file changes to apply",
+            ));
+        }
+        self.run(
+            GitInvocation::new(cwd, ["apply", "--whitespace=nowarn", "-"])
+                .kind(OpKind::Write)
+                .stdin(patch),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn stash_apply(
         &self,
         cwd: &Path,

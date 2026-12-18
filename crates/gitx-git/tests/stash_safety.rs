@@ -473,3 +473,65 @@ async fn stash_apply_index_failure_is_not_retried() {
     );
     assert_eq!(runner.stash_list(cwd, &cancel).await.unwrap()[0].sha, sha);
 }
+
+#[tokio::test]
+async fn stash_apply_file_only_applies_the_exact_selected_file_and_keeps_the_stash() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let runner = GitRunner::new("git");
+    let cwd = repo.path();
+    let cancel = CancellationToken::new();
+    git_text(&runner, cwd, &["config", "core.autocrlf", "false"]).await;
+    for path in ["one[1].txt", "one1.txt"] {
+        std::fs::write(cwd.join(path), "base\n").unwrap();
+    }
+    git_text(&runner, cwd, &["add", "--", "one[1].txt", "one1.txt"]).await;
+    git_text(&runner, cwd, &["commit", "-m", "add baselines"]).await;
+    for path in ["one[1].txt", "one1.txt", "new.txt"] {
+        std::fs::write(cwd.join(path), "saved\n").unwrap();
+    }
+    runner
+        .stash_create(cwd, "selective", false, true, None, &cancel)
+        .await
+        .unwrap();
+    let sha = runner.stash_list(cwd, &cancel).await.unwrap()[0]
+        .sha
+        .clone();
+    assert!(runner
+        .stash_apply_file(cwd, &sha, "one?.txt", false, &cancel)
+        .await
+        .is_err());
+    runner
+        .stash_apply_file(cwd, &sha, "one[1].txt", false, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(cwd.join("one[1].txt")).unwrap(),
+        "saved\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(cwd.join("one1.txt")).unwrap(),
+        "base\n"
+    );
+    assert!(!cwd.join("new.txt").exists());
+    runner
+        .stash_apply_file(cwd, &sha, "new.txt", true, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(cwd.join("new.txt")).unwrap(),
+        "saved\n"
+    );
+    assert!(git_text(&runner, cwd, &["diff", "--cached", "--name-only"])
+        .await
+        .is_empty());
+    assert_eq!(runner.stash_list(cwd, &cancel).await.unwrap()[0].sha, sha);
+    std::fs::write(cwd.join("one1.txt"), "local\n").unwrap();
+    assert!(runner
+        .stash_apply_file(cwd, &sha, "one1.txt", false, &cancel)
+        .await
+        .is_err());
+    assert_eq!(
+        std::fs::read_to_string(cwd.join("one1.txt")).unwrap(),
+        "local\n"
+    );
+}
