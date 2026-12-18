@@ -258,9 +258,12 @@ function describe(item: LogFilters) {
 
   <ContextMenuSurface :open="!!popup" :anchor-x="point.x" :anchor-y="point.y" :width="editor ? 420 : popup === 'branch' ? 360 : 290"
     :min-width-class="editor ? 'w-[min(420px,calc(100vw-20px))]' : popup === 'branch' ? 'w-[min(360px,calc(100vw-20px))]' : 'w-[min(290px,calc(100vw-20px))]'"
-    :estimated-height="editor ? 450 : popup === 'branch' ? 560 : 300" :prefer-below="!editor && popup === 'branch'" :scroll-inside="!editor && popup === 'branch'" :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
+    :estimated-height="editor === 'tree' || popup === 'branch' ? 560 : editor ? 450 : 300"
+    :prefer-below="(!editor && popup === 'branch') || editor === 'tree'"
+    :scroll-inside="(!editor && popup === 'branch') || editor === 'tree'"
+    :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
     :resolve-return-focus="() => anchor ?? null" @close="close">
-    <form v-if="editor" id="gitx-log-filter-editor" class="grid gap-2 px-2 py-1 text-xs" @submit.prevent="save">
+    <form v-if="editor" id="gitx-log-filter-editor" class="px-2 py-1 text-xs" :class="editor === 'tree' ? 'filter-editor-fill' : 'grid gap-2'" @submit.prevent="save">
       <strong>{{ t(`log.filterEdit_${editor}`) }}</strong>
       <template v-if="editor === 'branches' || editor === 'authors'">
         <input v-model="search" class="field" :placeholder="t('log.filterSearch')" :aria-label="t('log.filterSearch')" />
@@ -280,7 +283,7 @@ function describe(item: LogFilters) {
         <label>{{ t('log.filterBefore') }}<input v-model="end" class="field ml-2" name="before" type="date" /></label>
       </template>
       <label v-else-if="editor === 'paths'">{{ t('log.pathsSyntax') }}<textarea v-model="draft" class="field mt-1 w-full" rows="5" :placeholder="t('log.pathsPlaceholder')" /></label>
-      <div v-else class="option-list">
+      <div v-else class="option-list option-list-fill">
         <p v-if="loadingDirs.size" role="status">{{ t('log.filterLoadingPaths') }}</p>
         <div v-for="{ entry, level } in treeRows" :key="entry.path" class="option" :style="{ paddingInlineStart: `${Math.min(level, 14) * 12}px` }">
           <button v-if="entry.kind === 'directory'" type="button" :aria-label="entry.name" :aria-expanded="expanded.has(entry.path)" @click="toggleDir(entry.path)"><component :is="expanded.has(entry.path) ? ChevronDown : ChevronRight" class="size-3.5" /></button>
@@ -289,7 +292,7 @@ function describe(item: LogFilters) {
         </div>
       </div>
       <p v-if="editorError" role="alert" class="text-destructive">{{ editorError }}</p>
-      <div class="flex justify-end gap-2"><button type="button" class="action" @click="close">{{ t('common.cancel') }}</button><button type="submit" class="action primary">{{ t('common.apply') }}</button></div>
+      <div class="flex justify-end gap-2 filter-editor-actions"><button type="button" class="action" @click="close">{{ t('common.cancel') }}</button><button type="submit" class="action primary">{{ t('common.apply') }}</button></div>
     </form>
     <template v-else-if="popup === 'branch'">
       <input ref="branchSearch" v-model="draft" class="field branch-search" :placeholder="t('branches.search')" :aria-label="t('branches.search')" />
@@ -379,6 +382,12 @@ function describe(item: LogFilters) {
 .branch-select:hover { background: rgb(var(--hover-surface)); }
 .menu-caption { display: block; padding: 3px 7px; font-size: 11px; color: rgb(var(--muted-foreground)); }
 .option-list { max-height: 230px; overflow: auto; }
+/* Path tree: fill the preferBelow panel; title/actions stay put while the tree scrolls. */
+.filter-editor-fill { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; flex: 1 1 auto; }
+.filter-editor-fill > strong,
+.filter-editor-fill > .filter-editor-actions,
+.filter-editor-fill > [role="alert"] { flex: none; }
+.option-list-fill { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
 .option { display: flex; align-items: center; min-height: 22px; gap: 5px; border-radius: 4px; }
 .action { border: 1px solid rgb(var(--border)); border-radius: 5px; padding: 3px 9px; }
 .action.primary { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); }

@@ -140,6 +140,31 @@ it("lets the branch list use the space below the trigger without a fixed 320px c
   }
 });
 
+it("lets the path tree picker fill the space below the trigger instead of a short list", async () => {
+  const previousHeight = window.innerHeight;
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
+  const trigger = widget.get('[data-log-filter-trigger="paths"]').element;
+  vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(200, 80, 70, 24));
+  const panelHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(120);
+  try {
+    await open("paths");
+    await click("log.filterSelectTree");
+    await flushPromises();
+    const panel = document.querySelector<HTMLElement>(".context-menu-panel")!;
+    const list = panel.querySelector<HTMLElement>(".option-list-fill")!;
+    expect(panel.style.top).toBe("107px");
+    expect(Number.parseFloat(panel.style.maxHeight)).toBeGreaterThan(230);
+    expect(Number.parseFloat(panel.style.top) + Number.parseFloat(panel.style.maxHeight)).toBeLessThanOrEqual(890);
+    expect(list).not.toBeNull();
+    expect(list.classList.contains("option-list-fill")).toBe(true);
+    expect(panel.classList.contains("overflow-y-auto")).toBe(false);
+    expect(panel.querySelector(".filter-editor-fill")?.contains(panel.querySelector(".filter-editor-actions"))).toBe(true);
+  } finally {
+    panelHeight.mockRestore();
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: previousHeight });
+  }
+});
+
 it("combines full-history authors, Me, inclusive dates and a lazy path tree, then restores the query", async () => {
   await open("user");
   await click("log.filterSelect");
