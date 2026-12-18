@@ -4,6 +4,7 @@
 
 ## 当前进度
 
+2026-12-18 QA480–QA481 已发布 v0.2.3：合入 `cursor/openidea-commit-9b07`（mirror `codex/openidea-commit` tip `a7cc337`；提交说明 Git trailer 作者补全、Stash/Shelf 仅保留在 Commit 工具窗口），删除远端交付头前 tip 未变。版本升至 **0.2.3**；Release Windows 见发版证据；资源 `gitx_0.2.3_x64-setup.exe` / `gitx_0.2.3_x64_en-US.msi`；中英双语 notes 写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.3 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 2026-12-18 QA452–QA479 已发布 v0.2.2：合入 `cursor/openidea-commit-f3c3`（mirror `codex/openidea-commit` tip `adac3dc`；OpenIDEA Commit 工作台重组、三方暂存差异、早期 Amend、提交说明历史/格式/补全、作者覆盖与检查反馈等），删除远端交付头前 tip 未变。版本升至 **0.2.2**；tag run `50184104311` Release Windows 成功；资源 `gitx_0.2.2_x64-setup.exe` / `gitx_0.2.2_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.2 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 2026-12-18 QA481（代码和自动验证完成 / 用户要求）：移除重复的 Stash / Shelf 工具窗口；查找动作、暂存或搁置后的跳转和恢复提示统一打开 Commit 内的标签，保留合并／分开标签设置。类型、定向 409 通过、1 跳过，文档检查通过。原生外观随 QA482 验证。
 
