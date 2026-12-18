@@ -243,11 +243,23 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
     );
   }
 
+  async function applyStashFile(stashRef: string, filePath: string, untracked: boolean) {
+    return mutate((path) => getBackend().stashApplyFile({ path, stashRef, filePath, untracked }), "stash.applied");
+  }
+
   async function popStash(stashRef: string, reinstateIndex = false) {
     return mutate(
       (path) => getBackend().stashPop({ path, stashRef, reinstateIndex }),
       "stash.popped",
     );
+  }
+
+  async function promptStashBranch(stashRef: string) {
+    return mutate(async (path, current) => {
+      const branch = (await promptDialog({ title: t("stash.unstashAs"), allowEmpty: false }))?.trim();
+      if (!branch || !current()) return false;
+      await getBackend().stashBranch({ path, branch, stashRef });
+    }, "stash.applied");
   }
 
   async function dropStash(stashRef: string) {
@@ -475,7 +487,9 @@ export const useStashShelfStore = defineStore("stashShelf", () => {
     promptStash,
     createStash,
     applyStash,
+    applyStashFile,
     popStash,
+    promptStashBranch,
     dropStash,
     clearStashes,
     unshelve,

@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { ArchiveRestore, Check, Plus, RefreshCw, Trash2 } from "@lucide/vue";
+import { Pane, Splitpanes } from "splitpanes";
+import StashChanges from "./StashChanges.vue";
+import { formatCommitTime } from "@/lib/commitTime";
+import type { StashEntry } from "@/lib/backend";
 import { Button } from "@/components/ui/button";
 import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -18,7 +23,19 @@ const { t } = useI18n();
 const store = useStashShelfStore();
 const workspace = useWorkspaceStore();
 const reinstateIndex = ref(false);
+const refreshTick = ref(0);
+async function refresh() {
+  await store.refresh();
+  refreshTick.value++;
+}
+function label(entry: StashEntry) {
+  const match = /^(?:WIP on|On) ([^:]+):\s*([\s\S]*)$/.exec(entry.message);
+  return { message: match?.[2]?.trim() || entry.message, branch: entry.branch ?? match?.[1] };
+}
 const stashRows = ref<HTMLElement | null>(null);
+function labelSplitter() {
+  stashRows.value?.closest("[data-stash-layout]")?.querySelector(".splitpanes__splitter")?.setAttribute("aria-label", t("stash.resizePanes"));
+}
 const stashList = ref<{ scrollToIndex: (index: number) => void } | null>(null);
 async function focusStash(index: number) {
   const sha = store.stashes[index]?.sha;
@@ -79,7 +96,7 @@ function openMenu(sha: string, event: MouseEvent | KeyboardEvent) {
   };
 }
 
-function runMenu(action: "apply" | "pop" | "drop") {
+function runMenu(action: "apply" | "pop" | "branch" | "drop" | "clear") {
   const target = menu.value;
   closeMenu();
   if (
@@ -92,7 +109,9 @@ function runMenu(action: "apply" | "pop" | "drop") {
   if (!store.stashes.some((entry) => entry.sha === sha)) return;
   if (action === "apply") void store.applyStash(sha, reinstateIndex.value);
   if (action === "pop") void store.popStash(sha, reinstateIndex.value);
+  if (action === "branch") void store.promptStashBranch(sha);
   if (action === "drop") void store.dropStash(sha);
+  if (action === "clear") void store.clearStashes();
 }
 
 function stashKey(event: KeyboardEvent, index: number) {
@@ -147,7 +166,7 @@ async function newStash() {
 
 <template>
   <div class="flex h-full min-h-0 flex-col text-xs">
-    <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b px-2">
+    <div v-if="showShelves || !embedded || store.loading" class="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b px-2">
       <span v-if="!embedded" class="font-medium">
         {{
           props.mode === "combined"
@@ -161,15 +180,6 @@ async function newStash() {
         {{ store.loading ? t("common.loading") : "" }}
       </span>
       <Button
-        v-if="showStashes"
-        size="xs"
-        variant="ghost"
-        :disabled="!workspace.isRepo || store.busy"
-        @click="newStash"
-      >
-        {{ t("stash.create") }}
-      </Button>
-      <Button
         v-if="showShelves"
         size="xs"
         variant="ghost"
@@ -179,6 +189,7 @@ async function newStash() {
         {{ t("shelf.importPatch") }}
       </Button>
       <Button
+        v-if="!showStashes"
         size="xs"
         variant="ghost"
         :disabled="!workspace.isRepo || store.busy || store.loading"
@@ -188,79 +199,51 @@ async function newStash() {
     </div>
 
     <div v-if="store.error" role="alert" class="px-2 py-1 text-destructive">{{ store.error }}</div>
-    <div ref="stashRows" class="min-h-0 flex-1 overflow-auto">
-      <template v-if="showStashes">
-        <div class="px-2 py-1 font-medium text-muted-foreground">{{ t("stash.section") }}</div>
-        <VirtualList
-          v-if="store.stashes.length"
-          ref="stashList"
-          :items="store.stashes"
-          :item-height="28"
-          :get-key="(s) => s.sha"
-          :style="{
-            height: `${Math.min(store.stashes.length, props.mode === 'combined' ? 8 : 18) * 28}px`,
-          }"
-          class="flex-none"
-          preserve-scroll-anchor
-        >
-          <template #default="{ item: s, index }">
-            <button
-              :data-stash-sha="s.sha"
-              type="button"
-              data-entry="stash"
-              :tabindex="
-                store.selectedStashSha === s.sha || (!store.selectedStash && index === 0) ? 0 : -1
-              "
-              :title="s.message"
-              :aria-pressed="store.selectedStashSha === s.sha"
-              class="flex h-full w-full cursor-pointer items-center gap-2 px-2 text-left hover:bg-accent/50 focus-visible:outline focus-visible:outline-ring"
-              :class="store.selectedStashSha === s.sha ? 'bg-accent' : ''"
-              @click="store.selectedStashSha = s.sha"
-              @contextmenu="openMenu(s.sha, $event)"
-              @keydown="stashKey($event, index)"
-            >
-              <span class="font-mono text-muted-foreground">{{ store.stashRefOf(s) }}</span>
-              <span class="truncate">{{ s.message }}</span>
-            </button>
-          </template>
-        </VirtualList>
-        <div v-if="!store.stashes.length && !store.loading && !store.error" class="px-3 py-2 text-muted-foreground">
-          {{ t("stash.empty") }}
-        </div>
-        <fieldset
-          v-if="store.selectedStash"
-          :disabled="store.busy"
-          class="flex flex-wrap items-center gap-1 border-b px-2 py-1"
-        >
-          <label class="mr-2 flex items-center gap-1"
-            ><input v-model="reinstateIndex" type="checkbox" />{{
-              t("stash.reinstateIndex")
-            }}</label
-          >
-          <Button
-            size="xs"
-            variant="outline"
-            @click="store.applyStash(store.selectedStash!.sha, reinstateIndex)"
-          >
-            {{ t("stash.apply") }}
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            @click="store.popStash(store.selectedStash!.sha, reinstateIndex)"
-          >
-            {{ t("stash.pop") }}
-          </Button>
-          <Button size="xs" variant="outline" @click="store.dropStash(store.selectedStash!.sha)">
-            {{ t("stash.drop") }}
-          </Button>
-          <Button size="xs" variant="ghost" @click="store.clearStashes()">
-            {{ t("stash.clear") }}
-          </Button>
-        </fieldset>
-      </template>
-
-      <ShelfList v-if="showShelves" />
+    <div v-if="showStashes" class="flex min-h-0 flex-1 flex-col" :class="showShelves ? 'basis-3/4 border-b' : ''">
+      <fieldset :disabled="store.busy" role="toolbar" :aria-label="t('stash.section')" class="flex min-h-8 min-w-0 shrink-0 flex-wrap items-center gap-1 border-b px-2">
+        <Button size="icon" class="size-6" variant="ghost" :aria-label="t('actions.refreshStatus')" :title="t('actions.refreshStatus')" :disabled="store.loading || !workspace.isRepo" @click="refresh"><RefreshCw class="size-4" /></Button>
+        <Button size="icon" class="size-6" variant="ghost" :aria-label="t('stash.create')" :title="t('stash.create')" :disabled="!workspace.isRepo" @click="newStash"><Plus class="size-4" /></Button>
+        <span class="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+        <template v-for="{ action, icon } in [{ action: 'apply', icon: Check }, { action: 'pop', icon: ArchiveRestore }, { action: 'drop', icon: Trash2 }] as const" :key="action">
+          <Button size="icon" class="size-6" variant="ghost" :aria-label="t(`stash.${action}`)" :title="t(`stash.${action}`)" :disabled="!store.selectedStash" @click="() => {
+            const sha = store.selectedStash?.sha;
+            if (!sha) return;
+            if (action === 'apply') void store.applyStash(sha, reinstateIndex);
+            if (action === 'pop') void store.popStash(sha, reinstateIndex);
+            if (action === 'drop') void store.dropStash(sha);
+          }"><component :is="icon" class="size-4" /></Button>
+        </template>
+        <label v-if="store.selectedStash" class="ml-auto flex shrink-0 items-center gap-1 text-muted-foreground"><input v-model="reinstateIndex" type="checkbox" />{{ t('stash.reinstateIndex') }}</label>
+      </fieldset>
+      <Splitpanes v-if="store.stashes.length" horizontal class="min-h-0 flex-1" data-stash-layout @ready="labelSplitter">
+        <Pane :size="35" :min-size="20" class="flex min-h-0 flex-col overflow-hidden">
+          <div ref="stashRows" class="flex min-h-0 flex-1 flex-col" :aria-label="t('stash.section')">
+            <VirtualList ref="stashList" :items="store.stashes" :item-height="24" :get-key="(s) => s.sha" class="min-h-0 flex-1" preserve-scroll-anchor>
+              <template #default="{ item: s, index }">
+                <button :data-stash-sha="s.sha" type="button" data-entry="stash"
+                  :tabindex="store.selectedStashSha === s.sha || (!store.selectedStash && index === 0) ? 0 : -1"
+                  :title="`${store.stashRefOf(s)}: ${s.message}${s.time ? `\n${formatCommitTime(s.time)}` : ''}`"
+                  :aria-pressed="store.selectedStashSha === s.sha"
+                  class="mx-1 flex h-full w-[calc(100%_-_8px)] min-w-0 cursor-pointer items-center gap-2 rounded px-2 text-left hover:bg-accent/50 focus-visible:outline focus-visible:outline-ring"
+                  :class="store.selectedStashSha === s.sha ? 'bg-accent' : ''"
+                  @click="store.selectedStashSha = s.sha" @contextmenu="openMenu(s.sha, $event)" @keydown="stashKey($event, index)">
+                  <span class="min-w-0 flex-1 truncate">{{ label(s).message }}</span>
+                  <span v-if="s.time" class="shrink-0 text-[10px] text-muted-foreground">{{ formatCommitTime(s.time) }}</span>
+                  <span v-if="label(s).branch" class="max-w-[25%] truncate text-muted-foreground">{{ label(s).branch }}</span>
+                </button>
+              </template>
+            </VirtualList>
+          </div>
+        </Pane>
+        <Pane :min-size="25" class="min-h-0 overflow-hidden">
+          <StashChanges v-if="store.selectedStash" :key="store.selectedStash.sha" :sha="store.selectedStash.sha" :refresh="refreshTick" />
+          <p v-else class="px-3 py-2 text-muted-foreground">{{ t('stash.selectToInspect') }}</p>
+        </Pane>
+      </Splitpanes>
+      <p v-else-if="!store.loading && !store.error" class="px-3 py-2 text-muted-foreground">{{ t('stash.empty') }}</p>
+    </div>
+    <div v-if="showShelves" class="min-h-0 flex-1 overflow-auto" :class="showStashes ? 'basis-1/4' : ''">
+      <ShelfList />
     </div>
     <ContextMenuSurface
       :label="t('stash.section')"
@@ -268,12 +251,12 @@ async function newStash() {
       :anchor-x="menu?.x ?? 0"
       :anchor-y="menu?.y ?? 0"
       :width="220"
-      :estimated-height="120"
+      :estimated-height="160"
       @close="closeMenu()"
     >
       <div>
         <button
-          v-for="action in ['apply', 'pop', 'drop'] as const"
+          v-for="action in ['apply', 'pop', 'branch', 'drop', 'clear'] as const"
           :key="action"
           type="button"
           role="menuitem"
@@ -282,7 +265,7 @@ async function newStash() {
           :disabled="store.busy"
           @click="runMenu(action)"
         >
-          {{ t(`stash.${action}`) }}
+          {{ t(action === "branch" ? "stash.unstashAs" : `stash.${action}`) }}
         </button>
       </div>
     </ContextMenuSurface>

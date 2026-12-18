@@ -162,6 +162,7 @@ import type {
   StashPathReq,
   StashCreateReq,
   StashRefReq,
+  StashApplyFileReq,
   StashBranchReq,
   StashRestoreReq,
   StashEntry,
@@ -361,6 +362,7 @@ export type Backend = {
   stashList(req: StashPathReq): Promise<StashEntry[]>;
   stashCreate(req: StashCreateReq): Promise<null>;
   stashApply(req: StashRefReq): Promise<null>;
+  stashApplyFile(req: StashApplyFileReq): Promise<null>;
   stashPop(req: StashRefReq): Promise<null>;
   stashDrop(req: StashRefReq): Promise<null>;
   stashClear(req: StashPathReq): Promise<null>;
@@ -546,6 +548,7 @@ export const tauriBackend: Backend = {
   stashList: (req) => commands.stashList(req),
   stashCreate: (req) => commands.stashCreate(req),
   stashApply: (req) => commands.stashApply(req),
+  stashApplyFile: (req) => commands.stashApplyFile(req),
   stashPop: (req) => commands.stashPop(req),
   stashDrop: (req) => commands.stashDrop(req),
   stashClear: (req) => commands.stashClear(req),

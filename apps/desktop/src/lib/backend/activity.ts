@@ -73,6 +73,7 @@ export const operationTitles = {
   stashCreate: "stashCreate",
   stashApply: "stashApply",
   stashPop: "stashApply",
+  stashApplyFile: "stashApply",
   stashDrop: "stashDelete",
   stashClear: "stashDelete",
   stashBranch: "stashApply",

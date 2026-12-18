@@ -1924,6 +1924,10 @@ export const mockBackend: Backend = {
     emitConsole("cmd", `git stash apply ${req.stashRef}`);
     return null;
   },
+  async stashApplyFile(req) {
+    emitConsole("cmd", `Apply saved changes from ${req.stashRef} to ${req.filePath}`);
+    return null;
+  },
   async stashPop(req) {
     emitConsole("cmd", `git stash pop ${req.stashRef}`);
     const idx = Number(req.stashRef.replace("stash@{", "").replace("}", "")) || 0;

@@ -8,6 +8,7 @@ vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => mocks.sto
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/composables/useConfirm", () => ({ promptDialog: vi.fn() }));
+vi.mock("./StashChanges.vue", () => ({ default: { props: ["sha"], template: '<div :data-inspected="sha" />' } }));
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.stubGlobal(
@@ -84,7 +85,7 @@ it("shows empty sections only after refresh succeeds, including recently deleted
   mocks.store.loading = true;
   const wrapper = mount(StashShelfView, { props: { mode: "combined" } });
   const emptyKeys = ["stash.empty", "shelf.empty", "shelf.deletedEmpty"];
-  const refresh = wrapper.findAll("button").find(b => b.text().includes("actions.refreshStatus"))!;
+  const refresh = wrapper.get<HTMLButtonElement>(`button[aria-label="actions.refreshStatus"]`);
   expect(refresh.element.disabled).toBe(true);
   expect(wrapper.get('[role="status"]').text()).toContain("common.loading");
   for (const key of emptyKeys) expect(wrapper.text()).not.toContain(key);
@@ -246,7 +247,7 @@ it("passes the explicit index option and guards busy destructive actions", async
   await wrapper.get('input[type="checkbox"]').setValue(true);
   await wrapper
     .findAll("button")
-    .find((b) => b.text() === "stash.pop")!
+    .find((b) => b.attributes("aria-label") === "stash.pop")!
     .trigger("click");
   expect(mocks.store.popStash).toHaveBeenCalledExactlyOnceWith("first", true);
   mocks.store.busy = true;

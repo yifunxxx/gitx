@@ -6,6 +6,8 @@
 
 2026-12-18 QA480–QA481 已发布 v0.2.3：合入 `cursor/openidea-commit-9b07`（mirror `codex/openidea-commit` tip `a7cc337`；提交说明 Git trailer 作者补全、Stash/Shelf 仅保留在 Commit 工具窗口），删除远端交付头前 tip 未变。版本升至 **0.2.3**；Release Windows 见发版证据；资源 `gitx_0.2.3_x64-setup.exe` / `gitx_0.2.3_x64_en-US.msi`；中英双语 notes 写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.3 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 2026-12-18 QA452–QA479 已发布 v0.2.2：合入 `cursor/openidea-commit-f3c3`（mirror `codex/openidea-commit` tip `adac3dc`；OpenIDEA Commit 工作台重组、三方暂存差异、早期 Amend、提交说明历史/格式/补全、作者覆盖与检查反馈等），删除远端交付头前 tip 未变。版本升至 **0.2.2**；tag run `50184104311` Release Windows 成功；资源 `gitx_0.2.2_x64-setup.exe` / `gitx_0.2.2_x64_en-US.msi`；中英双语 notes 已写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.2 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
+2026-12-18 QA482（代码、自动验证和部分原生交互已验证 / OpenIDEA `StashesPanel`、`StashChanges`）：Commit 内 Stash 显示消息、时间和分支，提供可调整的文件树、与基线／本地的差异、单文件应用和恢复到新分支。真实 Windows 隔离仓确认无重复侧栏入口，已跟踪与未跟踪文件单独显示；应用 sample.txt 后其他文件、索引和 Stash 记录均未改变。前端定向 137 项、Rust stash_safety 12 项通过，包含冲突时保留已有本地内容；类型及 v0.2.3 Windows Debug 构建、文档检查通过。原生截图后增大文件树默认高度，编译复验；尚未逐项原生验证各上下文菜单、主题和分隔条。中英文指南已更新，安装版未替换。
+
 2026-12-18 QA481（代码和自动验证完成 / 用户要求）：移除重复的 Stash / Shelf 工具窗口；查找动作、暂存或搁置后的跳转和恢复提示统一打开 Commit 内的标签，保留合并／分开标签设置。类型、定向 409 通过、1 跳过，文档检查通过。原生外观随 QA482 验证。
 
 2026-12-18 QA480（代码和自动验证完成 / OpenIDEA `CommitMessageCompletion`、`commitTrailers`）：支持五类 Git 尾注，从当前仓库 Git 历史按需加载作者，选择后替换当前行及单步撤销，防止切仓和异步编辑显示旧候选。定向 216 通过、1 跳过；类型、Vite、Windows Debug、文档检查通过。此项未单独验证原生点击，未替换安装版。中英文指南已更新。

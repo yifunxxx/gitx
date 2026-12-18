@@ -36,6 +36,15 @@ pub struct StashRefReq {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct StashApplyFileReq {
+    pub path: String,
+    pub stash_ref: String,
+    pub file_path: String,
+    pub untracked: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct StashBranchReq {
     pub path: String,
     pub branch: String,
@@ -111,6 +120,32 @@ pub async fn stash_apply(
         .acquire_repo_write(&git, &req.path, &cancel)
         .await?;
     git.stash_apply(&cwd, &req.stash_ref, req.reinstate_index, &cancel)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn stash_apply_file(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    req: StashApplyFileReq,
+) -> Result<(), AppError> {
+    let cwd = PathBuf::from(&req.path);
+    let git = state.git.read().await;
+    let cancel = CancellationToken::new();
+    let _permits = state
+        .scheduler
+        .acquire_repo_write(&git, &req.path, &cancel)
+        .await?;
+    emit_cmd(
+        &app,
+        format!(
+            "Apply saved changes from {} to {:?}",
+            req.stash_ref, req.file_path
+        ),
+    )
+    .await;
+    git.stash_apply_file(&cwd, &req.stash_ref, &req.file_path, req.untracked, &cancel)
         .await
 }
 
