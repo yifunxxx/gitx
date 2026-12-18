@@ -258,7 +258,7 @@ function describe(item: LogFilters) {
 
   <ContextMenuSurface :open="!!popup" :anchor-x="point.x" :anchor-y="point.y" :width="editor ? 420 : popup === 'branch' ? 360 : 290"
     :min-width-class="editor ? 'w-[min(420px,calc(100vw-20px))]' : popup === 'branch' ? 'w-[min(360px,calc(100vw-20px))]' : 'w-[min(290px,calc(100vw-20px))]'"
-    :estimated-height="editor ? 450 : popup === 'branch' ? 400 : 300" :prefer-below="!editor && popup === 'branch'" :scroll-inside="!editor && popup === 'branch'" :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
+    :estimated-height="editor ? 450 : popup === 'branch' ? 560 : 300" :prefer-below="!editor && popup === 'branch'" :scroll-inside="!editor && popup === 'branch'" :role="editor || popup === 'branch' ? 'dialog' : 'menu'" :label="t('log.filterOptions')"
     :resolve-return-focus="() => anchor ?? null" @close="close">
     <form v-if="editor" id="gitx-log-filter-editor" class="grid gap-2 px-2 py-1 text-xs" @submit.prevent="save">
       <strong>{{ t(`log.filterEdit_${editor}`) }}</strong>
@@ -361,7 +361,8 @@ function describe(item: LogFilters) {
 .menu-row:disabled { opacity: .45; }
 .group-row { display: flex; justify-content: space-between; align-items: center; }
 .branch-search { flex: none; display: block; width: 100%; margin-bottom: 4px; }
-.branch-list { min-height: 0; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
+/* Grow with content up to the panel's viewport maxHeight; only the list scrolls. */
+.branch-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
 .branch-caption { padding: 5px 8px 2px; }
 .branch-group { min-height: 28px; gap: 7px; padding: 4px 8px; }
 .branch-chevron, .branch-icon, .branch-star, .branch-check { width: 14px; height: 14px; flex: none; }

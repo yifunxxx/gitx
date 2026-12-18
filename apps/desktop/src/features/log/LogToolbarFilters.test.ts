@@ -119,6 +119,27 @@ it("keeps the branch picker under its trigger in a short viewport", async () => 
   }
 });
 
+it("lets the branch list use the space below the trigger without a fixed 320px cap", async () => {
+  const previousHeight = window.innerHeight;
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
+  const trigger = widget.get('[data-log-filter-trigger="branch"]').element;
+  vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(new DOMRect(30, 80, 70, 24));
+  const panelHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(720);
+  try {
+    await open("branch");
+    const panel = document.querySelector<HTMLElement>(".context-menu-panel")!;
+    const list = panel.querySelector<HTMLElement>(".branch-list")!;
+    expect(Number.parseFloat(panel.style.maxHeight)).toBeGreaterThan(320);
+    expect(Number.parseFloat(panel.style.top) + Number.parseFloat(panel.style.maxHeight)).toBeLessThanOrEqual(890);
+    // No fixed list cap — height comes from the panel's viewport maxHeight.
+    expect(list.style.maxHeight).toBe("");
+    expect(panel.classList.contains("overflow-y-auto")).toBe(false);
+  } finally {
+    panelHeight.mockRestore();
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: previousHeight });
+  }
+});
+
 it("combines full-history authors, Me, inclusive dates and a lazy path tree, then restores the query", async () => {
   await open("user");
   await click("log.filterSelect");
