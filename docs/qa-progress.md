@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-2026-12-18 已发布 v0.2.5：合入 `cursor/openidea-commit-e1a3`（mirror `codex/openidea-commit` tip `06f90977` + QA485 `f83e9be8`；Load more 置于已加载提交之后、分支筛选列表吃满视口可用高度），删除远端交付头前 tip 未变。版本升至 **0.2.5**；Release Windows 见发版证据；资源 `gitx_0.2.5_x64-setup.exe` / `gitx_0.2.5_x64_en-US.msi`；中英双语 notes 写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.5 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
+2026-12-18 已发布 v0.2.5：合入 `cursor/openidea-commit-e1a3`（mirror `codex/openidea-commit` tip `06f90977` + QA485 分支/路径树弹层高度；Load more 置于已加载提交之后、分支筛选与路径树选择弹层吃满视口可用高度），删除远端交付头前 tip 未变。版本升至 **0.2.5**；Release Windows 见发版证据；资源 `gitx_0.2.5_x64-setup.exe` / `gitx_0.2.5_x64_en-US.msi`；中英双语 notes 写入 https://github.com/yifunxxx/gitx/releases/tag/v0.2.5 。打 tag 后远程仅 master。rust CI `m2_branches_sync.rs:712` team/mirror 仍按约定不修不阻塞。代码已合入、安装版已更新。
 
 2026-12-18 QA485（代码与自动验证 / 用户反馈）：分支筛选列表去掉固定 `320px` 顶，改为在弹层视口 `maxHeight` 内 `flex: 1` 吃满可用高度，预估高度提到 560；路径树「在树中选择路径」同样启用 `preferBelow`/`scrollInside`，去掉 `.option-list` 230px 顶并让树区域吃满可用高度，避免异步加载后弹层锁在首测矮高度而裁切（如 `.superpowers`）。矮窗仍压在视口内且仅列表滚动。定向 `LogToolbarFilters` 与 `contextMenu` 通过。合入同轮 0.2.5 发版。
 
