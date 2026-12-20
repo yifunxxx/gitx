@@ -19,6 +19,8 @@
 
 File 的显示规则和 Commit 的忽略文件规则分别保存。
 
+弹窗、菜单和通知跟随系统的“减少动态效果”设置。开启后会跳过这些动效，通知的停留时间不变。
+
 ## Version Control · Git
 
 <!-- settings: gitExecutable stagingMode showIgnored updateMethod cleanTree combineStashShelf autoFetch protectedBranches useCredentialHelper executeBranchOpsAllRoots showOptionsBeforeUpdate fetchOnAddRemote cherryPickSuffix allowPerHunk forkParent commitTwMode logIndexing logListMode changesListMode logChangedFilesListMode -->

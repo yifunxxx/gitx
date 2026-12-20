@@ -3,6 +3,7 @@
 @import "./tokens.css";
 @import "./vcs-tokens.css";
 @import "./menus.css";
+@import "./motion.css";
 
 @theme inline {
   --color-background: rgb(var(--background));
@@ -161,11 +162,6 @@ select:disabled {
   }
   :is([data-ui-button], [data-tool], [role="toolbar"] button):enabled:active {
     scale: 0.95;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-dialog-host] .animate-in, [data-dialog-host] [role="dialog"] {
-    animation: none !important;
   }
 }
 

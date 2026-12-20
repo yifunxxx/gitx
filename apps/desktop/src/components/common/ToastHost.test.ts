@@ -65,3 +65,17 @@ it("deduplicates repeated banners and bounds the notification history separately
   expect(useNotifications().value[0]?.title).toBe("Notice 51");
   expect(useToasts().value).toHaveLength(5);
 });
+
+it("retires dismissed toast controls without disabling the other notices", async () => {
+  const id = toast({ title: "First", tone: "error" });
+  toast({ title: "Second" });
+  const host = mount(ToastHost, {
+    global: { mocks: { $t: (key: string) => key }, stubs: { TransitionGroup: false } },
+  });
+  const first = host.get('[role="alert"]').element;
+  dismissToast(id);
+  await nextTick();
+  expect(first.closest("[inert]")).not.toBeNull();
+  expect(host.get('[role="status"]').element.closest("[inert]")).toBeNull();
+  host.unmount();
+});

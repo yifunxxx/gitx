@@ -19,6 +19,8 @@ Press `Ctrl+,` or the toolbar gear. Choose a page on the left, or search by name
 
 File visibility and Commit's ignored-file setting are stored independently.
 
+Dialogs, menus and notifications follow the system preference for reduced motion. Turning on reduced motion skips these effects and keeps notification timeouts unchanged.
+
 ## Version Control · Git
 
 <!-- settings: gitExecutable stagingMode showIgnored updateMethod cleanTree combineStashShelf autoFetch protectedBranches useCredentialHelper executeBranchOpsAllRoots showOptionsBeforeUpdate fetchOnAddRemote cherryPickSuffix allowPerHunk forkParent commitTwMode logIndexing logListMode changesListMode logChangedFilesListMode -->

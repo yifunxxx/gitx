@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retireSurface } from "@/components/common/surfaceMotion";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { searchActions, runAction, shortcutFor, isEnabled } from "@/actions";
@@ -123,50 +124,52 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div
-    v-if="layout.findActionOpen"
-    class="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 pt-[12vh]"
-    @click.self="layout.findActionOpen = false"
-    @keydown="onKey"
-  >
+  <Transition name="modal" @before-leave="retireSurface">
     <div
-      ref="panel"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="t('actions.findAction')"
-      class="mx-3 w-full max-w-lg overflow-hidden rounded-lg border bg-popover shadow-lg"
+      v-if="layout.findActionOpen"
+      class="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 pt-[12vh]"
+      @click.self="layout.findActionOpen = false"
+      @keydown="onKey"
     >
-      <input
-        ref="inputEl"
-        v-model="query"
-        class="h-10 w-full border-b bg-transparent px-3 text-sm outline-none"
-        :placeholder="t('actions.findAction')"
+      <div
+        ref="panel"
+        role="dialog"
+        aria-modal="true"
         :aria-label="t('actions.findAction')"
-      />
-      <ul class="max-h-80 overflow-auto p-1">
-        <li v-for="a in results" :key="a.id">
-          <button
-            type="button"
-            :disabled="!a.enabled"
-            class="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
-            @click="pick(a.id)"
-          >
-            <span>
-              <span class="font-medium">{{ a.title }}</span>
-              <span class="ml-2 text-xs text-muted-foreground">{{ a.id }}</span>
-            </span>
-            <kbd
-              v-if="a.shortcut"
-              class="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+        class="mx-3 w-full max-w-lg overflow-hidden rounded-lg border bg-popover shadow-lg"
+      >
+        <input
+          ref="inputEl"
+          v-model="query"
+          class="h-10 w-full border-b bg-transparent px-3 text-sm outline-none"
+          :placeholder="t('actions.findAction')"
+          :aria-label="t('actions.findAction')"
+        />
+        <ul class="max-h-80 overflow-auto p-1">
+          <li v-for="a in results" :key="a.id">
+            <button
+              type="button"
+              :disabled="!a.enabled"
+              class="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
+              @click="pick(a.id)"
             >
-              {{ a.shortcut }}
-            </kbd>
-          </button>
-        </li>
-        <li v-if="!results.length" class="px-2 py-3 text-xs text-muted-foreground">
-          {{ t("actions.noActions") }}
-        </li>
-      </ul>
+              <span>
+                <span class="font-medium">{{ a.title }}</span>
+                <span class="ml-2 text-xs text-muted-foreground">{{ a.id }}</span>
+              </span>
+              <kbd
+                v-if="a.shortcut"
+                class="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+              >
+                {{ a.shortcut }}
+              </kbd>
+            </button>
+          </li>
+          <li v-if="!results.length" class="px-2 py-3 text-xs text-muted-foreground">
+            {{ t("actions.noActions") }}
+          </li>
+        </ul>
+      </div>
     </div>
-  </div>
+  </Transition>
 </template>

@@ -1,0 +1,65 @@
+/* Only the visible part of a notification takes space in the bottom-anchored stack. */
+.toast-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: 100%;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --surface-enter: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    --surface-exit: 100ms ease-in;
+    --surface-quick: 100ms ease-out;
+  }
+
+  .modal-enter-active {
+    transition: opacity var(--surface-enter);
+  }
+  .modal-leave-active {
+    transition: opacity var(--surface-exit);
+  }
+  .modal-enter-from, .modal-leave-to,
+  .notice-enter-from, .notice-leave-to {
+    opacity: 0;
+  }
+  /* The panel can mount asynchronously. Leave translate free for dialog dragging. */
+  [data-dialog-host] [role="dialog"][aria-modal="true"],
+  .modal-enter-active > [role="dialog"] {
+    animation: panel-in var(--surface-enter);
+  }
+
+  /* Never move measured menus or delay focus transfer when switching submenus. */
+  .context-menu-panel[data-positioned],
+  .dbx-floating-surface:is([data-state="open"], [data-state="instant-open"], [data-state="delayed-open"]),
+  .branch-popup, .log-filter-popup, .notification-panel {
+    animation: surface-in var(--surface-quick);
+  }
+
+  .toast-enter-active {
+    transition: grid-template-rows var(--surface-enter), opacity var(--surface-enter);
+  }
+  .toast-leave-active {
+    transition: grid-template-rows var(--surface-exit), opacity var(--surface-exit);
+  }
+  .toast-enter-from, .toast-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  .notice-enter-active, .notice-move {
+    transition: opacity var(--surface-enter), transform var(--surface-enter);
+  }
+  .notice-leave-active {
+    position: absolute;
+    inset-inline: 0.5rem;
+    transition: opacity var(--surface-exit);
+  }
+}
+
+@keyframes surface-in {
+  from { opacity: 0; }
+}
+@keyframes panel-in {
+  from { opacity: 0; scale: 0.985; }
+}

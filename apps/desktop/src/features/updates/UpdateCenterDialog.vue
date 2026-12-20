@@ -89,11 +89,11 @@ async function runPrimary() {
 
 <template>
   <div
-    class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4 animate-in fade-in duration-100"
+    class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
     @keydown.esc="onEscape"
   >
     <div
-      class="flex h-[min(560px,90vh)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border bg-popover shadow-lg animate-in zoom-in-95 duration-100"
+      class="flex h-[min(560px,90vh)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border bg-popover shadow-lg"
       role="dialog"
       aria-modal="true"
       :aria-labelledby="titleId"
