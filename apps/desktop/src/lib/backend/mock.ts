@@ -18,7 +18,6 @@ const defaultSettings: AppSettings = {
   schemaVersion: 4,
   appearance: {
     theme: "system",
-    palette: "pearl",
     cornerStyle: "small",
   },
   locale: "en",

@@ -905,7 +905,6 @@
       "theme": "Theme",
       "locale": "Language",
       "cornerStyle": "Corner style",
-      "palette": "Palette",
       "gitExecutable": "Git executable",
       "stagingMode": "Enable staging area (off = Changelist mode)",
       "showIgnoredFiles": "Show Ignored Files",
@@ -944,10 +943,7 @@
     "theme": {
       "system": "System",
       "light": "Light",
-      "dark": "Dark",
-      "glass": "Liquid Glass · System",
-      "glassLight": "Liquid Glass · Light",
-      "glassDark": "Liquid Glass · Dark"
+      "dark": "Dark"
     },
     "locale": {
       "zhCN": "简体中文",
@@ -957,10 +953,6 @@
       "small": "Small",
       "large": "Large",
       "none": "None"
-    },
-    "palette": {
-      "pearl": "Pearl",
-      "graphite": "Graphite"
     },
     "update": {
       "merge": "Merge",

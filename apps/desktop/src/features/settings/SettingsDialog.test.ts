@@ -59,22 +59,14 @@ it("restores unsaved appearance when the host closes the dialog", async () => {
   expect(backend.settingsSet).not.toHaveBeenCalled();
 });
 
-it("previews, cancels and saves Liquid Glass in the existing appearance selector", async () => {
-  await theme("liquid-glass-light");
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
-  expect(host.text()).not.toContain("Soft highlights");
-  expect(host.text()).not.toContain("柔和高光");
-  expect(store.settings!.appearance.theme).toBe("dark");
-  await button("Cancel").trigger("click");
-  await flushPromises();
-  expect(document.documentElement.dataset.theme).toBe("standard");
-  await open();
-  await theme("liquid-glass-dark");
+it("offers only brightness, accent, language and corners on the appearance page", async () => {
+  expect(host.text()).not.toContain("Palette");
+  expect(host.findComponent(SettingsDialog).findAllComponents(Select)).toHaveLength(3);
+  await theme("light");
   await button("OK").trigger("click");
   await flushPromises();
-  expect(store.settings!.appearance.theme).toBe("liquid-glass-dark");
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
-  expect(document.documentElement.classList.contains("dark")).toBe(true);
+  expect(store.settings!.appearance.theme).toBe("light");
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
 });
 
 it("does not close a newer dialog after a delayed OK completes", async () => {
@@ -108,7 +100,7 @@ it("submits only one save while Apply is pending", async () => {
 
 it("shows all appearance fields for a matching page title", async () => {
   await host.get('input[type="search"]').setValue("Appearance");
-  expect(host.findComponent(SettingsDialog).findAllComponents(Select)).toHaveLength(4);
+  expect(host.findComponent(SettingsDialog).findAllComponents(Select)).toHaveLength(3);
 });
 
 it("rejects out-of-range fetch intervals before persistence", async () => {

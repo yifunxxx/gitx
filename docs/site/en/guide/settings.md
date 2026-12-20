@@ -2,36 +2,22 @@
 
 Press `Ctrl+,` or the toolbar gear. Choose a page on the left, or search by name and keyword. **Apply** saves without closing, **OK** saves and closes, and **Cancel** discards unapplied changes. A live appearance preview is not the same as saving it.
 
-![Appearance settings in the native app](/screenshots/settings-en.jpg)
 
 ## Appearance and Project Files
 
-<!-- settings: theme accentColor locale cornerStyle palette showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
+<!-- settings: theme accentColor locale cornerStyle showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
 
 | Setting | Explanation |
 | --- | --- |
-| Theme | System, Light, Dark, and system/light/dark Liquid Glass variants; preview and save |
+| Theme | Follow the system, use Light or use Dark. Upgrades preserve your brightness preference. |
 | Accent color | Use the theme default, one of four swatches, or the custom picker. The change previews immediately; Apply/OK saves it, and Cancel restores the last saved appearance. |
 | Language | English or 简体中文; independent of the documentation language |
 | Corner style | Small, Large, or None |
-| Palette | Pearl or Graphite base colors |
 | Show ignored in File | Include ignored files in File and its related searches |
 | Show hidden in File | Show hidden files; this does not expose Git metadata as ordinary project files |
 | Compact directories | Combine loaded single-child directory chains without expanding the whole repository |
 
 File visibility and Commit's ignored-file setting are stored independently.
-
-### Liquid Glass
-
-Liquid Glass · Light / Dark now use the new glass material. Liquid Glass · System uses the same material and follows the system color scheme. Selection previews immediately, Apply/OK saves, and Cancel restores the saved appearance. Existing theme preferences continue to work.
-
-Buttons, toolbars, tabs, menus and dialogs have refractive edges, blur and highlights. Interactive glass controls respond with hover growth, pointer highlights, press deformation and elastic release. Tabs retain their selection behavior and menus retain their positioning and keyboard controls. Code, diffs, terminals and long lists keep stable reading surfaces.
-
-Title-bar icon buttons show only their glyphs at rest. Their individual glass surfaces appear on hover, keyboard focus, or while the associated menu is open. Project and branch selectors retain their visible glass material. In scrolling panels, glass stays within the visible viewport and adds no horizontal scrollbar or blank space below the content.
-
-Glass samples content inside the application, not the desktop behind its window. First use initializes the renderer; ordinary backgrounds are not continuously sampled every frame. Reduced motion suppresses spring movement. Reduced transparency and forced colors use solid surfaces. If WebGL2 is unavailable or its context is lost, CSS fallback keeps controls usable.
-
-The rendering and style source is integrated locally; the LiquidGlass-Vue component package is not installed.
 
 ## Version Control · Git
 

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import BranchSync from "@/features/branches/BranchSync.vue";
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import {
   PanelsTopLeft, GitBranchPlus, CloudDownload, ArrowDown, ArrowUp, GitMerge, Archive, Network,
   ChevronDown,
@@ -95,14 +94,14 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
 <template>
   <header
-    class="glass-chrome flex h-10 shrink-0 items-center gap-1 px-2"
+    class="flex h-10 shrink-0 items-center gap-1 px-2"
     data-tauri-drag-region
   >
     <Tip :text="workspace.folderPath || t('toolbar.recentProjects')">
       <Button
         variant="ghost"
         size="sm"
-        class="glass-control gap-1.5"
+        class="gap-1.5"
         :disabled="opening"
         :aria-busy="opening"
         :aria-label="t('toolbar.recentProjects')"
@@ -128,16 +127,14 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 
     <Tip :text="branchTitle" side="bottom">
       <button
-        data-gitx-glass="control"
         type="button"
-        class="glass-control flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-hover-surface hover:text-foreground hover:shadow-sm disabled:opacity-50"
+        class="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-hover-surface hover:text-foreground hover:shadow-sm disabled:opacity-50"
         id="gitx-branch-picker"
         aria-haspopup="dialog"
         :aria-expanded="branches.popupOpen"
         :disabled="!workspace.isRepo"
         @click="branches.openPopup()"
       >
-        <GlassMaterial kind="control" />
         <LoaderCircle v-if="branches.checkingOut" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         <GitBranch v-else class="h-3.5 w-3.5" />
         <span class="max-w-[16vw] truncate" :title="branchLabel">{{ branchLabel }}</span>
@@ -162,17 +159,16 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
     </div>
     <div v-else class="flex-1" data-tauri-drag-region />
 
-    <div data-gitx-glass="toolbar" class="glass-toolbar flex items-center gap-0.5">
-      <GlassMaterial kind="toolbar" />
+    <div class="flex items-center gap-0.5">
       <Tip v-if="workspace.isRepo" :text="t(layout.classic ? 'repoNav.modern' : 'repoNav.classic')">
-        <Button class="glass-icon" variant="ghost" size="icon" data-layout-switch
+        <Button variant="ghost" size="icon" data-layout-switch
           :aria-label="t(layout.classic ? 'repoNav.modern' : 'repoNav.classic')"
           @click="layout.classic = !layout.classic">
           <PanelsTopLeft class="size-4" />
         </Button>
       </Tip>
       <Tip :text="isDark ? t('toolbar.themeLight') : t('toolbar.themeDark')">
-        <Button class="glass-icon"
+        <Button
           variant="ghost"
           size="icon"
           :aria-label="isDark ? t('toolbar.themeLight') : t('toolbar.themeDark')"
@@ -183,7 +179,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="t('toolbar.findAction')">
-        <Button class="glass-icon"
+        <Button
           variant="ghost"
           size="icon"
           :aria-label="t('toolbar.findAction')"
@@ -193,7 +189,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         </Button>
       </Tip>
       <Tip :text="t('toolbar.settings')">
-        <Button class="glass-icon"
+        <Button
           variant="ghost"
           size="icon"
           :aria-label="t('toolbar.settings')"
@@ -248,6 +244,6 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 }
 @media(max-width: 1060px) {
   #gitx-branch-picker span.truncate { max-width: 11vw; }
-  header .glass-control .project-name { max-width: 10vw; }
+  header .project-name { max-width: 10vw; }
 }
 </style>

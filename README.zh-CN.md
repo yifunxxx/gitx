@@ -9,7 +9,7 @@
 ## 优势
 
 - 可移动的 Git 工具窗、按目录分组的提交树，以及带字符高亮的双栏差异
-- 浅色 / 深色 / 跟随系统主题；新版液态玻璃支持折射、高光、悬浮和按压回弹，中英双语
+- 浅色、深色和跟随系统主题，自定义强调色，支持简体中文和英文
 - 原生桌面壳（Tauri）+ 真实 Git 引擎，不是浏览器页套壳
 - 对标 IDEA 内置 Git 体验，面向日常本地工作流
 
@@ -36,24 +36,12 @@ pnpm tauri:dev
 
 仅 UI（mock 后端，无 Rust 窗口）：`pnpm dev:web`
 
-液态玻璃可在「设置 → 外观」选择浅色、深色或跟随系统。按钮、工具栏、标签、菜单与对话框使用本地移植的 LiquidGlass-Vue 渲染源码，未安装其组件库；代码和长列表保留稳定的阅读底色。系统减少动效设置会抑制弹性运动，图形能力不足时使用 CSS 回退。详见[主题说明](docs/site/guide/settings.md#液态玻璃)。
-
 ## 截图
-
-液态玻璃 · 浅色 — Welcome：
-
-![Welcome](./docs/screenshots/welcome.png)
 
 深色主题 — 提交树、双栏差异和 Git 日志：
 
 ![Windows 原生应用中的提交树、字符差异与 Git 日志](./docs/site/public/screenshots/commit-diff-zh.jpg)
 
-液态玻璃 · 深色 — Welcome：
-
-![Welcome dark](./docs/screenshots/welcome-dark.png)
-
 ## 开源协议
 
 [MIT](./LICENSE)
-
-液态玻璃源码来源与第三方 MIT 声明见[移植说明](apps/desktop/src/components/glass/UPSTREAM.md)。

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { provideGlassTheme } from "@/components/glass/theme";
 import { Pane, Splitpanes } from "splitpanes";
 import WorkspacePanels from "@/components/layout/WorkspacePanels.vue";
 import "splitpanes/dist/splitpanes.css";
@@ -52,7 +51,6 @@ import { isTerminalToggle } from "@/features/terminal/terminalShortcut";
 import { installLongTaskLogging } from "@/lib/longTaskLog";
 import { isTauri } from "@/lib/utils";
 
-provideGlassTheme();
 useRepositoryRefresh(() => useFileTreeStore().refreshExpanded());
 useWindowTitle();
 const stopLongTaskLog = installLongTaskLogging();
@@ -257,12 +255,12 @@ onUnmounted(() => {
 
 <template>
   <TooltipProvider :delay-duration="350" :skip-delay-duration="200">
-    <div :class="{ 'repo-frame': repo }" class="glass-shell workbench-frame flex h-full min-h-0 flex-col overflow-hidden">
+    <div :class="{ 'repo-frame': repo }" class="workbench-frame flex h-full min-h-0 flex-col overflow-hidden">
       <TitleBar @new-branch="branchPopup?.onNewBranch()" />
       <div class="flex min-h-0 flex-1">
         <RepositoryNav v-if="repo" />
         <ToolWindowStripe v-else-if="!welcome" />
-        <div class="glass-workspace workbench-islands min-h-0 min-w-0 flex-1">
+        <div class="workbench-islands min-h-0 min-w-0 flex-1">
           <WorkspacePanels
             :bottom-visible="sideVisible('bottom')"
             :can-maximize="panelOpen && vcsSide === 'bottom'"

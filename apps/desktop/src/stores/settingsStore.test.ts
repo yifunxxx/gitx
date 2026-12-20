@@ -26,13 +26,13 @@ beforeEach(async () => {
 afterEach(() => { store.$dispose(); vi.unstubAllGlobals(); });
 
 it("honors an explicit draft theme when the system theme changes", () => {
-  const preview = store.beginAppearancePreview({ ...store.emptySettings(), appearance: { theme: "light", palette: "graphite", cornerStyle: "none" } });
+  const preview = store.beginAppearancePreview({ ...store.emptySettings(), appearance: { theme: "light", cornerStyle: "none" } });
   dark = true;
   listeners.forEach((callback) => callback());
   expect(document.documentElement.classList.contains("dark")).toBe(false);
   preview.end();
   expect(document.documentElement.classList.contains("dark")).toBe(true);
-  expect(document.documentElement.dataset.palette).toBe("pearl");
+  expect(document.documentElement.dataset.cornerStyle).toBe("small");
 });
 
 it("follows the system for a system draft even if the saved theme is explicit", async () => {
@@ -89,57 +89,26 @@ it("keeps a newer preview when an older preview is disposed", () => {
   expect(document.documentElement.lang).toBe("en");
 });
 
-it("previews glass with system appearance and removes its surface when cancelled", () => {
-  const draft = store.emptySettings();
-  draft.appearance.theme = "liquid-glass";
-  const preview = store.beginAppearancePreview(draft);
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
-  expect(store.appearanceDark).toBe(false);
+it("toggles explicit brightness and keeps it across system changes", async () => {
+  await store.toggleTheme();
+  expect(store.settings!.appearance.theme).toBe("dark");
+  expect(store.appearanceDark).toBe(true);
+  await store.toggleTheme();
   dark = true;
   listeners.forEach(callback => callback());
-  expect(document.documentElement.classList.contains("dark")).toBe(true);
-  expect(store.appearanceDark).toBe(true);
-  preview.end();
-  expect(document.documentElement.dataset.theme).toBe("standard");
-  expect(document.documentElement.classList.contains("dark")).toBe(true);
-  expect(backend.settingsSet).not.toHaveBeenCalled();
-});
-
-it.each(["liquid-glass-light", "liquid-glass-dark"] as const)("persists explicit %s and keeps it across system changes", async (theme) => {
-  await store.setTheme(theme);
-  expect(backend.settingsSet.mock.lastCall![0].appearance.theme).toBe(theme);
-  dark = theme.endsWith("light");
-  listeners.forEach(callback => callback());
-  expect(store.appearanceDark).toBe(theme.endsWith("dark"));
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
-  backend.settingsGet.mockResolvedValue(store.settings);
-  await store.load();
-  expect(store.settings!.appearance.theme).toBe(theme);
-  expect(document.documentElement.classList.contains("dark")).toBe(theme.endsWith("dark"));
-});
-
-it("toggles glass brightness without leaving the glass theme", async () => {
-  await store.setTheme("liquid-glass");
-  await store.toggleTheme();
-  expect(store.settings!.appearance.theme).toBe("liquid-glass-dark");
-  expect(store.appearanceDark).toBe(true);
-  await store.toggleTheme();
-  expect(store.settings!.appearance.theme).toBe("liquid-glass-light");
+  expect(store.settings!.appearance.theme).toBe("light");
   expect(store.appearanceDark).toBe(false);
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
 });
 
-it("restores applied glass after previewing standard appearance or a failed save", async () => {
-  await store.setTheme("liquid-glass-dark");
+it("restores theme and corners after a failed preview save", async () => {
+  await store.setTheme("dark");
   const draft = store.emptySettings();
   draft.appearance.theme = "light";
   draft.appearance.cornerStyle = "none";
   const preview = store.beginAppearancePreview(draft);
-  expect(document.documentElement.dataset.theme).toBe("standard");
   backend.settingsSet.mockRejectedValueOnce(new Error("disk full"));
   await expect(store.save(draft)).rejects.toThrow("disk full");
   preview.end();
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
   expect(store.appearanceDark).toBe(true);
   expect(document.documentElement.dataset.cornerStyle).toBe("small");
 });

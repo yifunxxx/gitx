@@ -40,9 +40,7 @@
   font-size: 13px;
   user-select: none;
   animation: none;
-}
-:root:not([data-theme="liquid-glass"])
-  :is(.context-menu-panel, .dbx-floating-surface)[role="menu"] {
+
   background: var(--menu-paper);
 }
 .context-menu-panel[role="menu"]:not([data-positioned]) {

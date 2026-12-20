@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, type HTMLAttributes } from "vue";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
@@ -50,8 +49,7 @@ const classes = computed(() =>
 </script>
 
 <template>
-  <button data-gitx-glass="control" :type="type" :class="classes" :disabled="disabled" data-ui-button :data-variant="variant ?? 'default'">
-    <GlassMaterial v-if="variant !== 'link'" kind="control" :material="(variant ?? 'default') === 'default' || variant === 'destructive' ? 'tinted' : 'clear'" />
+  <button :type="type" :class="classes" :disabled="disabled" data-ui-button :data-variant="variant ?? 'default'">
     <slot />
   </button>
 </template>

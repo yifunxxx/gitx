@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { searchActions, runAction, shortcutFor, isEnabled } from "@/actions";
@@ -131,14 +130,12 @@ function onKey(e: KeyboardEvent) {
     @keydown="onKey"
   >
     <div
-      data-gitx-glass="dialog"
       ref="panel"
       role="dialog"
       aria-modal="true"
       :aria-label="t('actions.findAction')"
       class="mx-3 w-full max-w-lg overflow-hidden rounded-lg border bg-popover shadow-lg"
     >
-      <GlassMaterial kind="dialog" />
       <input
         ref="inputEl"
         v-model="query"

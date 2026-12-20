@@ -8,18 +8,28 @@ pub const SETTINGS_SCHEMA_VERSION: u32 = 4;
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppearanceSettings {
+    #[serde(deserialize_with = "read_theme")]
     pub theme: String,
-    pub palette: String,
     pub corner_style: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent_color: Option<String>,
+}
+
+// Normalize legacy preferences on read. Serde ignores the former palette field.
+fn read_theme<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    Ok(match value.as_str() {
+        "dark" | "liquid-glass-dark" => "dark",
+        "light" | "liquid-glass-light" => "light",
+        _ => "system",
+    }
+    .into())
 }
 
 impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
             theme: "system".into(),
-            palette: "pearl".into(),
             corner_style: "small".into(),
             accent_color: None,
         }
@@ -312,6 +322,28 @@ mod file_tree_settings_tests {
             );
             let loaded = serde_json::from_value::<GitSettings>(saved).unwrap();
             assert_eq!(loaded.double_click_opens_diff, value);
+        }
+    }
+
+    #[test]
+    fn retired_appearance_values_preserve_brightness_and_other_preferences() {
+        for (old, expected) in [
+            ("liquid-glass", "system"),
+            ("liquid-glass-light", "light"),
+            ("liquid-glass-dark", "dark"),
+            ("dark", "dark"),
+            ("unknown", "system"),
+        ] {
+            let stored = serde_json::json!({
+                "theme": old, "palette": "graphite", "cornerStyle": "large",
+                "accentColor": "#889922"
+            });
+            let appearance: super::AppearanceSettings = serde_json::from_value(stored).unwrap();
+            let saved = serde_json::to_value(appearance).unwrap();
+            assert_eq!(saved["theme"], expected);
+            assert_eq!(saved["cornerStyle"], "large");
+            assert_eq!(saved["accentColor"], "#889922");
+            assert!(saved.get("palette").is_none());
         }
     }
 

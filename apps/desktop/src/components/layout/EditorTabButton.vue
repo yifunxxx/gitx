@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import FileTypeIcon from "@/components/files/FileTypeIcon.vue";
@@ -75,8 +74,7 @@ function close(scope: "current" | "others" | "right" | "all") {
 
 <template>
   <div
-    data-gitx-glass="tab"
-    class="glass-tab group flex h-[26px] shrink-0 items-center rounded-md"
+    class="group flex h-[26px] shrink-0 items-center rounded-md"
     :data-active="active"
     :class="
       active
@@ -86,7 +84,6 @@ function close(scope: "current" | "others" | "right" | "all") {
     @contextmenu="show"
     @keydown="onKeydown"
   >
-    <GlassMaterial kind="tab" :pull="false" />
     <button
       ref="trigger"
       type="button"

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -244,7 +243,6 @@ async function ok() {
     @keydown.esc.stop="onEscape"
   >
     <form
-      data-gitx-glass="dialog"
       ref="form"
       class="w-full max-w-lg rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
@@ -252,7 +250,6 @@ async function ok() {
       aria-labelledby="clone-title"
       @submit.prevent="ok"
     >
-      <GlassMaterial kind="dialog" />
       <h2 id="clone-title" class="text-sm font-semibold">{{ t("clone.title") }}</h2>
       <label for="clone-url" class="mt-3 block text-[11px] text-muted-foreground">{{
         t("clone.url")

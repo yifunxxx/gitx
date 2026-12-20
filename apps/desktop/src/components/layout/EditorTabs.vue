@@ -209,7 +209,7 @@ function showWorkspace() {
   <section class="flex h-full min-h-0 flex-col bg-dbx-content">
     <div
       ref="tabBar"
-      class="glass-tabbar flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b bg-dbx-content px-1.5 [scrollbar-width:none] text-xs"
+      class="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b bg-dbx-content px-1.5 [scrollbar-width:none] text-xs"
     >
       <EditorTabButton
         tab-key="workspace"

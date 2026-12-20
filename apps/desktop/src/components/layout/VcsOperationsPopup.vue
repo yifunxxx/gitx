@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { getGroup, getAction, isEnabled, isVisible, runAction, shortcutFor } from "@/actions";
 import type { ActionContext } from "@/actions";
 import { resolveActionTitle } from "@/actions/titles";
@@ -113,7 +112,6 @@ async function pick(id: string) {
   <MenuRoot v-model:open="layout.vcsPopupOpen">
     <MenuPortal>
       <MenuContent
-        data-gitx-glass="surface"
         :reference="anchor"
         :aria-label="t('actions.vcsOperations')"
         data-vcs-menu
@@ -129,7 +127,6 @@ async function pick(id: string) {
         @keydown.stop
         @keyup.stop
       >
-        <GlassMaterial kind="surface" />
         <MenuSub v-model:open="showRecent">
           <MenuSubTrigger as-child>
             <button
@@ -142,7 +139,6 @@ async function pick(id: string) {
           </MenuSubTrigger>
           <MenuPortal>
             <MenuSubContent
-              data-gitx-glass="surface"
               :aria-label="t('toolbar.recentProjects')"
               data-vcs-menu
               class="vcs-menu dbx-floating-surface z-[10000] w-80 overflow-y-auto overscroll-contain rounded-md border bg-popover p-1 shadow-lg outline-none"
@@ -155,7 +151,6 @@ async function pick(id: string) {
               @keydown.stop
               @keyup.stop
             >
-              <GlassMaterial kind="surface" />
               <RecentProjectsMenuItems submenu @close="close" />
             </MenuSubContent>
           </MenuPortal>

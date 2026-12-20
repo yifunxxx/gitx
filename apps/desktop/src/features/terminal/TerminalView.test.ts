@@ -141,15 +141,15 @@ it.each([
   },
 );
 
-it("refreshes terminal colors when the material changes without a dark/light change", async () => {
+it("refreshes terminal colors when the accent changes without a dark/light change", async () => {
   mount(TerminalView, { props: { visible: true }, attachTo: document.body });
   await flushPromises();
   const terminal = mocks.terminals[0];
   const original = terminal.options.theme;
-  document.documentElement.dataset.theme = "liquid-glass";
+  document.documentElement.style.setProperty("--workbench-accent", "50 100 200");
   await flushPromises();
   expect(terminal.options.theme).not.toBe(original);
-  delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--workbench-accent");
   await flushPromises();
 });
 it.each([

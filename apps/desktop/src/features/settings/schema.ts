@@ -47,7 +47,7 @@ export const SETTINGS_PAGES: SettingPage[] = [
       {
         id: "theme",
         titleKey: "settings.fields.theme",
-        keywords: ["theme", "dark", "light", "glass", "主题", "暗色", "亮色", "液态", "玻璃"],
+        keywords: ["theme", "dark", "light", "主题", "暗色", "亮色"],
         path: "appearance.theme",
         control: {
           kind: "select",
@@ -55,9 +55,6 @@ export const SETTINGS_PAGES: SettingPage[] = [
             { value: "system", labelKey: "settings.theme.system" },
             { value: "light", labelKey: "settings.theme.light" },
             { value: "dark", labelKey: "settings.theme.dark" },
-            { value: "liquid-glass", labelKey: "settings.theme.glass" },
-            { value: "liquid-glass-light", labelKey: "settings.theme.glassLight" },
-            { value: "liquid-glass-dark", labelKey: "settings.theme.glassDark" },
           ],
         },
         scope: "app",
@@ -95,20 +92,6 @@ export const SETTINGS_PAGES: SettingPage[] = [
             { value: "small", labelKey: "settings.corner.small" },
             { value: "large", labelKey: "settings.corner.large" },
             { value: "none", labelKey: "settings.corner.none" },
-          ],
-        },
-        scope: "app",
-      },
-      {
-        id: "palette",
-        titleKey: "settings.fields.palette",
-        keywords: ["palette", "color", "配色"],
-        path: "appearance.palette",
-        control: {
-          kind: "select",
-          options: [
-            { value: "pearl", labelKey: "settings.palette.pearl" },
-            { value: "graphite", labelKey: "settings.palette.graphite" },
           ],
         },
         scope: "app",
