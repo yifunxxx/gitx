@@ -379,7 +379,12 @@ function activateChange(path: string, section: ChangesSection) {
 }
 
 function followCommitPreview(path: string, section: ChangesSection) {
-  if (showDiffPreview.value || section === "ignored" || layout.activeEditorKind !== "diff") return;
+  if (showDiffPreview.value || section === "ignored") return;
+  if (layout.repositoryMode && section !== "conflicts") {
+    void openChangeDiff(path, section, true);
+    return;
+  }
+  if (layout.activeEditorKind !== "diff") return;
   if (diffs.tabs.find((tab) => tab.id === diffs.activeId)?.commitPreview)
     void openChangeDiff(path, section, true);
 }

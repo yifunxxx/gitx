@@ -294,6 +294,7 @@ async function onCheckout(entry: RefEntry) {
   }
 }
 
+defineExpose({ onNewBranch });
 async function onNewBranch() {
   await onNewBranchFromPoint(currentRevision(branches.refs));
 }

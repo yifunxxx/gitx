@@ -40,13 +40,13 @@ On a normal restart, gitx reopens the projects from the last session. A missing 
 3. Press `Alt+0` for **Commit**. New files appear under **Unversioned Files**; edits to tracked files appear in the changes list.
 4. In the default **Changelist mode**, check the files you want to commit. Double-click a file or press `Ctrl+D` to review its diff. If you enabled staging mode, **Stage** the files first and review **Staged**.
 5. Enter a useful message, such as `Add project introduction`. Leave **Run Git hooks** enabled and click **Commit**.
-6. Check the new entry in **Log**, including its message and files. Committed changes leave the pending list; unrelated edits remain.
+6. Check the new entry in **Commit history** (**Log** in the classic layout), including its message and files. Committed changes leave the pending list; unrelated edits remain.
 
 ![Commit selection, side-by-side diff, and Log in the native app](/screenshots/commit-diff-en.jpg)
 
 Drag the gap between panels to resize them. In a very narrow Commit dock, **Commit and Push** appears as an upload icon.
 
-The left panel selects commit content, the center compares versions, and the bottom shows history.
+In the classic layout shown above, the left panel selects commit content, the center compares versions, and the bottom shows history.
 
 ## Push the commit
 

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { provideGlassTheme } from "@/components/glass/theme";
 import { Pane, Splitpanes } from "splitpanes";
 import WorkspacePanels from "@/components/layout/WorkspacePanels.vue";
 import "splitpanes/dist/splitpanes.css";
 import TitleBar from "@/components/layout/TitleBar.vue";
+import RepositoryNav from "@/components/layout/RepositoryNav.vue";
 import ToolWindowStripe from "@/components/layout/ToolWindowStripe.vue";
 import CommitToolWindow from "@/components/layout/CommitToolWindow.vue";
 import FileToolWindow from "@/components/layout/FileToolWindow.vue";
@@ -56,19 +57,28 @@ useRepositoryRefresh(() => useFileTreeStore().refreshExpanded());
 useWindowTitle();
 const stopLongTaskLog = installLongTaskLogging();
 const layout = useLayoutStore();
+const branchPopup = ref<InstanceType<typeof BranchesPopup>>();
+const historyDock = ref<HTMLElement>();
+const noticesDock = ref<HTMLElement>();
+const workspace = useWorkspaceStore();
+const repo = computed(() => layout.repositoryMode);
+const welcome = computed(() => !layout.classic && !workspace.folderPath && !workspace.isRepo);
+const historyVisible = computed(() => repo.value && layout.repositoryPage === "history");
+const panelOpen = computed(() => layout.bottomOpen && (!welcome.value || layout.activeBottomTab !== "log") && (!repo.value || layout.activeBottomTab !== "log"));
+const floating = computed(() => !repo.value && !welcome.value && layout.commitTwMode === "float");
 const primaryVisible = computed(
-  () => layout.leftOpen && (layout.activeLeftTab === "file" || layout.commitTwMode !== "float"),
+  () => !welcome.value && layout.leftOpen && (layout.activeLeftTab === "file" || !floating.value),
 );
-const primarySide = computed(() => dockSide(layout.toolDock?.[layout.activeLeftTab] ?? "leftTop"));
+const primarySide = computed(() => repo.value ? "left" : dockSide(layout.toolDock?.[layout.activeLeftTab] ?? "leftTop"));
 const vcsTool = computed(() => vcsToolForTab(layout.activeBottomTab));
-const vcsDockSlot = computed(() => layout.toolDock?.[vcsTool.value] ?? defaultToolDock[vcsTool.value]);
+const vcsDockSlot = computed(() => repo.value ? "bottomLeft" : layout.toolDock?.[vcsTool.value] ?? defaultToolDock[vcsTool.value]);
 const vcsSide = computed(() => dockSide(vcsDockSlot.value));
 const notificationSlot = computed(() => layout.toolDock?.notifications ?? defaultToolDock.notifications);
 const notificationSide = computed(() => dockSide(notificationSlot.value));
 const sideVisible = (side: "left" | "right" | "bottom") =>
   (primaryVisible.value && primarySide.value === side) ||
-  (layout.bottomOpen && vcsSide.value === side) ||
-  (layout.notificationsOpen && notificationSide.value === side);
+  (panelOpen.value && vcsSide.value === side) ||
+  (!repo.value && layout.notificationsOpen && notificationSide.value === side);
 const leftDockVisible = computed(() => sideVisible("left"));
 const rightDockVisible = computed(() => sideVisible("right"));
 const leftDock = ref<HTMLElement | null>(null);
@@ -76,7 +86,7 @@ const rightDock = ref<HTMLElement | null>(null);
 const bottomDock = ref<HTMLElement | null>(null);
 const docks = { left: leftDock, right: rightDock, bottom: bottomDock };
 const primaryTarget = computed(() => docks[primarySide.value].value);
-const notificationTarget = computed(() => docks[notificationSide.value].value);
+const notificationTarget = computed(() => repo.value ? noticesDock.value : docks[notificationSide.value].value);
 const vcsTarget = computed(() => docks[vcsSide.value].value);
 function editorResized(payload: { event?: Event; panes: { size: number }[] }) {
   if (!payload.event) return;
@@ -85,7 +95,13 @@ function editorResized(payload: { event?: Event; panes: { size: number }[] }) {
   if (rightDockVisible.value && payload.panes[2])
     layout.rightSize = Math.min(50, Math.max(16, payload.panes[2].size));
 }
-const workspace = useWorkspaceStore();
+watch(
+  () => workspace.isRepo && !layout.classic,
+  (enabled) => {
+    if (!!enabled !== !!layout.repositoryMode) layout.switchWorkspace(!!enabled);
+  },
+  { immediate: true, flush: "sync" },
+);
 const settings = useSettingsStore();
 const updates = useUpdateStore();
 const consoleStore = useConsoleStore();
@@ -118,6 +134,7 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault();
     layout.bottomOpen = !(layout.bottomOpen && layout.activeBottomTab === "terminal");
     layout.activeBottomTab = "terminal";
+    if (!layout.bottomOpen) layout.bottomMaximized = false;
     return;
   }
   const editing =
@@ -240,17 +257,20 @@ onUnmounted(() => {
 
 <template>
   <TooltipProvider :delay-duration="350" :skip-delay-duration="200">
-    <div class="glass-shell workbench-frame flex h-full min-h-0 flex-col overflow-hidden">
-      <TitleBar />
+    <div :class="{ 'repo-frame': repo }" class="glass-shell workbench-frame flex h-full min-h-0 flex-col overflow-hidden">
+      <TitleBar @new-branch="branchPopup?.onNewBranch()" />
       <div class="flex min-h-0 flex-1">
-        <ToolWindowStripe />
+        <RepositoryNav v-if="repo" />
+        <ToolWindowStripe v-else-if="!welcome" />
         <div class="glass-workspace workbench-islands min-h-0 min-w-0 flex-1">
           <WorkspacePanels
             :bottom-visible="sideVisible('bottom')"
-            :can-maximize="layout.bottomOpen && vcsSide === 'bottom'"
+            :can-maximize="panelOpen && vcsSide === 'bottom'"
           >
             <template #editor>
+              <div v-show="historyVisible" ref="historyDock" class="workbench-island h-full min-h-0" />
               <Splitpanes
+                v-show="!historyVisible"
                 class="editor-panels h-full"
                 :class="{
                   'editor-no-left': !leftDockVisible,
@@ -299,7 +319,7 @@ onUnmounted(() => {
                   }"
                 >
                   <CommitToolWindow
-                    v-if="layout.commitTwMode !== 'float'"
+                    v-if="!floating"
                     v-show="layout.activeLeftTab === 'commit'"
                   />
                   <FileToolWindow v-show="layout.activeLeftTab === 'file'" />
@@ -313,7 +333,7 @@ onUnmounted(() => {
               </Teleport>
               <Teleport :to="vcsTarget ?? 'body'" :disabled="!vcsTarget">
                 <div
-                  v-show="layout.bottomOpen"
+                  v-show="panelOpen"
                   class="workbench-island min-h-0 min-w-0 flex-1"
                   :class="{
                     'order-last': ['leftBottom', 'rightBottom', 'bottomRight'].includes(
@@ -321,7 +341,7 @@ onUnmounted(() => {
                     ),
                   }"
                 >
-                  <GitToolWindow :dock-slot="vcsDockSlot" />
+                  <GitToolWindow :dock-slot="vcsDockSlot" :history-dock="repo ? historyDock : undefined" />
                 </div>
               </Teleport>
             </template>
@@ -330,11 +350,13 @@ onUnmounted(() => {
             /></template>
           </WorkspacePanels>
         </div>
-        <ToolWindowStripe side="right" />
+        <aside v-if="repo" v-show="layout.notificationsOpen" ref="noticesDock"
+          class="flex w-[min(25vw,320px)] min-w-56 flex-col border-l" />
+        <ToolWindowStripe v-else-if="!welcome" side="right" />
       </div>
       <!-- Float mode: in-app panel only — never a second OS / Webview window. -->
       <div
-        v-if="layout.commitTwMode === 'float'"
+        v-if="floating"
         v-show="layout.activeLeftTab === 'commit' && !layout.floatingCommitClosed"
         class="pointer-events-none fixed inset-x-12 bottom-12 top-14 z-40 flex"
         :class="{ 'justify-end': dockSide(layout.toolDock.commit) === 'right' }"
@@ -352,7 +374,7 @@ onUnmounted(() => {
       <CustomContextMenuHost />
       <ToastHost />
       <DialogHost />
-      <BranchesPopup />
+      <BranchesPopup ref="branchPopup" />
     </div>
   </TooltipProvider>
 </template>
@@ -366,6 +388,14 @@ onUnmounted(() => {
   --workbench-gap: 6px;
   --workbench-radius: 10px;
   background: rgb(var(--dbx-chrome));
+}
+.workbench-frame.repo-frame {
+  --workbench-gap: 4px;
+  --workbench-radius: 0;
+}
+.repo-frame .workbench-islands { border-block: 1px solid rgb(var(--border)); }
+.repo-frame :is(.workspace-panels, .editor-panels) > .splitpanes__splitter {
+  background-image: linear-gradient(var(--divider-color), var(--divider-color)) !important;
 }
 .workbench-island {
   border-radius: var(--workbench-radius);

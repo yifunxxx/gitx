@@ -125,6 +125,15 @@ function setup() {
 }
 
 describe("Editor tab closing", () => {
+  it("keeps the local changes view when closing its last diff", async () => {
+    mocks.layout.repositoryMode = true;
+    mocks.layout.showHistory = vi.fn();
+    const { close } = setup();
+    await close("diff", "shared", "all");
+    expect(mocks.layout.activeEditorKind).toBe("welcome");
+    expect(mocks.layout.showHistory).not.toHaveBeenCalled();
+  });
+
   it("closes a background target without confusing equal IDs or switching the active view", async () => {
     const { close } = setup();
     await close("history", "shared", "current");

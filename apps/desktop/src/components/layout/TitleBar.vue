@@ -2,6 +2,7 @@
 import BranchSync from "@/features/branches/BranchSync.vue";
 import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import {
+  PanelsTopLeft, GitBranchPlus, CloudDownload, ArrowDown, ArrowUp, GitMerge, Archive, Network,
   ChevronDown,
   FolderOpen,
   LoaderCircle,
@@ -28,7 +29,14 @@ import RecentProjectsMenuItems from "./RecentProjectsMenuItems.vue";
 import ProjectBadge from "./ProjectBadge.vue";
 import { folderDisplayName } from "@/lib/workspacePath";
 
+defineEmits<{ newBranch: [] }>();
 const { t } = useI18n();
+const tools = [
+  ["fetch", CloudDownload, "Git.Fetch"], ["pull", ArrowDown, "Git.Pull"],
+  ["push", ArrowUp, "Git.Push"], ["branch", GitBranchPlus, ""],
+  ["merge", GitMerge, "Git.Merge"], ["stash", Archive, "Git.Stash"],
+  ["remote", Network, "Git.Configure.Remotes"],
+] as const;
 const layout = useLayoutStore();
 const workspace = useWorkspaceStore();
 const branches = useBranchesStore();
@@ -105,7 +113,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         <LoaderCircle v-if="opening" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         <ProjectBadge v-else-if="workspace.folderPath" :path="workspace.folderPath" />
         <FolderOpen v-else class="h-3.5 w-3.5" />
-        <span class="max-w-[160px] truncate">
+        <span class="project-name max-w-[160px] truncate">
           {{
             opening
               ? `${t("common.loading")}${pendingPath ? ` ${folderDisplayName(pendingPath)}` : ""}`
@@ -132,18 +140,37 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
         <GlassMaterial kind="control" />
         <LoaderCircle v-if="branches.checkingOut" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         <GitBranch v-else class="h-3.5 w-3.5" />
-        <span>{{ branchLabel }}</span>
+        <span class="max-w-[16vw] truncate" :title="branchLabel">{{ branchLabel }}</span>
         <BranchSync v-if="workspace.branch && !workspace.branch.detached && !branches.checkingOut"
           :behind="workspace.branch.behind ?? 0" :ahead="workspace.branch.ahead ?? 0"
-          :unfetched="branches.hasUnfetched" :show-counts="false" />
+          :unfetched="branches.hasUnfetched" :show-counts="!!layout.repositoryMode" />
         <ChevronDown aria-hidden="true" class="h-3 w-3" />
       </button>
     </Tip>
 
-    <div class="flex-1" data-tauri-drag-region />
+    <div v-if="layout.repositoryMode" class="repo-tools-slot flex-1" data-tauri-drag-region>
+      <div class="repo-tools" role="group" :aria-label="t('repoNav.actions')">
+      <button v-for="[key, icon, id] in tools" :key="key" type="button" :data-repo-action="key"
+        :title="t('repoNav.' + key)" :aria-label="t('repoNav.' + key)"
+        :disabled="branches.checkingOut || (key === 'fetch' && branches.fetching)"
+        @click="id ? run(id) : $emit('newBranch')">
+        <LoaderCircle v-if="key === 'fetch' && branches.fetching" class="size-4 animate-spin" />
+        <component :is="icon" v-else class="size-4" />
+        <span>{{ t('repoNav.' + key) }}</span>
+      </button>
+      </div>
+    </div>
+    <div v-else class="flex-1" data-tauri-drag-region />
 
     <div data-gitx-glass="toolbar" class="glass-toolbar flex items-center gap-0.5">
       <GlassMaterial kind="toolbar" />
+      <Tip v-if="workspace.isRepo" :text="t(layout.classic ? 'repoNav.modern' : 'repoNav.classic')">
+        <Button class="glass-icon" variant="ghost" size="icon" data-layout-switch
+          :aria-label="t(layout.classic ? 'repoNav.modern' : 'repoNav.classic')"
+          @click="layout.classic = !layout.classic">
+          <PanelsTopLeft class="size-4" />
+        </Button>
+      </Tip>
       <Tip :text="isDark ? t('toolbar.themeLight') : t('toolbar.themeDark')">
         <Button class="glass-icon"
           variant="ghost"
@@ -192,3 +219,35 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
     <RecentProjectsMenuItems @close="projectMenuOpen = false" @action="run" />
   </ContextMenuSurface>
 </template>
+
+<style scoped>
+.repo-tools-slot { container-type: inline-size; min-width: 0; }
+.repo-tools {
+  width: fit-content; max-width: calc(100% - 20px); display: flex; align-items: center; gap: 2px; margin-left: 6px;
+  padding-left: 9px; border-left: 1px solid rgb(var(--border));
+  min-width: 0; overflow-x: auto; scrollbar-width: none;
+}
+.repo-tools button {
+  display: inline-flex; flex: none; align-items: center; gap: 5px;
+  padding: 0 8px; height: 28px; border-radius: 5px; font-size: 12px; white-space: nowrap;
+}
+.repo-tools button:hover { background: rgb(var(--hover-surface)); }
+.repo-tools button:disabled { opacity: .5; }
+.repo-tools button svg { color: rgb(var(--muted-foreground)); }
+.repo-tools [data-repo-action="push"] svg { color: rgb(var(--success)); }
+.repo-tools [data-repo-action="pull"] svg { color: rgb(var(--workbench-accent)); }
+.repo-tools [data-repo-action="branch"] { margin-left: 6px; }
+@container (max-width: 580px) {
+  .repo-tools button:nth-child(n+5) span { display: none; }
+  .repo-tools button { padding: 0 6px; }
+}
+@container (max-width: 415px) {
+  .repo-tools button span { display: none; }
+  .repo-tools { margin: 0; padding-left: 4px; }
+  .repo-tools button { padding: 0 5px; }
+}
+@media(max-width: 1060px) {
+  #gitx-branch-picker span.truncate { max-width: 11vw; }
+  header .glass-control .project-name { max-width: 10vw; }
+}
+</style>

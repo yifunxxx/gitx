@@ -113,7 +113,8 @@ export function createWorkspaceOpen(t: (key: string) => string) {
           description: path,
         });
       }
-      layout.leftOpen = true;
+      if (layout.repositoryMode) layout.showHistory();
+      else layout.leftOpen = true;
       layout.bottomOpen = true;
       layout.activeBottomTab = "log";
       if (workspace.isRepo) {

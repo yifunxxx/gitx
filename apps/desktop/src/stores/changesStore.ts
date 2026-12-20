@@ -781,7 +781,13 @@ export const useChangesStore = defineStore("changes", () => {
     await refresh();
   }
 
+  // Count paths once, including untracked files assigned to a partial changelist.
+  const changeCount = computed(() => files.value.reduce(
+    (count, file) => count + Number(isChanged(file) || isUntracked(file) || isConflicted(file)), 0,
+  ));
+
   return {
+    changeCount,
     snapshot,
     repositoryContentRevision,
     noteRepositoryContentChange,
