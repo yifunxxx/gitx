@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-20 文档截图与 README：合入 git-first 布局后，README 与 Pages 仍引用旧界面图。已用本机 Linux Tauri debug（WebKit，示例仓 `/tmp/gitx-demo`，1280×800）重截并替换 `commit-diff-en.jpg`、`commit-diff-zh.jpg`、`workbench-light-zh.jpg`、`history-en.jpg`、`history-filters-en.jpg`、`files-en.jpg`、`commit-options-en.jpg`、`conflicts-en.png`；新增中文 README 用 `history-zh.jpg`。README 中英头图改为默认提交历史布局，并补充可核实的 Tauri/WebView 与 v0.2.5 安装包体积说明，标明未做跨产品启动/内存实测。未引用的 `stash-en.jpg`、`stash-zh.jpg`、`search-en.jpg` 仍为旧布局。截图来自 Linux 原生窗口，不是 Windows 11 实机；`docs:check` 通过。未发版。
+
 2026-12-20 QA490 已修复，独立提交并推送至 codex/git-first-layout。应用设置后在底栏左侧显示成功状态，下次编辑时清除，通知历史保留。新增回归验证状态、浮窗与历史，设置 21 项通过，最终前端 322 文件 4868 项通过、4 项既有跳过，类型检查、改动文件 lint、Vite 及 Windows 内嵌构建通过。独立窗口 1280×800 实测重启保留橙色，应用青绿色后底栏提示不再覆盖按钮。预览配置落盘仅保留主题、强调色与圆角。开始和提交前均 fetch/ff-only 核对 master f5dbf83、交付 083ffa6（QA489 推送已核对）。本轮新增 QA487–490 均已处理。未发布、未更新安装版，其他历史事项未重判。
 
 2026-12-20 QA489 完成，单独提交并推送至 codex/git-first-layout。统一弹窗淡入淡出、菜单定位后淡入、通知堆叠收起及通知历史位移，退出立即 inert，遵循减少动态效果。菜单关闭保持即时，通知时限不变。新增焦点及通知退出交互测试，322 个文件共 4867 项通过，4 项既有跳过，类型、Vite、双语指南和 Windows 内嵌前端 Debug 构建通过。仍有既有 lint 及 Vite 大包提示。QA487–489 独立原生窗口实测旧深色玻璃配置转深色、保留青绿、三种主题、配色行消失、紫色浅色预览与取消、提交按钮和橙色应用通知。新发现遮挡单列 QA490。未逐帧计时、未改系统动态效果开关、未全量测 Rust、未发版或替换安装版。提交前复核远端 master f5dbf83 和交付 9b4d7e8。

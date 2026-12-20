@@ -4,7 +4,7 @@
 
 Changed Files compacts single-child directory chains and shows change counts beside folders. Flat mode shows file names and parent paths separately; renames also show their origin.
 
-Click the **Git** tool icon, then select **Log**. Graph lines show parent relationships; rows show messages, authors, dates, and branch/tag labels. Select a commit to read its full message, parents, and Changed Files. Open a changed file to inspect that commit's diff.
+Repositories open on **Commit history**. In classic layout, click the **Git** tool icon, then select **Log**. Graph lines show parent relationships; rows show messages, authors, dates, and branch/tag labels. Select a commit to read its full message, parents, and Changed Files. Open a changed file to inspect that commit's diff.
 
 **Go to hash / branch / tag** adds a task while resolving the target and reading its history window. Once found, the target is selected and scrolled into view while its details load independently. Slow or failed details do not block navigation; retry a failed read in the details area. The same applies when the left arrow key jumps to a parent that has not been loaded yet.
 
@@ -32,7 +32,7 @@ Use **Page Up / Page Down** to move the selection by the current viewport height
 6. Additional controls include date/topological ordering, First parent, and hiding merge commits.
 7. Enter a revision in **Go to Hash / Branch / Tag** and press Enter to locate it. If it is outside the loaded window, related history is loaded. Use the return-to-latest entry point to return to the current tip.
 
-![Git Log toolbar with the date picker open](/screenshots/history-filters-en.jpg)
+![Commit history toolbar with the Date menu open](/screenshots/history-filters-en.jpg)
 
 Confirming an input-method candidate does not apply filters or navigate; press Enter again after completing the text. Holding Enter or adding Ctrl, Alt, Shift, or Meta does not repeat these actions. Commit rows support continuous Up/Down navigation and Shift selection; ordinary Enter opens the commit's diff.
 

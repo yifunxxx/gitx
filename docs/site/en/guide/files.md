@@ -12,7 +12,9 @@ File shows the workspace's files, including unchanged ones. It also works with o
 
 Locate shows a spinner while reading directories. If a filter hides the target, it is cleared after the file is found. Switching projects or editor tabs, or changing the tree selection/filter, cancels the pending locate so it cannot jump back to an old target. If reading a directory fails, click Locate again to retry.
 
-![The Project tool window with a file tree and open editor tabs](/screenshots/files-en.jpg)
+![The Files view with a file tree and an open editor tab](/screenshots/files-en.jpg)
+
+The screenshot shows the default repository **Files** view. In classic layout, open **File** on the left stripe as described above.
 
 Git markers show changes. Parent-directory markers summarize changed descendants. With compact directories enabled, a loaded single-child directory chain can appear as `src/components/ui`.
 

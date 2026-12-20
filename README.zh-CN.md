@@ -13,6 +13,8 @@
 - 原生桌面壳（Tauri）+ 真实 Git 引擎，不是浏览器页套壳
 - 对标 IDEA 内置 Git 体验，面向日常本地工作流
 
+相对不少基于 Electron 的 Git 桌面客户端，gitx 使用操作系统自带的 WebView（Windows 上为 WebView2），不必把 Chromium 打进安装包。因此 Windows 安装包更小：v0.2.5 的 NSIS 安装包为 7,182,767 字节（约 7.2 MB），MSI 为 9,555,968 字节（约 9.6 MB）。目前没有和 GitHub Desktop、Fork、Sourcetree 等做同机启动耗时或内存对照，这里不写具体秒数或内存占用。
+
 ## 下载
 
 Windows 安装包（NSIS `.exe` / MSI）：**[最新 Release](https://github.com/yifunxxx/gitx/releases/latest)**。
@@ -38,9 +40,9 @@ pnpm tauri:dev
 
 ## 截图
 
-深色主题 — 提交树、双栏差异和 Git 日志：
+深色主题下的默认仓库布局 — 提交历史、分支列表和提交详情：
 
-![Windows 原生应用中的提交树、字符差异与 Git 日志](./docs/site/public/screenshots/commit-diff-zh.jpg)
+![桌面应用中的提交历史图与分支列表](./docs/site/public/screenshots/history-zh.jpg)
 
 ## 开源协议
 

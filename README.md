@@ -13,6 +13,8 @@ Built with Tauri 2 + Vue 3 + Rust. Default UI language is English; 简体中文 
 - Native desktop shell (Tauri) with a real Git engine, not a thin wrapper around a browser tab
 - Inspired by IntelliJ IDEA’s Git tooling — aimed at day-to-day local workflow
 
+Compared with many Electron-based Git desktop apps, gitx uses the operating system’s WebView (WebView2 on Windows) instead of bundling Chromium. That keeps the Windows installer smaller: the v0.2.5 NSIS package is 7,182,767 bytes (about 7.2 MB) and the MSI is 9,555,968 bytes (about 9.6 MB). We have not run side-by-side startup-time or memory tests against GitHub Desktop, Fork, Sourcetree, or similar tools, so this section does not claim specific seconds or megabytes of RAM.
+
 ## Download
 
 Windows installers (NSIS `.exe` / MSI): **[latest Release](https://github.com/yifunxxx/gitx/releases/latest)**.
@@ -38,9 +40,9 @@ UI-only (mock backend, no Rust window): `pnpm dev:web`
 
 ## Screenshots
 
-Repository workspace in Dark mode — Commit, side-by-side Diff, and Git Log:
+Default repository layout in Dark mode — Commit history, branch list, and commit details:
 
-![Commit tree, character-level Diff, and Git Log in the Windows desktop app](./docs/site/public/screenshots/commit-diff-en.jpg)
+![Commit history graph and branch list in the desktop app](./docs/site/public/screenshots/history-en.jpg)
 
 ## License
 
