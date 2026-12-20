@@ -10,7 +10,7 @@ Press `Ctrl+,` or the toolbar gear. Choose a page on the left, or search by name
 | Setting | Explanation |
 | --- | --- |
 | Theme | Follow the system, use Light or use Dark. Upgrades preserve your brightness preference. |
-| Accent color | Use the theme default, one of four swatches, or the custom picker. The change previews immediately; Apply/OK saves it, and Cancel restores the last saved appearance. |
+| Accent color | Use the theme default, one of four swatches, or the custom picker. Primary actions, Commit, tabs, selection and focus indicators use this color. Button labels adjust to the brightness of the fill. The change previews immediately; Apply/OK saves it, and Cancel restores the last saved appearance. |
 | Language | English or 简体中文; independent of the documentation language |
 | Corner style | Small, Large, or None |
 | Show ignored in File | Include ignored files in File and its related searches |

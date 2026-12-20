@@ -24,6 +24,6 @@ const count = (n: number) => n > 99 ? "99+" : n;
 .sync, .sync > span { display: inline-flex; align-items: center; flex: none; }
 .sync { gap: 3px; font-family: var(--font-mono); font-size: 11px; line-height: 1; }
 .sync > span { gap: 1px; }
-[data-sync-direction="incoming"] { color: rgb(var(--workbench-accent)); }
+[data-sync-direction="incoming"] { color: rgb(var(--accent-ink)); }
 [data-sync-direction="outgoing"] { color: rgb(var(--success)); }
 </style>

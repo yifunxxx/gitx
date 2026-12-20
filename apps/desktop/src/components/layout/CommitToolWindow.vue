@@ -875,7 +875,7 @@ async function runCtx(action: string) {
           :aria-selected="activeCommitTab === tab.id"
           :aria-controls="`${commitTabsId}-panel-${tab.id}`"
           :tabindex="activeCommitTab === tab.id ? 0 : -1"
-          class="h-6 shrink-0 rounded-md px-2 text-xs hover:bg-hover-surface focus-visible:outline-ring aria-selected:bg-[rgb(var(--workbench-accent)/0.14)] aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[rgb(var(--workbench-accent)/0.50)]"
+          class="h-6 shrink-0 rounded-md px-2 text-xs hover:bg-hover-surface focus-visible:outline-ring aria-selected:bg-[rgb(var(--accent-tone)/0.14)] aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[rgb(var(--accent-tone)/0.50)]"
           @click="selectCommitTab(tab.id)"
           @keydown="onCommitTabKeydown($event, index)"
         >

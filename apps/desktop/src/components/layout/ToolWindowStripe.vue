@@ -351,8 +351,8 @@ function move(slot: DockSlot) {
   background: rgb(var(--hover-surface));
 }
 .tool-stripe > button[aria-pressed="true"] {
-  color: rgb(var(--foreground));
-  background: rgb(var(--foreground) / 0.12);
+  color: rgb(var(--accent-ink));
+  background: rgb(var(--accent));
 }
 .change-badge {
   position: absolute;

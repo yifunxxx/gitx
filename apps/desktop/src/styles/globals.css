@@ -12,6 +12,8 @@
   --color-popover: rgb(var(--popover));
   --color-popover-foreground: rgb(var(--popover-foreground));
   --color-primary: rgb(var(--primary));
+  --color-primary-hover: rgb(var(--primary-hover));
+  --color-accent-ink: rgb(var(--accent-ink));
   --color-primary-foreground: rgb(var(--primary-foreground));
   --color-secondary: rgb(var(--secondary));
   --color-secondary-foreground: rgb(var(--secondary-foreground));
@@ -165,4 +167,15 @@ select:disabled {
   [data-dialog-host] .animate-in, [data-dialog-host] [role="dialog"] {
     animation: none !important;
   }
+}
+
+:where(input, progress) {
+  accent-color: rgb(var(--accent-ink));
+}
+:where(button, [role="button"], [role="tab"], input, textarea, select):focus-visible {
+  outline-color: rgb(var(--ring));
+}
+::selection {
+  background-color: rgb(var(--selection));
+  color: rgb(var(--selection-foreground));
 }

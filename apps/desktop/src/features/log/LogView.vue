@@ -1227,7 +1227,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
             <button
               v-if="log.activeFilterChips.length"
               type="button"
-              class="text-primary hover:underline"
+              class="text-accent-ink hover:underline"
               @click="goToCommit(true)"
             >
               {{ t("log.clearAndGo") }}
@@ -1438,7 +1438,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
               <template #default="{ item: row }">
                 <div
                   v-if="row.kind === 'branch'"
-                  class="flex h-full items-center px-2 text-[11px] font-medium text-primary [contain:layout_paint]"
+                  class="flex h-full items-center px-2 text-[11px] font-medium text-accent-ink [contain:layout_paint]"
                 >
                   {{ row.name }}
                 </div>
@@ -1606,7 +1606,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
               >
                 <h2 v-if="standalone" class="mb-3 text-[11px] font-medium text-muted-foreground">{{ t("log.commitDetails") }}</h2>
                 <div class="font-semibold">{{ log.details.subject }}</div>
-                <div data-log-detail-sha class="mt-1.5 font-mono text-[11px] text-primary" :title="log.details.sha">
+                <div data-log-detail-sha class="mt-1.5 font-mono text-[11px] text-accent-ink" :title="log.details.sha">
                   {{ log.details.sha.slice(0, 8) }}
                 </div>
                 <pre
@@ -1631,7 +1631,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :aria-label="t('log.goToParent', { sha: parent.sha })"
                       :aria-busy="pendingParent === parent.sha"
                       :aria-disabled="pendingParent === parent.sha"
-                      class="inline-flex items-center gap-1 rounded text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-progress"
+                      class="inline-flex items-center gap-1 rounded text-accent-ink underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-progress"
                       @click="parent.run"
                       @keydown="onParentKeydown($event, parent.run)"
                       @keyup.space.stop.prevent
@@ -1865,12 +1865,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
 .repo-history [data-log-details] { padding: 14px; }
 .repo-history [data-commit-sha] > span.tabular-nums { font-size: 12px; }
 .repo-history [data-log-refs] > span:first-child {
-  color: rgb(var(--foreground)); background: rgb(var(--workbench-accent) / .16);
-  border: 1px solid rgb(var(--workbench-accent) / .32); border-radius: 4px;
+  color: rgb(var(--foreground)); background: rgb(var(--accent-tone) / .16);
+  border: 1px solid rgb(var(--accent-tone) / .32); border-radius: 4px;
   font-weight: 500; font-size: 11px;
 }
 .repo-history [data-log-refs][title^="HEAD"] > span:first-child {
-  background: rgb(var(--workbench-accent)); color: white; font-weight: 600;
+  background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); font-weight: 600;
 }
 .repo-history [data-log-refs][title^="tag:"] > span:first-child {
   background: rgb(var(--warning) / .18); border-color: rgb(var(--warning) / .38);
@@ -1879,13 +1879,13 @@ function onCommitContext(sha: string, e: MouseEvent) {
   background: rgb(var(--success) / .16); border-color: rgb(var(--success) / .4);
 }
 .repo-history [data-commit-sha][aria-selected=true] {
-  background: rgb(var(--workbench-accent) / .18); color: rgb(var(--foreground));
-  box-shadow: inset 3px 0 rgb(var(--workbench-accent));
+  background: rgb(var(--accent-tone) / .18); color: rgb(var(--foreground));
+  box-shadow: inset 3px 0 rgb(var(--accent-tone));
 }
 .log-toolbar { display: flex; align-items: center; min-height: 32px; flex: none; gap: 2px; padding-inline: 5px; overflow-x: auto; scrollbar-width: none; background: rgb(var(--background)); font-size: 12px; }
 .log-toolbar::-webkit-scrollbar { display: none; }
 .log-search { display: flex; align-items: center; min-width: 110px; max-width: 260px; flex: 1 1 175px; gap: 1px; padding-inline: 4px 1px; border: 1px solid rgb(var(--border)); border-radius: 5px; height: 26px; }
-.log-search:focus-within { border-color: rgb(var(--workbench-accent)); }
+.log-search:focus-within { border-color: rgb(var(--accent-ink)); }
 .log-search input { min-width: 0; flex: 1; padding-inline: 3px; outline: none; }
 .log-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 5px; height: 24px; white-space: nowrap; }
 .log-tools { display: flex; gap: 0; margin-inline-start: auto; }
@@ -1896,5 +1896,5 @@ function onCommitContext(sha: string, e: MouseEvent) {
 .log-filter-popup { position: absolute; inset-block-start: 32px; inset-inline-start: 6px; z-index: 25; width: min(260px, 95%); border: 1px solid var(--menu-edge); border-radius: 10px; padding: 8px; background: var(--menu-paper); box-shadow: 0 6px 20px var(--menu-shadow); }
 .log-filter-popup label { display: grid; gap: 4px; }
 .log-filter-popup input { border: 1px solid rgb(var(--border)); border-radius: 5px; padding: 4px 6px; }
-[data-current-branch][aria-selected="false"]:not(:hover) { background: color-mix(in srgb, rgb(var(--workbench-accent)) 8%, rgb(var(--background))); }
+[data-current-branch][aria-selected="false"]:not(:hover) { background: color-mix(in srgb, rgb(var(--accent-tone)) 8%, rgb(var(--background))); }
 </style>

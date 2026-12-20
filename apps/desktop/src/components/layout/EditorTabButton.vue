@@ -78,7 +78,7 @@ function close(scope: "current" | "others" | "right" | "all") {
     :data-active="active"
     :class="
       active
-        ? 'bg-secondary text-foreground ring-1 ring-inset ring-border'
+        ? 'bg-accent text-foreground ring-1 ring-inset ring-ring/40'
         : 'text-foreground hover:bg-accent'
     "
     @contextmenu="show"

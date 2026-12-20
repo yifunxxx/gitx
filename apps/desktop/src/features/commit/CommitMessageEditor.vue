@@ -412,7 +412,6 @@ async function submit(push = false) {
         <label class="flex cursor-pointer items-center gap-1.5">
           <input
             type="checkbox"
-            class="accent-[rgb(var(--workbench-accent))]"
             :checked="commit.amend"
             :disabled="modeBusy"
             @change="onAmendChange"
@@ -597,7 +596,7 @@ async function submit(push = false) {
       <span class="min-w-0 truncate" :title="t('commit.missingBlankLine')">{{ t("commit.missingBlankLine") }}</span>
       <button
         type="button"
-        class="shrink-0 rounded text-primary hover:underline focus-visible:outline-ring"
+        class="shrink-0 rounded text-accent-ink hover:underline focus-visible:outline-ring"
         @click="messageField?.addSubjectSeparator()"
       >
         {{ t("commit.addBlankLine") }}
@@ -614,7 +613,7 @@ async function submit(push = false) {
       </span>
       <button
         type="button"
-        class="shrink-0 rounded text-primary hover:underline focus-visible:outline-ring"
+        class="shrink-0 rounded text-accent-ink hover:underline focus-visible:outline-ring"
         @click="messageField?.reformatBody(messageOptions.bodyLimit)"
       >
         {{ t("commit.reformatBody") }}
@@ -659,7 +658,7 @@ async function submit(push = false) {
         <span>{{ t("commit.byAuthor") }}</span>
         <button
           type="button"
-          class="min-w-0 truncate rounded text-primary hover:underline focus-visible:outline-ring"
+          class="min-w-0 truncate rounded text-accent-ink hover:underline focus-visible:outline-ring"
           data-commit-options-trigger="author"
           aria-haspopup="dialog"
           :aria-expanded="options?.kind === 'author'"
@@ -674,7 +673,7 @@ async function submit(push = false) {
     <div class="commit-actions flex min-w-0 shrink-0 flex-wrap items-center gap-1.5" data-commit-actions>
       <button
         type="button"
-        class="inline-flex h-7 min-w-min shrink-0 items-center justify-center rounded bg-[#2f64ce] px-2 text-center text-xs leading-none font-medium text-white transition-colors hover:bg-[#2858bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
+        class="inline-flex h-7 min-w-min shrink-0 items-center justify-center rounded bg-primary px-2 text-center text-xs leading-none font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
         :disabled="submitDisabled"
         :title="submitLabel"
         @click="submit()"
@@ -791,7 +790,7 @@ async function submit(push = false) {
             <button
               type="button"
               data-run-commit-checks
-              class="mt-3 w-fit rounded text-primary hover:underline focus-visible:outline-ring"
+              class="mt-3 w-fit rounded text-accent-ink hover:underline focus-visible:outline-ring"
               :disabled="!canRunChecks"
               @click="runChecks(true)"
             >

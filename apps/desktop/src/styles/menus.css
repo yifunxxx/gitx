@@ -6,7 +6,6 @@
   --menu-ink: #000;
   --menu-secondary: #6c707e;
   --menu-disabled: #9fa2a8;
-  --menu-active: #d0dffe;
   --menu-shadow: rgb(0 0 0 / 12%);
 }
 :root.dark {
@@ -15,13 +14,12 @@
   --menu-ink: #dfe1e5;
   --menu-secondary: #8c8f95;
   --menu-disabled: #5f6269;
-  --menu-active: #2a4371;
   --menu-shadow: rgb(0 0 0 / 45%);
 }
-:root[data-custom-accent] {
+:root {
   --menu-active: color-mix(
     in srgb,
-    rgb(var(--workbench-accent)) 24%,
+    rgb(var(--accent-tone)) 24%,
     var(--menu-paper)
   );
 }
@@ -40,7 +38,6 @@
   font-size: 13px;
   user-select: none;
   animation: none;
-
   background: var(--menu-paper);
 }
 .context-menu-panel[role="menu"]:not([data-positioned]) {

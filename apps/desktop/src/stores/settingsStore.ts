@@ -4,7 +4,7 @@ import type { AppSettings } from "@/lib/backend";
 import { getBackend } from "@/lib/backend";
 import { i18n } from "@/i18n";
 import { cloneJson } from "@/lib/clone";
-import { isDarkTheme, type Theme } from "@/lib/appearance";
+import { accentColors, isDarkTheme, type Theme } from "@/lib/appearance";
 
 export const useSettingsStore = defineStore("settings", () => {
   let mediaQueryUnsub: (() => void) | null = null;
@@ -126,14 +126,13 @@ export const useSettingsStore = defineStore("settings", () => {
     appearanceDark.value = dark;
     root.classList.toggle("dark", dark);
     root.dataset.cornerStyle = appearance.cornerStyle || "small";
-    const accent = appearance.accentColor?.trim();
-    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
-      const channels = [1, 3, 5].map((index) => parseInt(accent.slice(index, index + 2), 16)).join(" ");
-      root.style.setProperty("--workbench-accent", channels);
-      root.dataset.customAccent = "true";
+    const colors = accentColors(appearance.accentColor, dark);
+    if (colors) {
+      for (const [property, value] of Object.entries(colors)) root.style.setProperty(property, value);
     } else {
-      root.style.removeProperty("--workbench-accent");
-      delete root.dataset.customAccent;
+      for (const property of [
+        "--workbench-accent", "--primary-foreground", "--primary-hover", "--accent-ink", "--accent-tone", "--accent",
+      ]) root.style.removeProperty(property);
     }
   }
 

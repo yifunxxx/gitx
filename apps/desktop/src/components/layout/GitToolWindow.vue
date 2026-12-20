@@ -117,8 +117,8 @@ watch(
 }
 .git-tabs > button:hover { background: rgb(var(--hover-surface)); }
 .git-tabs > button[aria-selected="true"] {
-  background: color-mix(in srgb, rgb(var(--workbench-accent)) 16%, rgb(var(--sidebar)));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, rgb(var(--workbench-accent)) 34%, transparent);
+  background: color-mix(in srgb, rgb(var(--accent-tone)) 16%, rgb(var(--sidebar)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, rgb(var(--accent-tone)) 34%, transparent);
 }
 .git-tabs > button:focus-visible { outline-offset: -2px; }
 </style>

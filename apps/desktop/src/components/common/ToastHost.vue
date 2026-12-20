@@ -40,7 +40,7 @@ function onAction(id: string, action: ToastAction) {
         </div>
         <button
           v-if="t.action"
-          class="shrink-0 rounded px-1 py-0.5 text-xs font-medium text-primary underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+          class="shrink-0 rounded px-1 py-0.5 text-xs font-medium text-accent-ink underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           type="button"
           :disabled="t.action.disabled?.()"
           @click="onAction(t.id, t.action)"

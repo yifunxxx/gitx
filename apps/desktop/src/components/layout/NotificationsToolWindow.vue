@@ -40,7 +40,7 @@ function close() {
     <template v-else>
       <div class="flex items-center justify-between gap-2 px-3 py-1 text-xs">
         <h3 id="notification-timeline" class="font-medium">{{ t('notifications.timeline') }}</h3>
-        <button type="button" class="rounded px-1.5 py-1 text-primary hover:bg-hover-surface"
+        <button type="button" class="rounded px-1.5 py-1 text-accent-ink hover:bg-hover-surface"
           @click="clearNotifications">{{ t('notifications.clear') }}</button>
       </div>
       <ol class="min-h-0 flex-1 space-y-1.5 overflow-auto overscroll-contain px-2 pb-2"
@@ -52,7 +52,7 @@ function close() {
             <p class="break-words font-medium">{{ notice.title }}</p>
             <p v-if="notice.description" class="mt-0.5 whitespace-pre-wrap break-words text-muted-foreground">{{ notice.description }}</p>
             <button v-if="notice.action" type="button" data-notification-action
-              class="mt-1.5 rounded px-1.5 py-1 text-left font-medium text-primary hover:bg-hover-surface focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              class="mt-1.5 rounded px-1.5 py-1 text-left font-medium text-accent-ink hover:bg-hover-surface focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               :disabled="notice.action.disabled?.()" @click="runAction(notice)">{{ notice.action.label }}</button>
             <time class="mt-1 block text-[10px] text-muted-foreground" :datetime="new Date(notice.createdAt).toISOString()">{{ new Date(notice.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</time>
           </div>

@@ -278,6 +278,9 @@ it("previews, cancels, saves and resets OpenIDEA-style accent swatches", async (
   const style = document.documentElement.style;
   await host.get('[data-accent="teal"]').trigger('click');
   expect(style.getPropertyValue('--workbench-accent')).toBe('36 163 148');
+  expect(style.getPropertyValue('--primary-foreground')).toBe('0 0 0');
+  expect(style.getPropertyValue('--accent-ink')).toBeTruthy();
+  expect(style.getPropertyValue('--accent')).toBeTruthy();
   await button('Cancel').trigger('click');
   await flushPromises();
   expect(style.getPropertyValue('--workbench-accent')).toBe('');
@@ -293,6 +296,9 @@ it("previews, cancels, saves and resets OpenIDEA-style accent swatches", async (
   await flushPromises();
   expect(style.getPropertyValue('--workbench-accent')).toBe('');
   expect(store.settings!.appearance.accentColor).toBeNull();
+  for (const property of ['--primary-foreground', '--primary-hover', '--accent', '--accent-ink', '--accent-tone']) {
+    expect(style.getPropertyValue(property)).toBe('');
+  }
 });
 
 it("preserves defaults for old settings and saves valid commit message settings together", async () => {

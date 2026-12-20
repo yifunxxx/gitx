@@ -896,8 +896,8 @@ onBeforeUnmount(() => {
   color: var(--color-muted-foreground);
 }
 .search-modes button[aria-pressed="true"] {
-  border-color: var(--color-border);
-  background: var(--color-background);
+  border-color: var(--color-ring);
+  background: var(--color-accent);
   color: var(--color-foreground);
   box-shadow: 0 1px 2px #00000008;
 }
@@ -1306,7 +1306,7 @@ onBeforeUnmount(() => {
   border-color: var(--color-primary);
 }
 .search-button-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-primary) 88%, var(--color-background));
+  background: var(--color-primary-hover);
 }
 .content-search-dialog button:disabled,
 .content-search-dialog fieldset:disabled {

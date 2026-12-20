@@ -89,7 +89,7 @@ function step(event: KeyboardEvent, amount: number) {
 </template>
 
 <style scoped>
-.repo-nav :deep([data-current-ref]) { color: rgb(var(--workbench-accent)); background: rgb(var(--workbench-accent) / .09); }
+.repo-nav :deep([data-current-ref]) { color: rgb(var(--accent-ink)); background: rgb(var(--accent-tone) / .09); }
 .repo-nav :deep([data-branch-group^="section:"]) { width: calc(100% - 8px); }
 .repo-nav { min-width: 154px; max-width: min(34vw,460px); }
 button {
@@ -99,7 +99,7 @@ button {
 button :deep(svg) { width: 15px; height: 15px; flex: none; color: rgb(var(--muted-foreground)); }
 button.icon { width: 30px; justify-content: center; padding: 0; }
 button:hover { background: rgb(var(--hover-surface)); }
-button[aria-pressed="true"] { background: rgb(var(--workbench-accent) / .17); }
-button[aria-pressed="true"] :deep(svg) { color: rgb(var(--workbench-accent)); }
-.badge { margin-left: auto; border-radius: 9px; padding: 0 6px; font-size: 11px; background: rgb(var(--workbench-accent) / .2); }
+button[aria-pressed="true"] { background: rgb(var(--accent-tone) / .17); }
+button[aria-pressed="true"] :deep(svg) { color: rgb(var(--accent-ink)); }
+.badge { margin-left: auto; border-radius: 9px; padding: 0 6px; font-size: 11px; background: rgb(var(--accent-tone) / .2); }
 </style>

@@ -231,7 +231,7 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
 .repo-tools button:disabled { opacity: .5; }
 .repo-tools button svg { color: rgb(var(--muted-foreground)); }
 .repo-tools [data-repo-action="push"] svg { color: rgb(var(--success)); }
-.repo-tools [data-repo-action="pull"] svg { color: rgb(var(--workbench-accent)); }
+.repo-tools [data-repo-action="pull"] svg { color: rgb(var(--accent-ink)); }
 .repo-tools [data-repo-action="branch"] { margin-left: 6px; }
 @container (max-width: 580px) {
   .repo-tools button:nth-child(n+5) span { display: none; }
