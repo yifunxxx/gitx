@@ -4,7 +4,7 @@ import type { AppSettings } from "@/lib/backend";
 import { getBackend } from "@/lib/backend";
 import { i18n } from "@/i18n";
 import { cloneJson } from "@/lib/clone";
-import { isGlassTheme, isDarkTheme, type Theme } from "@/lib/appearance";
+import { accentColors, isDarkTheme, type Theme } from "@/lib/appearance";
 
 export const useSettingsStore = defineStore("settings", () => {
   let mediaQueryUnsub: (() => void) | null = null;
@@ -40,7 +40,6 @@ export const useSettingsStore = defineStore("settings", () => {
       schemaVersion: 4,
       appearance: {
         theme: "system",
-        palette: "pearl",
         cornerStyle: "small",
       },
       locale: "en",
@@ -126,17 +125,14 @@ export const useSettingsStore = defineStore("settings", () => {
     const dark = isDarkTheme(theme, prefersDark);
     appearanceDark.value = dark;
     root.classList.toggle("dark", dark);
-    root.dataset.theme = isGlassTheme(theme) ? "liquid-glass" : "standard";
     root.dataset.cornerStyle = appearance.cornerStyle || "small";
-    root.dataset.palette = appearance.palette || "pearl";
-    const accent = appearance.accentColor?.trim();
-    if (accent && /^#[0-9a-f]{6}$/i.test(accent)) {
-      const channels = [1, 3, 5].map((index) => parseInt(accent.slice(index, index + 2), 16)).join(" ");
-      root.style.setProperty("--workbench-accent", channels);
-      root.dataset.customAccent = "true";
+    const colors = accentColors(appearance.accentColor, dark);
+    if (colors) {
+      for (const [property, value] of Object.entries(colors)) root.style.setProperty(property, value);
     } else {
-      root.style.removeProperty("--workbench-accent");
-      delete root.dataset.customAccent;
+      for (const property of [
+        "--workbench-accent", "--primary-foreground", "--primary-hover", "--accent-ink", "--accent-tone", "--accent",
+      ]) root.style.removeProperty(property);
     }
   }
 
@@ -165,9 +161,7 @@ export const useSettingsStore = defineStore("settings", () => {
     const current = settings.value?.appearance.theme ?? "system";
     const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     const effectivelyDark = isDarkTheme(current, prefersDark);
-    await setTheme(isGlassTheme(current)
-      ? effectivelyDark ? "liquid-glass-light" : "liquid-glass-dark"
-      : effectivelyDark ? "light" : "dark");
+    await setTheme(effectivelyDark ? "light" : "dark");
   }
 
   async function setLocale(locale: "zh-CN" | "en") {

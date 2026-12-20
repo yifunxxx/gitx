@@ -11,6 +11,7 @@ import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import VirtualList from "@/components/common/VirtualList.vue";
+import HistoryHeader from "./HistoryHeader.vue";
 import LogLoadMore from "./LogLoadMore.vue";
 import { Button } from "@/components/ui/button";
 import { statusClass } from "@/features/commit/statusColor";
@@ -47,8 +48,10 @@ import { buildLogTreeRows, logTreeRowKey, type LogTreeRow } from "./buildLogTree
 import { timedSync } from "@/lib/longTaskLog";
 import { cancellableWait } from "@/lib/cancellableWait";
 
+import { branchSyncMarkers } from "./branchSyncMarkers";
 import { currentBranchCommits } from "./currentBranchCommits";
 
+const props = defineProps<{ standalone?: boolean }>();
 const { t } = useI18n();
 const log = useLogStore();
 const workspace = useWorkspaceStore();
@@ -120,7 +123,7 @@ async function waitForAction<T>(operation: Promise<T>, current: () => boolean) {
   }
 }
 
-const ROW_H = 22;
+const rowHeight = computed(() => props.standalone ? 28 : 22);
 const textInput = ref<HTMLInputElement | null>(null);
 function filterDraft(applied: () => string, write: (value: string) => void) {
   const draft = ref(applied());
@@ -153,6 +156,9 @@ function toggleOptions(which: "graph" | "view") {
     showViewOptions.value = !showViewOptions.value;
   }
 }
+const syncMarkers = computed(() =>
+  props.standalone && !log.activeFilterChips.length ? branchSyncMarkers(log.commits, workspace.branch) : null,
+);
 const currentBranch = computed(() => {
   const revisions = log.filters.revisions;
   const head = workspace.branch;
@@ -572,8 +578,8 @@ watch(
 const gridStyle = computed(() => {
   const graph = showGraphColumn.value ? `${graphColumnWidth.value}px ` : "";
   const message = showGraphColumn.value ? 140 : 160;
-  const author = showAuthor.value ? Math.max(74, Math.min(124, Math.floor(panelWidth.value * 0.17))) : 0;
-  const date = showDate.value ? 112 : 0;
+  const author = showAuthor.value ? Math.max(74, Math.min(props.standalone ? 105 : 124, Math.floor(panelWidth.value * 0.17))) : 0;
+  const date = showDate.value ? (props.standalone ? 132 : 112) : 0;
   return {
     gridTemplateColumns: `${graph}minmax(${message}px, 1fr) ${author ? ` ${author}px` : ""}${date ? ` ${date}px` : ""}`,
     minWidth: `${graphColumnWidth.value + message + author + date + 16}px`,
@@ -697,7 +703,7 @@ async function retryCommitDetails(event: MouseEvent) {
 
 function pageCommitIndex(sha: string, direction: 1 | -1) {
   const { shas, positions } = commitNavigation.value;
-  const page = Math.max(1, Math.floor((commitListRef.value?.el?.clientHeight ?? 0) / ROW_H));
+  const page = Math.max(1, Math.floor((commitListRef.value?.el?.clientHeight ?? 0) / rowHeight.value));
   const boundary = positions.get(sha)!.rowIndex + direction * page;
   let low = 0;
   let high = shas.length;
@@ -1082,11 +1088,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
       :description="t('log.noRepoHint')"
     />
     <template v-else>
-      <Splitpanes class="min-h-0 flex-1" data-log-layout>
-        <Pane :size="23" min-size="12" max-size="36" data-log-branches>
+      <Splitpanes class="min-h-0 flex-1" :class="{ 'repo-history': standalone }" data-log-layout>
+        <Pane v-if="!standalone" :size="23" min-size="12" max-size="36" data-log-branches>
           <BranchesPane />
         </Pane>
-        <Pane :size="showInspector ? 50 : 77" min-size="30" data-log-history class="relative flex min-h-0 flex-col">
+        <Pane :size="standalone ? (showInspector ? 69 : 100) : (showInspector ? 50 : 77)" min-size="30" data-log-history class="relative flex min-h-0 flex-col">
+          <HistoryHeader v-if="standalone" />
           <div data-log-filter-bar class="log-toolbar" role="toolbar" :aria-label="t('log.filters')" @click.stop>
             <div class="log-search">
               <Search class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -1220,7 +1227,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
             <button
               v-if="log.activeFilterChips.length"
               type="button"
-              class="text-primary hover:underline"
+              class="text-accent-ink hover:underline"
               @click="goToCommit(true)"
             >
               {{ t("log.clearAndGo") }}
@@ -1308,7 +1315,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
               v-if="listMode === 'flat'"
               ref="commitListRef"
               :items="graphCommits"
-              :item-height="ROW_H"
+              :item-height="rowHeight"
               :get-key="(c) => c.sha"
               preserve-scroll-anchor
               recycle-keys
@@ -1322,7 +1329,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
               <template #default="{ item: c, index: idx }">
                 <button
                   type="button"
-                  class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
+                  class="grid h-full w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                   role="option"
                   :data-commit-sha="c.sha"
                   v-bind="commitOptionAttrs(c)"
@@ -1344,6 +1351,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                     <CommitGraphCell
                       v-if="graphLayout.rows[idx]"
                       :graph="graphLayout.rows[idx]!.graph"
+                      :row-height="rowHeight"
                       :row-index="idx"
                       :trace="traceForRow(idx)"
                       :edge-colors="graphLayout.rows[idx]!.edgeColors"
@@ -1386,6 +1394,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         >+{{ referenceLabels.get(c.sha)?.hidden }}</span
                       >
                     </span>
+                    <span v-if="syncMarkers?.has(c.sha)" class="shrink-0 font-semibold"
+                      :class="syncMarkers.get(c.sha) === 'outgoing' ? 'text-success' : 'text-info'"
+                      :title="t('repoNav.' + syncMarkers.get(c.sha))"
+                      :aria-label="t('repoNav.' + syncMarkers.get(c.sha))">
+                      {{ syncMarkers.get(c.sha) === 'outgoing' ? '↑' : '↓' }}
+                    </span>
                     <span data-log-subject class="min-w-0 flex-1 truncate" :title="c.subject">{{
                       c.subject
                     }}</span>
@@ -1410,7 +1424,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
               v-else
               ref="commitListRef"
               :items="treeRows"
-              :item-height="ROW_H"
+              :item-height="rowHeight"
               :get-key="logTreeRowKey"
               preserve-scroll-anchor
               recycle-keys
@@ -1424,14 +1438,14 @@ function onCommitContext(sha: string, e: MouseEvent) {
               <template #default="{ item: row }">
                 <div
                   v-if="row.kind === 'branch'"
-                  class="flex h-[22px] items-center px-2 text-[11px] font-medium text-primary [contain:layout_paint]"
+                  class="flex h-full items-center px-2 text-[11px] font-medium text-accent-ink [contain:layout_paint]"
                 >
                   {{ row.name }}
                 </div>
                 <button
                   v-else
                   type="button"
-                  class="grid h-[22px] w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
+                  class="grid h-full w-full select-none items-center px-2 text-left text-[12.5px] outline-none transition-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [contain:layout_paint]"
                   role="option"
                   :data-commit-sha="row.commit.sha"
                   v-bind="commitOptionAttrs(row.commit)"
@@ -1477,6 +1491,12 @@ function onCommitContext(sha: string, e: MouseEvent) {
                         >+{{ referenceLabels.get(row.commit.sha)?.hidden }}</span
                       >
                     </span>
+                    <span v-if="syncMarkers?.has(row.commit.sha)" class="shrink-0 font-semibold"
+                      :class="syncMarkers.get(row.commit.sha) === 'outgoing' ? 'text-success' : 'text-info'"
+                      :title="t('repoNav.' + syncMarkers.get(row.commit.sha))"
+                      :aria-label="t('repoNav.' + syncMarkers.get(row.commit.sha))">
+                      {{ syncMarkers.get(row.commit.sha) === 'outgoing' ? '↑' : '↓' }}
+                    </span>
                     <span
                       data-log-subject
                       class="min-w-0 flex-1 truncate"
@@ -1516,7 +1536,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
             {{ t("log.loadingHistory") }}
           </div>
         </Pane>
-        <Pane v-if="showInspector" :size="27" min-size="20" data-log-inspector>
+        <Pane v-if="showInspector" :size="standalone ? 31 : 27" min-size="20" data-log-inspector>
           <Splitpanes horizontal class="h-full" data-log-inspector-layout>
             <Pane :size="58" min-size="20">
               <div class="flex h-full min-h-0 flex-col" :aria-busy="log.detailsLoading">
@@ -1584,8 +1604,9 @@ function onCommitContext(sha: string, e: MouseEvent) {
                 data-log-details
                 class="h-full min-w-0 overflow-auto p-2 text-[12px] [overflow-wrap:anywhere]"
               >
+                <h2 v-if="standalone" class="mb-3 text-[11px] font-medium text-muted-foreground">{{ t("log.commitDetails") }}</h2>
                 <div class="font-semibold">{{ log.details.subject }}</div>
-                <div data-log-detail-sha class="mt-1.5 font-mono text-[11px] text-primary" :title="log.details.sha">
+                <div data-log-detail-sha class="mt-1.5 font-mono text-[11px] text-accent-ink" :title="log.details.sha">
                   {{ log.details.sha.slice(0, 8) }}
                 </div>
                 <pre
@@ -1610,7 +1631,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :aria-label="t('log.goToParent', { sha: parent.sha })"
                       :aria-busy="pendingParent === parent.sha"
                       :aria-disabled="pendingParent === parent.sha"
-                      class="inline-flex items-center gap-1 rounded text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-progress"
+                      class="inline-flex items-center gap-1 rounded text-accent-ink underline decoration-primary/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-progress"
                       @click="parent.run"
                       @keydown="onParentKeydown($event, parent.run)"
                       @keyup.space.stop.prevent
@@ -1839,10 +1860,32 @@ function onCommitContext(sha: string, e: MouseEvent) {
 </template>
 
 <style scoped>
+.repo-history .log-toolbar { flex-wrap: wrap; height: auto; padding-block: 3px; }
+.repo-history .log-filter-popup { inset-block-start: 78px; }
+.repo-history [data-log-details] { padding: 14px; }
+.repo-history [data-commit-sha] > span.tabular-nums { font-size: 12px; }
+.repo-history [data-log-refs] > span:first-child {
+  color: rgb(var(--foreground)); background: rgb(var(--accent-tone) / .16);
+  border: 1px solid rgb(var(--accent-tone) / .32); border-radius: 4px;
+  font-weight: 500; font-size: 11px;
+}
+.repo-history [data-log-refs][title^="HEAD"] > span:first-child {
+  background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); font-weight: 600;
+}
+.repo-history [data-log-refs][title^="tag:"] > span:first-child {
+  background: rgb(var(--warning) / .18); border-color: rgb(var(--warning) / .38);
+}
+.repo-history [data-log-refs][title^="origin/"] > span:first-child {
+  background: rgb(var(--success) / .16); border-color: rgb(var(--success) / .4);
+}
+.repo-history [data-commit-sha][aria-selected=true] {
+  background: rgb(var(--accent-tone) / .18); color: rgb(var(--foreground));
+  box-shadow: inset 3px 0 rgb(var(--accent-tone));
+}
 .log-toolbar { display: flex; align-items: center; min-height: 32px; flex: none; gap: 2px; padding-inline: 5px; overflow-x: auto; scrollbar-width: none; background: rgb(var(--background)); font-size: 12px; }
 .log-toolbar::-webkit-scrollbar { display: none; }
 .log-search { display: flex; align-items: center; min-width: 110px; max-width: 260px; flex: 1 1 175px; gap: 1px; padding-inline: 4px 1px; border: 1px solid rgb(var(--border)); border-radius: 5px; height: 26px; }
-.log-search:focus-within { border-color: rgb(var(--workbench-accent)); }
+.log-search:focus-within { border-color: rgb(var(--accent-ink)); }
 .log-search input { min-width: 0; flex: 1; padding-inline: 3px; outline: none; }
 .log-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 5px; height: 24px; white-space: nowrap; }
 .log-tools { display: flex; gap: 0; margin-inline-start: auto; }
@@ -1853,5 +1896,5 @@ function onCommitContext(sha: string, e: MouseEvent) {
 .log-filter-popup { position: absolute; inset-block-start: 32px; inset-inline-start: 6px; z-index: 25; width: min(260px, 95%); border: 1px solid var(--menu-edge); border-radius: 10px; padding: 8px; background: var(--menu-paper); box-shadow: 0 6px 20px var(--menu-shadow); }
 .log-filter-popup label { display: grid; gap: 4px; }
 .log-filter-popup input { border: 1px solid rgb(var(--border)); border-radius: 5px; padding: 4px 6px; }
-[data-current-branch][aria-selected="false"]:not(:hover) { background: color-mix(in srgb, rgb(var(--workbench-accent)) 8%, rgb(var(--background))); }
+[data-current-branch][aria-selected="false"]:not(:hover) { background: color-mix(in srgb, rgb(var(--accent-tone)) 8%, rgb(var(--background))); }
 </style>

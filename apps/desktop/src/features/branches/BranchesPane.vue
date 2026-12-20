@@ -142,13 +142,17 @@ async function afterBranchChange(source: ReturnType<typeof captureAction>) {
 }
 
 /** Single click: select + filter Log to this ref (IDEA-like). */
+defineProps<{ navigation?: boolean }>();
+const emit = defineEmits<{ filterHistory: [] }>();
 async function onSelect(entry: RefEntry) {
+  emit("filterHistory");
   branches.selectedFullName = entry.fullName;
   log.setRevisions([entry.fullName]);
   await log.applyFilters();
 }
 
 async function onSelectHead(entry: RefEntry | null) {
+  emit("filterHistory");
   branches.selectedFullName = entry?.fullName ?? null;
   log.setRevisions(["HEAD"]);
   await log.applyFilters();
@@ -379,6 +383,7 @@ function rowClass(entry: RefEntry | null | undefined, head = false) {
           <span class="min-w-0 truncate text-[11px] font-medium">
             {{ row.kind === "group" ? t(`branches.${row.section}`) : row.label }}
           </span>
+          <span v-if="navigation && row.kind !== 'folder'" class="ml-auto text-[11px] tabular-nums">{{ row.count }}</span>
         </button>
         <div
           v-else-if="row.kind === 'ref'"
@@ -386,6 +391,7 @@ function rowClass(entry: RefEntry | null | undefined, head = false) {
           class="mx-1 flex h-full min-w-0 items-center gap-1.5 rounded pr-2 text-left hover:bg-accent"
           :style="{ paddingLeft: `${8 + Math.min(row.depth, 6) * 12}px` }"
           :class="rowClass(row.entry)"
+          :data-current-ref="navigation && row.entry.isHead || undefined"
           @contextmenu="openRefMenu(row.entry, $event)"
         >
           <button

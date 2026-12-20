@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { extractActiveSelectionText } from "@/features/editor/editorSearch";
@@ -465,7 +464,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="content-search-overlay" @keydown="keydown">
     <section
-      data-gitx-glass="dialog"
       ref="searchPanel"
       tabindex="-1"
       role="dialog"
@@ -473,7 +471,6 @@ onBeforeUnmount(() => {
       :aria-label="t(replacingMode ? 'contentSearch.replaceTitle' : 'fileSearch.contentTitle')"
       class="content-search-dialog"
     >
-      <GlassMaterial kind="dialog" />
       <header class="search-header">
         <div class="search-heading">
           <Search class="search-title-icon" aria-hidden="true" />
@@ -899,8 +896,8 @@ onBeforeUnmount(() => {
   color: var(--color-muted-foreground);
 }
 .search-modes button[aria-pressed="true"] {
-  border-color: var(--color-border);
-  background: var(--color-background);
+  border-color: var(--color-ring);
+  background: var(--color-accent);
   color: var(--color-foreground);
   box-shadow: 0 1px 2px #00000008;
 }
@@ -1309,7 +1306,7 @@ onBeforeUnmount(() => {
   border-color: var(--color-primary);
 }
 .search-button-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-primary) 88%, var(--color-background));
+  background: var(--color-primary-hover);
 }
 .content-search-dialog button:disabled,
 .content-search-dialog fieldset:disabled {

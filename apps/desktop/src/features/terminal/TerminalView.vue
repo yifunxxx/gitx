@@ -469,7 +469,7 @@ watch(
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class", "data-theme", "data-palette", "style"],
+      attributeFilter: ["class", "style"],
     });
   },
   { flush: "post" },

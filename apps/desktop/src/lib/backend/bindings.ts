@@ -691,7 +691,7 @@ export type AppUpdateInfo = {
    */
   notes: string;
 };
-export type AppearanceSettings = { theme: string; palette: string; cornerStyle: string; accentColor?: string | null };
+export type AppearanceSettings = { theme: string; cornerStyle: string; accentColor?: string | null };
 export type AssignedHunk = { index: number; listId: string; anchor: HunkAnchor };
 export type BlameLine = {
   line: number;

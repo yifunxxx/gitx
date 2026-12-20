@@ -171,3 +171,25 @@ it("does not steal focus when a hidden async parent finishes loading", async () 
   host.unmount();
   await parent;
 });
+
+it("returns focus and makes the departing dialog inert before its transition finishes", async () => {
+  const opener = document.createElement("button");
+  document.body.append(opener);
+  opener.focus();
+  const host = mount(DialogHost, {
+    attachTo: document.body,
+    global: { stubs: { TransitionGroup: false } },
+  });
+  const result = openDialog(defineComponent({ template: '<div role="dialog"><input /></div>' }));
+  await nextTick();
+  await nextTick();
+  const dialog = host.get("[data-dialog-host]").element;
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  closeDialog("done");
+  await nextTick();
+  await nextTick();
+  expect(await result).toBe("done");
+  expect(dialog.hasAttribute("inert")).toBe(true);
+  expect(document.activeElement).toBe(opener);
+  host.unmount();
+});

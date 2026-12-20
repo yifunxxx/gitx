@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import type { CommitTwMode } from "@/lib/backend";
 import { getBackend } from "@/lib/backend";
 import {
@@ -19,14 +19,25 @@ import {
 const KEY = "gitx.layout.v1";
 
 export const useLayoutStore = defineStore("layout", () => {
-  const leftOpen = ref(true);
-  const activeLeftTab = ref<"commit" | "file">("commit");
-  const bottomOpen = ref(true);
+  // Keep the saved classic dock independent of repository navigation.
+  const classic = ref(false);
+  const repositoryMode = ref(false);
+  const repositoryPage = ref<"history" | "commit" | "file" | "review">("history");
+  const navWidth = ref(0);
+  function perLayout<T>(initial: T, repositoryDefault = initial) {
+    const saved = ref(initial) as Ref<T>;
+    const repo = ref(repositoryDefault) as Ref<T>;
+    const selected = () => repositoryMode.value ? repo : saved;
+    return [saved, computed({ get: () => selected().value, set: (value: T) => { selected().value = value; } })] as const;
+  }
+  const [classicLeftOpen, leftOpen] = perLayout(true);
+  const [classicActiveLeftTab, activeLeftTab] = perLayout<"commit" | "file">("commit");
+  const [classicBottomOpen, bottomOpen] = perLayout(true);
   const notificationsOpen = ref(false);
   const bottomMaximized = ref(false);
-  const leftSize = ref(28);
-  const bottomSize = ref(32);
-  const rightSize = ref(28);
+  const [classicLeftSize, leftSize] = perLayout(28, 32);
+  const [classicBottomSize, bottomSize] = perLayout(32);
+  const [classicRightSize, rightSize] = perLayout(28);
   const toolDock = ref({ ...defaultToolDock });
   const hiddenTools = ref<ToolWindowId[]>([]);
   const showToolNames = ref(false);
@@ -61,6 +72,7 @@ export const useLayoutStore = defineStore("layout", () => {
   }
 
   function showTool(id: ToolWindowId) {
+    if (repositoryMode.value && id === "git") return showHistory();
     hiddenTools.value = hiddenTools.value.filter((tool) => tool !== id);
     if (id === "notifications") notificationsOpen.value = true;
     else if (isVcsTool(id)) {
@@ -74,9 +86,36 @@ export const useLayoutStore = defineStore("layout", () => {
     hiddenTools.value = [];
     showToolNames.value = false;
   }
-  const activeEditorKind = ref<
+  const editorKind = ref<
     "welcome" | "diff" | "history" | "compare" | "repoAtRev" | "blame" | "merge" | "file"
   >("welcome");
+  // Even re-opening an already active tab must leave the graph.
+  const activeEditorKind = computed({
+    get: () => repositoryMode.value && repositoryPage.value === "history" ? "welcome" as const : editorKind.value,
+    set(kind: typeof editorKind.value) {
+      editorKind.value = kind;
+      if (!repositoryMode.value) return;
+      if (kind === "welcome" && repositoryPage.value === "review") showHistory();
+      else if (kind !== "welcome" && repositoryPage.value === "history") repositoryPage.value = "review";
+    },
+  });
+  function showHistory() {
+    repositoryPage.value = "history";
+    leftOpen.value = false;
+    bottomMaximized.value = false;
+  }
+  function switchWorkspace(enabled: boolean) {
+    repositoryMode.value = enabled;
+    bottomMaximized.value = false;
+    notificationsOpen.value = false;
+    activeBottomTab.value = "log";
+    if (enabled) showHistory();
+  }
+  function togglePanel(tab: Exclude<VcsToolTab, "log">) {
+    bottomOpen.value = !(bottomOpen.value && activeBottomTab.value === tab);
+    activeBottomTab.value = tab;
+    if (!bottomOpen.value) bottomMaximized.value = false;
+  }
   const findActionOpen = ref(false);
   const globalSearchOpen = ref(false);
   const vcsPopupOpen = ref(false);
@@ -95,6 +134,9 @@ export const useLayoutStore = defineStore("layout", () => {
       const raw = localStorage.getItem(KEY);
       if (!raw) return;
       const data = JSON.parse(raw) as Record<string, unknown>;
+      classic.value = data.classic === true;
+      if (typeof data.navWidth === "number" && data.navWidth >= 154 && data.navWidth <= 460)
+        navWidth.value = data.navWidth;
       if (typeof data.leftOpen === "boolean") leftOpen.value = data.leftOpen;
       if (data.activeLeftTab === "commit" || data.activeLeftTab === "file") {
         activeLeftTab.value = data.activeLeftTab;
@@ -136,12 +178,14 @@ export const useLayoutStore = defineStore("layout", () => {
     localStorage.setItem(
       KEY,
       JSON.stringify({
-        leftOpen: leftOpen.value,
-        activeLeftTab: activeLeftTab.value,
-        bottomOpen: bottomOpen.value,
-        leftSize: leftSize.value,
-        bottomSize: bottomSize.value,
-        rightSize: rightSize.value,
+        classic: classic.value,
+        navWidth: navWidth.value,
+        leftOpen: classicLeftOpen.value,
+        activeLeftTab: classicActiveLeftTab.value,
+        bottomOpen: classicBottomOpen.value,
+        leftSize: classicLeftSize.value,
+        bottomSize: classicBottomSize.value,
+        rightSize: classicRightSize.value,
         toolDock: toolDock.value,
         hiddenTools: hiddenTools.value,
         showToolNames: showToolNames.value,
@@ -159,12 +203,14 @@ export const useLayoutStore = defineStore("layout", () => {
   }
   watch(
     [
-      leftOpen,
-      activeLeftTab,
-      bottomOpen,
-      leftSize,
-      bottomSize,
-      rightSize,
+      classic,
+      navWidth,
+      classicLeftOpen,
+      classicActiveLeftTab,
+      classicBottomOpen,
+      classicLeftSize,
+      classicBottomSize,
+      classicRightSize,
       commitTwMode,
       commitControlsHidden,
       toolDock,
@@ -176,12 +222,24 @@ export const useLayoutStore = defineStore("layout", () => {
   );
 
   function showLeftTab(tab: "commit" | "file") {
+    if (repositoryMode.value) {
+      repositoryPage.value = tab;
+      activeLeftTab.value = tab;
+      bottomMaximized.value = false;
+      leftOpen.value = true;
+      return;
+    }
     activeLeftTab.value = tab;
     if (tab === "commit") floatingCommitClosed.value = false;
     leftOpen.value = tab === "file" || commitTwMode.value !== "float";
   }
 
   function toggleLeftTab(tab: "commit" | "file") {
+    if (repositoryMode.value) {
+      if (repositoryPage.value === tab) showHistory();
+      else showLeftTab(tab);
+      return;
+    }
     if (tab === "commit" && commitTwMode.value === "float" && activeLeftTab.value === tab) {
       floatingCommitClosed.value = !floatingCommitClosed.value;
     } else if (activeLeftTab.value === tab && leftOpen.value) leftOpen.value = false;
@@ -190,21 +248,12 @@ export const useLayoutStore = defineStore("layout", () => {
 
   async function setCommitTwMode(mode: CommitTwMode) {
     const prev = commitTwMode.value;
-    activeLeftTab.value = "commit";
+    classicActiveLeftTab.value = "commit";
     floatingCommitClosed.value = false;
+    classicLeftOpen.value = mode !== "float";
+    if (mode === "window" && classicLeftSize.value < 36) classicLeftSize.value = 42;
+    if (mode === "docked" && classicLeftSize.value > 40) classicLeftSize.value = 28;
     commitTwMode.value = mode;
-    // IDEA-like single OS window: modes are in-app only (never spawn WebviewWindow).
-    if (mode === "docked") {
-      leftOpen.value = true;
-      if (leftSize.value > 40) leftSize.value = 28;
-    } else if (mode === "window") {
-      // "Window" = undocked-style wide dock inside the main frame (no OS window).
-      leftOpen.value = true;
-      if (leftSize.value < 36) leftSize.value = 42;
-    } else if (mode === "float") {
-      // Float = in-app floating panel; hide the docked left slot.
-      leftOpen.value = false;
-    }
     try {
       await getBackend().uiSyncBroadcast({
         channel: "commitTw.mode",
@@ -220,6 +269,7 @@ export const useLayoutStore = defineStore("layout", () => {
   }
 
   return {
+    classic, repositoryMode, repositoryPage, switchWorkspace, showHistory, togglePanel, navWidth,
     leftOpen,
     activeLeftTab,
     bottomOpen,

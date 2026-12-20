@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { GitCompareArrows, FolderOpen } from "@lucide/vue";
 import EditorTabButton from "./EditorTabButton.vue";
 import { confirmDialog } from "@/composables/useConfirm";
 import WelcomeView from "@/features/welcome/WelcomeView.vue";
@@ -174,6 +175,7 @@ async function closeTabs(target: EditorTab | null, scope: CloseScope) {
       else storeFor(tab.kind).closeTab(tab.id);
     }
     if (next) activateTab(next);
+    else if (layout.repositoryMode) layout.activeEditorKind = "welcome";
     else showWorkspace();
     await nextTick();
     if (epoch !== menuEpoch.value) return;
@@ -189,6 +191,10 @@ async function closeTabs(target: EditorTab | null, scope: CloseScope) {
 }
 
 function showWorkspace() {
+  if (layout.repositoryMode) {
+    layout.showHistory();
+    return;
+  }
   diffs.activeId = null;
   history.activeId = null;
   compare.activeId = null;
@@ -203,12 +209,12 @@ function showWorkspace() {
   <section class="flex h-full min-h-0 flex-col bg-dbx-content">
     <div
       ref="tabBar"
-      class="glass-tabbar flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b bg-dbx-content px-1.5 [scrollbar-width:none] text-xs"
+      class="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b bg-dbx-content px-1.5 [scrollbar-width:none] text-xs"
     >
       <EditorTabButton
         tab-key="workspace"
-        :title="workspace.folderPath ? t('chrome.workspaceTab') : t('chrome.welcomeTab')"
-        :active="layout.activeEditorKind === 'welcome'"
+        :title="layout.repositoryMode ? t('repoNav.history') : workspace.folderPath ? t('chrome.workspaceTab') : t('chrome.welcomeTab')"
+        :active="!layout.repositoryMode && layout.activeEditorKind === 'welcome'"
         :closable="false"
         :has-others="editorTabs.length > 0"
         :has-right="editorTabs.length > 0"
@@ -267,6 +273,13 @@ function showWorkspace() {
         :tab-id="activeFile.id"
       />
       <WelcomeView v-else-if="!workspace.folderPath" />
+      <div v-else-if="layout.repositoryMode" class="grid h-full place-content-center justify-items-center gap-3 text-sm">
+        <FolderOpen v-if="layout.activeLeftTab === 'file'" class="size-9 text-muted-foreground" />
+        <GitCompareArrows v-else class="size-9 text-muted-foreground" />
+        <span>{{ t(layout.activeLeftTab === "file" ? "repoNav.selectFile" : "repoNav.select") }}</span>
+        <p v-if="layout.activeLeftTab === 'commit' && layout.commitContent === 'changes'"
+          class="px-6 text-center text-xs text-muted-foreground">{{ t("repoNav.hint") }}</p>
+      </div>
       <div v-else class="space-y-2 p-6 text-sm">
         <div class="font-medium">{{ t("chrome.workspaceTab") }}</div>
         <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted-foreground">

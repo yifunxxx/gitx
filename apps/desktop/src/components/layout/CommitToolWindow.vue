@@ -379,7 +379,12 @@ function activateChange(path: string, section: ChangesSection) {
 }
 
 function followCommitPreview(path: string, section: ChangesSection) {
-  if (showDiffPreview.value || section === "ignored" || layout.activeEditorKind !== "diff") return;
+  if (showDiffPreview.value || section === "ignored") return;
+  if (layout.repositoryMode && section !== "conflicts") {
+    void openChangeDiff(path, section, true);
+    return;
+  }
+  if (layout.activeEditorKind !== "diff") return;
   if (diffs.tabs.find((tab) => tab.id === diffs.activeId)?.commitPreview)
     void openChangeDiff(path, section, true);
 }
@@ -870,7 +875,7 @@ async function runCtx(action: string) {
           :aria-selected="activeCommitTab === tab.id"
           :aria-controls="`${commitTabsId}-panel-${tab.id}`"
           :tabindex="activeCommitTab === tab.id ? 0 : -1"
-          class="h-6 shrink-0 rounded-md px-2 text-xs hover:bg-hover-surface focus-visible:outline-ring aria-selected:bg-[rgb(var(--workbench-accent)/0.14)] aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[rgb(var(--workbench-accent)/0.50)]"
+          class="h-6 shrink-0 rounded-md px-2 text-xs hover:bg-hover-surface focus-visible:outline-ring aria-selected:bg-[rgb(var(--accent-tone)/0.14)] aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[rgb(var(--accent-tone)/0.50)]"
           @click="selectCommitTab(tab.id)"
           @keydown="onCommitTabKeydown($event, index)"
         >

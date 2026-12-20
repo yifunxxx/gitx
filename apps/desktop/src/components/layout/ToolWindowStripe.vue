@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useI18n } from "vue-i18n";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
@@ -158,7 +157,7 @@ function move(slot: DockSlot) {
 <template>
   <aside
     v-if="visible"
-    class="glass-chrome tool-stripe"
+    class="tool-stripe"
     :class="{ named: layout.showToolNames }"
     :data-stripe="side"
   >
@@ -170,7 +169,6 @@ function move(slot: DockSlot) {
         :key="id"
         :data-tool="id"
         :data-dock="slot"
-        data-gitx-glass="tab"
         type="button"
         :aria-pressed="pressed(id)"
         :aria-label="t(`toolWindows.${id}`)"
@@ -181,7 +179,6 @@ function move(slot: DockSlot) {
         @dragleave="leaveCommit"
         @drop.prevent="leaveCommit"
       >
-        <GlassMaterial kind="tab" :pull="false" />
         <component :is="icons[id]" :size="19" :stroke-width="1.65" />
         <span v-if="id === 'commit' && count" class="change-badge">{{
           count > 99 ? "99+" : count
@@ -354,8 +351,8 @@ function move(slot: DockSlot) {
   background: rgb(var(--hover-surface));
 }
 .tool-stripe > button[aria-pressed="true"] {
-  color: rgb(var(--foreground));
-  background: rgb(var(--foreground) / 0.12);
+  color: rgb(var(--accent-ink));
+  background: rgb(var(--accent));
 }
 .change-badge {
   position: absolute;

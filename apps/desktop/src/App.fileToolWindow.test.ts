@@ -14,9 +14,11 @@ vi.mock("@/composables/useWindowTitle", () => ({ useWindowTitle: () => {} }));
 vi.mock("@/stores/settingsStore", () => ({
   useSettingsStore: () => ({ settings: null, load: async () => {} }),
 }));
+const project = vi.hoisted(() => ({ isRepo: false }));
 vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => ({
-    folderPath: null,
+    folderPath: project.isRepo ? "fixture" : null,
+    isRepo: project.isRepo,
     loadRecent: async () => {},
     detectGit: async () => {},
   }),
@@ -29,6 +31,7 @@ vi.mock("@/stores/updateStore", () => ({
 enableAutoUnmount(afterEach);
 let pinia: ReturnType<typeof createPinia>;
 beforeEach(() => {
+  project.isRepo = false;
   localStorage.clear();
   pinia = createPinia();
   setActivePinia(pinia);
@@ -38,7 +41,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function setupApp() {
+function setupApp(classic = true) {
+  if (classic) useLayoutStore().classic = true;
   const mounts = { commit: 0, file: 0, vcs: 0 };
   const content = (kind: keyof typeof mounts) =>
     defineComponent({
@@ -60,6 +64,7 @@ function setupApp() {
         FileToolWindow: content("file"),
         TitleBar: true,
         ToolWindowStripe: true,
+        RepositoryNav: true,
         EditorTabs: true,
         GitToolWindow: content("vcs"),
         StatusBar: true,
@@ -146,4 +151,36 @@ it("preserves the tool host when switching between Log and a docked Terminal", a
   await flushPromises();
   expect(panel.closest('[data-workbench-dock]')?.getAttribute('data-workbench-dock')).toBe("bottom");
   expect(mounts.vcs).toBe(1);
+});
+
+it("shows a focused welcome view before choosing a folder", async () => {
+  const { wrapper } = setupApp(false);
+  await flushPromises();
+  expect(wrapper.get('[data-panel="commit"]').isVisible()).toBe(false);
+  expect(wrapper.get('[data-panel="vcs"]').isVisible()).toBe(false);
+  expect(wrapper.get('editor-tabs-stub').isVisible()).toBe(true);
+});
+
+it("defaults to repository history and preserves a commit draft across both layouts", async () => {
+  project.isRepo = true;
+  const { wrapper, mounts } = setupApp(false);
+  await flushPromises();
+  const layout = useLayoutStore();
+  expect(wrapper.get('repository-nav-stub').isVisible()).toBe(true);
+  expect(wrapper.get('editor-tabs-stub').isVisible()).toBe(false);
+  layout.showLeftTab("commit");
+  await flushPromises();
+  expect(wrapper.get('editor-tabs-stub').isVisible()).toBe(true);
+  await wrapper.get('[data-panel="commit"] input').setValue("review later");
+  layout.classic = true;
+  await flushPromises();
+  expect(wrapper.find('repository-nav-stub').exists()).toBe(false);
+  expect(wrapper.get('[data-panel="vcs"]').isVisible()).toBe(true);
+  layout.classic = false;
+  await flushPromises();
+  expect(layout.repositoryPage).toBe("history");
+  layout.showLeftTab("commit");
+  await flushPromises();
+  expect((wrapper.get('[data-panel="commit"] input').element as HTMLInputElement).value).toBe("review later");
+  expect(mounts).toEqual({ commit: 1, file: 1, vcs: 1 });
 });

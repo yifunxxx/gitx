@@ -24,8 +24,7 @@ export async function openStartupTarget(
   const focus = target.focusFile?.replace(/\\/g, "/").replace(/^\/+/, "");
   if (!focus || !workspace.folderPath) return;
 
-  layout.leftOpen = true;
-  layout.activeLeftTab = "file";
+  layout.showLeftTab("file");
   layout.activeEditorKind = "file";
   await viewer.open(focus);
   await files.revealPath(focus);

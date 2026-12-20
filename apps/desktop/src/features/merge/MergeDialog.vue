@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { LoaderCircle } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -95,7 +94,6 @@ async function ok() {
 
 <template>
   <div
-    data-gitx-glass="dialog"
     class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
     role="dialog"
     aria-modal="true"
@@ -103,7 +101,6 @@ async function ok() {
     :data-dialog-busy="busy"
     @keydown.esc="onEscape"
   >
-    <GlassMaterial kind="dialog" />
     <div
       class="max-h-full w-full max-w-lg overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
     >

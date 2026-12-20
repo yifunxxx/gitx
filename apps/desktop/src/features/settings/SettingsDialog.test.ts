@@ -4,6 +4,8 @@ import { createPinia, setActivePinia, type Pinia } from "pinia";
 import { defineComponent, nextTick } from "vue";
 import SettingsDialog from "./SettingsDialog.vue";
 import DialogHost from "@/components/common/DialogHost.vue";
+import { clearNotifications, useNotifications } from "@/composables/useNotifications";
+import { useToasts } from "@/composables/useToast";
 import { Select } from "@/components/ui/select";
 import { closeDialog, openDialog, useDialogState } from "@/composables/useDialog";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -15,7 +17,6 @@ const backend = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => backend }));
 vi.mock("@/actions", () => ({ listActions: () => [], detectPlatform: () => "win", shortcutFor: () => [] }));
-vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -48,7 +49,19 @@ beforeEach(async () => {
   host = mount(DialogHost, { attachTo: document.body, global: { plugins: [pinia, i18n] } });
   await open();
 });
-afterEach(() => { host.unmount(); store.$dispose(); });
+afterEach(() => { host.unmount(); store.$dispose(); clearNotifications(); });
+
+it("confirms Apply inline without covering the buttons and keeps a history entry", async () => {
+  await theme("light");
+  await button("Apply").trigger("click");
+  await flushPromises();
+  expect(host.get('[role="status"]').text()).toBe("Settings applied");
+  expect(useToasts().value).toHaveLength(0);
+  expect(useNotifications().value.map(n => n.title)).toEqual(["Settings applied"]);
+  await theme("dark");
+  expect(host.text()).not.toContain("Settings applied");
+  expect(button("Apply").attributes("disabled")).toBeUndefined();
+});
 
 it("restores unsaved appearance when the host closes the dialog", async () => {
   await theme("light");
@@ -59,22 +72,14 @@ it("restores unsaved appearance when the host closes the dialog", async () => {
   expect(backend.settingsSet).not.toHaveBeenCalled();
 });
 
-it("previews, cancels and saves Liquid Glass in the existing appearance selector", async () => {
-  await theme("liquid-glass-light");
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
-  expect(host.text()).not.toContain("Soft highlights");
-  expect(host.text()).not.toContain("柔和高光");
-  expect(store.settings!.appearance.theme).toBe("dark");
-  await button("Cancel").trigger("click");
-  await flushPromises();
-  expect(document.documentElement.dataset.theme).toBe("standard");
-  await open();
-  await theme("liquid-glass-dark");
+it("offers only brightness, accent, language and corners on the appearance page", async () => {
+  expect(host.text()).not.toContain("Palette");
+  expect(host.findComponent(SettingsDialog).findAllComponents(Select)).toHaveLength(3);
+  await theme("light");
   await button("OK").trigger("click");
   await flushPromises();
-  expect(store.settings!.appearance.theme).toBe("liquid-glass-dark");
-  expect(document.documentElement.dataset.theme).toBe("liquid-glass");
-  expect(document.documentElement.classList.contains("dark")).toBe(true);
+  expect(store.settings!.appearance.theme).toBe("light");
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
 });
 
 it("does not close a newer dialog after a delayed OK completes", async () => {
@@ -108,7 +113,7 @@ it("submits only one save while Apply is pending", async () => {
 
 it("shows all appearance fields for a matching page title", async () => {
   await host.get('input[type="search"]').setValue("Appearance");
-  expect(host.findComponent(SettingsDialog).findAllComponents(Select)).toHaveLength(4);
+  expect(host.findComponent(SettingsDialog).findAllComponents(Select)).toHaveLength(3);
 });
 
 it("rejects out-of-range fetch intervals before persistence", async () => {
@@ -286,6 +291,9 @@ it("previews, cancels, saves and resets OpenIDEA-style accent swatches", async (
   const style = document.documentElement.style;
   await host.get('[data-accent="teal"]').trigger('click');
   expect(style.getPropertyValue('--workbench-accent')).toBe('36 163 148');
+  expect(style.getPropertyValue('--primary-foreground')).toBe('0 0 0');
+  expect(style.getPropertyValue('--accent-ink')).toBeTruthy();
+  expect(style.getPropertyValue('--accent')).toBeTruthy();
   await button('Cancel').trigger('click');
   await flushPromises();
   expect(style.getPropertyValue('--workbench-accent')).toBe('');
@@ -301,6 +309,9 @@ it("previews, cancels, saves and resets OpenIDEA-style accent swatches", async (
   await flushPromises();
   expect(style.getPropertyValue('--workbench-accent')).toBe('');
   expect(store.settings!.appearance.accentColor).toBeNull();
+  for (const property of ['--primary-foreground', '--primary-hover', '--accent', '--accent-ink', '--accent-tone']) {
+    expect(style.getPropertyValue(property)).toBe('');
+  }
 });
 
 it("preserves defaults for old settings and saves valid commit message settings together", async () => {

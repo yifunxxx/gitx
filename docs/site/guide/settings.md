@@ -2,36 +2,24 @@
 
 按 `Ctrl+,` 或顶部齿轮打开 Settings。左侧选择页面，顶部可按名称、关键词搜索。**Apply** 保存但不关闭，**OK** 保存并关闭，**Cancel** 放弃尚未应用的修改；外观预览不等于已保存。
 
-![中文外观设置](/screenshots/settings-zh.jpg)
 
 ## 外观与项目文件
 
-<!-- settings: theme accentColor locale cornerStyle palette showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
+<!-- settings: theme accentColor locale cornerStyle showIgnoredInFileTree showHiddenInFileTree compactFileTree -->
 
 | 设置 | 说明 |
 | --- | --- |
-| Theme / 主题 | System、Light、Dark，以及随系统/浅色/深色的 Liquid Glass；选择后预览并保存 |
-| Accent color / 强调色 | 选择主题默认、四个预设色或自定义色。可即时预览；应用或确定后保存，取消则恢复上次保存的外观。 |
+| 主题 | 跟随系统、浅色、深色。升级时保留原先的明暗偏好。 |
+| Accent color / 强调色 | 选择主题默认、四个预设色或自定义色。主按钮、提交、标签、列表选择和焦点框会随之变化，按钮文字自动适配亮度。可即时预览；应用或确定后保存，取消则恢复上次保存的外观。 |
 | Language / 语言 | English / 简体中文；与文档网站的语言独立 |
 | Corner style / 圆角 | Small、Large、None，改变界面圆角 |
-| Palette / 配色 | Pearl、Graphite，选择基础配色 |
 | Show ignored in File | 是否在 File 树及相关搜索中包含忽略文件 |
 | Show hidden in File | 是否显示隐藏文件；不等同于显示 Git 元数据 |
 | Compact directories | 合并已加载的单子目录链，不主动展开整个仓库 |
 
 File 的显示规则和 Commit 的忽略文件规则分别保存。
 
-### 液态玻璃
-
-Liquid Glass · Light / Dark 已采用新的玻璃材质；Liquid Glass · System 使用同一套材质并跟随系统深浅色。选择后立即预览，Apply/OK 保存，Cancel 恢复上次保存的外观；已有主题设置无需重设。
-
-按钮、工具栏、标签、菜单与对话框具有折射边缘、模糊和高光。可交互玻璃控件支持鼠标悬浮膨胀、指针高光、按压形变与松开后的弹性回弹；标签保留原有选择方式，菜单保留原有定位与键盘操作。代码、差异、终端及长列表的正文保留稳定底色，便于阅读。
-
-顶部单图标按钮默认仅显示图标，鼠标悬浮、键盘聚焦或对应菜单展开时才显示各自的玻璃底色；项目和分支选择器保持可见材质。滚动浮层的玻璃背景固定在可视区域，绘制层不会增加横向滚动条或底部空白。
-
-玻璃采样来自应用内部背景，不会透视窗口外的桌面。首次启用需要初始化图形渲染；常规背景不持续逐帧采样。系统启用减少动效时抑制弹性运动；减少透明度或高对比模式下使用实色表面。WebGL2 不可用或图形上下文丢失时自动回退到 CSS 外观，按钮和菜单仍可操作。
-
-这套效果直接移植渲染与样式源码，没有安装 LiquidGlass-Vue 组件包。
+弹窗、菜单和通知跟随系统的“减少动态效果”设置。开启后会跳过这些动效，通知的停留时间不变。
 
 ## Version Control · Git
 

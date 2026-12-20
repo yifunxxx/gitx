@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retireSurface } from "@/components/common/surfaceMotion";
 import { vDialogDrag } from "./dialogDrag";
 import { nextTick, onUnmounted, watch } from "vue";
 import { closeDialog, useDialogStack } from "@/composables/useDialog";
@@ -82,17 +83,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div
-    v-for="(dialog, index) in stack"
-    :key="dialog.id"
-    v-dialog-drag
-    class="pointer-events-none fixed inset-0 z-[80] [&>*]:pointer-events-auto"
-    v-show="index === stack.length - 1"
-    :data-dialog-host="dialog.id"
-    :inert="index !== stack.length - 1"
-    @keydown.tab="onTab"
-    @keydown.esc="onEscape($event, dialog.id)"
-  >
-    <component :is="dialog.component" v-bind="dialog.props" @vue:mounted="focusDialog(dialog.id)" />
-  </div>
+  <TransitionGroup name="modal" @before-leave="retireSurface">
+    <div
+      v-for="(dialog, index) in stack"
+      :key="dialog.id"
+      v-dialog-drag
+      class="pointer-events-none fixed inset-0 z-[80] [&>*]:pointer-events-auto"
+      :style="{ display: index === stack.length - 1 ? undefined : 'none' }"
+      :data-dialog-host="dialog.id"
+      :inert="index !== stack.length - 1"
+      @keydown.tab="onTab"
+      @keydown.esc="onEscape($event, dialog.id)"
+    >
+      <component :is="dialog.component" v-bind="dialog.props" @vue:mounted="focusDialog(dialog.id)" />
+    </div>
+  </TransitionGroup>
 </template>

@@ -14,7 +14,7 @@ withDefaults(
     class="ref-glyph inline-block shrink-0 bg-current"
     :class="{
       'text-warning': kind === 'star' && active,
-      'text-primary': kind === 'check',
+      'text-accent-ink': kind === 'check',
       'text-muted-foreground': kind !== 'star' || !active,
     }"
     :data-kind="kind"

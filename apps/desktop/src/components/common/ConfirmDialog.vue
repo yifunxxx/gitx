@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -32,17 +31,15 @@ function onEscape(event: KeyboardEvent) {
 
 <template>
   <div
-    class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4 animate-in fade-in duration-100"
+    class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
     @keydown.esc="onEscape"
   >
     <div
-      data-gitx-glass="dialog"
-      class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg animate-in zoom-in-95 duration-100"
+      class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg"
       role="dialog"
       aria-modal="true"
       :aria-labelledby="titleId"
     >
-      <GlassMaterial kind="dialog" />
       <h2 :id="titleId" class="text-sm font-semibold">{{ props.title }}</h2>
       <p
         class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accentColors } from "@/lib/appearance";
 import { Check, Palette } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 
@@ -11,7 +12,13 @@ const presets = [
   { name: "teal", color: "#24a394" },
   { name: "purple", color: "#955ae0" },
   { name: "orange", color: "#e08855" },
-];
+].map(preset => ({
+  ...preset,
+  style: preset.color ? {
+    backgroundColor: preset.color,
+    color: `rgb(${accentColors(preset.color, false)!["--primary-foreground"]})`,
+  } : undefined,
+}));
 function change(event: Event) {
   const color = (event.target as HTMLInputElement).value;
   if (/^#[0-9a-f]{6}$/i.test(color)) emit("update:modelValue", color.toLowerCase());
@@ -21,7 +28,7 @@ function change(event: Event) {
 <template>
   <div role="group" :aria-labelledby="labelId" class="flex min-h-8 flex-wrap items-center gap-1.5">
     <button v-for="preset in presets" :key="preset.name" type="button" :data-accent="preset.name"
-      class="accent-swatch" :style="preset.color ? { backgroundColor: preset.color } : undefined"
+      class="accent-swatch" :style="preset.style"
       :title="t(`settings.accentColor.${preset.name}`)" :aria-label="t(`settings.accentColor.${preset.name}`)"
       :aria-pressed="props.modelValue.toLowerCase() === preset.color"
       @click="emit('update:modelValue', preset.color)">
@@ -47,8 +54,7 @@ function change(event: Event) {
 }
 .accent-swatch[aria-pressed="true"] { outline: 1px solid rgb(var(--foreground)); outline-offset: 1px; }
 .accent-swatch:focus-visible { outline: 2px solid rgb(var(--foreground)); outline-offset: 2px; }
-.swatch-check { filter: drop-shadow(0 0 1px black); color: white; }
-[data-accent="theme"] .swatch-check { filter: none; color: inherit; }
+.swatch-check { color: inherit; }
 .custom-swatch { padding: 1px; }
 .custom-swatch::-webkit-color-swatch-wrapper { padding: 2px; }
 .custom-swatch::-webkit-color-swatch { border: 0; border-radius: 3px; }

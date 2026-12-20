@@ -375,7 +375,7 @@ function describe(item: LogFilters) {
 .branch-ref { display: flex; align-items: center; gap: 8px; min-height: 27px; padding-inline: 9px; }
 .branch-ref-nested { padding-left: 28px; }
 .branch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.branch-check { margin-left: auto; color: rgb(var(--primary)); }
+.branch-check { margin-left: auto; color: rgb(var(--accent-ink)); }
 .branch-match { border-radius: 2px; background: color-mix(in srgb, rgb(var(--primary)) 18%, transparent); color: inherit; }
 .branch-empty { display: block; padding: 8px; color: rgb(var(--muted-foreground)); font-size: 12px; }
 .branch-select { flex: none; display: flex; align-items: center; justify-content: space-between; width: calc(100% + 8px); min-height: 34px; margin: 5px -4px -4px; padding: 5px 9px; border-top: 1px solid rgb(var(--border)); text-align: left; font-size: 12px; }
@@ -391,4 +391,5 @@ function describe(item: LogFilters) {
 .option { display: flex; align-items: center; min-height: 22px; gap: 5px; border-radius: 4px; }
 .action { border: 1px solid rgb(var(--border)); border-radius: 5px; padding: 3px 9px; }
 .action.primary { background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); }
+.action.primary:hover { background: rgb(var(--primary-hover)); }
 </style>

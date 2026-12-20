@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { inject, nextTick, onBeforeUnmount, provide, ref, watch } from "vue";
 import {
   placeContextMenu,
@@ -393,7 +392,6 @@ defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
       @contextmenu.prevent="emit('close')"
     >
       <div
-        data-gitx-glass="surface"
         ref="panel"
         :id="panelId"
         :role="role"
@@ -429,7 +427,6 @@ defineExpose({ el: panel, focusFirst: () => focusItem(enabledItems()[0]) });
         @pointerleave="emit('pointerleave', $event)"
         @focusin="lastFocused = $event.target as HTMLElement"
       >
-        <GlassMaterial kind="surface" />
         <slot />
       </div>
     </div>

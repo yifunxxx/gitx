@@ -64,7 +64,7 @@ function toggleJobsPopup(event: MouseEvent) {
 
 <template>
   <footer
-    class="glass-chrome flex h-6 shrink-0 items-center gap-3 px-2 text-[11px] text-muted-foreground"
+    class="flex h-6 shrink-0 items-center gap-3 px-2 text-[11px] text-muted-foreground"
   >
     <button
       type="button"

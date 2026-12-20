@@ -1,6 +1,14 @@
 # Workspace & navigation
 
-## Main workspace
+## Repository layout
+
+Git repositories open on **Commit history** by default. Click a branch on the left to filter history or double-click to check it out. Select a commit in the graph to inspect its files and details on the right. Double-click a changed file to open a diff and select **Commit history** to return. The top toolbar offers Fetch, Pull, Push, New branch, Merge, Stash and Remotes. Hover over an icon in narrower windows to see its name.
+
+Choose **Local changes** or the uncommitted count above the graph to review and commit files. Click a change to preview it. Use **Files** for regular editing. Terminal, Console, Update Info and Notifications are at the bottom left. Drag the navigation divider to resize it or double-click to reset.
+
+In a repository, the layout button immediately left of the theme button switches to **Classic layout**. The app remembers the selection and preserves the classic docking preferences. Ordinary folders retain the file tools.
+
+## Classic layout
 
 ![The main workspace with Commit, Diff, and Log](/screenshots/commit-diff-en.jpg)
 

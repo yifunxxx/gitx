@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { Button } from "@/components/ui/button";
 import { closeDialog } from "@/composables/useDialog";
 
@@ -16,9 +15,8 @@ function submit() {
 
 <template>
   <div class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4">
-    <div data-gitx-glass="dialog" role="dialog" aria-modal="true" :aria-labelledby="`${id}-title`"
+    <div role="dialog" aria-modal="true" :aria-labelledby="`${id}-title`"
       class="w-full max-w-md rounded-lg border bg-popover p-4 shadow-lg">
-      <GlassMaterial kind="dialog" />
       <h2 :id="`${id}-title`" class="text-sm font-semibold">{{ t('branches.checkoutRevision') }}</h2>
       <p :id="`${id}-warning`" class="mt-1 text-xs text-muted-foreground">{{ t('branches.detachedWarning') }}</p>
       <form class="mt-3" @submit.prevent="submit">

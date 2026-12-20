@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, onBeforeUnmount, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { Loader2, X } from "@lucide/vue";
@@ -90,18 +89,16 @@ async function runPrimary() {
 
 <template>
   <div
-    class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4 animate-in fade-in duration-100"
+    class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
     @keydown.esc="onEscape"
   >
     <div
-      data-gitx-glass="dialog"
-      class="flex h-[min(560px,90vh)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border bg-popover shadow-lg animate-in zoom-in-95 duration-100"
+      class="flex h-[min(560px,90vh)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border bg-popover shadow-lg"
       role="dialog"
       aria-modal="true"
       :aria-labelledby="titleId"
       :aria-busy="busy"
     >
-      <GlassMaterial kind="dialog" />
       <div class="flex items-center gap-2 border-b px-4 py-3">
         <h2 :id="titleId" class="text-sm font-semibold">{{ t("updates.centerTitle") }}</h2>
         <span

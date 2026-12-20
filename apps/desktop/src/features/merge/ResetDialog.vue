@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
@@ -53,7 +52,6 @@ async function ok() {
 
 <template>
   <div
-    data-gitx-glass="dialog"
     class="fixed inset-0 z-[50] flex items-center justify-center bg-black/40 p-4"
     role="dialog"
     aria-modal="true"
@@ -61,7 +59,6 @@ async function ok() {
     :aria-busy="loading || busy"
     @keydown.esc="onEscape"
   >
-    <GlassMaterial kind="dialog" />
     <div
       class="max-h-[90vh] w-full max-w-md overflow-auto rounded-lg border bg-popover p-4 shadow-lg"
     >

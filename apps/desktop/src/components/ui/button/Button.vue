@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GlassMaterial from "@/components/glass/GlassMaterial.vue";
 import { computed, type HTMLAttributes } from "vue";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
@@ -9,13 +8,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         outline: "border border-input bg-background hover:bg-accent",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
           "hover:bg-hover-surface hover:text-accent-foreground hover:shadow-sm",
         destructive: "bg-destructive/10 text-destructive hover:bg-destructive/20",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-accent-ink underline-offset-4 hover:underline",
       },
       size: {
         default: "h-8 px-3",
@@ -50,8 +49,7 @@ const classes = computed(() =>
 </script>
 
 <template>
-  <button data-gitx-glass="control" :type="type" :class="classes" :disabled="disabled" data-ui-button :data-variant="variant ?? 'default'">
-    <GlassMaterial v-if="variant !== 'link'" kind="control" :material="(variant ?? 'default') === 'default' || variant === 'destructive' ? 'tinted' : 'clear'" />
+  <button :type="type" :class="classes" :disabled="disabled" data-ui-button :data-variant="variant ?? 'default'">
     <slot />
   </button>
 </template>

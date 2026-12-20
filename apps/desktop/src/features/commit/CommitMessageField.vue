@@ -189,7 +189,7 @@ defineExpose({ focus: () => view?.focus(), addSubjectSeparator, reformatBody });
   color: rgb(var(--accent-foreground));
 }
 .commit-message-field :deep(.gitx-commit-completion .cm-completionMatchedText) {
-  color: rgb(var(--primary));
+  color: rgb(var(--accent-ink));
   font-weight: 600;
   text-decoration: none;
 }

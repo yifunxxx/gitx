@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, nextTick, ref, watch } from "vue";
-import { Maximize2, Minimize2 } from "@lucide/vue";
+import { Maximize2, Minimize2, X } from "@lucide/vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useConsoleStore } from "@/stores/consoleStore";
 import { useI18n } from "vue-i18n";
@@ -11,7 +11,7 @@ import WorktreesView from "@/features/worktrees/WorktreesView.vue";
 import ConsoleView from "./ConsoleView.vue";
 const TerminalView = defineAsyncComponent(() => import("@/features/terminal/TerminalView.vue"));
 
-defineProps<{ dockSlot: DockSlot }>();
+defineProps<{ dockSlot: DockSlot; historyDock?: HTMLElement }>();
 const layout = useLayoutStore();
 const consoleStore = useConsoleStore();
 const { t } = useI18n();
@@ -42,7 +42,7 @@ watch(
 <template>
   <div class="flex h-full min-h-0 flex-col bg-sidebar">
     <div class="flex h-8 shrink-0 items-center gap-1 px-2" data-vcs-tool-header>
-      <div v-if="layout.activeVcsTool === 'git'" ref="tablist" role="tablist"
+      <div v-if="!layout.repositoryMode && layout.activeVcsTool === 'git'" ref="tablist" role="tablist"
         :aria-label="t('toolWindows.git')" class="git-tabs">
         <button v-for="tab in gitTabs" :id="`git-tab-${tab}`" :key="tab" role="tab" type="button"
           :aria-selected="layout.activeBottomTab === tab" :aria-controls="`git-panel-${tab}`"
@@ -51,7 +51,7 @@ watch(
           {{ t(`toolTabs.${tab}`) }}
         </button>
       </div>
-      <span v-else class="truncate text-xs font-medium">{{ t(`toolWindows.${layout.activeVcsTool}`) }}</span>
+      <span v-else class="truncate text-xs font-medium">{{ layout.activeVcsTool === "git" ? t(`toolTabs.${layout.activeBottomTab}`) : t(`toolWindows.${layout.activeVcsTool}`) }}</span>
       <div class="flex-1" />
       <button
         v-if="dockSlot.startsWith('bottom')"
@@ -72,6 +72,10 @@ watch(
       >
         {{ t("log.clear") }}
       </button>
+      <button v-if="layout.repositoryMode" type="button" class="rounded p-1 hover:bg-accent"
+        :aria-label="t('common.close')" @click="layout.bottomOpen = layout.bottomMaximized = false">
+        <X class="size-3.5" />
+      </button>
     </div>
 
     <TerminalView
@@ -82,7 +86,9 @@ watch(
     />
     <div v-for="tab in gitTabs" v-show="layout.activeBottomTab === tab" :id="`git-panel-${tab}`" :key="tab"
       :aria-labelledby="`git-tab-${tab}`" class="flex min-h-0 flex-1 flex-col" role="tabpanel">
-      <LogView v-if="tab === 'log' && logOpened" />
+      <Teleport v-if="tab === 'log' && logOpened" :to="historyDock ?? 'body'" :disabled="!historyDock">
+        <LogView :standalone="!!historyDock" />
+      </Teleport>
       <ConsoleView v-if="tab === 'console' && layout.activeBottomTab === tab" />
       <WorktreesView v-if="tab === 'worktrees' && layout.activeBottomTab === tab" />
     </div>
@@ -111,8 +117,8 @@ watch(
 }
 .git-tabs > button:hover { background: rgb(var(--hover-surface)); }
 .git-tabs > button[aria-selected="true"] {
-  background: color-mix(in srgb, rgb(var(--workbench-accent)) 16%, rgb(var(--sidebar)));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, rgb(var(--workbench-accent)) 34%, transparent);
+  background: color-mix(in srgb, rgb(var(--accent-tone)) 16%, rgb(var(--sidebar)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, rgb(var(--accent-tone)) 34%, transparent);
 }
 .git-tabs > button:focus-visible { outline-offset: -2px; }
 </style>
