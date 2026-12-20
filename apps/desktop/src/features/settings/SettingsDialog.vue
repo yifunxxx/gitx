@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ChevronRight, Search, X } from "@lucide/vue";
+import { Check, ChevronRight, Search, X } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -14,7 +14,7 @@ import { closeDialog, useDialogStack, useDialogState } from "@/composables/useDi
 import { useSettingsStore } from "@/stores/settingsStore";
 import { getBackend } from "@/lib/backend";
 import type { AppSettings } from "@/lib/backend";
-import { toast } from "@/composables/useToast";
+import { recordNotification } from "@/composables/useNotifications";
 import { formatErrorMessage, formatGitDetectError } from "@/lib/errors";
 import {
   SETTINGS_GROUPS,
@@ -50,6 +50,7 @@ function prepareDraft(current: AppSettings): AppSettings {
 const draft = reactive(prepareDraft(settings.settings ?? settings.emptySettings()));
 const dirty = ref(false);
 const saving = ref(false);
+const applied = ref(false);
 const saveError = ref<string | null>(null);
 let revision = 0;
 const testingGit = ref(false);
@@ -110,6 +111,7 @@ watch([query, pageHits], ([value, hits], [oldValue]) => {
 });
 
 function markDirty() {
+  applied.value = false;
   dirty.value = true;
   revision++;
   saveError.value = null;
@@ -203,7 +205,11 @@ async function apply(closeAfter = false) {
     dirty.value = false;
     preview.update(draft);
     if (closeAfter) closeDialog(true, dialogId);
-    else if (current()) toast({ title: t("settings.applied") });
+    else if (current()) {
+      // A floating toast here would cover Apply and OK on smaller windows.
+      applied.value = true;
+      recordNotification({ id: crypto.randomUUID(), title: t("settings.applied"), tone: "success" });
+    }
   } catch (err) {
     if (present()) saveError.value = formatErrorMessage(err);
   } finally {
@@ -456,6 +462,10 @@ function onKeymapPatch(overrides: AppSettings["keymapOverrides"]) {
       <p v-if="saveError" role="alert" class="px-4 pb-2 text-xs text-destructive">{{ t("settings.saveFailed") }}: {{ saveError }}</p>
       <div class="flex items-center justify-end gap-2 border-t px-4 py-3">
         <span v-if="saving" role="status" class="mr-auto text-xs text-muted-foreground">{{ t("settings.saving") }}</span>
+        <span v-else-if="applied" role="status" class="settings-applied mr-auto flex min-w-0 items-center gap-1 text-xs text-accent-ink">
+          <Check class="size-4 shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ t("settings.applied") }}</span>
+        </span>
         <Button variant="ghost" size="sm" :disabled="saving" @click="cancel">
           {{ t("common.cancel") }}
         </Button>

@@ -4,6 +4,8 @@ import { createPinia, setActivePinia, type Pinia } from "pinia";
 import { defineComponent, nextTick } from "vue";
 import SettingsDialog from "./SettingsDialog.vue";
 import DialogHost from "@/components/common/DialogHost.vue";
+import { clearNotifications, useNotifications } from "@/composables/useNotifications";
+import { useToasts } from "@/composables/useToast";
 import { Select } from "@/components/ui/select";
 import { closeDialog, openDialog, useDialogState } from "@/composables/useDialog";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -15,7 +17,6 @@ const backend = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/backend", () => ({ getBackend: () => backend }));
 vi.mock("@/actions", () => ({ listActions: () => [], detectPlatform: () => "win", shortcutFor: () => [] }));
-vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -48,7 +49,19 @@ beforeEach(async () => {
   host = mount(DialogHost, { attachTo: document.body, global: { plugins: [pinia, i18n] } });
   await open();
 });
-afterEach(() => { host.unmount(); store.$dispose(); });
+afterEach(() => { host.unmount(); store.$dispose(); clearNotifications(); });
+
+it("confirms Apply inline without covering the buttons and keeps a history entry", async () => {
+  await theme("light");
+  await button("Apply").trigger("click");
+  await flushPromises();
+  expect(host.get('[role="status"]').text()).toBe("Settings applied");
+  expect(useToasts().value).toHaveLength(0);
+  expect(useNotifications().value.map(n => n.title)).toEqual(["Settings applied"]);
+  await theme("dark");
+  expect(host.text()).not.toContain("Settings applied");
+  expect(button("Apply").attributes("disabled")).toBeUndefined();
+});
 
 it("restores unsaved appearance when the host closes the dialog", async () => {
   await theme("light");

@@ -32,7 +32,7 @@
   /* Never move measured menus or delay focus transfer when switching submenus. */
   .context-menu-panel[data-positioned],
   .dbx-floating-surface:is([data-state="open"], [data-state="instant-open"], [data-state="delayed-open"]),
-  .branch-popup, .log-filter-popup, .notification-panel {
+  .branch-popup, .log-filter-popup, .notification-panel, .settings-applied {
     animation: surface-in var(--surface-quick);
   }
 
