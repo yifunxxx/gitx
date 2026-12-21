@@ -693,9 +693,16 @@ async fn ref_upstream_keeps_configured_remote_and_branch_with_custom_fetch_mappi
     let cwd = repo.path();
     let runner = GitRunner::new("git");
     let cancel = CancellationToken::new();
+    // Git 2.56 rejects `git remote add` when one remote name is a path
+    // prefix of another (`team` vs `team/mirror`). Config still allows both.
     for args in [
-        vec!["remote", "add", "team", "."],
         vec!["remote", "add", "team/mirror", "."],
+        vec!["config", "remote.team.url", "."],
+        vec![
+            "config",
+            "remote.team.fetch",
+            "+refs/heads/*:refs/remotes/team/*",
+        ],
         vec![
             "config",
             "--replace-all",

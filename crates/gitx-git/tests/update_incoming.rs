@@ -84,7 +84,16 @@ async fn updates_from_the_configured_remote_with_a_slash_in_its_name() {
     let branch = git(cwd, &["branch", "--show-current"]);
     git(cwd, &["remote", "rename", "origin", "team/mirror"]);
     // An unrelated remote with the same prefix must never be contacted.
-    git(cwd, &["remote", "add", "team", "absent.git"]);
+    // Git 2.56 rejects `git remote add team` once `team/mirror` exists.
+    git(cwd, &["config", "remote.team.url", "absent.git"]);
+    git(
+        cwd,
+        &[
+            "config",
+            "remote.team.fetch",
+            "+refs/heads/*:refs/remotes/team/*",
+        ],
+    );
     git(cwd, &["config", "fetch.all", "true"]);
     let incoming = commit(cwd, "incoming.txt", "Incoming from team/mirror");
     git(cwd, &["push"]);
