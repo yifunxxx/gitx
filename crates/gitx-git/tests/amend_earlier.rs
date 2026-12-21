@@ -122,7 +122,14 @@ async fn replays_exact_selection_and_preserves_unrelated_index_worktree_and_meta
         "untracked\n"
     );
     let author = git(cwd, &["show", "-s", "--format=%an <%ae>%n%aI%n%B", "HEAD~"]).await;
-    assert!(author.starts_with("Test Writer <writer@example.invalid>\n2005-04-03T02:01:00+00:00\nAmended target\n\nNew body"), "{author}");
+    // Git 2.56 formats `%aI` UTC as `Z`; older Git used `+00:00`.
+    assert!(
+        author.starts_with("Test Writer <writer@example.invalid>\n2005-04-03T02:01:00Z\nAmended target\n\nNew body")
+            || author.starts_with(
+                "Test Writer <writer@example.invalid>\n2005-04-03T02:01:00+00:00\nAmended target\n\nNew body"
+            ),
+        "{author}"
+    );
     assert!(author.contains("\nSigned-off-by: "));
 }
 

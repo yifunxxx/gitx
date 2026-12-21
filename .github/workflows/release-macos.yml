@@ -11,8 +11,8 @@
 # Universal is not produced; users pick the matching arch.
 #
 # No Apple Developer ID / notarization secrets are configured.
-# Bundles are unsigned (ad-hoc / linker-signed only). Gatekeeper will warn.
-# Do not treat these artifacts as signed or notarized.
+# Bundles are ad-hoc signed only (`APPLE_SIGNING_IDENTITY=-`). Gatekeeper will warn.
+# Do not treat these artifacts as Developer ID signed or notarized.
 #
 # Tauri 2 + Cargo workspace: bundles land at repo-root
 #   target/<triple>/release/bundle/{macos,dmg}/
@@ -81,8 +81,9 @@ jobs:
       - name: Build unsigned macOS app (.app + .dmg)
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
-          # Leave Apple signing/notarization unset. Unsigned on purpose.
-          APPLE_SIGNING_IDENTITY: ""
+          # No Developer ID / notarization secrets. Empty identity makes
+          # Tauri invoke codesign with "" and fail; "-" is ad-hoc signing.
+          APPLE_SIGNING_IDENTITY: "-"
         run: pnpm tauri build --target ${{ matrix.target }}
 
       - name: Stage macOS packages

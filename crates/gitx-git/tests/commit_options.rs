@@ -26,8 +26,11 @@ fn identity() -> CommitOptions {
 
 async fn assert_metadata(cwd: &Path) {
     let record = git(cwd, &["show", "-s", "--format=%an <%ae>%n%aI%n%B", "HEAD"]).await;
+    // Git 2.56 formats `%aI` UTC as `Z`; older Git used `+00:00`.
     assert!(
-        record.starts_with("Gitx Example <author@example.invalid>\n2005-04-03T02:01:00+00:00\n"),
+        record.starts_with("Gitx Example <author@example.invalid>\n2005-04-03T02:01:00Z\n")
+            || record
+                .starts_with("Gitx Example <author@example.invalid>\n2005-04-03T02:01:00+00:00\n"),
         "{record}"
     );
     assert!(record.contains("\nSigned-off-by: "), "{record}");
@@ -69,9 +72,10 @@ async fn staged_and_amend_pass_identity_and_signoff_to_git() {
         .await
         .unwrap();
     let author = git(cwd, &["show", "-s", "--format=%an <%ae>%n%aI", "HEAD"]).await;
-    assert_eq!(
-        author.trim(),
-        "Gitx Example <author@example.invalid>\n2005-04-03T02:01:00+00:00"
+    assert!(
+        author.trim() == "Gitx Example <author@example.invalid>\n2005-04-03T02:01:00Z"
+            || author.trim() == "Gitx Example <author@example.invalid>\n2005-04-03T02:01:00+00:00",
+        "{author}"
     );
 }
 
