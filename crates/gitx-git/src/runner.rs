@@ -9,6 +9,8 @@ use tracing::debug;
 #[cfg(not(windows))]
 use tracing::warn;
 
+type StderrLineCallback<'a> = &'a mut (dyn FnMut(&[u8]) + Send);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpKind {
     Read,
@@ -174,7 +176,7 @@ impl GitRunner {
         &self,
         mut inv: GitInvocation,
         cancel: &CancellationToken,
-        on_line: Option<&mut (dyn FnMut(&[u8]) + Send)>,
+        on_line: Option<StderrLineCallback<'_>>,
     ) -> Result<GitOutput, AppError> {
         if cancel.is_cancelled() {
             return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
@@ -410,7 +412,7 @@ impl GitRunner {
 
 async fn read_stderr_lines(
     reader: &mut (impl tokio::io::AsyncRead + Unpin),
-    observer: &mut (dyn FnMut(&[u8]) + Send),
+    observer: StderrLineCallback<'_>,
 ) -> std::io::Result<Vec<u8>> {
     use std::collections::VecDeque;
     use tokio::io::AsyncReadExt;
