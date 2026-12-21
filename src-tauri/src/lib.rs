@@ -9,8 +9,8 @@ mod terminal;
 use commands::app::{
     app_check_for_updates, app_download_update, app_info, app_install_update, app_open_new_window,
     app_startup_open_path, git_detect, git_test_executable, is_explicit_new_window_launch,
-    log_frontend, parse_startup_open_path, resolve_startup_open_target, settings_get,
-    settings_reload, settings_set, StartupOpenPath,
+    log_frontend, macos_os_version, parse_startup_open_path, resolve_startup_open_target,
+    settings_get, settings_reload, settings_set, StartupOpenPath,
 };
 use commands::changelist::{
     changelist_create, changelist_delete, changelist_list, changelist_move, changelist_move_hunks,
@@ -68,8 +68,8 @@ use commands::shelf::{
     shelf_preview, shelf_rename, shelf_restore, shelf_unshelve,
 };
 use commands::stash::{
-    stash_apply, stash_apply_file, stash_branch, stash_clear, stash_create, stash_drop, stash_list, stash_pop,
-    stash_restore,
+    stash_apply, stash_apply_file, stash_branch, stash_clear, stash_create, stash_drop, stash_list,
+    stash_pop, stash_restore,
 };
 use commands::status::{file_write_worktree, staged_text_read, staged_text_save, status_get};
 use commands::sync::{
@@ -104,6 +104,7 @@ pub fn run() {
     let specta_builder = tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
             app_info,
+            macos_os_version,
             app_startup_open_path,
             app_open_new_window,
             app_check_for_updates,

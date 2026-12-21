@@ -1,0 +1,196 @@
+# Build Linux desktop packages on ubuntu-latest (x86_64).
+#
+# Triggers match Release Windows:
+#   - workflow_dispatch (optional version input → GitHub Release)
+#   - push to master → Artifacts only
+#   - version tags (v*) → Artifacts + GitHub Release assets
+#
+# Tauri bundle.targets = all, so this produces the default Linux set:
+#   .deb, .rpm, and .AppImage
+#   target/release/bundle/{deb,rpm,appimage}/
+#
+# Packages are unsigned. Distro package managers may warn.
+name: Release Linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional release version (e.g. 0.1.0 or v0.1.0). Empty = artifacts only."
+        required: false
+        type: string
+        default: ""
+  push:
+    branches: [master]
+    tags: ["v*"]
+
+concurrency:
+  group: release-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Build Linux packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          fuse_pkg="libfuse2"
+          if apt-cache show libfuse2t64 >/dev/null 2>&1; then
+            fuse_pkg="libfuse2t64"
+          fi
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            libxdo-dev \
+            patchelf \
+            fuse3 \
+            "$fuse_pkg"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      # tauri.conf beforeBuildCommand builds gitx-helper. FUSE is often
+      # unavailable on GitHub-hosted runners, so AppImage extract-and-run.
+      - name: Build Linux app (deb + rpm + AppImage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: pnpm tauri:build
+
+      - name: Stage Linux packages
+        run: |
+          set -euo pipefail
+          mkdir -p staging/deb staging/rpm staging/appimage
+          roots=(
+            "target/release/bundle"
+            "src-tauri/target/release/bundle"
+          )
+          echo "=== Searching bundle trees ==="
+          for root in "${roots[@]}"; do
+            if [[ -d "$root" ]]; then
+              find "$root" -maxdepth 3 \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -print
+            else
+              echo "missing: $root"
+            fi
+          done
+          deb=""
+          rpm=""
+          appimage=""
+          for root in "${roots[@]}"; do
+            if [[ -z "$deb" ]]; then
+              deb="$(find "$root/deb" -maxdepth 1 -name '*.deb' -print -quit 2>/dev/null || true)"
+            fi
+            if [[ -z "$rpm" ]]; then
+              rpm="$(find "$root/rpm" -maxdepth 1 -name '*.rpm' -print -quit 2>/dev/null || true)"
+            fi
+            if [[ -z "$appimage" ]]; then
+              appimage="$(find "$root/appimage" -maxdepth 1 -name '*.AppImage' -print -quit 2>/dev/null || true)"
+            fi
+          done
+          if [[ -z "$deb" || -z "$appimage" ]]; then
+            echo "Expected .deb and .AppImage under target/release/bundle."
+            exit 1
+          fi
+          cp "$deb" staging/deb/
+          cp "$appimage" staging/appimage/
+          if [[ -n "$rpm" ]]; then
+            cp "$rpm" staging/rpm/
+          else
+            echo "No .rpm produced; continuing with deb + AppImage."
+          fi
+          echo "Staged deb:"
+          ls -la staging/deb
+          echo "Staged AppImage:"
+          ls -la staging/appimage
+          echo "Staged rpm:"
+          ls -la staging/rpm || true
+
+      - name: Upload deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitx-linux-deb
+          path: staging/deb/*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitx-linux-appimage
+          path: staging/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload rpm
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitx-linux-rpm
+          path: staging/rpm/*.rpm
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Resolve release tag
+        id: release_meta
+        run: |
+          set -euo pipefail
+          create=false
+          tag=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            create=true
+            tag="${GITHUB_REF_NAME}"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            raw="${{ inputs.version }}"
+            raw="$(echo -n "${raw}" | tr -d '[:space:]')"
+            if [[ -n "${raw}" ]]; then
+              create=true
+              if [[ "${raw}" == v* ]]; then
+                tag="${raw}"
+              else
+                tag="v${raw}"
+              fi
+            fi
+          fi
+          echo "create=${create}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Resolved create=${create} tag=${tag}"
+
+      - name: Upload Linux assets to GitHub Release
+        if: steps.release_meta.outputs.create == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          files: |
+            staging/deb/*.deb
+            staging/appimage/*.AppImage
+            staging/rpm/*.rpm
+          fail_on_unmatched_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

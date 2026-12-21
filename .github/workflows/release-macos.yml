@@ -1,0 +1,180 @@
+# Build unsigned macOS .app/.dmg packages.
+#
+# Triggers match Release Windows:
+#   - workflow_dispatch (optional version input → GitHub Release)
+#   - push to master → Artifacts only
+#   - version tags (v*) → Artifacts + GitHub Release assets
+#
+# macos-latest is Apple Silicon. This workflow builds:
+#   - aarch64-apple-darwin (native)
+#   - x86_64-apple-darwin (cross from the same runner)
+# Universal is not produced; users pick the matching arch.
+#
+# No Apple Developer ID / notarization secrets are configured.
+# Bundles are unsigned (ad-hoc / linker-signed only). Gatekeeper will warn.
+# Do not treat these artifacts as signed or notarized.
+#
+# Tauri 2 + Cargo workspace: bundles land at repo-root
+#   target/<triple>/release/bundle/{macos,dmg}/
+name: Release macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional release version (e.g. 0.1.0 or v0.1.0). Empty = artifacts only."
+        required: false
+        type: string
+        default: ""
+  push:
+    branches: [master]
+    tags: ["v*"]
+
+concurrency:
+  group: release-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: Build macOS ${{ matrix.artifact }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            artifact: aarch64
+          - target: x86_64-apple-darwin
+            artifact: x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.90.0
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.target }}
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      # tauri.conf beforeBuildCommand builds gitx-helper for CARGO_BUILD_TARGET.
+      - name: Build unsigned macOS app (.app + .dmg)
+        env:
+          CARGO_BUILD_TARGET: ${{ matrix.target }}
+          # Leave Apple signing/notarization unset. Unsigned on purpose.
+          APPLE_SIGNING_IDENTITY: ""
+        run: pnpm tauri build --target ${{ matrix.target }}
+
+      - name: Stage macOS packages
+        run: |
+          set -euo pipefail
+          mkdir -p staging/macos staging/dmg
+          roots=(
+            "target/${{ matrix.target }}/release/bundle"
+            "target/release/bundle"
+            "src-tauri/target/${{ matrix.target }}/release/bundle"
+            "src-tauri/target/release/bundle"
+          )
+          echo "=== Searching bundle trees ==="
+          for root in "${roots[@]}"; do
+            if [[ -d "$root" ]]; then
+              find "$root" -maxdepth 3 \( -name '*.app' -o -name '*.dmg' \) -print
+            else
+              echo "missing: $root"
+            fi
+          done
+          app=""
+          dmg=""
+          for root in "${roots[@]}"; do
+            if [[ -z "$app" && -d "$root/macos/gitx.app" ]]; then
+              app="$root/macos/gitx.app"
+            fi
+            if [[ -z "$dmg" ]]; then
+              dmg="$(find "$root/dmg" -maxdepth 1 -name '*.dmg' -print -quit 2>/dev/null || true)"
+            fi
+          done
+          if [[ -z "$app" || -z "$dmg" ]]; then
+            echo "Expected gitx.app and a .dmg under target/**/bundle/{macos,dmg}."
+            exit 1
+          fi
+          version="$(node -p "require('./package.json').version")"
+          ditto -c -k --keepParent "$app" "staging/macos/gitx_${version}_${{ matrix.artifact }}.app.zip"
+          cp "$dmg" "staging/dmg/gitx_${version}_${{ matrix.artifact }}.dmg"
+          echo "Staged app zip:"
+          ls -la staging/macos
+          echo "Staged dmg:"
+          ls -la staging/dmg
+          echo "Unsigned: no APPLE_CERTIFICATE / notarization credentials were used."
+
+      - name: Upload macOS app zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitx-macos-${{ matrix.artifact }}-app
+          path: staging/macos/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload macOS dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitx-macos-${{ matrix.artifact }}-dmg
+          path: staging/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Resolve release tag
+        id: release_meta
+        run: |
+          set -euo pipefail
+          create=false
+          tag=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            create=true
+            tag="${GITHUB_REF_NAME}"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            raw="${{ inputs.version }}"
+            raw="$(echo -n "${raw}" | tr -d '[:space:]')"
+            if [[ -n "${raw}" ]]; then
+              create=true
+              if [[ "${raw}" == v* ]]; then
+                tag="${raw}"
+              else
+                tag="v${raw}"
+              fi
+            fi
+          fi
+          echo "create=${create}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Resolved create=${create} tag=${tag}"
+
+      - name: Upload macOS assets to GitHub Release
+        if: steps.release_meta.outputs.create == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          files: |
+            staging/macos/*.zip
+            staging/dmg/*.dmg
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

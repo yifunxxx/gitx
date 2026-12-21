@@ -113,6 +113,31 @@ pub async fn app_info() -> Result<AppInfo, AppError> {
     })
 }
 
+/// Host macOS product version (`26.6.2`). Empty on other platforms.
+#[tauri::command]
+#[specta::specta]
+pub fn macos_os_version() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        macos_product_version().unwrap_or_default()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        String::new()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_product_version() -> Option<String> {
+    let text = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").ok()?;
+    let key = "<key>ProductVersion</key>";
+    let after_key = text.split(key).nth(1)?;
+    let start = after_key.find("<string>")? + "<string>".len();
+    let end = after_key[start..].find("</string>")?;
+    let version = after_key[start..start + end].trim();
+    (!version.is_empty()).then(|| version.to_string())
+}
+
 /// Consume the startup open target once so a second mount cannot re-open it.
 #[tauri::command]
 #[specta::specta]

@@ -4,6 +4,7 @@ import { Pane, Splitpanes } from "splitpanes";
 import WorkspacePanels from "@/components/layout/WorkspacePanels.vue";
 import "splitpanes/dist/splitpanes.css";
 import TitleBar from "@/components/layout/TitleBar.vue";
+import MacWindowTitleBar from "@/components/layout/MacWindowTitleBar.vue";
 import RepositoryNav from "@/components/layout/RepositoryNav.vue";
 import ToolWindowStripe from "@/components/layout/ToolWindowStripe.vue";
 import CommitToolWindow from "@/components/layout/CommitToolWindow.vue";
@@ -256,6 +257,7 @@ onUnmounted(() => {
 <template>
   <TooltipProvider :delay-duration="350" :skip-delay-duration="200">
     <div :class="{ 'repo-frame': repo }" class="workbench-frame flex h-full min-h-0 flex-col overflow-hidden">
+      <MacWindowTitleBar />
       <TitleBar @new-branch="branchPopup?.onNewBranch()" />
       <div class="flex min-h-0 flex-1">
         <RepositoryNav v-if="repo" />
