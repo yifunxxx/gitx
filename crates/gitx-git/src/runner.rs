@@ -193,6 +193,8 @@ impl GitRunner {
             build_wsl_git_command(&distro, &inv)
         } else {
             let mut c = Command::new(&inv.git_bin);
+            #[cfg(windows)]
+            crate::detect::configure_native_git(&mut c, Path::new(&inv.git_bin));
             c.args(&inv.args).current_dir(&inv.cwd);
             c
         };

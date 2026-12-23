@@ -86,7 +86,18 @@ pub fn detect_git(preferred: Option<&str>) -> Result<GitDetectResult, AppError> 
     let mut last_err: Option<AppError> = None;
     for bin in &candidates {
         match probe(bin) {
-            Ok(result) => return Ok(result),
+            Ok(result) => {
+                #[cfg(windows)]
+                if preferred.is_none_or(|path| path.trim().is_empty())
+                    && result.version.contains(".windows.")
+                {
+                    let verified = native_git(Path::new(&result.path))
+                        .and_then(|path| probe(path.to_str()?).ok())
+                        .filter(|native| native.version == result.version);
+                    return Ok(verified.unwrap_or(result));
+                }
+                return Ok(result);
+            }
             Err(err) => last_err = Some(err),
         }
     }
@@ -97,6 +108,60 @@ pub fn detect_git(preferred: Option<&str>) -> Result<GitDetectResult, AppError> 
         )
         .with_recover(vec![gitx_core::RecoverAction::ShowDetails])
     }))
+}
+
+// Git for Windows installs launchers in cmd and bin. Resolve the matching
+// installation once during discovery, never by searching a repository.
+#[cfg(windows)]
+const GIT_ARCHES: [&str; 3] = ["mingw64", "clangarm64", "mingw32"];
+
+#[cfg(windows)]
+fn native_git(launcher: &Path) -> Option<PathBuf> {
+    let dir = launcher.parent()?;
+    let root = dir.parent()?;
+    if !launcher.is_absolute()
+        || !launcher.file_name()?.eq_ignore_ascii_case("git.exe")
+        || !["cmd", "bin"].iter().any(|name| dir.ends_with(name))
+        || !root.join("usr/bin/sh.exe").is_file()
+        || !root.join("cmd/git.exe").is_file()
+    {
+        return None;
+    }
+    GIT_ARCHES
+        .iter()
+        .map(|arch| root.join(arch).join("bin/git.exe"))
+        .find(|file| file.is_file())
+}
+
+/// Restore the launcher environment for hooks, filters and transports.
+/// Never modify the desktop process's PATH or affect WSL commands.
+#[cfg(windows)]
+pub(crate) fn configure_native_git(cmd: &mut tokio::process::Command, binary: &Path) {
+    let Some(bin) = binary.parent() else { return };
+    let Some(arch) = bin.parent() else { return };
+    let Some(root) = arch.parent() else { return };
+    let Some(name) = arch.file_name() else { return };
+    if !binary.is_absolute()
+        || !binary.ends_with("bin/git.exe")
+        || !GIT_ARCHES.iter().any(|a| name.eq_ignore_ascii_case(a))
+    {
+        return;
+    }
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let tools = [
+        bin.to_owned(),
+        root.join("usr/bin"),
+        root.join("bin"),
+        root.join("cmd"),
+    ];
+    if let Ok(path) =
+        std::env::join_paths(tools.into_iter().chain(std::env::split_paths(&inherited)))
+    {
+        cmd.env("PATH", path);
+    }
+    if std::env::var_os("MSYSTEM").is_none() {
+        cmd.env("MSYSTEM", name.to_ascii_uppercase());
+    }
 }
 
 #[cfg(windows)]
@@ -392,5 +457,28 @@ mod tests {
     #[test]
     fn parse_version_plain() {
         assert_eq!(parse_version("git version 2.31.0"), Some((2, 31, 0)));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_discovery_requires_a_complete_installation_beside_the_launcher() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let make = |name: &str| {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"").unwrap();
+            path
+        };
+        let cmd = make("cmd/git.exe");
+        let bin = make("bin/git.exe");
+        let native = make("clangarm64/bin/git.exe");
+        assert!(native_git(&cmd).is_none());
+        make("usr/bin/sh.exe");
+        for launcher in [&cmd, &bin] {
+            assert_eq!(native_git(launcher).as_ref(), Some(&native));
+        }
+        assert!(native_git(&native).is_none());
+        assert!(native_git(&make("shims/git.exe")).is_none());
+        assert!(native_git(&make("bin/custom.exe")).is_none());
     }
 }
