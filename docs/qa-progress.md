@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-23 本轮新增 QA493、QA494，已解决复现的编辑跳动、差异难辨和更新暂停后未恢复问题。两个功能提交 1639a35、a1be172 已分别推送 codex/merge-editor-1223，远端哈希核对一致。测试程序及服务已停止，cargo clean --frozen 删除 4701 个文件、2.9 GiB，target 已不存在。剩余本轮独立工作树 dist、node_modules、src-tauri/gen、helper 测试程序、test-results 及独立 app.gitx.qa493test 测试配置未清，批量递归删除和固定路径单独删除 dist 均被自动审批以 blocked by policy 拒绝。原工作区旧草稿保留。未合入 master、未更新安装版，历史长期验收继续。
+
 2026-12-23 QA494 修复完成，准备独立提交推送。新暂停记录校验操作、分支、HEAD 关系及 stash SHA/消息，恢复前先持久化防重放状态。Gitx 提交合并、变基完成或中止后才恢复，避免暂存草稿进入提交。旧 Saved 标记、外部 CLI 完成及身份不符不自动应用。Windows 原生 Ctrl+T 更新本地远端、接受对方、提交合并后，notes.txt 的 HEAD/索引/工作区分别为 clean/staged/draft，个人 stash 13ac9e1d 保留、自动 stash 及标记消失，界面变更与计数同步。最后的暂停文案改动经自动测试及重编译，未再做原生点击。Rust 更新恢复 11、智能合并和变基 24 项通过，前端全量 4871 通过 4 跳过，提示修改后定向 144 项通过，类型、Vite、Windows debug、相关 lint 与 cargo fmt 通过；Vite 存在大包提示。两分支提交前复核无新增。未更换安装版。
 
 2026-12-23 QA494 原生补充：提交合并后磁盘恢复正确，但旧的 Update Project failed 常驻，容易误判仍未恢复。改用暂停提示区分更新冲突与恢复冲突。
