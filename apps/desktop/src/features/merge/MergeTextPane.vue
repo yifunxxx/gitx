@@ -47,6 +47,28 @@ onMounted(() => {
   if (!host.value) return;
   view = new EditorView({
     parent: host.value,
+    dispatchTransactions(transactions, editor) {
+      const scroller = editor.scrollDOM;
+      const top = scroller.scrollTop;
+      const edit = props.editable && transactions.some((tr) => tr.docChanged);
+      editor.update(transactions);
+      if (!edit || !scroller.clientHeight) return;
+      // Keep an already visible caret stationary through DOM reconciliation.
+      // Allow the normal CodeMirror reveal for paste/navigation beyond the view.
+      const head = editor.state.selection.main.head;
+      const y =
+        (editor.state.doc.lineAt(head).number - 1) * editor.defaultLineHeight +
+        editor.documentPadding.top;
+      if (y >= top && y + editor.defaultLineHeight <= top + scroller.clientHeight) {
+        scroller.scrollTop = top;
+        editor.requestMeasure({
+          read: () => editor.state.selection.main.head === head,
+          write: (current) => {
+            if (current) scroller.scrollTop = top;
+          },
+        });
+      }
+    },
     state: props.state.update({ effects: mergeViewConfig.reconfigure(config()) }).state,
   });
   resize = new ResizeObserver(() => view?.requestMeasure());

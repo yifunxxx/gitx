@@ -259,7 +259,7 @@ onUnmounted(() => {
     <div :class="{ 'repo-frame': repo }" class="workbench-frame flex h-full min-h-0 flex-col overflow-hidden">
       <MacWindowTitleBar />
       <TitleBar @new-branch="branchPopup?.onNewBranch()" />
-      <div class="flex min-h-0 flex-1">
+      <div class="relative flex min-h-0 flex-1">
         <RepositoryNav v-if="repo" />
         <ToolWindowStripe v-else-if="!welcome" />
         <div class="workbench-islands min-h-0 min-w-0 flex-1">

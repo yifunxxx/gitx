@@ -145,6 +145,16 @@ export const mergeTheme = EditorView.theme({
     borderColor: "var(--color-border)",
   },
   "&.cm-focused": { outline: "none" },
+  ".cm-merge-left": { backgroundColor: "rgba(55,134,220,.14)", boxShadow: "inset 3px 0 #3786dc" },
+  ".cm-merge-right": { backgroundColor: "rgba(181,116,219,.14)", boxShadow: "inset 3px 0 #b574db" },
+  ".cm-merge-auto": {
+    backgroundColor: "rgb(var(--diff-insert-bg) / .45)",
+    boxShadow: "inset 2px 0 var(--color-success)",
+  },
+  ".cm-merge-empty": { borderTop: "2px solid var(--color-warning)", marginTop: "-2px" },
+  ".cm-merge-word": { backgroundColor: "rgba(226,149,22,.35)", borderRadius: "2px" },
+  ".cm-merge-left .cm-merge-word": { backgroundColor: "rgba(55,134,220,.33)" },
+  ".cm-merge-right .cm-merge-word": { backgroundColor: "rgba(181,116,219,.36)" },
   ".cm-merge-pending": {
     backgroundColor: "rgb(var(--diff-conflict-bg))",
     boxShadow: "inset 3px 0 var(--color-warning)",

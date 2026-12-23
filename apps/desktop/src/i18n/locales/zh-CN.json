@@ -555,8 +555,9 @@
     "nextConflict": "下一处冲突（F7）",
     "undo": "撤销（Ctrl+Z）",
     "redo": "重做（Ctrl+Shift+Z）",
-    "inlineHint": "箭头采用，× 忽略；两侧均采用可合并，两侧忽略保留基准。无冲突更改已自动合入。",
-    "manualHint": "已手动处理 {count} 个冲突块；保存将保留当前内容，箭头不会覆盖手动修改。",
+    "syncScroll": "同步滚动",
+    "inlineHint": "箭头采用，× 忽略，Ctrl + 单击直接解决。绿色为已合入更改。",
+    "manualHint": "手动处理 {count} 处",
     "locatePending": "定位未处理冲突"
   },
   "dock": {

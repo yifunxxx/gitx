@@ -555,8 +555,9 @@
     "nextConflict": "Next conflict (F7)",
     "undo": "Undo (Ctrl+Z)",
     "redo": "Redo (Ctrl+Shift+Z)",
-    "inlineHint": "Arrows accept, × ignores. Accept both to combine; ignore both to keep the base. Non-conflicting changes are merged automatically.",
-    "manualHint": "{count} block(s) handled manually. Saving keeps the current result; arrows cannot overwrite manual edits.",
+    "syncScroll": "Sync scrolling",
+    "inlineHint": "Arrow to accept, × to ignore, Ctrl + click to resolve. Green marks merged changes.",
+    "manualHint": "{count} edited manually",
     "locatePending": "Locate unresolved conflict"
   },
   "dock": {

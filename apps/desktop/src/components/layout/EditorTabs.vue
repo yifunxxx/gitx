@@ -206,7 +206,8 @@ function showWorkspace() {
 </script>
 
 <template>
-  <section class="flex h-full min-h-0 flex-col bg-dbx-content">
+  <section class="flex h-full min-h-0 flex-col bg-dbx-content"
+    :class="{ 'absolute inset-0 z-20': layout.activeEditorKind === 'merge' && conflicts.activeMergeId }">
     <div
       ref="tabBar"
       class="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b bg-dbx-content px-1.5 [scrollbar-width:none] text-xs"

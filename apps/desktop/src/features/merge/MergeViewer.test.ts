@@ -305,3 +305,44 @@ it("unbinds old scroll panes on tab replacement and unmount", async () => {
   current[1]!.dispatchEvent(new Event("scroll"));
   expect(current[0]!.scrollTop).toBe(120);
 });
+
+it("marks the left/right difference inside lines and resolves a Ctrl-click in one undo step", async () => {
+  const wrapper = mount(MergeViewer);
+  await flushPromises();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(wrapper.get(".bridge").attributes("d")).toMatch(/^M0 -?\d/);
+  expect(wrapper.get(".cm-merge-left .cm-merge-word").text()).toBe("left");
+  expect(wrapper.get(".cm-merge-right .cm-merge-word").text()).toBe("right");
+  await wrapper
+    .get('[data-merge-block="0"][data-merge-side="ours"][data-merge-choice="accept"]')
+    .trigger("click", { ctrlKey: true });
+  const middle = views(wrapper)[1]!;
+  expect(pendingMergeCount(middle.state)).toBe(1);
+  expect(sourceText(middle.state)).toBe("left 0\r\nbase 1\r\n");
+  undo(middle);
+  expect(pendingMergeCount(middle.state)).toBe(2);
+});
+
+it("keeps the result still while typing, maps unequal blocks and permits independent scrolling", async () => {
+  const tab = makeTab("first", 80);
+  tab.merge3.blocks[0]!.oursLines = ["a\nb\nc\n"];
+  mocks.store.mergeTabs = [tab];
+  const wrapper = mount(MergeViewer);
+  await flushPromises();
+  const [left, result, right] = views(wrapper) as [EditorView, EditorView, EditorView];
+  const scroller = result.scrollDOM;
+  scroller.scrollTop = 160;
+  scroller.dispatchEvent(new Event("scroll"));
+  expect(left.scrollDOM.scrollTop).toBeCloseTo(160 + 2 * left.defaultLineHeight);
+  expect(right.scrollDOM.scrollTop).toBeCloseTo(160);
+  result.dispatch({ changes: { from: 0, insert: "extra\n" } });
+  await flushPromises();
+  left.scrollDOM.scrollTop = 15;
+  left.scrollDOM.dispatchEvent(new Event("scroll"));
+  expect(scroller.scrollTop).toBe(160);
+  expect(left.scrollDOM.scrollTop).toBeCloseTo(160 + left.defaultLineHeight);
+  await wrapper.get("input[type=checkbox]").setValue(false);
+  left.scrollDOM.scrollTop = 500;
+  left.scrollDOM.dispatchEvent(new Event("scroll"));
+  expect(scroller.scrollTop).toBe(160);
+});

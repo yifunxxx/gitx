@@ -35,6 +35,22 @@ function mapRanges(ranges: readonly MergeRange[], changes: ChangeDesc) {
     return { ...range, from, to: Math.max(from, changes.mapPos(range.to, -1)) };
   });
 }
+export type Span = { index: number; from: number; to: number };
+// Keep automatically merged hunks in the same coordinate system as editable
+// conflicts, including undo after a replacement spanning several hunks.
+const restoreAuto = StateEffect.define<readonly Span[]>();
+export const automaticRanges = StateField.define<readonly Span[]>({
+  create: () => [],
+  update(ranges, tr) {
+    const restored = tr.effects.find((e) => e.is(restoreAuto));
+    if (restored) return restored.value;
+    if (!tr.docChanged) return ranges;
+    return ranges.map((r) => {
+      const from = tr.changes.mapPos(r.from, 1);
+      return { ...r, from, to: Math.max(from, tr.changes.mapPos(r.to, -1)) };
+    });
+  },
+});
 const restoreRanges = StateEffect.define<readonly MergeRange[]>({ map: mapRanges });
 export const mergeRanges = StateField.define<readonly MergeRange[]>({
   create: () => [],
@@ -85,6 +101,7 @@ export function initialMergeText(merge: Merge3Result) {
 export function createMergeState(merge: Merge3Result) {
   let offset = 0;
   const ranges: MergeRange[] = [];
+  const automatic: Span[] = [];
   for (const [index, block] of merge.blocks.entries()) {
     const text = (block.kind === "conflict" ? block.baseLines : block.resultLines).join("");
     const length = parseSource(text).doc.length;
@@ -98,6 +115,7 @@ export function createMergeState(merge: Merge3Result) {
         order: [],
         manual: false,
       });
+    else if (block.kind !== "equal") automatic.push({ index, from: offset, to: offset + length });
     offset += length;
   }
   const source = parseSource(initialMergeText(merge));
@@ -106,11 +124,15 @@ export function createMergeState(merge: Merge3Result) {
     extensions: [
       sourceExtensions(source),
       history(),
+      automaticRanges.init(() => automatic),
       mergeRanges.init(() => ranges),
       mergeViewConfig.of([]),
       invertedEffects.of((tr) =>
         tr.docChanged || tr.effects.some((e) => e.is(restoreRanges))
-          ? [restoreRanges.of(tr.startState.field(mergeRanges))]
+          ? [
+              restoreRanges.of(tr.startState.field(mergeRanges)),
+              restoreAuto.of(tr.startState.field(automaticRanges)),
+            ]
           : [],
       ),
     ],
