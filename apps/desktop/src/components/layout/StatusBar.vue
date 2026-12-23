@@ -34,6 +34,13 @@ const busyText = computed(() =>
         ? t("status.jobsUnavailable")
         : t("status.idle"),
 );
+const visibleBusy = computed(() => {
+  if (!jobs.count) return busyText.value;
+  const percent = primaryPercent.value !== null
+    ? ` · ${t("status.jobPercent", { percent: primaryPercent.value })}`
+    : "";
+  return busyText.value + percent;
+});
 const jobsTitle = computed(() => {
   const titles = jobs.running.map((job, index) => {
     const percent = index === 0 && primaryPercent.value !== null
@@ -98,6 +105,11 @@ function toggleJobsPopup(event: MouseEvent) {
         class="absolute -top-0.5 right-0 min-w-2.5 rounded-full bg-primary px-0.5 text-center text-[8px] leading-none tabular-nums text-primary-foreground"
         data-job-count aria-hidden="true">{{ jobs.count }}</span>
     </button>
-    <span class="sr-only" role="status" aria-live="polite">{{ busyText }}</span>
+    <span
+      class="max-w-[min(42vw,280px)] truncate"
+      :class="jobs.count ? 'text-foreground' : 'sr-only'"
+      role="status"
+      aria-live="polite"
+    >{{ visibleBusy }}</span>
   </footer>
 </template>

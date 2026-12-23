@@ -37,6 +37,7 @@ vi.mock("@/stores/diffStore", () => ({
 }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => mocks.layout }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({ refreshOpState: vi.fn() }) }));
+vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => ({ updating: false }) }));
 vi.mock("@/stores/commitStore", () => ({ useCommitStore: () => ({}) }));
 vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({}) }));
 vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => ({ open: mocks.openLocal, openStaged: mocks.openStaged }) }));

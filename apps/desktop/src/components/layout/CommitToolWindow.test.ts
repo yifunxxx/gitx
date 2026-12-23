@@ -35,6 +35,7 @@ vi.mock("@/stores/layoutStore", () => ({
 vi.mock("@/stores/rewriteStore", () => ({
   useRewriteStore: () => ({ refreshOpState: vi.fn() }),
 }));
+vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => ({ updating: false }) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
 vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({}) }));
 vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => ({}) }));

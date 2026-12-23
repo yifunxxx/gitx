@@ -52,4 +52,4 @@ Search for **Commit Tool Window** in Find Action, or use **Settings → Git → 
 
 ## Refresh and background work
 
-File changes normally refresh automatically; press `Ctrl+R` when needed. Local refresh checks disk state. **Fetch** contacts a remote repository. Long operations appear under the **Background processes** icon at the far right of the status bar. Switching views does not cancel them. See [Console and jobs](./terminal) when an operation fails.
+File changes normally refresh automatically; press `Ctrl+R` when needed. Local refresh checks disk state. **Fetch** contacts a remote repository. After a manual Fetch, Pull, Push, or Update Project starts, the status bar names the current operation and a notification shows that it is in progress. The result is reported when it finishes. The bottom-right task queue still shows progress and cancellation. Switching views does not cancel them. See [Console and jobs](./terminal) when an operation fails.

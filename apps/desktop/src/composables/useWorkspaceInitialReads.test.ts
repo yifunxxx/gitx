@@ -63,7 +63,7 @@ vi.mock("@/stores/compareStore", () => ({ useCompareStore: () => ({}) }));
 vi.mock("@/stores/repoAtRevStore", () => ({ useRepoAtRevStore: () => ({}) }));
 vi.mock("@/stores/diffStore", () => ({ useDiffStore: () => ({}) }));
 vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => ({}) }));
-vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: m.toast, dismissToast: vi.fn() }));
 vi.mock("@/lib/utils", async (original) => ({
   ...(await original<object>()),
   isTauri: () => true,

@@ -41,7 +41,7 @@ vi.mock("./jobsStore", () => ({
 }));
 vi.mock("@/composables/useDialog", () => ({ openDialog: m.dialog }));
 vi.mock("@/features/merge/ConflictsDialog.vue", () => ({ default: {} }));
-vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: m.toast, dismissToast: vi.fn() }));
 vi.mock("@/composables/useCredentials", () => ({ handleAuthFailure: m.auth }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (s: string) => s } } }));
 
@@ -113,7 +113,10 @@ it.each(["save", "retry"])("reports the latest Pull failure during credential %s
   else m.auth.mockResolvedValueOnce(true);
   const store = useSyncStore();
   await expect(store.pull({ remote: "origin", branch: "main" })).rejects.toBe(failure);
-  expect(m.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({
+    title: "syncUi.pulling origin/main", persistent: true, history: false,
+  }));
+  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({
     description: failure.message, persistent: true,
   }));
   expect(m.pull).toHaveBeenCalledTimes(stage === "save" ? 1 : 2);
@@ -133,7 +136,7 @@ it("discards late Pull retry feedback after workspace navigation", async () => {
   m.ws.repoPath = "/other";
   rejectRetry(new Error("old failure"));
   await expect(pending).rejects.toThrow("old failure");
-  expect(m.toast).not.toHaveBeenCalled();
+  expect(m.toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: "old failure" }));
   expect(store.pulling).toBe(false);
 });
 
@@ -218,7 +221,7 @@ it("explains an untracked overwrite without a generic Git error or a retry actio
   m.update.mockRejectedValue(error);
   await expect(useSyncStore().updateProject("merge")).rejects.toBe(error);
   expect(m.auth).not.toHaveBeenCalled();
-  expect(m.toast).toHaveBeenCalledExactlyOnceWith({
+  expect(m.toast).toHaveBeenCalledWith({
     title: "syncUi.untrackedUpdateBlocked",
     description: "syncUi.untrackedUpdateHelp",
     persistent: true,

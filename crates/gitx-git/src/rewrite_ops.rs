@@ -942,6 +942,18 @@ impl GitRunner {
         cwd: &Path,
         cancel: &CancellationToken,
     ) -> Result<PathBuf, AppError> {
+        if cancel.is_cancelled() {
+            return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
+        }
+        // Native work trees can answer from `.git` without a process spawn.
+        // WSL and unusual layouts still ask Git so path translation stays exact.
+        if self.wsl_distro.is_none()
+            && crate::detect::parse_wsl_unc_path(&cwd.to_string_lossy()).is_none()
+        {
+            if let Some(dir) = crate::paths::resolve_git_dir_locally(cwd) {
+                return Ok(dir);
+            }
+        }
         let inv = GitInvocation::new(cwd, ["rev-parse", "--git-dir"])
             .kind(OpKind::Read)
             .git_bin(self.git_bin.clone());

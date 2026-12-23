@@ -16,6 +16,8 @@ export type ToastItem = {
   tone?: ToastTone;
   action?: ToastAction;
   actionInNotifications?: boolean;
+  /** In-progress notices stay on screen without filling notification history. */
+  history?: boolean;
 };
 
 const toasts = ref<ToastItem[]>([]);
@@ -49,7 +51,7 @@ export function toast(input: Omit<ToastItem, "id">) {
 
   const item: ToastItem = { id: crypto.randomUUID(), ...input };
   toasts.value = [...toasts.value, item];
-  recordNotification(item);
+  if (item.history !== false) recordNotification(item);
   // Leave time to read the result and reach the action with keyboard navigation.
   const ttl = item.persistent ? null : item.action ? 30000 : 2000;
   if (ttl != null) {

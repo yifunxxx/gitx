@@ -21,7 +21,7 @@ vi.mock("@/stores/logStore", () => ({ useLogStore: () => ({ load: vi.fn() }) }))
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({}) }));
 vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => ({}) }));
 vi.mock("@/actions", () => ({ runAction: vi.fn() }));
-vi.mock("@/composables/useToast", () => ({ toast: vi.fn() }));
+vi.mock("@/composables/useToast", () => ({ toast: vi.fn(), dismissToast: vi.fn() }));
 
 let pinia: ReturnType<typeof createPinia>;
 let popup: ReturnType<typeof mount>;

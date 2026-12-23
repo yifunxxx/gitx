@@ -40,6 +40,7 @@ it("opens and closes the jobs popup from the process indicator", async () => {
   expect(button.attributes("title")).toContain("Busy");
   expect(wrapper.findAll("footer button").at(-1)?.element).toBe(button.element);
   expect(button.text()).toBe("");
+  expect(wrapper.get("footer").text()).toContain("Busy");
   expect(button.find("svg").exists()).toBe(true);
   await button.trigger("click");
   expect(jobs.popupOpen).toBe(true);

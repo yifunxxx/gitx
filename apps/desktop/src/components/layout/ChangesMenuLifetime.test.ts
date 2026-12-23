@@ -41,6 +41,7 @@ vi.mock("@/stores/branchesStore", () => ({ useBranchesStore: () => ({}) }));
 vi.mock("@/stores/settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
 vi.mock("@/stores/layoutStore", () => ({ useLayoutStore: () => mocks.layout }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => ({ refreshOpState: vi.fn() }) }));
+vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => ({ updating: false }) }));
 vi.mock("@/stores/stashShelfStore", () => ({ useStashShelfStore: () => ({}) }));
 vi.mock("@/stores/fileViewerStore", () => ({ useFileViewerStore: () => mocks.files }));
 vi.mock("@/stores/fileTreeStore", () => ({

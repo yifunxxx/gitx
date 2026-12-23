@@ -1,4 +1,5 @@
 use gitx_core::{parse_wsl_unc_path, AppError, ErrorCode};
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 fn git_path_text(output: &[u8]) -> Result<&str, AppError> {
@@ -79,6 +80,35 @@ pub fn resolve_worktree_file(cwd: &Path, file_path: &str) -> Result<PathBuf, App
     Ok(cwd.join(rel))
 }
 
+/// Resolve `.git` from the filesystem when the work tree root is unambiguous.
+/// Linked worktrees store `gitdir: …` in a `.git` file. Missing or unreadable
+/// metadata returns None so callers can fall back to `git rev-parse`.
+pub fn resolve_git_dir_locally(cwd: &Path) -> Option<PathBuf> {
+    let dot = cwd.join(".git");
+    let meta = fs::symlink_metadata(&dot).ok()?;
+    if meta.is_dir() {
+        return Some(dot);
+    }
+    if !meta.is_file() {
+        return None;
+    }
+    let text = fs::read_to_string(&dot).ok()?;
+    let raw = text
+        .lines()
+        .find_map(|line| line.strip_prefix("gitdir:"))?
+        .trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(raw);
+    let resolved = if path.is_absolute() {
+        path
+    } else {
+        cwd.join(path)
+    };
+    resolved.exists().then_some(resolved)
+}
+
 /// Resolve a path printed by Git in the context of the invocation's cwd.
 /// WSL Git returns Linux paths; native filesystem consumers need UNC paths.
 pub fn resolve_git_path(cwd: &Path, raw: &str) -> PathBuf {
@@ -127,6 +157,31 @@ mod tests {
             parse_git_path_output(&cwd, b".git").unwrap(),
             cwd.join(".git")
         );
+    }
+
+    #[test]
+    fn local_git_dir_reads_a_normal_repository_and_worktree_file() {
+        let repo = tempfile::tempdir().unwrap();
+        let git_dir = repo.path().join(".git");
+        fs::create_dir(&git_dir).unwrap();
+        assert_eq!(
+            resolve_git_dir_locally(repo.path()).as_deref(),
+            Some(git_dir.as_path())
+        );
+
+        let worktree = tempfile::tempdir().unwrap();
+        let linked = repo.path().join("worktrees").join("copy");
+        fs::create_dir_all(&linked).unwrap();
+        fs::write(
+            worktree.path().join(".git"),
+            format!("gitdir: {}\n", linked.display()),
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_git_dir_locally(worktree.path()).as_deref(),
+            Some(linked.as_path())
+        );
+        assert!(resolve_git_dir_locally(tempfile::tempdir().unwrap().path()).is_none());
     }
 
     #[test]

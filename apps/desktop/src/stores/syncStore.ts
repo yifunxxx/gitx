@@ -9,6 +9,7 @@ import { useLogStore } from "./logStore";
 import { useLayoutStore } from "./layoutStore";
 import { useJobsStore } from "./jobsStore";
 import { toast } from "@/composables/useToast";
+import { beginOperationNotice } from "@/lib/operationNotice";
 import { formatErrorMessage, invokeErrorCode } from "@/lib/errors";
 import { handleAuthFailure } from "@/composables/useCredentials";
 import { isAuthError } from "@/lib/auth";
@@ -67,11 +68,13 @@ export const useSyncStore = defineStore("sync", () => {
       if (busy.value || !current()) return;
       busy.value = true;
       const id = jobs.begin(jobTitle, message);
+      const clearNotice = beginOperationNotice(jobTitle);
       try {
         return await operation(id);
       } finally {
         busy.value = false;
         jobs.finished(id);
+        clearNotice();
       }
     }
 
@@ -170,7 +173,14 @@ export const useSyncStore = defineStore("sync", () => {
       await afterSync(request);
       return result;
     };
-    return runWithAuth(pulling, `Pulling ${opts.remote}/${opts.branch}…`, "Pull failed", run, url, request);
+    return runWithAuth(
+      pulling,
+      `${i18n.global.t("syncUi.pulling")} ${opts.remote}/${opts.branch}`,
+      "Pull failed",
+      run,
+      url,
+      request,
+    );
   }
 
   async function updateProject(strategy: UpdateMethod) {
@@ -190,7 +200,7 @@ export const useSyncStore = defineStore("sync", () => {
     };
     const jobs = useJobsStore();
     const run = async (jobId: string) => {
-      jobs.progress(jobId, { message: "Fetching, updating, restoring local changes…" });
+      jobs.progress(jobId, { message: String(i18n.global.t("syncUi.updateProgress")) });
       const info = await getBackend()
         .updateProjectRun({
           path,
@@ -267,7 +277,16 @@ export const useSyncStore = defineStore("sync", () => {
       });
       return true;
     }
-    return runWithAuth(updating, `Updating project (${strategy})…`, "Update Project failed", run, url, request, "Fetching…", reportUpdateAttention);
+    return runWithAuth(
+      updating,
+      String(i18n.global.t("syncUi.updatingProject")),
+      "Update Project failed",
+      run,
+      url,
+      request,
+      String(i18n.global.t("syncUi.fetching")),
+      reportUpdateAttention,
+    );
   }
 
   async function previewPush(
@@ -336,7 +355,14 @@ export const useSyncStore = defineStore("sync", () => {
       }
       return result;
     };
-    return runWithAuth(pushing, `Pushing to ${opts.remote}/${opts.branch}…`, "Push failed", run, url, request);
+    return runWithAuth(
+      pushing,
+      `${i18n.global.t("syncUi.pushing")} ${opts.remote}/${opts.branch}`,
+      "Push failed",
+      run,
+      url,
+      request,
+    );
   }
 
   return {

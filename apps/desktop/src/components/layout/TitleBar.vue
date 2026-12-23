@@ -17,6 +17,7 @@ import WindowControls from "./WindowControls.vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useBranchesStore } from "@/stores/branchesStore";
+import { useSyncStore } from "@/stores/syncStore";
 import { runAction } from "@/actions";
 import type { ActionContext } from "@/actions";
 import { computed, ref, watch } from "vue";
@@ -39,6 +40,7 @@ const tools = [
 const layout = useLayoutStore();
 const workspace = useWorkspaceStore();
 const branches = useBranchesStore();
+const sync = useSyncStore();
 const settings = useSettingsStore();
 const { pending: opening, pendingPath } = useWorkspaceOpen();
 const projectMenuOpen = ref(false);
@@ -86,6 +88,18 @@ const branchTitle = computed(() => {
 });
 
 const isDark = computed(() => settings.appearanceDark);
+function toolBusy(key: (typeof tools)[number][0]) {
+  if (key === "fetch") return branches.fetching;
+  if (key === "pull") return sync.pulling;
+  if (key === "push") return sync.pushing;
+  return false;
+}
+function toolLabel(key: (typeof tools)[number][0]) {
+  if (key === "fetch" && branches.fetching) return t("branches.fetching");
+  if (key === "pull" && sync.pulling) return t("syncUi.pulling");
+  if (key === "push" && sync.pushing) return t("syncUi.pushing");
+  return t("repoNav." + key);
+}
 
 async function run(id: string, source: ActionContext["source"] = "toolbar") {
   await runAction(id, { ...ctx.value, source, place: source });
@@ -148,12 +162,13 @@ async function run(id: string, source: ActionContext["source"] = "toolbar") {
     <div v-if="layout.repositoryMode" class="repo-tools-slot flex-1" data-tauri-drag-region>
       <div class="repo-tools" role="group" :aria-label="t('repoNav.actions')">
       <button v-for="[key, icon, id] in tools" :key="key" type="button" :data-repo-action="key"
-        :title="t('repoNav.' + key)" :aria-label="t('repoNav.' + key)"
-        :disabled="branches.checkingOut || (key === 'fetch' && branches.fetching)"
+        :title="toolLabel(key)" :aria-label="toolLabel(key)"
+        :aria-busy="toolBusy(key)"
+        :disabled="branches.checkingOut || toolBusy(key)"
         @click="id ? run(id) : $emit('newBranch')">
-        <LoaderCircle v-if="key === 'fetch' && branches.fetching" class="size-4 animate-spin" />
+        <LoaderCircle v-if="toolBusy(key)" class="size-4 animate-spin motion-reduce:animate-none" />
         <component :is="icon" v-else class="size-4" />
-        <span>{{ t('repoNav.' + key) }}</span>
+        <span>{{ toolLabel(key) }}</span>
       </button>
       </div>
     </div>

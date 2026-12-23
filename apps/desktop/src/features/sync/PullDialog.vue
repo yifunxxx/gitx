@@ -210,7 +210,7 @@ async function ok() {
         <Button variant="ghost" size="sm" @click="closeDialog(false)">{{
           t("common.cancel")
         }}</Button>
-        <Button size="sm" :disabled="!canPull" @click="ok">Pull</Button>
+        <Button size="sm" :disabled="!canPull" @click="ok">{{ sync.pulling ? t("syncUi.pulling") : "Pull" }}</Button>
       </div>
     </div>
   </div>

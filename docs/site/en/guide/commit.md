@@ -43,7 +43,7 @@ The message editor warns if the subject exceeds 72 characters or runs directly i
 2. Expand directories to inspect changes. Folder checkboxes include or exclude their files; the composer shows how many files are included. Use **View Options** (the eye icon) to switch between a directory tree and flat paths, and drag the divider above the message to resize the composer. `M` means modified, `A` added, `D` deleted, and `?` untracked; renames include source information.
 3. Double-click each file to open the full diff. Enable **Preview Diff** in the toolbar for an embedded diff of the selected file, or use **Select Opened File** to find the active editor’s changed file in the tree. Include new files in version control or check them in the commit scope.
 4. In Changelist mode, check the intended files. In Staging mode, use **Stage** in the context menu and review the Staged section. **Unstage** leaves disk edits intact.
-5. Enter a message: summarize the purpose on the first line, then add a blank line and details if needed. Check **Run Git hooks**, then Commit.
+5. Enter a message: summarize the purpose on the first line, then add a blank line and details if needed. Check **Run Git hooks**, then Commit. While the commit is running, the button shows **Committing** and the status bar names the current operation.
 6. Wait for the result and inspect the new Log entry and its files. On failure, read the message and Console, resolve the cause, and retry with the preserved draft.
 
 ![Commit and the side-by-side diff](/screenshots/commit-diff-en.jpg)

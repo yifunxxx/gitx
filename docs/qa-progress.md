@@ -1,8 +1,10 @@
 # gitx 测试与优化台账
 
-更新日期：2026-12-20。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
+更新日期：2026-12-23。持续自动检查与修复；本文件统一记录发现、修改、证据和剩余工作。总体目标仍在进行。
 
 ## 当前进度
+
+2026-12-23 QA491、QA492 已修复并待提交推送。基线 origin/master `b9946afb`。验证环境为 Linux，不是 Windows 11，也未验证用户安装版。QA491 已复现：关闭签名后，默认 Changelist 提交 1 个文件原中位 60.7ms、18 次 Git 进程，对照 CLI `git commit` 3.4ms；Staging 整索引原 20.8ms、5 次进程。多余开销包括每次 `git_dir` 的 `rev-parse --git-dir`，以及提交结果拆成 `rev-parse HEAD` 与 `log -1`。提交后界面仍等待 status 与 `repo_op_state`；`repo_op_state` 原约 15–19ms。钩子耗时会计入提交（400ms 钩子约 414–424ms）。本机 `commit.gpgsign=true` 时另有秒级离群，属 Git 签名。现已改为本地解析 `.git` / `gitdir:`，提交结果一次 `log -1 --format=%H%n%s`。修后 1 文件 Changelist 中位 49.8ms、14 次进程，Staging 10.3ms、2 次进程；`repo_op_state` 约 6.8ms。未改写选中文件提交事务。QA492：底栏显示当前任务名和百分比；Fetch/Pull/Push 工具栏与 Commit 更新按钮显示进行中；提交按钮显示「正在提交」；Pull/Push 对话框显示进行中文案；操作开始立即出现不写入通知历史的进行中 Toast，结束后仍用原有成功/失败提示。进程队列保留。前端 323 文件 4869 项通过、4 项既有跳过，类型检查、`docs:check`、相关 Rust 测试通过。未做 Windows 11 原生窗口实测，未改版本号。
 
 2026-12-20 准备发布 v0.2.6：合入 `codex/git-first-layout`（QA486–QA490：默认提交历史布局并保留经典布局、去掉液态玻璃、强调色、统一动效、设置应用反馈），文档截图与 README 优势说明随后一并落地；版本升至 **0.2.6**。Release Windows 与安装包核对见发版证据。rust CI team/mirror 仍按约定不修。
 

@@ -275,6 +275,9 @@ async function ok() {
           :aria-busy="loading"
         >
           <p v-if="loading" role="status" class="text-muted-foreground">{{ t("common.loading") }}</p>
+          <p v-else-if="busy" role="status" class="flex items-center gap-2 text-muted-foreground">
+            {{ t("syncUi.pushing") }}
+          </p>
           <template v-else-if="preview">
             <div v-if="!preview.commits.length" class="text-muted-foreground">
               {{ t("syncUi.noOutgoingCommits") }}
@@ -319,7 +322,7 @@ async function ok() {
         <Button variant="ghost" size="sm" @click="closeDialog(false)">{{
           t("common.cancel")
         }}</Button>
-        <Button size="sm" :disabled="!canPush" @click="ok">{{ t("toolbar.push") }}</Button>
+        <Button size="sm" :disabled="!canPush" @click="ok">{{ busy ? t("syncUi.pushing") : t("toolbar.push") }}</Button>
       </div>
     </div>
   </div>

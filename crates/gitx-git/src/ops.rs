@@ -658,24 +658,24 @@ impl GitRunner {
         amend: bool,
         cancel: &CancellationToken,
     ) -> Result<CommitResult, AppError> {
-        let sha_out = self
+        let out = self
             .run(
-                GitInvocation::new(cwd, ["rev-parse", "HEAD"])
+                GitInvocation::new(cwd, ["log", "-1", "--format=%H%n%s"])
                     .kind(OpKind::Read)
                     .git_bin(self.git_bin.clone()),
                 cancel,
             )
             .await?;
-        let sha = String::from_utf8_lossy(&sha_out.stdout).trim().to_string();
-        let subj_out = self
-            .run(
-                GitInvocation::new(cwd, ["log", "-1", "--format=%s"])
-                    .kind(OpKind::Read)
-                    .git_bin(self.git_bin.clone()),
-                cancel,
-            )
-            .await?;
-        let subject = String::from_utf8_lossy(&subj_out.stdout).trim().to_string();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut lines = text.lines();
+        let sha = lines.next().unwrap_or_default().trim().to_string();
+        let subject = lines.next().unwrap_or_default().trim().to_string();
+        if sha.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::GitCommandFailed,
+                "commit succeeded but HEAD could not be read",
+            ));
+        }
         Ok(CommitResult {
             warning: None,
             sha,

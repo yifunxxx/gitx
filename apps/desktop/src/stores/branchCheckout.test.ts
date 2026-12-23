@@ -24,7 +24,7 @@ vi.mock("./settingsStore", () => ({ useSettingsStore: () => ({ settings: {} }) }
 vi.mock("./changesStore", () => ({ useChangesStore: () => mocks.changes }));
 vi.mock("./logStore", () => ({ useLogStore: () => mocks.log }));
 vi.mock("@/composables/useConfirm", () => ({ confirmDialog: async () => false }));
-vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: mocks.toast, dismissToast: vi.fn() }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 const entry = { name: "shared", fullName: "refs/heads/shared", kind: "localBranch" } as RefEntry;
 const failed = () => ({

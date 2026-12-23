@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
 vi.mock("./workspaceStore", () => ({ useWorkspaceStore: () => mocks.ws }));
 vi.mock("./settingsStore", () => ({ useSettingsStore: () => mocks.settings }));
-vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: mocks.toast, dismissToast: vi.fn() }));
 vi.mock("@/i18n", () => ({ i18n: { global: { t: (key: string) => key } } }));
 
 function deferred<T>() {

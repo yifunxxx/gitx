@@ -29,7 +29,7 @@ vi.mock("@/stores/logStore", () => ({ useLogStore: () => mocks.log }));
 vi.mock("@/stores/rewriteStore", () => ({ useRewriteStore: () => mocks.rewrite }));
 vi.mock("@/stores/syncStore", () => ({ useSyncStore: () => mocks.sync }));
 vi.mock("@/actions", () => ({ runAction: vi.fn() }));
-vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: mocks.toast, dismissToast: vi.fn() }));
 vi.mock("@/composables/useDialog", () => ({
   openDialog: mocks.dialog, useDialogState: () => shallowRef(null),
 }));

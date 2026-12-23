@@ -5,6 +5,7 @@ import type { MultiRootOpResult, RefEntry, RefsList, RemoteInfo } from "@/lib/ba
 import { useWorkspaceStore } from "./workspaceStore";
 import { useSettingsStore } from "./settingsStore";
 import { toast } from "@/composables/useToast";
+import { beginOperationNotice } from "@/lib/operationNotice";
 import { isAuthError } from "@/lib/auth";
 import { formatErrorMessage } from "@/lib/errors";
 import { handleAuthFailure } from "@/composables/useCredentials";
@@ -374,9 +375,11 @@ export const useBranchesStore = defineStore("branches", () => {
     const jobs = useJobsStore();
     activeFetches.add(repository);
     // Background fetch owns a cancellable native job, avoiding duplicate rows.
-    const jobId = options.background
-      ? null
-      : jobs.begin(remote ? `Fetching ${remote}…` : "Fetching remotes…", path);
+    const jobTitle = remote
+      ? `${i18n.global.t("branches.fetching")} ${remote}`
+      : String(i18n.global.t("branches.fetching"));
+    const jobId = options.background ? null : jobs.begin(jobTitle, path);
+    const clearNotice = options.background ? () => {} : beginOperationNotice(jobTitle);
     const run = async () => {
       if (!current()) return null;
       const summary = await getBackend().fetchRun({
@@ -440,6 +443,7 @@ export const useBranchesStore = defineStore("branches", () => {
     } finally {
       activeFetches.delete(repository);
       if (jobId) jobs.finished(jobId);
+      clearNotice();
     }
   }
 

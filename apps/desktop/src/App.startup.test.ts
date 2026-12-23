@@ -43,7 +43,7 @@ vi.mock("@/stores/updateStore", () => ({
 vi.mock("@/composables/useRepositoryRefresh", () => ({ useRepositoryRefresh: () => {} }));
 vi.mock("@/composables/useAppEvents", () => ({ useAppEvents: () => {} }));
 vi.mock("@/composables/useWindowTitle", () => ({ useWindowTitle: () => {} }));
-vi.mock("@/composables/useToast", () => ({ toast: m.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: m.toast, dismissToast: vi.fn() }));
 vi.mock("@/actions/registry", () => ({ listActions: () => [] }));
 vi.mock("@/actions", async () => ({ ...(await import("@/actions/keymap")), runAction: m.run }));
 

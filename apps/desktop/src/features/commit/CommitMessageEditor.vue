@@ -139,8 +139,10 @@ const commitsAll = computed(
     !changes.staged.length &&
     !!changes.unstaged.length,
 );
-const submitLabel = computed(() => t(commit.amend
-  ? "commit.amendCommitAction" : commitsAll.value ? "commit.commitAll" : "actions.commit"));
+const submitLabel = computed(() => commit.committing || submitting.value
+  ? t("operations.commit")
+  : t(commit.amend
+    ? "commit.amendCommitAction" : commitsAll.value ? "commit.commitAll" : "actions.commit"));
 const pushLabel = computed(() => t(commit.amend
   ? "commit.amendAndPush" : commitsAll.value ? "commit.commitAllAndPush" : "actions.commitAndPush"));
 const includedFiles = computed(() => {

@@ -48,7 +48,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/backend", () => ({ getBackend: () => mocks.backend }));
 vi.mock("./changesStore", () => ({ useChangesStore: () => mocks.changes }));
 vi.mock("./logStore", () => ({ useLogStore: () => mocks.log }));
-vi.mock("@/composables/useToast", () => ({ toast: mocks.toast }));
+vi.mock("@/composables/useToast", () => ({ toast: mocks.toast, dismissToast: vi.fn() }));
 vi.mock("@/composables/useCredentials", () => ({ handleAuthFailure: mocks.auth }));
 vi.mock("@/composables/useDialog", () => ({
   openDialog: mocks.dialog,
@@ -177,7 +177,7 @@ describe("repository identity and late responses", () => {
     await pending;
     expect(sync.lastUpdate).toBeNull();
     expect(sync.updating).toBe(false);
-    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: "late error" }));
     expect(mocks.changes.refresh).not.toHaveBeenCalled();
   });
 
@@ -541,7 +541,7 @@ describe("repository identity and late responses", () => {
     await ws.openFolder("B");
     retry.resolve();
     await expect(pending).rejects.toBe(error);
-    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Fetch failed" }));
   });
 
   it("does not retry a fetch after A → B → A while credentials are open", async () => {

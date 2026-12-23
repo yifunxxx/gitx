@@ -27,7 +27,7 @@ Background Fetch never opens the credential dialog automatically. Use **Fetch no
 
 1. Open **Pull** and choose the remote and branch.
 2. Choose Merge or Rebase according to your project's workflow.
-3. Inspect options and the preview, then run the operation.
+3. Inspect options and the preview, then run the operation. The dialog and status bar show that a pull is in progress, then report the result.
 4. Check Log, Changes, and Console. Follow [conflict resolution](./conflicts) if it stops.
 
 | Option | Meaning |
@@ -43,7 +43,7 @@ Avoid incompatible option combinations. Check the preview and Git's validation m
 
 ## Update Project
 
-Press `Ctrl+T`. Choose **Merge remote changes**, **Rebase onto remote branch**, or **Reset to remote branch**. Reset removes local commits absent from the remote branch; preserve any history you need first.
+Press `Ctrl+T`. Choose **Merge remote changes**, **Rebase onto remote branch**, or **Reset to remote branch**. Reset removes local commits absent from the remote branch; preserve any history you need first. After you confirm, the dialog closes and the status bar and notification immediately show that the project is updating.
 
 Update Project saves tracked local changes and restores staged and unstaged edits after updating. Untracked files stay in place. If an incoming path would overwrite an untracked file, move it or add it to Git before retrying. If restoring local changes causes conflicts, open **Resolve Conflicts** from the notification. The original changes stay in Stash while you resolve them.
 
@@ -55,7 +55,7 @@ If you select “Do not show options next time,” subsequent updates use Settin
 2. Select the remote, local branch, and remote branch. If none exists, add a remote name and URL in the dialog.
 3. Review the outgoing commits and destination. For a new branch, enable **Set upstream** when appropriate.
 4. Choose no tags, all tags, or tags associated with the current commit as needed.
-5. Use a normal Push by default. **Force with lease** is for intentionally replacing remote history and can still change history used by collaborators.
+5. Use a normal Push by default. **Force with lease** is for intentionally replacing remote history and can still change history used by collaborators. While a push is running, the button shows that it is pushing and the status bar names the current operation.
 
 Protected-branch settings can prevent force pushes; defaults include main/master. Local tool protection does not replace server-side branch rules.
 

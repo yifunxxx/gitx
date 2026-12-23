@@ -39,6 +39,7 @@ import { openChangeDiff, openStagingDiff } from "@/features/commit/openChangeDif
 import { focusCommitUi } from "@/features/commit/focusCommitUi";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useRewriteStore } from "@/stores/rewriteStore";
+import { useSyncStore } from "@/stores/syncStore";
 import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
 import { useFileTreeStore } from "@/stores/fileTreeStore";
@@ -73,6 +74,7 @@ const changes = useChangesStore();
 const layout = useLayoutStore();
 const settings = useSettingsStore();
 const rewrite = useRewriteStore();
+const sync = useSyncStore();
 const stashShelf = useStashShelfStore();
 const files = useFileViewerStore();
 const diffs = useDiffStore();
@@ -985,17 +987,19 @@ async function runCtx(action: string) {
                 <PackagePlus aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-            <Tip :text="t('actions.updateProject')">
+            <Tip :text="sync.updating ? t('syncUi.updatingProject') : t('actions.updateProject')">
               <Button
                 variant="ghost"
                 size="icon"
                 class="h-7 w-7 shrink-0"
                 data-commit-toolbar-action="update"
-                :aria-label="t('actions.updateProject')"
-                :disabled="!workspace.isRepo"
+                :aria-label="sync.updating ? t('syncUi.updatingProject') : t('actions.updateProject')"
+                :aria-busy="sync.updating"
+                :disabled="!workspace.isRepo || sync.updating"
                 @click="updateProject"
               >
-                <Download aria-hidden="true" class="h-3.5 w-3.5" />
+                <LoaderCircle v-if="sync.updating" aria-hidden="true" class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+                <Download v-else aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
             <Button

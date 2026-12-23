@@ -27,7 +27,7 @@ HTTPS 和 SSH 使用 Git 的认证环境。HTTPS 弹窗出现时输入用户名�
 
 1. 打开 **Pull**，选择 remote 和 branch。
 2. 按项目约定选择 Rebase 或 Merge 路径。
-3. 核对选项及预览后执行；等待任务结束。
+3. 核对选项及预览后执行。开始后对话框和状态栏会显示正在拉取，完成后给出结果。
 4. 在 Log、Changes 和 Console 检查结果；若有冲突按[冲突处理](./conflicts)继续。
 
 | 选项 | 含义 |
@@ -43,7 +43,7 @@ HTTPS 和 SSH 使用 Git 的认证环境。HTTPS 弹窗出现时输入用户名�
 
 ## Update Project：按项目策略更新
 
-按 `Ctrl+T`。选择 **Merge remote changes**、**Rebase onto remote branch** 或 **Reset to remote branch**。最后一种会移除不在远端分支上的本地提交，需要先保留要用的历史。
+按 `Ctrl+T`。选择 **Merge remote changes**、**Rebase onto remote branch** 或 **Reset to remote branch**。最后一种会移除不在远端分支上的本地提交，需要先保留要用的历史。确认后窗口会关闭，状态栏和通知会立即显示正在更新项目。
 
 更新会暂存已跟踪的本地改动，成功后尽量按原样恢复暂存和未暂存内容。未跟踪文件保留在原位；如果传入文件会覆盖它，先移走该文件或将其添加到 Git 再重试。恢复本地改动时若产生冲突，可从通知打开 **解决冲突**，原始改动保存在 Stash 中。无冲突的更新结果可从底部的 Update Info 查看。
 
@@ -55,7 +55,7 @@ HTTPS 和 SSH 使用 Git 的认证环境。HTTPS 弹窗出现时输入用户名�
 2. 选择 remote、本地分支和远程分支。无 remote 时可在窗口中添加名称与 URL。
 3. 检查待推送提交与目标。首次推送新分支可启用 **Set upstream**。
 4. 标签策略可选不推标签、全部标签或当前提交相关标签；按实际需要选择。
-5. 默认普通 Push。只有确认要替换远端历史时才使用 **Force with lease**，它仍可能改写协作者依赖的历史。
+5. 默认普通 Push。只有确认要替换远端历史时才使用 **Force with lease**，它仍可能改写协作者依赖的历史。推送进行中，按钮会显示正在推送，状态栏同步当前操作。
 
 受保护分支设置可阻止强推，默认包括 main/master。保护规则是本机工具约束，不能代替服务器的分支保护。
 
