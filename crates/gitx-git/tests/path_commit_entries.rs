@@ -516,3 +516,90 @@ async fn selected_commit_reuses_unchanged_file_stats_without_including_other_sta
     assert_eq!(git(cwd, &["show", "HEAD:README.md"]).await, "selected\n");
     assert_unrelated_preserved(cwd).await;
 }
+
+#[tokio::test]
+async fn clean_index_preserves_racy_edits_and_multiline_message() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    git(cwd, &["config", "core.trustctime", "false"]).await;
+    let file = cwd.join("selected.txt");
+    let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let touch = |path: &Path| {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(stamp)
+            .unwrap()
+    };
+    fs::write(&file, b"before\n").unwrap();
+    touch(&file);
+    git(cwd, &["add", "selected.txt"]).await;
+    git(cwd, &["commit", "-m", "baseline"]).await;
+    fs::write(&file, b"edited\n").unwrap();
+    touch(&file);
+    touch(&cwd.join(".git/index"));
+    fs::write(cwd.join("README.md"), b"keep unstaged\n").unwrap();
+    let message = "修复 'a' & $b\n\n第二行\n# stripped";
+    let result = GitRunner::new("git")
+        .commit_create_ex(
+            cwd,
+            message,
+            false,
+            false,
+            Some(&["selected.txt".into()]),
+            None,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert!(result.warning.is_none(), "{:?}", result.warning);
+    assert_eq!(result.subject, "修复 'a' & $b");
+    assert_eq!(
+        git(cwd, &["log", "-1", "--format=%B"]).await.trim_end(),
+        "修复 'a' & $b\n\n第二行"
+    );
+    assert_eq!(git(cwd, &["show", "HEAD:selected.txt"]).await, "edited\n");
+    assert_eq!(git(cwd, &["diff", "--name-only"]).await, "README.md\n");
+    assert_eq!(git(cwd, &["diff", "--cached", "--name-only"]).await, "");
+}
+
+#[tokio::test]
+async fn packed_branch_and_detached_head_keep_commit_identity() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    git(cwd, &["checkout", "-b", "refs/heads/topic"]).await;
+    git(cwd, &["pack-refs", "--all", "--prune"]).await;
+    assert!(!cwd.join(".git/refs/heads/refs/heads/topic").exists());
+    fs::write(cwd.join("README.md"), "packed\n").unwrap();
+    let branch_commit = commit(cwd, "README.md").await.unwrap();
+    assert!(branch_commit.warning.is_none());
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    assert_eq!(
+        runner
+            .repo_op_state(cwd, &cancel)
+            .await
+            .unwrap()
+            .head_branch
+            .as_deref(),
+        Some("refs/heads/topic")
+    );
+    git(cwd, &["checkout", "--detach"]).await;
+    fs::write(cwd.join("README.md"), "detached\n").unwrap();
+    let detached = commit(cwd, "README.md").await.unwrap();
+    assert!(detached.warning.is_none());
+    assert!(runner
+        .repo_op_state(cwd, &cancel)
+        .await
+        .unwrap()
+        .head_branch
+        .is_none());
+    assert_eq!(git(cwd, &["rev-parse", "HEAD"]).await.trim(), detached.sha);
+    assert_eq!(
+        git(cwd, &["rev-parse", "refs/heads/refs/heads/topic"])
+            .await
+            .trim(),
+        branch_commit.sha
+    );
+}

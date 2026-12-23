@@ -29,11 +29,16 @@ impl GitRunner {
     ) -> Result<RepoOpState, AppError> {
         let git_dir = self.git_dir(cwd, cancel).await?;
         let conflict_count = self.unmerged_paths(cwd, cancel).await?.len() as u32;
-        let head_branch = self
-            .rev_parse_abbrev_public(cwd, "HEAD", cancel)
-            .await
-            .ok()
-            .filter(|b| b != "HEAD");
+        let head_branch = match crate::head_state::loose_head(&git_dir) {
+            Some((_, branch)) => {
+                branch.and_then(|name| name.strip_prefix("refs/heads/").map(str::to_owned))
+            }
+            None => self
+                .rev_parse_abbrev_public(cwd, "HEAD", cancel)
+                .await
+                .ok()
+                .filter(|b| b != "HEAD"),
+        };
 
         if git_dir.join("MERGE_HEAD").exists() {
             let subject =

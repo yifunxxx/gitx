@@ -52,7 +52,7 @@ pub async fn commit_create(
                     "Commit: amend earlier commit and replay descendants".to_owned()
                 } else {
                     format!(
-                        "git commit {}{} -F <msg>",
+                        "git commit -q {}{}-F -",
                         if req.amend { "--amend " } else { "" },
                         if req.no_verify { "--no-verify " } else { "" }
                     )

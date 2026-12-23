@@ -589,18 +589,11 @@ impl GitRunner {
             return Ok(checked_commit());
         }
         let extra = commit_metadata_args(options)?;
-        // Linked worktrees have a `.git` *file*; always resolve the real git dir.
-        let gitx_dir = self.git_dir(cwd, cancel).await?.join("gitx");
-        std::fs::create_dir_all(&gitx_dir)
-            .map_err(|e| AppError::new(ErrorCode::FsError, format!("create gitx dir: {e}")))?;
-        let msg_path = gitx_dir.join("COMMIT_EDITMSG");
-        std::fs::write(&msg_path, format!("{trimmed}\n"))
-            .map_err(|e| AppError::new(ErrorCode::FsError, format!("write commit message: {e}")))?;
-
         let mut args = vec![
             "commit".to_string(),
+            "-q".to_string(),
             "-F".to_string(),
-            msg_path.to_string_lossy().into_owned(),
+            "-".to_string(),
             "--cleanup=strip".to_string(),
         ];
         if amend {
@@ -610,9 +603,13 @@ impl GitRunner {
             args.push("--no-verify".into());
         }
         args.extend(extra);
-        let result = self.run_commit_and_result(cwd, args, amend, cancel).await;
-        let _ = std::fs::remove_file(&msg_path);
-        Ok(self.restore_after_commit(cwd, result?).await)
+        let inv = GitInvocation::new(cwd, args)
+            .kind(OpKind::Write)
+            .stdin(format!("{trimmed}\n"))
+            .timeout(Some(std::time::Duration::from_secs(120)));
+        self.run(inv, cancel).await.map_err(classify_commit_error)?;
+        let (result, _) = self.commit_result_from_head(cwd, amend, cancel).await?;
+        Ok(self.restore_after_commit(cwd, result).await)
     }
 
     pub(crate) async fn check_commit_whitespace(
@@ -636,52 +633,43 @@ impl GitRunner {
         })
     }
 
-    async fn run_commit_and_result(
-        &self,
-        cwd: &Path,
-        args: Vec<String>,
-        amend: bool,
-        cancel: &CancellationToken,
-    ) -> Result<CommitResult, AppError> {
-        let inv = GitInvocation::new(cwd, args)
-            .kind(OpKind::Write)
-            .git_bin(self.git_bin.clone())
-            .timeout(Some(std::time::Duration::from_secs(120)));
-
-        self.run(inv, cancel).await.map_err(classify_commit_error)?;
-        self.commit_result_from_head(cwd, amend, cancel).await
-    }
-
     pub(crate) async fn commit_result_from_head(
         &self,
         cwd: &Path,
         amend: bool,
         cancel: &CancellationToken,
-    ) -> Result<CommitResult, AppError> {
+    ) -> Result<(CommitResult, String), AppError> {
         let out = self
             .run(
-                GitInvocation::new(cwd, ["log", "-1", "--format=%H%n%s"])
-                    .kind(OpKind::Read)
-                    .git_bin(self.git_bin.clone()),
+                GitInvocation::new(
+                    cwd,
+                    ["log", "-1", "--no-show-signature", "--format=%H%n%T%n%s"],
+                )
+                .kind(OpKind::Read)
+                .git_bin(self.git_bin.clone()),
                 cancel,
             )
             .await?;
         let text = String::from_utf8_lossy(&out.stdout);
         let mut lines = text.lines();
         let sha = lines.next().unwrap_or_default().trim().to_string();
+        let tree = lines.next().unwrap_or_default().trim().to_string();
         let subject = lines.next().unwrap_or_default().trim().to_string();
-        if sha.is_empty() {
+        if sha.is_empty() || tree.is_empty() {
             return Err(AppError::new(
                 ErrorCode::GitCommandFailed,
                 "commit succeeded but HEAD could not be read",
             ));
         }
-        Ok(CommitResult {
-            warning: None,
-            sha,
-            subject,
-            amended: amend,
-        })
+        Ok((
+            CommitResult {
+                warning: None,
+                sha,
+                subject,
+                amended: amend,
+            },
+            tree,
+        ))
     }
 
     /// Aggregate identities in Git rather than transferring one line per commit.
