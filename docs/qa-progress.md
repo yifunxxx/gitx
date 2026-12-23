@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-23 准备发布 v0.2.9：已将 `codex/git-latency-1223` 快进合入 master `5faf5ad70e04608e0f7ec4885cf6df1f77402b38`（QA498 选中文件复用未改索引信息、QA499 复用干净选择索引并批量读取 HEAD、QA500 直接启动已检测的 Git for Windows 并带上钩子工具）；版本升至 **0.2.9**。发版工作流与安装包核对见发版证据。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。
+
 2026-12-23 QA498–QA500 安装版信息更正。最终读取本机 D:\gitx\gitx.exe 的 FileVersion 和 ProductVersion 均为 0.2.8。前文把 0.2.6 记作安装版本有误，0.2.6 仅作为历史源码对照。与 0.2.8 源码后端对照，单文件 1608→789ms，10001 个文件仅改一项 5062→1263ms。未改动已安装的 exe。更正前 fetch 确认 master bd5fcf39 和交付 85ced2b 已包含。
 
 2026-12-23 QA499、QA500 交付和清理确认。QA500 已推送 codex/git-latency-1223，远端核实 fe3da9df78937ef513d4f26f4211862d1b4835d7。两项均已完成，首次组合清理被策略拦截，随后用 Cargo 分别清理专用构建目标和旧对照目标，报告 3.3GiB、620.9MiB。逐项核实并清理本轮 worktree 的前端依赖、dist、生成的 schema 和 helper、基准脚本、临时仓库、独立 QA 配置及 WebView 缓存。git status --short --ignored 为空，用户原工作区草稿保留。留存本地 Windows x64 调试测试包，未更新安装版。剩余待核查用户偶发分钟级超时。补记前 fetch 复核 master bd5fcf39 与交付 fe3da9d 已包含。
