@@ -41,13 +41,10 @@ export function buildCollapsedSides(hunks: DiffHunk[]): {
     const rows: { left?: string; right?: string; oldN?: number; newN?: number; lCh?: boolean; rCh?: boolean }[] =
       [];
     let i = 0;
-    const lines = h.lines;
+    // Missing-final-newline annotations must not split a replacement pair.
+    const lines = h.lines.filter((line) => !line.startsWith("\\"));
     while (i < lines.length) {
       const line = lines[i]!;
-      if (line.startsWith("\\")) {
-        i += 1;
-        continue;
-      }
       if (line.startsWith(" ")) {
         rows.push({
           left: line.slice(1),

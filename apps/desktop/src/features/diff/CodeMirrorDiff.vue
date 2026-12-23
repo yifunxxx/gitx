@@ -48,6 +48,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  geometry: [];
   scroll: [pos: DiffPaneScroll];
   saveViewState: [snapshot: DiffPaneSnapshot];
   hunkAction: [index: number, action: HunkAction];
@@ -345,6 +346,9 @@ function mountNow() {
       selection: saved?.selection,
       extensions: [
         hunkConfig.of([]),
+        EditorView.updateListener.of((update) => {
+          if (update.geometryChanged || update.viewportChanged) emit("geometry");
+        }),
         lineNumberExt(),
         gutter({
           class: "cm-diff-change-gutter",
@@ -373,6 +377,7 @@ function mountNow() {
   attachScroll();
   attachSelection(view);
   attachResize(hostEl);
+  emit("geometry");
   view.requestMeasure();
   if (saved?.selectionVisible) restoreVisibleSelection(view);
   forceHostLayout(hostEl);
@@ -482,7 +487,7 @@ function applyScroll(left?: number, top?: number) {
   scrollPosition = { left: scroller.scrollLeft, top: scroller.scrollTop };
 }
 
-defineExpose({ getScroller, applyScroll });
+defineExpose({ getScroller, applyScroll, getView: () => view });
 
 onMounted(() => scheduleMount());
 onBeforeUnmount(() => {

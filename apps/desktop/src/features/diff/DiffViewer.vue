@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import type { EditorView } from "@codemirror/view";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
@@ -24,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import CodeMirrorDiff from "./CodeMirrorDiff.vue";
+import DiffBands from "./DiffBands.vue";
 import { buildCollapsedSides, countHunkLines } from "./collapsedDiff";
 import { normalizeEolForDisplay } from "./diffPaint";
 import { expandUnifiedHunks, unifiedLineMap } from "./expandedDiff";
@@ -37,15 +39,24 @@ const changes = useChangesStore();
 const workspace = useWorkspaceStore();
 const settings = useSettingsStore();
 
-type DiffPane = { applyScroll: (left?: number, top?: number) => void };
+type DiffPane = Pick<InstanceType<typeof CodeMirrorDiff>, "applyScroll" | "getView">;
+const connectors = ref<InstanceType<typeof DiffBands> | null>(null);
+function refreshBands() {
+  connectors.value?.schedule?.();
+}
 const leftPane = ref<DiffPane | null>(null);
 const rightPane = ref<DiffPane | null>(null);
+function currentViews(): [EditorView | null, EditorView | null] {
+  return [leftPane.value?.getView() ?? null, rightPane.value?.getView() ?? null];
+}
 
 function onLeftScroll(pos: DiffPaneScroll) {
   rightPane.value?.applyScroll(pos.left, pos.top);
+  if (pos.top !== undefined) refreshBands();
 }
 function onRightScroll(pos: DiffPaneScroll) {
   leftPane.value?.applyScroll(pos.left, pos.top);
+  if (pos.top !== undefined) refreshBands();
 }
 
 const tab = computed(() => diffs.tabs.find((t) => t.id === props.tabId));
@@ -558,7 +569,11 @@ async function runHunk(index: number, action: HunkAction) {
           @save-view-state="diffs.savePaneViewState(tabId, $event)"
         />
       </div>
-      <div v-else class="grid min-h-0 flex-1 grid-cols-2">
+      <div
+        v-else
+        class="grid min-h-0 flex-1 grid-rows-1"
+        :class="visibleHunks.length ? 'grid-cols-[minmax(0,1fr)_32px_minmax(0,1fr)]' : 'grid-cols-2'"
+      >
         <div class="min-h-0 border-r">
           <CodeMirrorDiff
             :key="`${paintKey}-L`"
@@ -574,8 +589,16 @@ async function runHunk(index: number, action: HunkAction) {
             :initial-view-state="diffs.getPaneViewState(tabId, 'left')"
             @save-view-state="diffs.savePaneViewState(tabId, $event)"
             @scroll="onLeftScroll"
+            @geometry="refreshBands"
           />
         </div>
+        <DiffBands
+          v-if="visibleHunks.length"
+          ref="connectors"
+          :views="currentViews"
+          :hunks="visibleHunks"
+          :collapsed="!!collapsed"
+        />
         <div class="min-h-0">
           <CodeMirrorDiff
             :key="`${paintKey}-R`"
@@ -595,6 +618,7 @@ async function runHunk(index: number, action: HunkAction) {
             @hunk-action="runHunk"
             @save-view-state="diffs.savePaneViewState(tabId, $event)"
             @scroll="onRightScroll"
+            @geometry="refreshBands"
           />
         </div>
       </div>
