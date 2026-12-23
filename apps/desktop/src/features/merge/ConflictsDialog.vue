@@ -29,9 +29,12 @@ const canDismiss = computed(
 );
 const loaded = computed(() => ready.value && !conflicts.refreshError);
 const visibleError = computed(() => error.value || conflicts.refreshError);
-const selectedEntry = computed(() =>
-  conflicts.entries.find((e) => conflicts.selected.includes(e.path)),
-);
+const editable = (entry: ConflictEntry) => entry.kind !== "binary" && entry.kind !== "submodule";
+const selectedEntries = computed(() => {
+  const paths = new Set(conflicts.selected);
+  return conflicts.entries.filter((entry) => paths.has(entry.path));
+});
+const unsupported = computed(() => selectedEntries.value.some((entry) => !editable(entry)));
 const alive = () => source.current() && stack.value.some((item) => item.id === dialogId);
 const current = () => alive() && dialog.value?.id === dialogId;
 
@@ -109,7 +112,7 @@ function rowKey(entry: ConflictEntry, event: KeyboardEvent) {
   if (event.key !== "Enter" && event.key !== " ") return;
   event.preventDefault();
   event.stopPropagation();
-  if (event.key === "Enter") void mergeEntry(entry);
+  if (event.key === "Enter") void mergeEntries([entry]);
   else toggleEntry(entry);
 }
 
@@ -131,11 +134,21 @@ async function run(
   }
 }
 
-async function mergeEntry(entry?: ConflictEntry) {
-  if (!entry || entry.kind === "binary" || entry.kind === "submodule") return;
+async function mergeEntries(entries: ConflictEntry[]) {
+  if (!entries.length || !entries.every(editable)) return;
   await run("open", async (valid) => {
-    const opened = await conflicts.openMerge(entry, valid);
-    if (opened && valid()) closeDialog(true, dialogId);
+    // Keep the first tab in front and avoid mounting an editor for each read.
+    for (const [index, entry] of entries.entries()) {
+      if (!valid()) return;
+      try {
+        const opened = await conflicts.openMerge(entry, valid, index === 0);
+        if (!opened) throw new Error(t("merge.loadInterrupted"));
+      } catch (cause) {
+        if (valid()) error.value = entry.path + " — " + formatErrorMessage(cause);
+        return;
+      }
+    }
+    if (valid()) closeDialog(true, dialogId);
   });
 }
 
@@ -203,7 +216,7 @@ async function continueAfter() {
               :aria-selected="conflicts.selected.includes(entry.path)"
               tabindex="0"
               @click="selectEntry(entry, $event)"
-              @dblclick="mergeEntry(entry)"
+              @dblclick="mergeEntries([entry])"
               @keydown="rowKey(entry, $event)"
             >
               <td class="px-2 py-1">
@@ -228,6 +241,9 @@ async function continueAfter() {
           {{ t("merge.allResolved") }}
         </div>
       </div>
+      <p v-if="loaded && unsupported" role="status" class="mt-2 text-xs text-muted-foreground">
+        {{ t("merge.textOnly") }}
+      </p>
       <div class="mt-4 flex flex-wrap justify-between gap-2">
         <div class="flex flex-wrap gap-2">
           <Button
@@ -247,14 +263,13 @@ async function continueAfter() {
           <Button
             size="sm"
             variant="outline"
-            :disabled="
-              busy ||
-              !loaded ||
-              !selectedEntry ||
-              ['binary', 'submodule'].includes(selectedEntry.kind)
-            "
-            @click="mergeEntry(selectedEntry)"
-            >{{ t("merge.openEditor") }}</Button
+            :disabled="busy || !loaded || !selectedEntries.length || unsupported"
+            @click="mergeEntries(selectedEntries)"
+            >{{
+              selectedEntries.length > 1
+                ? t("merge.openEditors", { count: selectedEntries.length })
+                : t("merge.openEditor")
+            }}</Button
           >
           <Button
             size="sm"

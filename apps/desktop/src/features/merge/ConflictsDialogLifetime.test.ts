@@ -287,3 +287,50 @@ it("ignores modified, repeated, IME and busy row shortcuts", async () => {
   expect(m.conflicts.openMerge).not.toHaveBeenCalled();
   expect(m.conflicts.toggleSelect).not.toHaveBeenCalled();
 });
+
+it("opens every selected file in list order, keeping the first in front", async () => {
+  m.conflicts.selected = ["three.txt", "one.txt"];
+  await open();
+  await button("merge.openEditors").trigger("click");
+  await flushPromises();
+  expect(
+    m.conflicts.openMerge.mock.calls.map(([file, , active]: any[]) => [file.path, active]),
+  ).toEqual([
+    ["one.txt", true],
+    ["three.txt", false],
+  ]);
+  expect(m.close).toHaveBeenCalledExactlyOnceWith(true, 7);
+});
+
+it("leaves failed batches open and names the failed path", async () => {
+  m.conflicts.selected = ["one.txt", "two.txt"];
+  m.conflicts.openMerge.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("read failed"));
+  await open();
+  await button("merge.openEditors").trigger("click");
+  await flushPromises();
+  expect(wrapper!.get('[role="alert"]').text()).toContain("two.txt");
+  expect(m.close).not.toHaveBeenCalled();
+});
+
+it("never silently skips non-text selections or blocks batch take-side", async () => {
+  m.conflicts.selected = ["one.txt", "two.txt"];
+  m.conflicts.entries[1].kind = "binary";
+  await open();
+  expect(button("merge.openEditors").attributes("disabled")).toBeDefined();
+  expect(wrapper!.text()).toContain("merge.textOnly");
+  await button("merge.acceptYours").trigger("click");
+  expect(m.conflicts.acceptSide).toHaveBeenCalledWith("ours", ["one.txt", "two.txt"]);
+});
+
+it("stops the batch when the dialog is dismissed during a read", async () => {
+  m.conflicts.selected = ["one.txt", "two.txt"];
+  const pending = deferred<boolean>();
+  m.conflicts.openMerge.mockReturnValueOnce(pending.promise);
+  await open();
+  await button("merge.openEditors").trigger("click");
+  await button("common.close").trigger("click");
+  pending.resolve(true);
+  await flushPromises();
+  expect(m.conflicts.openMerge).toHaveBeenCalledOnce();
+  expect(m.close).toHaveBeenCalledExactlyOnceWith(false, 7);
+});

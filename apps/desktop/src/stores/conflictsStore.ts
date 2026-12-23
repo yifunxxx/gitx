@@ -189,7 +189,11 @@ export const useConflictsStore = defineStore("conflicts", () => {
     return resolveFiles();
   }
 
-  async function openMerge(entry: ConflictEntry, callerCurrent: () => boolean = () => true) {
+  async function openMerge(
+    entry: ConflictEntry,
+    callerCurrent: () => boolean = () => true,
+    activate = true,
+  ) {
     const source = capture();
     const generation = contentGeneration;
     const current = () => source.current() && callerCurrent() && generation === contentGeneration;
@@ -206,8 +210,10 @@ export const useConflictsStore = defineStore("conflicts", () => {
     const filePath = entry.path;
     const existing = mergeTabs.value.find((t) => t.path === entry.path);
     if (existing) {
-      activeMergeId.value = existing.id;
-      useLayoutStore().activeEditorKind = "merge";
+      if (activate) {
+        activeMergeId.value = existing.id;
+        useLayoutStore().activeEditorKind = "merge";
+      }
       return true;
     }
     if (pendingMerges.get(filePath)?.()) return false;
@@ -239,8 +245,10 @@ export const useConflictsStore = defineStore("conflicts", () => {
       theirsLabel,
     });
     initialMergeResults.set(id, mergeTabs.value.find((tab) => tab.id === id)!.resultText);
-    activeMergeId.value = id;
-    useLayoutStore().activeEditorKind = "merge";
+    if (activate) {
+      activeMergeId.value = id;
+      useLayoutStore().activeEditorKind = "merge";
+    }
     return true;
   }
 

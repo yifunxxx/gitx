@@ -48,3 +48,18 @@ it("keeps per-tab baselines and clears them on close or repository navigation", 
   await store.openMerge({ path: "a.txt" } as any);
   expect(store.hasUnsavedMergeResult(store.activeMergeId!)).toBe(false);
 });
+
+it("preserves an existing draft in a background tab and reveals it after closing the first", async () => {
+  const store = useConflictsStore();
+  await store.openMerge({ path: "a.txt" } as any);
+  const first = store.activeMergeId!;
+  const second = { path: "b.txt" } as any;
+  await store.openMerge(second, () => true, false);
+  store.mergeTabs[1]!.resultText = "draft";
+  await store.openMerge(second, () => true, false);
+  expect(store.mergeTabs).toHaveLength(2);
+  expect(store.activeMergeId).toBe(first);
+  store.closeMergeTab(first);
+  expect(store.activeMergeId).toBe(store.mergeTabs[0]!.id);
+  expect(store.mergeTabs[0]!.resultText).toBe("draft");
+});
