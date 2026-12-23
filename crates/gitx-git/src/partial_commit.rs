@@ -241,12 +241,28 @@ impl GitRunner {
                 .env("GIT_INDEX_FILE", index.to_string_lossy())
                 .env("GIT_LITERAL_PATHSPECS", "1")
         };
-        let head = self.partial_commit_head(cwd, cancel).await?;
-        let reference = self.partial_commit_reference(cwd, cancel).await?;
+        let read_head = || async {
+            tokio::try_join!(
+                self.partial_commit_head(cwd, cancel),
+                self.partial_commit_reference(cwd, cancel),
+            )
+        };
+        let (head, reference) = read_head().await?;
         if let Some(target) = &options.amend_target {
             self.validate_amend_target(cwd, &git_dir, target, cancel)
                 .await?;
         }
+        // Whole-file selections can reuse stat data for entries matching HEAD.
+        // Only the private copy is seeded. The selected paths are evicted below
+        // before read-tree, so even assume-unchanged files are read afresh.
+        let cached_base = head.as_deref().filter(|_| {
+            original_index.is_some()
+                && !partial.is_empty()
+                && partial
+                    .iter()
+                    .all(|s| matches!(s, CommitSelection::Whole { .. }))
+                && options.amend_target.is_none()
+        });
         if let Some(bytes) = original_index.as_ref().filter(|_| {
             options
                 .amend_target
@@ -262,6 +278,8 @@ impl GitRunner {
                 cancel,
             )
             .await?;
+        } else if let Some(bytes) = original_index.as_ref().filter(|_| cached_base.is_some()) {
+            fs::write(&commit_index, bytes).map_err(io)?;
         } else {
             self.run(
                 invocation(
@@ -313,6 +331,7 @@ impl GitRunner {
             self.stage_whole_commit_selections(
                 cwd,
                 &whole_paths,
+                cached_base,
                 &commit_index,
                 &result_index,
                 cancel,
@@ -481,13 +500,14 @@ impl GitRunner {
             }
             worktree_snapshots.push((path, SelectionSnapshot::Partial(raw)));
         }
-        // Also rejects unresolved entries outside the selected files.
-        self.run(invocation(&result_index, vec!["write-tree".into()]), cancel)
-            .await?;
-        let planned_tree = self
-            .run(invocation(&commit_index, vec!["write-tree".into()]), cancel)
-            .await?
-            .stdout;
+        // Writing the result tree also rejects unselected conflicts. The two
+        // indexes are independent. Wait for both writers even on failure.
+        let (published, planned) = tokio::join!(
+            self.run(invocation(&result_index, vec!["write-tree".into()]), cancel),
+            self.run(invocation(&commit_index, vec!["write-tree".into()]), cancel),
+        );
+        published?;
+        let planned_tree = planned?.stdout;
         for (path, snapshot) in &worktree_snapshots {
             let changed = match snapshot {
                 SelectionSnapshot::Partial(bytes) => regular_worktree_file(cwd, path)? != *bytes,
@@ -501,8 +521,9 @@ impl GitRunner {
                 ));
             }
         }
-        if self.partial_commit_head(cwd, cancel).await? != head
-            || self.partial_commit_reference(cwd, cancel).await? != reference
+        let (current_head, current_reference) = read_head().await?;
+        if current_head != head
+            || current_reference != reference
             || index_bytes(&index)? != original_index
         {
             return Err(invalid(
@@ -603,7 +624,14 @@ impl GitRunner {
             result.warning = Some(format!("HEAD advanced but Git did not finish successfully: {}. The original index was kept; review HEAD and recovery files at {} before another commit.", error.message, retained.display()));
             return Ok(result);
         }
-        let mut result = match self.commit_result_from_head(cwd, amend, &recovery).await {
+        let (details, committed_tree) = tokio::join!(
+            self.commit_result_from_head(cwd, amend, &recovery),
+            self.run(
+                GitInvocation::new(cwd, ["rev-parse", "HEAD^{tree}"]),
+                &recovery
+            ),
+        );
+        let mut result = match details {
             Ok(result) => result,
             Err(error) => {
                 let _ = result_index.keep();
@@ -616,12 +644,6 @@ impl GitRunner {
                 });
             }
         };
-        let committed_tree = self
-            .run(
-                GitInvocation::new(cwd, ["rev-parse", "HEAD^{tree}"]),
-                &recovery,
-            )
-            .await;
         let problem = match committed_tree {
             Ok(tree) if tree.stdout != planned_tree => {
                 Some("a hook changed the prepared commit tree".to_string())
@@ -755,6 +777,7 @@ impl GitRunner {
         &self,
         cwd: &Path,
         paths: &[&str],
+        cached_base: Option<&str>,
         commit_index: &Path,
         result_index: &Path,
         cancel: &CancellationToken,
@@ -765,25 +788,6 @@ impl GitRunner {
                 .env("GIT_INDEX_FILE", index.to_string_lossy())
                 .env("GIT_LITERAL_PATHSPECS", "1")
         };
-        let mut pathspecs = Vec::new();
-        for path in paths {
-            pathspecs.extend_from_slice(path.as_bytes());
-            pathspecs.push(0);
-        }
-        self.run(
-            invocation(
-                commit_index,
-                vec![
-                    "add".into(),
-                    "-A".into(),
-                    "--pathspec-from-file=-".into(),
-                    "--pathspec-file-nul".into(),
-                ],
-            )
-            .stdin(pathspecs),
-            cancel,
-        )
-        .await?;
         // Convert worktree contents exactly once. A second add may run a clean
         // filter again or skip an assume-unchanged entry in the original index.
         // Publish the exact entries used for the commit, including deletions.
@@ -859,13 +863,8 @@ impl GitRunner {
         // Two index reads for the whole request, without exceeding Windows'
         // argv limit or spawning a Git process for every selected file.
         let list = vec!["ls-files".into(), "--stage".into(), "-z".into()];
-        let selected = select_entries(
-            self.run(invocation(commit_index, list.clone()), cancel)
-                .await?
-                .stdout,
-        )?;
         let original = select_entries(
-            self.run(invocation(result_index, list), cancel)
+            self.run(invocation(result_index, list.clone()), cancel)
                 .await?
                 .stdout,
         )?;
@@ -888,6 +887,54 @@ impl GitRunner {
             updates.extend_from_slice(&entry[tab + 1..]);
             updates.push(0);
         }
+        if let Some(base) = cached_base {
+            if !updates.is_empty() {
+                self.run(
+                    invocation(
+                        commit_index,
+                        vec!["update-index".into(), "-z".into(), "--index-info".into()],
+                    )
+                    .stdin(updates.clone()),
+                    cancel,
+                )
+                .await?;
+            }
+            // A one-tree merge replaces staged content with the pinned HEAD.
+            // -i keeps the worktree out of the merge. Only matching entries
+            // retain cached stats, avoiding a full content scan at commit.
+            self.run(
+                invocation(
+                    commit_index,
+                    vec!["read-tree".into(), "-m".into(), "-i".into(), base.into()],
+                ),
+                cancel,
+            )
+            .await?;
+        }
+        let mut pathspecs = Vec::new();
+        for path in paths {
+            pathspecs.extend_from_slice(path.as_bytes());
+            pathspecs.push(0);
+        }
+        self.run(
+            invocation(
+                commit_index,
+                vec![
+                    "add".into(),
+                    "-A".into(),
+                    "--pathspec-from-file=-".into(),
+                    "--pathspec-file-nul".into(),
+                ],
+            )
+            .stdin(pathspecs),
+            cancel,
+        )
+        .await?;
+        let selected = select_entries(
+            self.run(invocation(commit_index, list), cancel)
+                .await?
+                .stdout,
+        )?;
         updates.extend_from_slice(&selected);
         self.run(
             invocation(

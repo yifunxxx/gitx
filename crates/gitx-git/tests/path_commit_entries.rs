@@ -479,3 +479,40 @@ async fn wsl_selected_file_commits_are_rejected_before_any_native_index_access()
         assert!(error.message.contains("WSL"), "{}", error.message);
     }
 }
+
+#[tokio::test]
+async fn selected_commit_reuses_unchanged_file_stats_without_including_other_staging() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    fs::write(cwd.join(".gitattributes"), "untouched.txt filter=observe\n").unwrap();
+    fs::write(cwd.join("untouched.txt"), "stable\n").unwrap();
+    // Ensure Git can trust the stat entry even on low-resolution filesystems.
+    fs::File::options()
+        .write(true)
+        .open(cwd.join("untouched.txt"))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000))
+        .unwrap();
+    git(
+        cwd,
+        &[
+            "config",
+            "filter.observe.clean",
+            "echo scan >> .git/scanned && cat",
+        ],
+    )
+    .await;
+    git(cwd, &["config", "filter.observe.required", "true"]).await;
+    git(cwd, &["add", ".gitattributes", "untouched.txt"]).await;
+    git(cwd, &["commit", "-m", "base"]).await;
+    let scans = cwd.join(".git/scanned");
+    assert!(scans.is_file());
+    fs::remove_file(&scans).unwrap();
+    stage_unrelated(cwd).await;
+    fs::write(cwd.join("README.md"), "selected\n").unwrap();
+    let result = commit(cwd, "README.md").await.unwrap();
+    assert!(result.warning.is_none(), "{:?}", result.warning);
+    assert!(!scans.exists(), "Git cleaned an unchanged, unselected file");
+    assert_eq!(git(cwd, &["show", "HEAD:README.md"]).await, "selected\n");
+    assert_unrelated_preserved(cwd).await;
+}
