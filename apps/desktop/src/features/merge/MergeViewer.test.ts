@@ -73,6 +73,10 @@ it("shows native inline arrows and ignore buttons, and updates only the chosen c
   expect(wrapper.get(".merge-action").element.closest('[aria-hidden="true"]')).toBeNull();
   expect(views(wrapper)).toHaveLength(3);
   expect(views(wrapper)[0]!.state.facet(EditorState.readOnly)).toBe(true);
+  const icons = (side: string) =>
+    wrapper.findAll(`[data-merge-block="0"][data-merge-side="${side}"]`).map((b) => b.text());
+  expect(icons("ours")).toEqual(["×", "→"]);
+  expect(icons("theirs")).toEqual(["←", "×"]);
   await wrapper
     .get('[data-merge-block="0"][data-merge-side="ours"][data-merge-choice="accept"]')
     .trigger("click");

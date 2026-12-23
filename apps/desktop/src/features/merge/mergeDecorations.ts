@@ -135,7 +135,11 @@ class Actions extends GutterMarker {
     const wrap = view.dom.ownerDocument.createElement("span");
     wrap.className = "merge-actions";
     for (const action of this.actions) {
-      for (const choice of ["accept", "ignore"] as const) {
+      // Both arrows sit next to the result. Keep keyboard order in sync with the icons.
+      const choices = action.side === "ours"
+        ? (["ignore", "accept"] as const)
+        : (["accept", "ignore"] as const);
+      for (const choice of choices) {
         const button = view.dom.ownerDocument.createElement("button");
         button.type = "button";
         button.className = "merge-action";
