@@ -1,6 +1,6 @@
 //! Update Project's automatic save/restore. Never pop an unrelated user stash.
 use crate::{GitInvocation, GitRunner, OpKind};
-use gitx_core::{AppError, ErrorCode};
+use gitx_core::{AppError, ErrorCode, RepoOpKind};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -29,6 +29,14 @@ enum UpdateStashPhase {
     /// Saved before merge/rebase/reset; not yet applied.
     #[default]
     Saved,
+    // Only resume confirmed pauses. A legacy Saved marker may already have
+    // been applied manually, or be left behind by an interrupted application.
+    Paused {
+        operation: String,
+        branch: String,
+        original: String,
+        upstream: String,
+    },
     /// `stash apply` conflicted; worktree already has the restore attempt.
     /// Drop once conflicts are cleared (IDEA Update Project behavior).
     AppliedNeedsDrop,
@@ -118,6 +126,74 @@ impl GitRunner {
         Ok(())
     }
 
+    pub(crate) async fn resume_update_stash(
+        &self,
+        cwd: &Path,
+        completed: &str,
+    ) -> Result<(), AppError> {
+        let token = CancellationToken::new();
+        let Some((path, marker)) = self.read_update_stash_marker(cwd, &token).await? else {
+            return Ok(());
+        };
+        let UpdateStashPhase::Paused {
+            operation,
+            branch,
+            original,
+            upstream,
+        } = &marker.phase
+        else {
+            return Ok(());
+        };
+        if operation != completed || !marker.message.starts_with(MESSAGE_PREFIX) {
+            return Ok(());
+        }
+        let state = self.repo_op_state_raw(cwd, &token).await?;
+        if state.kind != RepoOpKind::Normal
+            || state.conflict_count != 0
+            || state.head_branch.as_ref() != Some(branch)
+        {
+            return Ok(());
+        }
+        let head = self.rev_parse_public(cwd, "HEAD", &token).await?;
+        if head != *original {
+            if operation == "merge" {
+                if self
+                    .rev_parse_public(cwd, "HEAD^1", &token)
+                    .await
+                    .as_ref()
+                    .ok()
+                    != Some(original)
+                    || self
+                        .rev_parse_public(cwd, "HEAD^2", &token)
+                        .await
+                        .as_ref()
+                        .ok()
+                        != Some(upstream)
+                {
+                    return Ok(());
+                }
+            } else if self
+                .run(
+                    GitInvocation::new(cwd, ["merge-base", "--is-ancestor", upstream, "HEAD"]),
+                    &token,
+                )
+                .await
+                .is_err()
+            {
+                return Ok(());
+            }
+        }
+        let saved = self.stash_list(cwd, &token).await?;
+        if !saved
+            .iter()
+            .any(|s| s.sha == marker.sha && s.message.ends_with(&format!(": {}", marker.message)))
+        {
+            return Ok(());
+        }
+        self.restore_update_changes(cwd, &marker.sha, &path, &marker.message, true, &token)
+            .await
+    }
+
     pub(crate) async fn update_preserving_changes(
         &self,
         cwd: &Path,
@@ -199,8 +275,45 @@ impl GitRunner {
         if let Err(mut error) = result {
             // Conflicting merge/rebase must be resolved or aborted before local
             // changes can be restored. Leave the exact saved object accessible.
-            if self.ensure_not_busy(cwd, &recovery).await.is_err() {
-                error.message = format!("{} Local changes are saved in Stash ({}, '{}'). Finish or abort the update, then apply that stash with Restore index enabled.", error.message, stash.sha, message);
+            let state = self.repo_op_state_raw(cwd, &recovery).await?;
+            if state.kind != RepoOpKind::Normal || state.conflict_count != 0 {
+                let operation = match state.kind {
+                    RepoOpKind::Merge => Some("merge"),
+                    RepoOpKind::Rebase => Some("rebase"),
+                    _ => None,
+                };
+                if let (Some(operation), Some(branch)) = (operation, state.head_branch) {
+                    let original = self
+                        .rev_parse_public(cwd, &format!("{}^1", stash.sha), &recovery)
+                        .await?;
+                    let upstream = self
+                        .rev_parse_public(cwd, &format!("{branch}@{{u}}"), &recovery)
+                        .await?;
+                    save_marker(
+                        &marker_path,
+                        &UpdateStashMarker {
+                            sha: stash.sha.clone(),
+                            message: message.clone(),
+                            phase: UpdateStashPhase::Paused {
+                                operation: operation.into(),
+                                branch,
+                                original,
+                                upstream,
+                            },
+                        },
+                    )?;
+                    if state.conflict_count > 0 {
+                        error.code = ErrorCode::MergeConflict;
+                        error.args =
+                            Some(serde_json::json!({"updatePaused":true,"stash":stash.sha}));
+                    }
+                    error.message = format!("{} Local changes are saved in Stash ({}). Gitx will restore them when you finish or abort the update in Gitx.",error.message,stash.sha);
+                } else {
+                    error.message = format!(
+                        "{} Local changes remain in Stash ({}).",
+                        error.message, stash.sha
+                    );
+                }
                 return Err(error);
             }
             if let Err(restore) = self
@@ -311,6 +424,8 @@ impl GitRunner {
         } else {
             IndexRestore::Direct
         };
+        // Persist before writing the worktree, including a crash during apply.
+        mark(UpdateStashPhase::RecoveryRequired)?;
         // Never replay a failed application; Git may have already changed files.
         if let Err(mut error) = self
             .stash_apply(cwd, sha, matches!(index, IndexRestore::Direct), cancel)

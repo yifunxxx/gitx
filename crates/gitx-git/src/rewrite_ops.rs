@@ -360,6 +360,7 @@ impl GitRunner {
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
         self.finish_smart_stash(cwd, "merge", cancel).await?;
+        self.resume_update_stash(cwd, "merge").await?;
         let new = self
             .rev_parse_public(cwd, "HEAD", cancel)
             .await
@@ -397,6 +398,7 @@ impl GitRunner {
             .git_bin(self.git_bin.clone());
         self.run(inv, cancel).await?;
         self.finish_smart_stash(cwd, "merge", cancel).await?;
+        self.resume_update_stash(cwd, "merge").await?;
         let new = self
             .rev_parse_public(cwd, "HEAD", cancel)
             .await
@@ -755,6 +757,9 @@ impl GitRunner {
                     });
                 }
                 self.finish_smart_stash(cwd, cmd, cancel).await?;
+                if cmd == "rebase" {
+                    self.resume_update_stash(cwd, cmd).await?;
+                }
                 Ok(RewriteResult {
                     old_head: old,
                     new_head: new,

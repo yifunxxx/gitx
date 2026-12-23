@@ -255,13 +255,13 @@ export const useSyncStore = defineStore("sync", () => {
         return true;
       }
       if (code !== "mergeConflict" || typeof error !== "object" || !error || !("args" in error)) return false;
-      const args = error.args as { updateRestoreConflict?: boolean; stash?: string } | null;
-      if (!args?.updateRestoreConflict) return false;
+      const args = error.args as { updatePaused?: boolean; updateRestoreConflict?: boolean; stash?: string } | null;
+      if (!args?.updateRestoreConflict && !args?.updatePaused) return false;
       const current = () => request === generation.value;
       toast({
-        title: i18n.global.t("syncUi.updateRestoreConflicts"),
-        description: i18n.global.t("syncUi.updateRestoreConflictHelp", { stash: args.stash }),
-        persistent: true,
+        title: i18n.global.t(args.updatePaused ? "syncUi.updatePaused" : "syncUi.updateRestoreConflicts"),
+        description: i18n.global.t(args.updatePaused ? "syncUi.updatePausedHelp" : "syncUi.updateRestoreConflictHelp", { stash: args.stash }),
+        persistent: !args.updatePaused,
         action: {
           label: i18n.global.t("actions.resolveConflicts"),
           disabled: () => !current(),

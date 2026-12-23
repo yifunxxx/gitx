@@ -157,6 +157,8 @@
   "syncUi": {
     "untrackedUpdateBlocked": "更新已暂停，以保护未跟踪文件",
     "untrackedUpdateHelp": "传入的改动会覆盖本地未跟踪文件。请移走该文件或将其添加到 Git，然后重试。本地文件未被覆盖。",
+    "updatePaused": "更新因冲突暂停",
+    "updatePausedHelp": "解决冲突后，在 Gitx 中提交合并或继续变基即可自动恢复本地修改。中止操作也会恢复，保存副本为 Stash（{stash}）。",
     "updateRestoreConflicts": "更新完成，需解决本地改动冲突",
     "updateRestoreConflictHelp": "远程更新已应用。请解决本地改动与更新之间的冲突；原始改动仍保存在 Stash（{stash}）中。",
     "pulling": "正在拉取更改…",

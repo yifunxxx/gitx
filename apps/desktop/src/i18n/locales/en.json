@@ -157,6 +157,8 @@
   "syncUi": {
     "untrackedUpdateBlocked": "Update paused to protect untracked files",
     "untrackedUpdateHelp": "Incoming changes would overwrite a local untracked file. Move it or add it to Git, then try again. Your files were not overwritten.",
+    "updatePaused": "Update paused for conflicts",
+    "updatePausedHelp": "After resolving conflicts, complete or abort the operation in Gitx to automatically restore your changes from Stash ({stash}).",
     "updateRestoreConflicts": "Resolve local changes after update",
     "updateRestoreConflictHelp": "The update was applied. Resolve conflicts with your local changes. The original changes are kept in Stash ({stash}) until you finish.",
     "pulling": "Pulling changes…",

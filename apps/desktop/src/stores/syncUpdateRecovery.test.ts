@@ -227,3 +227,13 @@ it("explains an untracked overwrite without a generic Git error or a retry actio
     persistent: true,
   });
 });
+
+it("explains paused updates without leaving a permanent failure after completion", async () => {
+  const error = { code: "mergeConflict", args: { updatePaused: true, stash: "abc" } };
+  m.update.mockRejectedValue(error);
+  await expect(useSyncStore().updateProject("merge")).rejects.toBe(error);
+  expect(m.auth).not.toHaveBeenCalled();
+  expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({
+    title: "syncUi.updatePaused", persistent: false, description: "syncUi.updatePausedHelp",
+  }));
+});

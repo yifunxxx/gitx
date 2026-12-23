@@ -147,7 +147,7 @@ impl GitRunner {
                 self.finish_smart_stash(cwd, &saved.operation, &recovery)
                     .await?;
             }
-            Ok::<(), AppError>(())
+            self.resume_update_stash(cwd, "merge").await
         }
         .await;
         if let Err(error) = restore {

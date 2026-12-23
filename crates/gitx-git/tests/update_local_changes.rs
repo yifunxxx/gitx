@@ -364,3 +364,60 @@ async fn fetch_failure_and_precancellation_leave_local_files_untouched() {
         "local\n"
     );
 }
+
+#[tokio::test]
+async fn paused_update_restores_only_its_snapshot_after_completion_or_abort() {
+    for (method, abort) in [
+        (UpdateMethod::Merge, false),
+        (UpdateMethod::Rebase, false),
+        (UpdateMethod::Merge, true),
+        (UpdateMethod::Rebase, true),
+    ] {
+        let repo = FixtureBuilder::new().build("with-remote").unwrap();
+        let cwd = repo.path();
+        git(cwd, &["config", "core.autocrlf", "false"]);
+        commit(cwd, "notes", "clean\n");
+        git(cwd, &["push"]);
+        let other = peer(cwd);
+        commit(&other, "README.md", "incoming\n");
+        git(&other, &["push"]);
+        commit(cwd, "README.md", "local commit\n");
+        fs::write(cwd.join("notes"), "personal").unwrap();
+        let personal_copy = git(cwd, &["stash", "create"]);
+        fs::write(cwd.join("notes"), "staged\n").unwrap();
+        git(cwd, &["add", "notes"]);
+        fs::write(cwd.join("notes"), "draft\n").unwrap();
+        let runner = GitRunner::new("git");
+        let token = CancellationToken::new();
+        let error = runner
+            .update_project_run(cwd, method, &token)
+            .await
+            .unwrap_err();
+        assert_eq!(error.args.unwrap()["updatePaused"], true);
+        assert!(!git(cwd, &["ls-files", "-u"]).is_empty());
+
+        // Place a different user-created stash above the managed one.
+        git(cwd, &["stash", "store", "-m", "personal", &personal_copy]);
+        let personal = git(cwd, &["rev-parse", "refs/stash"]);
+        if !abort {
+            runner
+                .conflict_save_result(cwd, "README.md", "resolved\n", &token)
+                .await
+                .unwrap();
+            runner.repo_op_state(cwd, &token).await.unwrap();
+            assert_eq!(git(cwd, &["show", ":notes"]), "clean");
+        }
+        match (method, abort) {
+            (UpdateMethod::Merge, false) => runner.merge_commit(cwd, None, &token).await.unwrap(),
+            (UpdateMethod::Merge, true) => runner.merge_abort(cwd, &token).await.unwrap(),
+            (UpdateMethod::Rebase, false) => runner.rebase_continue(cwd, &token).await.unwrap(),
+            (UpdateMethod::Rebase, true) => runner.rebase_abort(cwd, &token).await.unwrap(),
+            _ => unreachable!(),
+        };
+        assert_eq!(git(cwd, &["show", "HEAD:notes"]), "clean");
+        assert_eq!(git(cwd, &["show", ":notes"]), "staged");
+        assert_eq!(fs::read_to_string(cwd.join("notes")).unwrap(), "draft\n");
+        assert_eq!(git(cwd, &["stash", "list", "--format=%H"]), personal);
+        assert!(!cwd.join(".git/gitx/update-project-stash.json").exists());
+    }
+}
