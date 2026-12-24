@@ -534,3 +534,16 @@ it("uses visible order for sparse menus without rescanning offscreen rows on eac
   expect(m.clipboard).toHaveBeenCalledExactlyOnceWith("row-2\nrow-4");
   expect(reads).toBe(0);
 });
+
+it("keeps the selection background under the pointer until a file is deselected", async () => {
+  await row("a.txt").trigger("click");
+  await row("b.txt").trigger("click", { ctrlKey: true });
+  for (const name of ["a.txt", "b.txt"]) {
+    expect(row(name).classes()).toContain("bg-selection");
+    expect(row(name).classes()).not.toContain("hover:bg-hover-surface");
+  }
+  await row("b.txt").trigger("click", { ctrlKey: true });
+  expect(row("b.txt").classes()).not.toContain("bg-selection");
+  expect(row("b.txt").classes()).toContain("hover:bg-hover-surface");
+  expect(row("a.txt").classes()).toContain("bg-selection");
+});

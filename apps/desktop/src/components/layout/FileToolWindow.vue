@@ -805,9 +805,11 @@ function drop(event: DragEvent, row?: FileRow) {
                     ? `${row.path} · ${t('fileTree.changedCount', { count: folderChanges.get(row.path) })}`
                     : row.path)
                 "
-                class="mx-1.5 flex h-6 cursor-default select-none items-center gap-1 rounded pr-2 hover:bg-hover-surface"
+                class="mx-1.5 flex h-6 cursor-default select-none items-center gap-1 rounded pr-2"
                 :class="[
-                  selectedPathSet.has(row.path) ? 'bg-selection text-selection-foreground' : '',
+                  selectedPathSet.has(row.path)
+                    ? 'bg-selection text-selection-foreground'
+                    : 'hover:bg-hover-surface',
                   dropTarget === row.path ? 'ring-1 ring-inset ring-ring' : '',
                 ]"
                 :style="{ paddingLeft: `${18 + row.depth * 14}px` }"
