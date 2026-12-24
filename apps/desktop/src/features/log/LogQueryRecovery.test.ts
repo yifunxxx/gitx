@@ -752,3 +752,129 @@ it.each(
   expect(mocks.toast).not.toHaveBeenCalled();
   expect(useJobsStore().count).toBe(0);
 });
+
+const queryActions = ["common.apply", "log.clear", "log.refreshHistory"];
+function expectProgress(active?: string) {
+  for (const label of queryActions) {
+    const control = button(label);
+    expect(control.attributes("aria-busy"), label).toBe(String(active === label));
+    expect(control.find(".animate-spin").exists(), label).toBe(active === label);
+    expect(control.attributes("disabled")).toBeUndefined();
+    if (active === label) expect(control.get(".animate-spin").classes()).toContain("motion-reduce:animate-none");
+  }
+}
+
+it.each(queryActions)("keeps slow feedback on the initiating %s button and clears it on failure", async (action) => {
+  mocks.backend.logQuery.mockResolvedValue(page("initial"));
+  mountView();
+  await settle();
+  const pending = deferred();
+  mocks.backend.logQuery.mockReturnValueOnce(pending.promise);
+  await button(action).trigger("click");
+  await settle();
+  expectProgress(action);
+  pending.reject(new Error("retry me"));
+  await settle();
+  expectProgress();
+  expect(useJobsStore().count).toBe(0);
+  await button(action).trigger("click");
+  await settle();
+  expectProgress();
+  expect(useLogStore().error).toBeNull();
+});
+
+it.each(["flat", "tree"])("shares one read and one %s scroll across repeated toolbar requests", async (mode) => {
+  mocks.mode = mode;
+  mocks.backend.logQuery.mockResolvedValueOnce(page("initial"));
+  mountView();
+  await settle();
+  const pending = deferred();
+  mocks.backend.logQuery.mockClear().mockReturnValue(pending.promise);
+  mocks.scroll.mockClear();
+  for (let i = 0; i < 12; i++) await button("log.refreshHistory").trigger("click");
+  expect(mocks.backend.logQuery).toHaveBeenCalledTimes(1);
+  expect(useJobsStore().count).toBe(1);
+  pending.resolve(page("new"));
+  await settle();
+  expect(mocks.scroll).toHaveBeenCalledTimes(1);
+  expect(mocks.scroll).toHaveBeenCalledWith(0);
+  expect(useJobsStore().count).toBe(0);
+});
+
+it("moves progress to a replacement query and ignores the old refresh result", async () => {
+  const old = deferred(), latest = deferred();
+  mocks.backend.logQuery.mockResolvedValueOnce(page("initial"))
+    .mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
+  mountView();
+  await settle();
+  await button("log.refreshHistory").trigger("click");
+  expectProgress("log.refreshHistory");
+  await field("search").setValue("latest");
+  await field("search").trigger("keydown", { key: "Enter" });
+  await settle();
+  expectProgress("common.apply");
+  old.resolve(page("obsolete"));
+  await settle();
+  expectProgress("common.apply");
+  latest.resolve(page("latest"));
+  await settle();
+  expectProgress();
+  expect(useLogStore().selectedSha).toBe("latest");
+  expect(useJobsStore().count).toBe(0);
+});
+
+it("marks Back to latest while leaving the toolbar stable during the request", async () => {
+  mocks.backend.logQuery.mockResolvedValue(page("initial"));
+  mountView();
+  await settle();
+  useLogStore().startOffset = 500;
+  await settle();
+  const latest = button("log.backToLatest");
+  const pending = deferred();
+  mocks.backend.logQuery.mockReturnValueOnce(pending.promise);
+  await latest.trigger("click");
+  expectProgress();
+  expect(latest.attributes("aria-busy")).toBe("true");
+  expect(latest.get(".animate-spin").classes()).toContain("motion-reduce:animate-none");
+  pending.resolve(page("recent"));
+  await settle();
+  expect(useLogStore().startOffset).toBe(0);
+  expect(wrapper!.text()).not.toContain("log.backToLatest");
+  expectProgress();
+});
+
+it("shares one completion when a different button requests the same history", async () => {
+  mountView();
+  await settle();
+  const pending = deferred();
+  mocks.backend.logQuery.mockClear().mockReturnValue(pending.promise);
+  mocks.scroll.mockClear();
+  for (const label of queryActions) {
+    await button(label).trigger("click");
+    expectProgress(label);
+  }
+  expect(mocks.backend.logQuery).toHaveBeenCalledTimes(1);
+  pending.resolve(page("same"));
+  await settle();
+  expect(mocks.scroll).toHaveBeenCalledTimes(1);
+  expectProgress();
+});
+
+it("releases refresh feedback on repository change and keeps the new action active", async () => {
+  mountView();
+  await settle();
+  const old = deferred(), next = deferred();
+  mocks.backend.logQuery.mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+  await button("log.refreshHistory").trigger("click");
+  expectProgress("log.refreshHistory");
+  mocks.ws.generation++;
+  await button("log.clear").trigger("click");
+  old.reject(new Error("stale error"));
+  await settle();
+  expectProgress("log.clear");
+  next.resolve(page("new"));
+  await settle();
+  expectProgress();
+  expect(useLogStore().selectedSha).toBe("new");
+  expect(useJobsStore().count).toBe(0);
+});

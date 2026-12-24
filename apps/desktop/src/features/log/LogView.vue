@@ -3,7 +3,7 @@ import { formatCommitTime as formatTime } from "@/lib/commitTime";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
-import { ArrowDownWideNarrow, CaseSensitive, Check, Cherry, ChevronUp, Database, Eye, LoaderCircle, RefreshCw, Regex, Search, X } from "@lucide/vue";
+import { ArrowDownWideNarrow, ArrowUpToLine, CaseSensitive, Check, Cherry, ChevronUp, Database, Eye, LoaderCircle, RefreshCw, Regex, Search, X } from "@lucide/vue";
 import { useLogStore } from "@/stores/logStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -915,7 +915,30 @@ function retrySearch() {
   void applySearch();
 }
 
-async function reloadFilters() {
+type QueryButton = "apply" | "refresh" | "clear" | "latest";
+const pendingQuery = shallowRef<{ button: QueryButton; done: Promise<void> }>();
+const busyButton = computed(() => log.loading ? pendingQuery.value?.button ?? "apply" : null);
+// A changed filter invalidates the store request synchronously, even if the
+// next query starts in the same Vue tick. Never join that obsolete UI wait.
+watch(() => log.loading, (loading) => {
+  if (!loading) pendingQuery.value = undefined;
+}, { flush: "sync" });
+
+function reloadFilters(button: QueryButton = "apply") {
+  const pending = pendingQuery.value;
+  if (pending && log.loading) {
+    // Share the completion and its single scroll, just as the store shares the read.
+    if (pending.button !== button) pendingQuery.value = { button, done: pending.done };
+    return pending.done;
+  }
+  const done = readFilters().finally(() => {
+    if (pendingQuery.value?.done === done) pendingQuery.value = undefined;
+  });
+  if (log.loading) pendingQuery.value = { button, done };
+  return done;
+}
+
+async function readFilters() {
   const source = captureAction();
   const queryCurrent = await waitForAction(log.applyFilters(), source.current);
   if (!queryCurrent || !source.current()) return;
@@ -940,7 +963,7 @@ async function clearSearch() {
   log.clearAllFilters();
   // Reload the cleared store directly. The draft watcher runs on the next
   // Vue tick, so applying drafts here would restore the previous filters.
-  await reloadFilters();
+  await reloadFilters("clear");
 }
 
 async function goToCommit(reveal = false) {
@@ -1105,12 +1128,18 @@ function onCommitContext(sha: string, e: MouseEvent) {
             </div>
             <LogToolbarFilters :filters="log.filters" :commits="log.commits" @change="changeToolbarFilters" @restore="restoreToolbarFilters" />
             <div class="log-tools">
-              <button class="log-icon" type="button" :title="t('log.applyTip')" :aria-busy="log.loading" @click="applySearch">
-                <LoaderCircle v-if="log.loading" class="size-3.5 animate-spin motion-reduce:animate-none" /><Check v-else class="size-3.5" />
+              <button class="log-icon" type="button" :title="t('log.applyTip')" :aria-busy="busyButton === 'apply'" @click="applySearch">
+                <LoaderCircle v-if="busyButton === 'apply'" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /><Check v-else class="size-3.5" />
                 <span class="sr-only">{{ t('common.apply') }}</span>
               </button>
-              <button class="log-icon" type="button" :title="t('log.clearTip')" @click="clearSearch"><X class="size-3.5" /><span class="sr-only">{{ t('log.clear') }}</span></button>
-              <button class="log-icon" type="button" :title="t('log.refreshHistory')" @click="reloadFilters"><RefreshCw class="size-3.5" /><span class="sr-only">{{ t('log.refreshHistory') }}</span></button>
+              <button class="log-icon" type="button" :title="t('log.clearTip')" :aria-busy="busyButton === 'clear'" @click="clearSearch">
+                <LoaderCircle v-if="busyButton === 'clear'" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /><X v-else class="size-3.5" />
+                <span class="sr-only">{{ t('log.clear') }}</span>
+              </button>
+              <button class="log-icon" type="button" :title="t('log.refreshHistory')" :aria-busy="busyButton === 'refresh'" @click="reloadFilters('refresh')">
+                <LoaderCircle v-if="busyButton === 'refresh'" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /><RefreshCw v-else class="size-3.5" />
+                <span class="sr-only">{{ t('log.refreshHistory') }}</span>
+              </button>
               <button class="log-icon" type="button" :title="t('actions.cherryPick')" :aria-label="t('actions.cherryPick')" :disabled="!canCherryPick" @click="cherryPickSelection"><Cherry class="size-3.5" /></button>
               <button class="log-icon" type="button" :title="t('log.graphTip')" :aria-expanded="log.showGraphOptions" @click="toggleOptions('graph')"><ArrowDownWideNarrow class="size-3.5" /><span class="sr-only">{{ t('log.graph') }}</span></button>
               <button class="log-icon" type="button" :title="t('log.viewOptions')" :aria-expanded="showViewOptions" @click="toggleOptions('view')"><Eye class="size-3.5" /><span class="sr-only">{{ t('log.viewOptions') }}</span></button>
@@ -1307,8 +1336,11 @@ function onCommitContext(sha: string, e: MouseEvent) {
                 type="button"
                 class="h-6 min-w-0 truncate rounded px-2 transition-colors hover:bg-hover-surface hover:text-foreground focus-visible:outline-ring motion-reduce:transition-none"
                 :title="t('log.backToLatest')"
-                @click="reloadFilters"
+                :aria-busy="busyButton === 'latest'"
+                @click="reloadFilters('latest')"
               >
+                <LoaderCircle v-if="busyButton === 'latest'" class="inline-block size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                <ArrowUpToLine v-else class="inline-block size-3.5" aria-hidden="true" />
                 {{ t("log.backToLatest") }}
               </button>
             </div>
@@ -1894,7 +1926,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
 .log-icon { width: 22px; color: rgb(var(--muted-foreground)); }
 .log-icon:disabled { opacity: .45; }
 .log-icon:hover:not(:disabled) { background: rgb(var(--hover-surface)); color: rgb(var(--foreground)); }
-.log-icon[aria-pressed="true"], .log-icon[aria-expanded="true"] { background: var(--menu-active); color: rgb(var(--foreground)); }
+.log-icon[aria-busy="true"], .log-icon[aria-pressed="true"], .log-icon[aria-expanded="true"] { background: var(--menu-active); color: rgb(var(--foreground)); }
 .log-filter-popup { position: absolute; inset-block-start: 32px; inset-inline-start: 6px; z-index: 25; width: min(260px, 95%); border: 1px solid var(--menu-edge); border-radius: 10px; padding: 8px; background: var(--menu-paper); box-shadow: 0 6px 20px var(--menu-shadow); }
 .log-filter-popup label { display: grid; gap: 4px; }
 .log-filter-popup input { border: 1px solid rgb(var(--border)); border-radius: 5px; padding: 4px 6px; }
