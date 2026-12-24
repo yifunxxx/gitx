@@ -1,4 +1,5 @@
-import { presentableDiff } from "@codemirror/merge";
+import { inlineChanges, inlineLimit } from "./mergeWords";
+import type { Merge3Result } from "@/lib/backend";
 import { RangeSet, type Range, type EditorState } from "@codemirror/state";
 import {
   Decoration,
@@ -22,10 +23,13 @@ type Highlight = { from: number; to: number; className: string; compare?: () => 
 function highlights(view: EditorView, ranges: readonly Highlight[]) {
   const marks: Range<Decoration>[] = [];
   const seen = new Set<number>();
+  const marked = new Set<Highlight>();
   for (const visible of view.visibleRanges) {
     for (const range of ranges) {
       if (range.to < visible.from || range.from > visible.to) continue;
       if (range.from === range.to) {
+        if (marked.has(range)) continue;
+        marked.add(range);
         const line = view.state.doc.lineAt(range.from);
         marks.push(
           Decoration.line({ class: "cm-merge-empty " + range.className + "-empty" }).range(
@@ -34,19 +38,16 @@ function highlights(view: EditorView, ranges: readonly Highlight[]) {
         );
         continue;
       }
-      if (range.compare && range.to - range.from < 40000) {
+      if (!marked.has(range) && range.compare && range.to - range.from <= inlineLimit) {
+        marked.add(range);
         const text = view.state.sliceDoc(range.from, range.to);
-        for (const other of range.compare()) {
-          if (other.length > 40000 || other === text) continue;
-          for (const part of presentableDiff(text, other, { scanLimit: 300 })) {
-            if (part.toA > part.fromA)
-              marks.push(
-                Decoration.mark({ class: "cm-merge-word" }).range(
-                  range.from + part.fromA,
-                  range.from + part.toA,
-                ),
-              );
-          }
+        for (const part of inlineChanges(text, range.compare())) {
+          marks.push(
+            Decoration.mark({ class: "cm-merge-word" }).range(
+              range.from + part.from,
+              range.from + part.to,
+            ),
+          );
         }
       }
       let line = view.state.doc.lineAt(
@@ -90,8 +91,8 @@ export function resultHighlights(
   ours: Span[],
   theirs: Span[],
 ) {
-  return highlightPlugin((view) => [
-    ...view.state.field(mergeRanges).map((r) => ({
+  return highlightPlugin((view) =>
+    view.state.field(mergeRanges).map((r) => ({
       from: r.from,
       to: r.to,
       compare: () => {
@@ -105,7 +106,7 @@ export function resultHighlights(
           ? "cm-merge-pending"
           : "cm-merge-accepted",
     })),
-  ]);
+  );
 }
 
 type GutterAction = {
@@ -197,8 +198,7 @@ const accessibleActions = ViewPlugin.fromClass(
 );
 export function sourceDecorations(
   state: EditorState,
-  opposite: EditorState,
-  otherPositions: Span[],
+  merge: Merge3Result | undefined,
   positions: readonly { index: number; from: number; to: number }[],
   ranges: readonly MergeRange[],
   side: MergeSide,
@@ -228,8 +228,8 @@ export function sourceDecorations(
     colored.push({
       ...pos,
       compare: () => {
-        const other = otherPositions[pos.index]!;
-        return [opposite.sliceDoc(other.from, other.to)];
+        const base = merge?.blocks[pos.index]?.baseLines;
+        return base ? [base.join("").replace(/\r\n?/g, "\n")] : [];
       },
       className: range.manual
         ? "cm-merge-manual"

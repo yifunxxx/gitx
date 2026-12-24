@@ -160,8 +160,7 @@ const decisions = computed<typeof ranges.value>((previous) => {
 const leftDecorations = computed(() =>
   sourceDecorations(
     leftState.value,
-    rightState.value,
-    rightPositions.value,
+    tab.value?.merge3 ?? undefined,
     leftPositions.value,
     decisions.value,
     "ours",
@@ -173,8 +172,7 @@ const leftDecorations = computed(() =>
 const rightDecorations = computed(() =>
   sourceDecorations(
     rightState.value,
-    leftState.value,
-    leftPositions.value,
+    tab.value?.merge3 ?? undefined,
     rightPositions.value,
     decisions.value,
     "theirs",

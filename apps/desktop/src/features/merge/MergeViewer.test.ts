@@ -380,3 +380,30 @@ it("requires review even when the line merge found only a one-sided insertion", 
   await flushPromises();
   expect(button(wrapper, "merge.saveResolved").attributes("disabled")).toBeDefined();
 });
+
+it("attributes edits to their own side and highlights a shared replacement only once", async () => {
+  const tab = mocks.store.mergeTabs[0];
+  tab.merge3.blocks = [
+    {
+      kind: "conflict",
+      baseLines: ["import { oldName, same, last } from 'pkg'\r\n"],
+      oursLines: ["import { leftName, same, last } from 'pkg'\n"],
+      theirsLines: ["import { rightName, same, extra, last } from 'pkg'\r\n"],
+      resultLines: [],
+      isSimple: false,
+    },
+  ];
+  tab.mergeState = markRaw(createMergeState(tab.merge3));
+  tab.resultText = sourceText(tab.mergeState);
+  const wrapper = mount(MergeViewer);
+  await flushPromises();
+  const words = () =>
+    wrapper
+      .findAll(".cm-editor")
+      .map((pane) => pane.findAll(".cm-merge-word").map((mark) => mark.text()));
+  expect(words()).toEqual([["leftName"], ["oldName"], ["rightName", "extra,"]]);
+  const middle = views(wrapper)[1]!;
+  middle.dispatch({ changes: { from: 9, to: 16, insert: "editedName" } });
+  await flushPromises();
+  expect(words()).toEqual([["leftName"], ["editedName"], ["rightName", "extra,"]]);
+});
