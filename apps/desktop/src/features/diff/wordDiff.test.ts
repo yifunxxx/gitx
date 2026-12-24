@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { inlineChanges, inlineLimit } from "./mergeWords";
+import { inlineChanges, inlineLimit } from "./wordDiff";
 
 function changes(s: string, ...others: string[]) {
   return inlineChanges(s, others).map(({ from, to }) => s.slice(from, to));

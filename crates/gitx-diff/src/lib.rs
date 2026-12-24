@@ -1,17 +1,15 @@
 //! Text diff + hunk construction for M1 DiffViewer / hunk stage.
 
 use gitx_core::{DiffHunk, IgnoreWhitespace};
-use similar::{Algorithm, ChangeTag, TextDiff};
+use similar::{Algorithm, ChangeTag, DiffOp, DiffTag};
 use std::time::{Duration, Instant};
 
 mod changelist_anchors;
 pub use changelist_anchors::{content_token, hunk_anchors, map_hunk_anchors};
 
 pub const TOO_LARGE_BYTES: usize = 5 * 1024 * 1024;
-/// Soft line-count gate: prefer Histogram + short deadline above this.
+/// Use bounded Patience instead of the two-pass alignment on large files.
 const LARGE_LINE_COUNT: usize = 8_000;
-/// Hard line-count gate: skip fine Myers detail; emit coarse whole-file hunk.
-const HUGE_LINE_COUNT: usize = 40_000;
 /// Cap worst-case Myers/Patience wall time.
 const DIFF_TIMEOUT: Duration = Duration::from_millis(80);
 
@@ -41,11 +39,68 @@ fn pick_algorithm(line_count: usize) -> Algorithm {
     }
 }
 
-fn configure_diff(line_count: usize) -> similar::TextDiffConfig {
-    let mut cfg = TextDiff::configure();
-    cfg.algorithm(pick_algorithm(line_count));
-    cfg.timeout(DIFF_TIMEOUT);
-    cfg
+// IntelliJ ByLineRt.compareSmart first aligns substantial lines ignoring
+// whitespace. Only exact matches under the requested policy can become
+// unchanged anchors. Compare intervening gaps with the same shared deadline.
+fn line_ops(left: &[&str], right: &[&str]) -> Vec<DiffOp> {
+    let deadline = Some(Instant::now() + DIFF_TIMEOUT);
+    let count = left.len().max(right.len());
+    let compare = |a: &[&str], b: &[&str]| {
+        similar::capture_diff_slices_deadline(pick_algorithm(count), a, b, deadline)
+    };
+    if count >= LARGE_LINE_COUNT || left.is_empty() || right.is_empty() {
+        return compare(left, right);
+    }
+    let substantial = |lines: &[&str]| {
+        lines
+            .iter()
+            .enumerate()
+            .filter_map(|(i, line)| {
+                let key = normalize_ws(line, IgnoreWhitespace::All);
+                (key.chars().nth(3).is_some()).then_some((i, key))
+            })
+            .collect::<Vec<_>>()
+    };
+    let a = substantial(left);
+    let b = substantial(right);
+    let keys_a: Vec<_> = a.iter().map(|(_, key)| key.as_str()).collect();
+    let keys_b: Vec<_> = b.iter().map(|(_, key)| key.as_str()).collect();
+    let mut result = Vec::new();
+    let (mut old, mut new) = (0, 0);
+    let mut gap = |i: usize, j: usize| {
+        if old < i || new < j {
+            result.extend(similar::capture_diff_deadline(
+                Algorithm::Myers,
+                left,
+                old..i,
+                right,
+                new..j,
+                deadline,
+            ));
+        }
+        if i < left.len() {
+            result.push(DiffOp::Equal {
+                old_index: i,
+                new_index: j,
+                len: 1,
+            });
+        }
+        old = i + 1;
+        new = j + 1;
+    };
+    for op in compare(&keys_a, &keys_b) {
+        if op.tag() != DiffTag::Equal {
+            continue;
+        }
+        for (x, y) in op.old_range().zip(op.new_range()) {
+            let (i, j) = (a[x].0, b[y].0);
+            if left[i] == right[j] {
+                gap(i, j);
+            }
+        }
+    }
+    gap(left.len(), right.len());
+    result
 }
 
 /// Strip trailing CR/LF for hunk body storage without allocating when clean.
@@ -54,8 +109,6 @@ fn trim_nl(line: &str) -> &str {
 }
 
 /// Normalize CR/LF so identical visible lines are not treated as delete+add.
-/// `diff_lines` splits on `\n` only; a trailing `\r` would otherwise make every
-/// CRLF line differ from the LF counterpart even when text matches.
 pub fn normalize_newlines(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.as_bytes().contains(&b'\r') {
         return std::borrow::Cow::Borrowed(text);
@@ -127,99 +180,36 @@ pub fn compute_hunks(
     let left = left_cow.as_ref();
     let right = right_cow.as_ref();
 
-    let left_lines: Vec<&str> = split_lines(left);
-    let right_lines: Vec<&str> = split_lines(right);
-    let line_count = left_lines.len().max(right_lines.len());
-
-    // Huge near-identical files: avoid O(N) owned ops / unbounded Myers.
-    // If both sides share the same line count and few sampled diffs, still fine;
-    // when either side is huge, fall back to a single coarse hunk of changed region
-    // computed via Histogram with a hard timeout (or empty if identical).
-    if line_count >= HUGE_LINE_COUNT && opts.ignore_whitespace == IgnoreWhitespace::None {
-        if left == right {
-            return Vec::new();
-        }
-        return compute_hunks_bounded(left, right, line_count);
+    if left == right {
+        return Vec::new();
     }
-
-    match opts.ignore_whitespace {
-        IgnoreWhitespace::None => {
-            let diff = configure_diff(line_count).diff_lines(left, right);
-            // Collect tagged ops as borrowed slices into original text — no per-line String.
-            let mut ops: Vec<(ChangeTag, &str, Option<usize>, Option<usize>)> = Vec::new();
-            let mut old_idx = 0usize;
-            let mut new_idx = 0usize;
-            for change in diff.iter_all_changes() {
-                let line = trim_nl(change.value());
-                match change.tag() {
-                    ChangeTag::Equal => {
-                        ops.push((ChangeTag::Equal, line, Some(old_idx), Some(new_idx)));
-                        old_idx += 1;
-                        new_idx += 1;
-                    }
-                    ChangeTag::Delete => {
-                        ops.push((ChangeTag::Delete, line, Some(old_idx), None));
-                        old_idx += 1;
-                    }
-                    ChangeTag::Insert => {
-                        ops.push((ChangeTag::Insert, line, None, Some(new_idx)));
-                        new_idx += 1;
-                    }
-                }
-            }
-            group_hunks_borrowed(&ops)
-        }
-        IgnoreWhitespace::Trim | IgnoreWhitespace::All | IgnoreWhitespace::AllAndEmptyLines => {
-            // Compare normalized lines; still emit original line text in hunks.
-            let left_norm: Vec<String> = left_lines
-                .iter()
-                .map(|l| normalize_ws(l, opts.ignore_whitespace))
-                .collect();
-            let right_norm: Vec<String> = right_lines
-                .iter()
-                .map(|l| normalize_ws(l, opts.ignore_whitespace))
-                .collect();
-            let left_joined = left_norm.join("\n");
-            let right_joined = right_norm.join("\n");
-            compute_hunks_normalized(
-                &left_lines,
-                &right_lines,
-                &left_joined,
-                &right_joined,
-                opts.ignore_whitespace,
-                line_count,
-            )
-        }
+    let left_lines = split_lines(left);
+    let right_lines = split_lines(right);
+    let mode = opts.ignore_whitespace;
+    if mode == IgnoreWhitespace::None {
+        return compute_hunks_normalized(
+            &left_lines,
+            &right_lines,
+            &left_lines,
+            &right_lines,
+            mode,
+        );
     }
-}
-
-/// Bounded diff for huge files: Histogram + timeout, still streaming borrowed ops.
-fn compute_hunks_bounded(left: &str, right: &str, line_count: usize) -> Vec<DiffHunk> {
-    let started = Instant::now();
-    let diff = configure_diff(line_count).diff_lines(left, right);
-    let mut ops: Vec<(ChangeTag, &str, Option<usize>, Option<usize>)> = Vec::new();
-    let mut old_idx = 0usize;
-    let mut new_idx = 0usize;
-    for change in diff.iter_all_changes() {
-        let line = trim_nl(change.value());
-        match change.tag() {
-            ChangeTag::Equal => {
-                ops.push((ChangeTag::Equal, line, Some(old_idx), Some(new_idx)));
-                old_idx += 1;
-                new_idx += 1;
-            }
-            ChangeTag::Delete => {
-                ops.push((ChangeTag::Delete, line, Some(old_idx), None));
-                old_idx += 1;
-            }
-            ChangeTag::Insert => {
-                ops.push((ChangeTag::Insert, line, None, Some(new_idx)));
-                new_idx += 1;
-            }
-        }
-    }
-    let _ = started.elapsed();
-    group_hunks_borrowed(&ops)
+    let normalize = |lines: &[&str]| {
+        lines
+            .iter()
+            .map(|l| normalize_ws(l, mode))
+            .collect::<Vec<_>>()
+    };
+    let a = normalize(&left_lines);
+    let b = normalize(&right_lines);
+    compute_hunks_normalized(
+        &left_lines,
+        &right_lines,
+        &a.iter().map(String::as_str).collect::<Vec<_>>(),
+        &b.iter().map(String::as_str).collect::<Vec<_>>(),
+        mode,
+    )
 }
 
 fn normalize_ws(line: &str, mode: IgnoreWhitespace) -> String {
@@ -242,17 +232,13 @@ fn normalize_ws(line: &str, mode: IgnoreWhitespace) -> String {
 fn compute_hunks_normalized(
     left_lines: &[&str],
     right_lines: &[&str],
-    left_joined: &str,
-    right_joined: &str,
+    a: &[&str],
+    b: &[&str],
     mode: IgnoreWhitespace,
-    line_count: usize,
 ) -> Vec<DiffHunk> {
-    let diff = configure_diff(line_count).diff_lines(left_joined, right_joined);
-
-    let mut ops: Vec<(ChangeTag, &str, Option<usize>, Option<usize>)> = Vec::new();
-    let mut old_idx = 0usize;
-    let mut new_idx = 0usize;
-    for change in diff.iter_all_changes() {
+    let mut ops = Vec::new();
+    let (mut old_idx, mut new_idx) = (0, 0);
+    for change in line_ops(a, b).iter().flat_map(|op| op.iter_changes(a, b)) {
         match change.tag() {
             ChangeTag::Equal => {
                 // Skip equal empty-normalized pairs when ignoring blank lines.
@@ -575,9 +561,12 @@ fn select_new_lines(base: &str, worktree: &str, selected: &[u32], revert: bool) 
     let new_lines = exact_lines(worktree);
     let normalized_old = normalize_newlines(base);
     let normalized_new = normalize_newlines(worktree);
-    let diff = configure_diff(old_lines.len().max(new_lines.len()))
-        .diff_lines(normalized_old.as_ref(), normalized_new.as_ref());
-    let changes: Vec<_> = diff.iter_all_changes().collect();
+    let a = split_lines(&normalized_old);
+    let b = split_lines(&normalized_new);
+    let changes: Vec<_> = line_ops(&a, &b)
+        .iter()
+        .flat_map(|op| op.iter_changes(&a, &b))
+        .collect();
     let mut fragments = Vec::new();
     let mut cursor = 0;
     while cursor < changes.len() {

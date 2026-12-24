@@ -37,10 +37,26 @@ function append(out: WordSpan[], from: number, to: number) {
   else out.push({ from, to });
 }
 
+function mark(out: WordSpan[], text: string, offset: number, start: number, end: number) {
+  if (/\S/.test(text.slice(start, end))) {
+    while (start < end && /\s/.test(text[start]!)) start++;
+    while (end > start && /\s/.test(text[end - 1]!)) end--;
+  }
+  append(out, offset + start, offset + end);
+}
+
+export function compareWords(before: string, after: string) {
+  const left: WordSpan[] = [],
+    right: WordSpan[] = [];
+  if (before !== after && Math.max(before.length, after.length) <= inlineLimit)
+    compare(before, after, words(before), left, right);
+  return { left, right };
+}
+
 // Use one BMP unit per word, so the bounded sequence diff never splits
 // identifiers. The shared dictionary covers both inputs without surrogates.
 export const inlineLimit = 40000;
-function compare(text: string, other: string, a: Chunk[], out: WordSpan[]) {
+function compare(text: string, other: string, a: Chunk[], out: WordSpan[], opposite?: WordSpan[]) {
   const b = words(other);
   const ids = new Map<string, number>();
   function encode(chunk: Chunk) {
@@ -57,7 +73,7 @@ function compare(text: string, other: string, a: Chunk[], out: WordSpan[]) {
   let from = 0,
     otherFrom = 0;
   function gap(to: number, otherTo: number) {
-    if (from >= to) return;
+    if (from >= to && (!opposite || otherFrom >= otherTo)) return;
     const x = text.slice(from, to);
     const y = other.slice(otherFrom, otherTo);
     if (x === y) return;
@@ -66,13 +82,8 @@ function compare(text: string, other: string, a: Chunk[], out: WordSpan[]) {
     const masked = (s: string, mask: string) =>
       s.replace(/[\p{L}\p{M}\p{N}_]+/gu, (m) => mask.repeat(m.length));
     for (const part of diff(masked(x, "\x01"), masked(y, "\x02"), { scanLimit: 300 })) {
-      let start = part.fromA,
-        end = part.toA;
-      if (/\S/.test(x.slice(start, end))) {
-        while (start < end && /\s/.test(x[start]!)) start++;
-        while (end > start && /\s/.test(x[end - 1]!)) end--;
-      }
-      append(out, from + start, from + end);
+      mark(out, x, from, part.fromA, part.toA);
+      if (opposite) mark(opposite, y, otherFrom, part.fromB, part.toB);
     }
   }
   let i = 0,

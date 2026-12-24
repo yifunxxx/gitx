@@ -127,3 +127,52 @@ fn whole_additions_and_deletions_preserve_exact_bytes() {
         assert_eq!(apply_unstage_hunks_to_index(text, "", &[0]), text);
     }
 }
+
+#[test]
+fn prioritize_statements_over_repeated_braces_and_blank_lines() {
+    let old = "start();\n}\n\n}\nprocess(order);\nend();\n";
+    let new = "start();\nprocess(order);\n}\n\n}\nend();\n";
+    let hunks = compute_hunks(Some(old), Some(new), &DiffComputeOptions::default());
+    assert_eq!(
+        hunks[0].lines,
+        [
+            " start();",
+            "-}",
+            "-",
+            "-}",
+            " process(order);",
+            "+}",
+            "+",
+            "+}",
+            " end();"
+        ]
+    );
+    assert_eq!(apply_selected_hunks_to_base(old, new, &[0]), new);
+    assert_eq!(apply_unstage_hunks_to_index(old, new, &[0]), old);
+    assert_eq!(
+        gitx_diff::apply_selected_lines_to_base(old, new, &[3]),
+        "start();\n}\n\n}\nprocess(order);\n}\nend();\n"
+    );
+}
+
+#[test]
+fn whitespace_keys_do_not_hide_exact_edits_or_final_newline() {
+    let old = "fn run() {\n    process(order);\n}\n";
+    let new = "fn run() {\n  process(order);\n}";
+    let exact = compute_hunks(Some(old), Some(new), &DiffComputeOptions::default());
+    assert_eq!(
+        exact[0].lines,
+        [
+            " fn run() {",
+            "-    process(order);",
+            "-}",
+            "+  process(order);",
+            "+}"
+        ]
+    );
+    assert_eq!(apply_selected_hunks_to_base(old, new, &[0]), new);
+    let opts = DiffComputeOptions {
+        ignore_whitespace: gitx_core::IgnoreWhitespace::Trim,
+    };
+    assert!(compute_hunks(Some(old), Some(new), &opts).is_empty());
+}

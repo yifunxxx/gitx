@@ -1,4 +1,4 @@
-import { inlineChanges, inlineLimit } from "./mergeWords";
+import { inlineChanges, inlineLimit } from "../diff/wordDiff";
 import type { Merge3Result } from "@/lib/backend";
 import { RangeSet, type Range, type EditorState } from "@codemirror/state";
 import {

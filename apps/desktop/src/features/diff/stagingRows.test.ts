@@ -19,7 +19,7 @@ it("aligns both changed pairs on the same staged line, despite opposite insertio
   expect(rows.map(row => row.map(cell => cell?.number ?? null))).toEqual([[1, null, null], [2, 1, 1], [3, 2, 2], [4, 3, 3], [null, null, 4]]);
   const middle = rows[2]![1]!;
   expect(middle).toMatchObject({ text: "value = bat", added: true, removed: true });
-  expect(stagingLineParts(middle)).toEqual([{ text: "value = ", marked: false }, { text: "ba", marked: true }, { text: "t", marked: false }]);
+  expect(stagingLineParts(middle)).toEqual([{ text: "value = ", marked: false }, { text: "bat", marked: true }]);
 });
 
 it("renders a missing index or HEAD without inventing rows for the missing version", () => {
