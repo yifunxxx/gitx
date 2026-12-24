@@ -510,6 +510,7 @@ defineExpose({
       @click.capture="onPointerAction"
       @dblclick.capture="onPointerAction"
       @auxclick.capture="onPointerAction"
+      @dragstart.capture="onPointerAction"
       @contextmenu.capture="onPointerAction"
     >
       <!--

@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, disposePinia, setActivePinia } from "pinia";
 import { reactive } from "vue";
 import FileToolWindow from "./FileToolWindow.vue";
+import { activeFileDrag } from "@/features/file-tree/fileDrag";
 import { useFileTreeStore } from "@/stores/fileTreeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { FsEntry } from "@/lib/backend";
@@ -546,4 +547,46 @@ it("keeps the selection background under the pointer until a file is deselected"
   expect(row("b.txt").classes()).not.toContain("bg-selection");
   expect(row("b.txt").classes()).toContain("hover:bg-hover-surface");
   expect(row("a.txt").classes()).toContain("bg-selection");
+});
+
+it("reuses file rows across distant scroll windows without carrying selection or gestures", async () => {
+  m.backend.fsReadDir.mockResolvedValue(Array.from({ length: 1000 }, (_, i) => entry("row-" + i)));
+  await files.refreshExpanded();
+  await flushPromises();
+  const port = tree().get(".overflow-auto");
+  const old = row("row-5");
+  await old.trigger("click");
+  const id = old.attributes("id");
+  await old.trigger("pointerdown", { button: 0 });
+  port.element.scrollTop = 240 * 24;
+  await port.trigger("scroll");
+  expect(old.element.isConnected).toBe(true);
+  const path = old.attributes("data-path")!;
+  expect(path).not.toBe("row-5");
+  expect(old.attributes("id")).not.toBe(id);
+  expect(old.attributes("aria-selected")).toBe("false");
+  expect(old.classes()).not.toContain("bg-selection");
+
+  const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+  await old.trigger("dragstart", { dataTransfer });
+  await old.trigger("pointerup", { button: 0 });
+  await old.trigger("click", { detail: 1 });
+  await old.trigger("contextmenu", { button: 2 });
+  await flushPromises();
+  expect(dataTransfer.setData).not.toHaveBeenCalled();
+  expect(activeFileDrag.value).toBeNull();
+  expect(files.selectedPaths).toEqual(["row-5"]);
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(m.open).not.toHaveBeenCalled();
+
+  await old.trigger("pointerdown", { button: 0 });
+  await old.trigger("dragstart", { dataTransfer });
+  expect(activeFileDrag.value?.paths).toEqual([path]);
+  await old.trigger("dragend");
+  await old.trigger("pointerup", { button: 0 });
+  expect(activeFileDrag.value).toBeNull();
+  await doubleClick(path);
+  expect(m.open).toHaveBeenCalledExactlyOnceWith(path, { folderPath: "C:/plain" });
+  expect(files.selectedPaths).toEqual([path]);
+  expect(tree().attributes("aria-activedescendant")).toBe(row(path).attributes("id"));
 });

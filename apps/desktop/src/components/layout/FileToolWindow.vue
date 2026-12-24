@@ -785,6 +785,7 @@ function drop(event: DragEvent, row?: FileRow) {
             :item-height="24"
             :overscan="16"
             :get-key="(row) => row.key"
+            recycle-keys
             preserve-scroll-anchor
             @scroll="onTreeListScroll"
           >

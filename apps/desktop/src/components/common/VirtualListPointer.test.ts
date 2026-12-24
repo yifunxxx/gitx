@@ -41,6 +41,7 @@ function list(variable = false) {
             onDblclick: () => activate("double", item.id),
             onContextmenu: () => activate("menu", item.id),
             onAuxclick: () => activate("aux", item.id),
+            onDragstart: () => activate("drag", item.id),
           },
           item.label,
         ),
@@ -62,6 +63,7 @@ describe.each([false, true])("pointer identity with variable heights=%s", (varia
     ["click", 0],
     ["contextmenu", 2],
     ["auxclick", 1],
+    ["dragstart", 0],
   ] as const)("blocks %s after a held row is rebound", async (type, button) => {
     const { wrapper, activate, replace } = list(variable);
     const pressed = wrapper.get('[data-row="5"]');
