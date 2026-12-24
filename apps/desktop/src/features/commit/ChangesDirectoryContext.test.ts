@@ -253,3 +253,91 @@ it("only highlights a matching transfer and clears the highlight on cancellation
   await nextTick();
   expect(header.attributes("data-drop-target")).toBe("false");
 });
+
+function dragFixture(files: FileChange[], paths: string[]) {
+  Object.assign(mocks.workspace, {
+    folderPath: "C:/p",
+    repoPath: "C:/p/repo",
+    repoId: "fixture",
+    navigationToken: () => 1,
+    appliedOpenToken: () => 1,
+  });
+  const { wrapper, store } = fixture(files);
+  const move = vi.spyOn(store, "moveToChangelist").mockResolvedValue(null);
+  const header = () => wrapper.get('[data-section="changelist:default"][aria-level="1"]');
+  function begin(selection: string[]) {
+    const dataTransfer = new DataTransfer();
+    startFileDrag(Object.assign(new DragEvent("dragstart"), { dataTransfer }), {
+      folder: "C:/p", paths: selection, navigation: 1, applied: 1,
+    });
+    return { dataTransfer };
+  }
+  return { header, store, move, begin, gesture: begin(paths) };
+}
+
+it("matches exact paths and directory boundaries once in snapshot order", async () => {
+  const { header, move, gesture } = dragFixture(
+    [
+      change("src-old/a"),
+      change("src/b/nested.txt"),
+      change("src/a.txt"),
+      change("src/z.txt", "ignored"),
+      change("src/conflict", "unmerged"),
+      change("root.txt"),
+      change("other.txt"),
+      change("Src/other.txt"),
+    ],
+    ["repo/root.txt", "repo/src/a.txt", "other/other.txt", "repo/src", "repo/src/b"],
+  );
+  await header().trigger("drop", gesture);
+  expect(move).toHaveBeenCalledExactlyOnceWith(["src/b/nested.txt", "src/a.txt", "root.txt"], "default");
+});
+
+it("does not scan every dragged path per change or repeat the match on hover and drop", async () => {
+  const files = Array.from({ length: 500 }, (_, index) => change("entry-" + index));
+  const paths = files.map((file) => file.path);
+  const { header, move, gesture } = dragFixture(files, paths.map((path) => "repo/" + path));
+  const tail = files.at(-1)!;
+  const path = tail.path;
+  let reads = 0;
+  Object.defineProperty(tail, "path", { get: () => { reads++; return path; } });
+  await header().trigger("dragover", gesture);
+  expect(reads).toBeGreaterThan(0);
+  expect(reads).toBeLessThan(5);
+  const first = reads;
+  for (let i = 0; i < 5; i++) await header().trigger("dragover", gesture);
+  await header().trigger("drop", gesture);
+  expect(reads).toBe(first);
+  expect(move).toHaveBeenCalledExactlyOnceWith(paths, "default");
+});
+
+it("invalidates cached matches and the hover mark on a snapshot change before drop", async () => {
+  const { header, move, store, gesture } = dragFixture([change("src/a.txt")], ["repo/src"]);
+  await header().trigger("dragover", gesture);
+  expect(header().attributes("data-drop-target")).toBe("true");
+  store.snapshot = { ...store.snapshot!, files: [change("src/b.txt")] };
+  await nextTick();
+  expect(header().attributes("data-drop-target")).toBe("false");
+  await header().trigger("drop", gesture);
+  expect(move).toHaveBeenCalledExactlyOnceWith(["src/b.txt"], "default");
+});
+
+it("invalidates an empty match, a changed gesture and a different repository", async () => {
+  const { header, move, store, begin, gesture } = dragFixture([change("b")], ["repo/a"]);
+  await header().trigger("dragover", gesture);
+  expect(header().attributes("data-drop-target")).toBe("false");
+  store.snapshot = { ...store.snapshot!, files: [change("a"), change("b")] };
+  await nextTick();
+  await header().trigger("dragover", gesture);
+  expect(header().attributes("data-drop-target")).toBe("true");
+  const second = begin(["repo/b"]);
+  await header().trigger("drop", second);
+  expect(move).toHaveBeenCalledExactlyOnceWith(["b"], "default");
+  const third = begin(["repo/a"]);
+  await header().trigger("dragover", third);
+  mocks.workspace.repoId = "other";
+  await nextTick();
+  expect(header().attributes("data-drop-target")).toBe("false");
+  await header().trigger("drop", third);
+  expect(move).toHaveBeenCalledTimes(1);
+});

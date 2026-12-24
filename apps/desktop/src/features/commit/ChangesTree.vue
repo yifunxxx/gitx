@@ -29,49 +29,63 @@ const changes = useChangesStore();
 const workspace = useWorkspaceStore();
 const settings = useSettingsStore();
 const dropSection = ref<string | null>(null);
-watch(activeFileDrag, () => { dropSection.value = null; }, { flush: "sync" });
-function draggedChanges() {
+// The status snapshot and the active drag are replaced as a whole. Keep only
+// this gesture's match, including a negative result, and release it on change.
+let matchedPaths: string[] | undefined;
+watch(
+  [activeFileDrag, () => changes.snapshot, () => workspace.repoId, () => workspace.repoPath],
+  () => {
+    matchedPaths = undefined;
+    dropSection.value = null;
+  },
+  { flush: "sync" },
+);
+function matchesPath(path: string, selected: ReadonlySet<string>) {
+  if (selected.has(path)) return true;
+  for (let end = path.indexOf("/"); end >= 0; end = path.indexOf("/", end + 1)) {
+    if (selected.has(path.slice(0, end))) return true;
+  }
+  return false;
+}
+function draggedChanges(row: Row): string[] {
+  if (row.kind !== "header" || !row.section.startsWith("changelist:")) return [];
   const source = currentFileDrag(
     workspace.folderPath,
     workspace.navigationToken(),
     workspace.appliedOpenToken(),
   );
-  if (!source || !workspace.repoPath || changes.snapshot?.repoId !== workspace.repoId) return [];
-  const selected = source.paths
-    .map((path) => relativeToRoot(source.folder, path, workspace.repoPath!))
-    .filter((path): path is string => path !== null);
-  return changes.snapshot.files
-    .filter(
-      (file) =>
-        file.kind !== "ignored" && file.kind !== "unmerged" &&
-        selected.some((path) => file.path === path || file.path.startsWith(`${path}/`)),
-    )
-    .map((file) => file.path);
+  const snapshot = changes.snapshot;
+  const root = workspace.repoPath;
+  if (!source || !root || !snapshot || snapshot.repoId !== workspace.repoId) return [];
+  if (matchedPaths) return matchedPaths;
+
+  const selected = new Set<string>();
+  for (const path of source.paths) {
+    const relative = relativeToRoot(source.folder, path, root);
+    if (relative !== null) selected.add(relative);
+  }
+  const paths: string[] = [];
+  if (selected.size) {
+    for (const { kind, path } of snapshot.files) {
+      if (kind !== "ignored" && kind !== "unmerged" && matchesPath(path, selected)) paths.push(path);
+    }
+  }
+  matchedPaths = paths;
+  return paths;
 }
 function dragOverList(event: DragEvent, row: Row) {
-  dropSection.value = null;
-  if (
-    row.kind !== "header" ||
-    !row.section.startsWith("changelist:") ||
-    !matchesFileDrag(event) ||
-    !draggedChanges().length
-  )
-    return;
+  const accepted = matchesFileDrag(event) && draggedChanges(row).length > 0;
+  dropSection.value = accepted ? row.section : null;
+  if (!accepted) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  dropSection.value = row.section;
 }
 async function dropOnList(event: DragEvent, row: Row) {
-  dragOverList(event, row);
-  if (!matchesFileDrag(event)) return;
-  const paths = draggedChanges();
-  const accepted =
-    dropSection.value === row.section &&
-    row.kind === "header" &&
-    row.section.startsWith("changelist:");
   dropSection.value = null;
+  if (!matchesFileDrag(event)) return;
+  const paths = draggedChanges(row);
   endFileDrag();
-  if (accepted && paths.length)
+  if (paths.length)
     await changes.moveToChangelist(paths, row.section.slice("changelist:".length));
   else toast({ title: t("fileOps.noChangesToMove") });
 }
