@@ -650,66 +650,22 @@ pub fn merge3(
 ) -> gitx_core::Merge3Result {
     use gitx_core::{Merge3Block, Merge3BlockKind, Merge3Result};
 
-    let tokens = |text: &str| {
-        split_lines(text)
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
-    let base = tokens(base.unwrap_or(""));
-    let ours = tokens(ours.unwrap_or(""));
-    let theirs = tokens(theirs.unwrap_or(""));
-    let o_hunks = change_hunks(&base, &ours);
-    let t_hunks = change_hunks(&base, &theirs);
+    let base = exact_lines(base.unwrap_or_default());
+    let ours = exact_lines(ours.unwrap_or_default());
+    let theirs = exact_lines(theirs.unwrap_or_default());
     let mut blocks = Vec::new();
-    let (mut cursor, mut oh, mut th) = (0, 0, 0);
-
-    while oh < o_hunks.len() || th < t_hunks.len() {
-        let start = o_hunks
-            .get(oh)
-            .map(|h| h.base_start)
-            .unwrap_or(usize::MAX)
-            .min(t_hunks.get(th).map(|h| h.base_start).unwrap_or(usize::MAX));
-        if cursor < start {
-            let lines = base[cursor..start].to_vec();
-            blocks.push(Merge3Block {
-                kind: Merge3BlockKind::Equal,
-                base_lines: lines.clone(),
-                ours_lines: lines.clone(),
-                theirs_lines: lines.clone(),
-                result_lines: lines,
-                is_simple: true,
-            });
+    let mut cursor = [0; 3];
+    let mut emit = |end: [usize; 3]| {
+        if cursor == end {
+            return;
         }
-        let (o_start, t_start) = (oh, th);
-        let mut end = start;
-        // Consume all touching-at-start or overlapping edits, including chains
-        // where one side's longer edit overlaps several edits on the other side.
-        // Every iteration consumes a hunk, even for two insertions at EOF.
-        loop {
-            let previous = (oh, th);
-            while let Some(h) = o_hunks.get(oh) {
-                if h.base_start != start && h.base_start >= end {
-                    break;
-                }
-                end = end.max(h.base_start + h.base_count);
-                oh += 1;
-            }
-            while let Some(h) = t_hunks.get(th) {
-                if h.base_start != start && h.base_start >= end {
-                    break;
-                }
-                end = end.max(h.base_start + h.base_count);
-                th += 1;
-            }
-            if previous == (oh, th) {
-                break;
-            }
-        }
-        let original = base[start..end].to_vec();
-        let left = merge_region(&base, start, end, &o_hunks[o_start..oh]);
-        let right = merge_region(&base, start, end, &t_hunks[t_start..th]);
-        let (kind, result) = if left == right {
+        let copy = |lines: &[&str]| lines.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let original = copy(&base[cursor[0]..end[0]]);
+        let left = copy(&ours[cursor[1]..end[1]]);
+        let right = copy(&theirs[cursor[2]..end[2]]);
+        let (kind, result) = if left == right && left == original {
+            (Merge3BlockKind::Equal, left.clone())
+        } else if left == right {
             (Merge3BlockKind::BothSame, left.clone())
         } else if left == original {
             (Merge3BlockKind::OnlyTheirs, right.clone())
@@ -727,18 +683,39 @@ pub fn merge3(
             is_simple: kind != Merge3BlockKind::Conflict,
         });
         cursor = end;
+    };
+
+    // IntelliJ ComparisonMergeUtil.FairMergeBuilder: intersect unchanged ranges
+    // in base coordinates. Adjacent edits have no common line between them.
+    let unchanged = |side: &[&str]| {
+        similar::capture_diff_slices_deadline(
+            pick_algorithm(base.len().max(side.len())),
+            &base,
+            side,
+            Some(Instant::now() + DIFF_TIMEOUT),
+        )
+        .into_iter()
+        .filter(|op| op.tag() == similar::DiffTag::Equal)
+        .map(|op| (op.old_range(), op.new_range().start))
+        .peekable()
+    };
+    let mut l = unchanged(&ours);
+    let mut r = unchanged(&theirs);
+    while let (Some((a, i)), Some((b, j))) = (l.peek(), r.peek()) {
+        let start = a.start.max(b.start);
+        let end = a.end.min(b.end);
+        if start < end {
+            let at = |line| [line, i + (line - a.start), j + (line - b.start)];
+            emit(at(start));
+            emit(at(end));
+        }
+        if a.end <= b.end {
+            l.next();
+        } else {
+            r.next();
+        }
     }
-    if cursor < base.len() {
-        let lines = base[cursor..].to_vec();
-        blocks.push(Merge3Block {
-            kind: Merge3BlockKind::Equal,
-            base_lines: lines.clone(),
-            ours_lines: lines.clone(),
-            theirs_lines: lines.clone(),
-            result_lines: lines,
-            is_simple: true,
-        });
-    }
+    emit([base.len(), ours.len(), theirs.len()]);
     let conflict_count = blocks
         .iter()
         .filter(|b| b.kind == Merge3BlockKind::Conflict)
@@ -747,79 +724,6 @@ pub fn merge3(
         blocks,
         conflict_count,
     }
-}
-
-fn merge_region(base: &[String], start: usize, end: usize, hunks: &[ChangeHunk]) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut cursor = start;
-    for h in hunks {
-        lines.extend_from_slice(&base[cursor..h.base_start]);
-        lines.extend_from_slice(&h.inserted);
-        cursor = h.base_start + h.base_count;
-    }
-    lines.extend_from_slice(&base[cursor..end]);
-    lines
-}
-
-#[derive(Clone, Debug)]
-struct ChangeHunk {
-    base_start: usize,
-    base_count: usize,
-    inserted: Vec<String>,
-}
-
-fn change_hunks(base: &[String], side: &[String]) -> Vec<ChangeHunk> {
-    let left = base.concat();
-    let right = side.concat();
-    let diff = configure_diff(base.len().max(side.len())).diff_lines(&left, &right);
-    let mut hunks = Vec::new();
-    let mut bi = 0usize;
-    let mut pending_start = 0usize;
-    let mut pending_del = 0usize;
-    let mut pending_ins: Vec<String> = Vec::new();
-    let mut in_hunk = false;
-
-    let flush = |hunks: &mut Vec<ChangeHunk>, start: usize, del: usize, ins: &mut Vec<String>| {
-        if del > 0 || !ins.is_empty() {
-            hunks.push(ChangeHunk {
-                base_start: start,
-                base_count: del,
-                inserted: std::mem::take(ins),
-            });
-        }
-    };
-
-    for change in diff.iter_all_changes() {
-        match change.tag() {
-            ChangeTag::Equal => {
-                if in_hunk {
-                    flush(&mut hunks, pending_start, pending_del, &mut pending_ins);
-                    pending_del = 0;
-                    in_hunk = false;
-                }
-                bi += 1;
-            }
-            ChangeTag::Delete => {
-                if !in_hunk {
-                    pending_start = bi;
-                    in_hunk = true;
-                }
-                pending_del += 1;
-                bi += 1;
-            }
-            ChangeTag::Insert => {
-                if !in_hunk {
-                    pending_start = bi;
-                    in_hunk = true;
-                }
-                pending_ins.push(change.value().to_string());
-            }
-        }
-    }
-    if in_hunk {
-        flush(&mut hunks, pending_start, pending_del, &mut pending_ins);
-    }
-    hunks
 }
 
 #[cfg(test)]
@@ -1035,13 +939,8 @@ mod tests {
         let ours = "a\nB\nc\n";
         let theirs = "a\nb\nC\n";
         let r = merge3(Some(base), Some(ours), Some(theirs));
-        assert!(
-            r.conflict_count >= 1
-                || r.blocks
-                    .iter()
-                    .any(|b| b.kind == Merge3BlockKind::Conflict
-                        || b.kind == Merge3BlockKind::OnlyOurs)
-        );
+        assert_eq!(r.conflict_count, 1);
+        assert_eq!(r.blocks[1].base_lines.concat(), "b\nc\n");
         // Non-overlapping edits on different lines should be auto-mergeable.
         let base2 = "a\nb\nc\nd\n";
         let ours2 = "A\nb\nc\nd\n";

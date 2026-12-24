@@ -1,6 +1,6 @@
 import type { EditorState, Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { automaticRanges, mergeRanges, type Span } from "./mergeDocument";
+import { mergeRanges, type Span } from "./mergeDocument";
 
 export type Triple<T> = [T, T, T];
 export type Row = { index: number; spans: Triple<Span>; lines: Triple<[number, number]> };
@@ -11,9 +11,7 @@ function lines(doc: Text, span: Span): [number, number] {
 }
 export function alignment(states: Triple<EditorState>, left: Span[], right: Span[]): Row[] {
   const result = states[1];
-  const changed = [...result.field(mergeRanges), ...result.field(automaticRanges)].sort(
-    (a, b) => a.index - b.index,
-  );
+  const changed = result.field(mergeRanges);
   return changed.map((r) => {
     const spans: Triple<Span> = [left[r.index]!, r, right[r.index]!];
     return {

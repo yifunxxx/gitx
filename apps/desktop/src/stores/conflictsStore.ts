@@ -5,6 +5,7 @@ import {
   decideMergeSide,
   hasMergeDecisions,
   pendingMergeCount,
+  mergeRanges,
   syncMergeText,
 } from "@/features/merge/mergeDocument";
 import { defineStore } from "pinia";
@@ -278,7 +279,11 @@ export const useConflictsStore = defineStore("conflicts", () => {
       return false;
     }
     const state = syncMergeText(tab.mergeState, tab.resultText);
-    if (pendingMergeCount(state) || /^([<>]{7})(?: |\r?$)/m.test(tab.resultText)) {
+    if (
+      !state.field(mergeRanges).length ||
+      pendingMergeCount(state) ||
+      /^([<>]{7})(?: |\r?$)/m.test(tab.resultText)
+    ) {
       tab.error = String(i18n.global.t("merge.unresolvedMarkers"));
       return false;
     }

@@ -29,6 +29,9 @@ const tab = computed(
 );
 const ranges = computed(() => tab.value?.mergeState.field(mergeRanges) ?? []);
 const remaining = computed(() => (tab.value ? pendingMergeCount(tab.value.mergeState) : 0));
+const simple = computed(
+  () => ranges.value.filter((r) => r.kind !== "conflict" && rangePending(r)).length,
+);
 const selected = ref<number | null>(null);
 const manualCount = computed(() => ranges.value.filter((range) => range.manual).length);
 const ordinal = computed(
@@ -62,7 +65,8 @@ watch(
       () => linked.value,
       (index, side) => {
         const range = byIndex.value.get(index);
-        if (!range) return (side === 0 ? leftAuto : rightAuto).value.has(index) ? "auto" : "";
+        if (!range || (side === 0 ? range.kind === "onlyTheirs" : range.kind === "onlyOurs"))
+          return "";
         if (range.manual) return "manual";
         const decision = range[side === 0 ? "ours" : "theirs"];
         return decision === "pending" ? (side === 0 ? "left" : "right") : decision;
@@ -127,18 +131,6 @@ watch([ranges, linked], () => scroll?.refresh(), { flush: "post" });
 const middleDecorations = computed(() =>
   resultHighlights(leftState.value, rightState.value, leftPositions.value, rightPositions.value),
 );
-function automatic(side: "onlyOurs" | "onlyTheirs") {
-  return computed(
-    () =>
-      new Set(
-        tab.value?.merge3?.blocks.flatMap((b, i) =>
-          b.kind === side || b.kind === "bothSame" ? [i] : [],
-        ),
-      ),
-  );
-}
-const leftAuto = automatic("onlyOurs"),
-  rightAuto = automatic("onlyTheirs");
 const numbers = computed(() => new Map(decisions.value.map((r, i) => [r.index, i + 1])));
 function label(index: number, side: MergeSide, choice: "accept" | "ignore") {
   const number = numbers.value.get(index);
@@ -156,6 +148,7 @@ const decisions = computed<typeof ranges.value>((previous) => {
       const old = previous[i]!;
       return (
         old.index === r.index &&
+        old.kind === r.kind &&
         old.manual === r.manual &&
         old.ours === r.ours &&
         old.theirs === r.theirs
@@ -169,7 +162,6 @@ const leftDecorations = computed(() =>
     leftState.value,
     rightState.value,
     rightPositions.value,
-    leftAuto.value,
     leftPositions.value,
     decisions.value,
     "ours",
@@ -183,7 +175,6 @@ const rightDecorations = computed(() =>
     rightState.value,
     leftState.value,
     leftPositions.value,
-    rightAuto.value,
     rightPositions.value,
     decisions.value,
     "theirs",
@@ -226,7 +217,7 @@ function choose(index: number, side: MergeSide, choice: "accept" | "ignore", exc
   selected.value = index;
   view.focus();
 }
-function acceptAll(side: MergeSide) {
+function acceptAll(side: MergeSide | "simple") {
   const current = tab.value,
     view = result.value?.getView();
   if (!current?.merge3 || current.saving || !view) return;
@@ -271,7 +262,7 @@ function historyAction(forward: boolean) {
     <div class="flex min-h-9 flex-wrap items-center gap-2 border-b bg-dbx-chrome px-2 py-1 text-xs">
       <span class="max-w-48 truncate font-medium" :title="tab.title">{{ tab.title }}</span>
       <span role="status" class="text-muted-foreground">{{
-        t("merge.remainingBlocks", { count: remaining })
+        t("merge.remainingBlocks", { count: remaining - simple, simple })
       }}</span>
       <Button v-if="remaining" size="xs" variant="outline" @click="revealPending">{{
         t("merge.locatePending")
@@ -317,22 +308,30 @@ function historyAction(forward: boolean) {
       </div>
       <div class="ml-auto flex flex-wrap gap-1">
         <Button
+          v-if="simple"
           size="xs"
           variant="outline"
-          :disabled="tab.saving || !remaining"
+          :disabled="tab.saving"
+          @click="acceptAll('simple')"
+          >{{ t("merge.applySimple", { count: simple }) }}</Button
+        >
+        <Button
+          size="xs"
+          variant="outline"
+          :disabled="tab.saving || remaining === simple"
           @click="acceptAll('ours')"
           >{{ t("merge.acceptLeft") }}</Button
         >
         <Button
           size="xs"
           variant="outline"
-          :disabled="tab.saving || !remaining"
+          :disabled="tab.saving || remaining === simple"
           @click="acceptAll('theirs')"
           >{{ t("merge.acceptRight") }}</Button
         >
         <Button
           size="xs"
-          :disabled="tab.saving || conflicts.busy || remaining > 0"
+          :disabled="tab.saving || conflicts.busy || !ranges.length || remaining > 0"
           @click="conflicts.applyMergeResult(tab.id)"
           >{{ t(tab.saving ? "merge.saving" : "merge.saveResolved") }}</Button
         >
@@ -423,7 +422,6 @@ function historyAction(forward: boolean) {
 .right {
   color: #b574db;
 }
-.auto,
 .accept {
   color: var(--color-success);
 }
@@ -439,7 +437,6 @@ function historyAction(forward: boolean) {
   stroke: currentColor;
   stroke-opacity: 0.65;
 }
-.auto,
 .accept,
 .ignore,
 .manual {

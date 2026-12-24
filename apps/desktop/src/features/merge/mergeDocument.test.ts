@@ -153,3 +153,30 @@ it("accepts 5,000 conflicts as a single undo step and keeps all adjacent ranges 
   expect(sourceText(e.state)).toBe("base\n".repeat(5000));
   expect(pendingMergeCount(e.state)).toBe(5000);
 });
+
+it("starts at base, keeps bulk choices independent and restores every pending change on undo", () => {
+  const merge = model(
+    { ...block("a\n", "A\n", "a\n"), kind: "onlyOurs", resultLines: ["A\n"] },
+    equal("anchor\n"),
+    block(),
+    equal("gap\n"),
+    { ...block("", "", "added\r\n"), kind: "onlyTheirs", resultLines: ["added\r\n"] },
+    equal("tail\n"),
+    { ...block("end", "same", "same"), kind: "bothSame", resultLines: ["same"] },
+  );
+  const e = editor(merge);
+  expect(sourceText(e.state)).toBe("a\nanchor\nbase\ngap\ntail\nend");
+  expect(pendingMergeCount(e.state)).toBe(4);
+  e.state = e.state.update(decideAllMergeSide(e.state, merge, "simple")!).state;
+  expect(sourceText(e.state)).toBe("A\nanchor\nbase\ngap\nadded\r\ntail\nsame");
+  expect(pendingMergeCount(e.state)).toBe(1);
+  undo(e.view);
+  expect(pendingMergeCount(e.state)).toBe(4);
+  e.state = e.state.update(decideAllMergeSide(e.state, merge, "ours")!).state;
+  expect(pendingMergeCount(e.state)).toBe(3);
+  e.choose(0, "ours", "ignore");
+  e.choose(4, "theirs", "accept");
+  e.choose(6, "ours", "accept");
+  expect(sourceText(e.state)).toBe("a\nanchor\nleft\ngap\nadded\r\ntail\nsame");
+  expect(pendingMergeCount(e.state)).toBe(0);
+});

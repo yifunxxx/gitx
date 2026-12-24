@@ -175,8 +175,22 @@ it("invalidates merge reads across a disk write and permits a fresh read afterwa
 });
 
 it("blocks merge writes while a file mutation owns the worktree", async () => {
+  m.backend.conflictMerge3.mockResolvedValueOnce({
+    blocks: [
+      {
+        kind: "conflict",
+        baseLines: ["base"],
+        oursLines: ["left"],
+        theirsLines: ["right"],
+        resultLines: [],
+        isSimple: false,
+      },
+    ],
+    conflictCount: 1,
+  });
   await store.openMerge(entry);
   const tab = store.mergeTabs[0]!;
+  store.acceptBlock(tab.id, 0, "ours");
   const files = useFileViewerStore();
   files.fileMutationPending = true;
   expect(await store.acceptSide("ours", [entry.path])).toBe(false);
@@ -226,4 +240,10 @@ it("clears loading on invalidation and ignores old refresh errors", async () => 
   pending.reject(new Error("old read failed"));
   await expect(loading).resolves.toBe(false);
   expect(store.refreshError).toBeNull();
+});
+
+it("does not write an empty preview even if the editor command is invoked directly", async () => {
+  await store.openMerge(entry);
+  expect(await store.applyMergeResult(store.activeMergeId!)).toBe(false);
+  expect(m.backend.conflictSaveResult).not.toHaveBeenCalled();
 });

@@ -222,3 +222,87 @@ async fn mark_resolved_preserves_similarly_named_conflict() {
     );
     assert_eq!(neighbour_stages(cwd), before);
 }
+
+#[tokio::test]
+async fn adjacent_import_edits_are_not_silently_resolved() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    git(cwd, &["config", "core.autocrlf", "false"], None);
+    let file = cwd.join("Adjacent.vue");
+    let base = "import {\n  labels, help,\n  colors, range,\n} from './schema'\n";
+    std::fs::write(&file, base).unwrap();
+    git(cwd, &["add", "Adjacent.vue"], None);
+    git(cwd, &["commit", "-m", "base"], None);
+    let original = git(cwd, &["branch", "--show-current"], None);
+    git(cwd, &["switch", "-c", "incoming"], None);
+    std::fs::write(&file, base.replace("colors,", "colors, alpha,")).unwrap();
+    git(cwd, &["commit", "-am", "right"], None);
+    git(cwd, &["switch", &original], None);
+    std::fs::write(&file, base.replace("labels,", "labels, status,")).unwrap();
+    git(cwd, &["commit", "-am", "left"], None);
+    let merge = Command::new("git")
+        .current_dir(cwd)
+        .args(["merge", "incoming"])
+        .output()
+        .unwrap();
+    assert_eq!(merge.status.code(), Some(1));
+    let stages = git(cwd, &["ls-files", "-u"], None);
+    assert_eq!(stages.lines().count(), 3);
+    let markers = std::fs::read_to_string(&file).unwrap();
+    assert!(markers.contains("<<<<<<<"));
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let result = runner
+        .conflict_merge3(cwd, "Adjacent.vue", &cancel)
+        .await
+        .unwrap();
+    assert_eq!(result.conflict_count, 1, "{result:?}");
+    assert_eq!(
+        runner.conflict_resolve_simple(cwd, &cancel).await.unwrap(),
+        0
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), markers);
+    assert_eq!(git(cwd, &["ls-files", "-u"], None), stages);
+}
+
+#[tokio::test]
+async fn merge_preview_distinguishes_deleted_missing_and_unreadable_stages() {
+    let repo = conflicting_paths(true);
+    let cwd = repo.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let versions = runner
+        .conflict_versions(cwd, SELECTED, &cancel)
+        .await
+        .unwrap();
+    assert!(versions.ours.is_none());
+    assert_eq!(versions.theirs.unwrap(), format!("theirs {SELECTED}"));
+    assert!(runner.conflict_merge3(cwd, "gone", &cancel).await.is_err());
+    let entry = format!("100644 {} 2\t{SELECTED}\n", "1".repeat(40));
+    git(cwd, &["update-index", "--index-info"], Some(&entry));
+    assert!(runner
+        .conflict_merge3(cwd, SELECTED, &cancel)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn identical_text_stages_do_not_offer_an_empty_merge_editor() {
+    let repo = FixtureBuilder::new().build("clean").unwrap();
+    let cwd = repo.path();
+    let oid = git(cwd, &["hash-object", "-w", "--stdin"], Some("same"));
+    let entries: String = (1..=3)
+        .map(|stage| format!("100644 {oid} {stage}\tfile.txt\n"))
+        .collect();
+    git(cwd, &["update-index", "--index-info"], Some(&entries));
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    assert!(runner
+        .conflict_merge3(cwd, "file.txt", &cancel)
+        .await
+        .is_err());
+    assert_eq!(
+        runner.conflict_resolve_simple(cwd, &cancel).await.unwrap(),
+        0
+    );
+}

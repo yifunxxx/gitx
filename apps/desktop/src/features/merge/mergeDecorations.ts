@@ -11,7 +11,6 @@ import {
 } from "@codemirror/view";
 import {
   mergeRanges,
-  automaticRanges,
   type Span,
   rangePending,
   type MergeChoice,
@@ -92,7 +91,6 @@ export function resultHighlights(
   theirs: Span[],
 ) {
   return highlightPlugin((view) => [
-    ...view.state.field(automaticRanges).map((r) => ({ ...r, className: "cm-merge-auto" })),
     ...view.state.field(mergeRanges).map((r) => ({
       from: r.from,
       to: r.to,
@@ -136,9 +134,8 @@ class Actions extends GutterMarker {
     wrap.className = "merge-actions";
     for (const action of this.actions) {
       // Both arrows sit next to the result. Keep keyboard order in sync with the icons.
-      const choices = action.side === "ours"
-        ? (["ignore", "accept"] as const)
-        : (["accept", "ignore"] as const);
+      const choices =
+        action.side === "ours" ? (["ignore", "accept"] as const) : (["accept", "ignore"] as const);
       for (const choice of choices) {
         const button = view.dom.ownerDocument.createElement("button");
         button.type = "button";
@@ -202,7 +199,6 @@ export function sourceDecorations(
   state: EditorState,
   opposite: EditorState,
   otherPositions: Span[],
-  automatic: ReadonlySet<number>,
   positions: readonly { index: number; from: number; to: number }[],
   ranges: readonly MergeRange[],
   side: MergeSide,
@@ -215,10 +211,8 @@ export function sourceDecorations(
   const colored: Highlight[] = [];
   for (const pos of positions) {
     const range = byIndex.get(pos.index);
-    if (!range) {
-      if (automatic.has(pos.index)) colored.push({ ...pos, className: "cm-merge-auto" });
+    if (!range || (side === "ours" ? range.kind === "onlyTheirs" : range.kind === "onlyOurs"))
       continue;
-    }
     const anchor = state.doc.lineAt(Math.min(pos.from, state.doc.length)).from;
     const group = markers.get(anchor) ?? [];
     group.push({

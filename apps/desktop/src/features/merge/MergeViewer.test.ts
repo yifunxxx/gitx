@@ -350,3 +350,33 @@ it("keeps the result still while typing, maps unequal blocks and permits indepen
   left.scrollDOM.dispatchEvent(new Event("scroll"));
   expect(scroller.scrollTop).toBe(160);
 });
+
+it("requires review even when the line merge found only a one-sided insertion", async () => {
+  const tab = makeTab("first", 1);
+  tab.merge3.blocks = [
+    {
+      kind: "onlyTheirs",
+      baseLines: [],
+      oursLines: [],
+      theirsLines: ["added\n"],
+      resultLines: ["added\n"],
+      isSimple: true,
+    },
+  ];
+  tab.merge3.conflictCount = 0;
+  tab.mergeState = markRaw(createMergeState(tab.merge3));
+  tab.resultText = sourceText(tab.mergeState);
+  mocks.store.mergeTabs = [tab];
+  const wrapper = mount(MergeViewer);
+  await flushPromises();
+  expect(wrapper.text()).toContain("1/1");
+  expect(tab.resultText).toBe("");
+  expect(button(wrapper, "merge.saveResolved").attributes("disabled")).toBeDefined();
+  expect(wrapper.find('[data-merge-side="ours"]').exists()).toBe(false);
+  await button(wrapper, "merge.applySimple").trigger("click");
+  expect(tab.resultText).toBe("added\n");
+  expect(button(wrapper, "merge.saveResolved").attributes("disabled")).toBeUndefined();
+  undo(views(wrapper)[1]!);
+  await flushPromises();
+  expect(button(wrapper, "merge.saveResolved").attributes("disabled")).toBeDefined();
+});

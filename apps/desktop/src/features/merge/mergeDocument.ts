@@ -21,6 +21,7 @@ export type MergeSide = "ours" | "theirs";
 export type MergeChoice = "pending" | "accept" | "ignore";
 export type MergeRange = {
   index: number;
+  kind: Merge3Result["blocks"][number]["kind"];
   from: number;
   to: number;
   ours: MergeChoice;
@@ -36,21 +37,6 @@ function mapRanges(ranges: readonly MergeRange[], changes: ChangeDesc) {
   });
 }
 export type Span = { index: number; from: number; to: number };
-// Keep automatically merged hunks in the same coordinate system as editable
-// conflicts, including undo after a replacement spanning several hunks.
-const restoreAuto = StateEffect.define<readonly Span[]>();
-export const automaticRanges = StateField.define<readonly Span[]>({
-  create: () => [],
-  update(ranges, tr) {
-    const restored = tr.effects.find((e) => e.is(restoreAuto));
-    if (restored) return restored.value;
-    if (!tr.docChanged) return ranges;
-    return ranges.map((r) => {
-      const from = tr.changes.mapPos(r.from, 1);
-      return { ...r, from, to: Math.max(from, tr.changes.mapPos(r.to, -1)) };
-    });
-  },
-});
 const restoreRanges = StateEffect.define<readonly MergeRange[]>({ map: mapRanges });
 export const mergeRanges = StateField.define<readonly MergeRange[]>({
   create: () => [],
@@ -94,20 +80,18 @@ export const mergeRanges = StateField.define<readonly MergeRange[]>({
 });
 
 export function initialMergeText(merge: Merge3Result) {
-  return merge.blocks
-    .map((b) => (b.kind === "conflict" ? b.baseLines : b.resultLines).join(""))
-    .join("");
+  return merge.blocks.map((b) => b.baseLines.join("")).join("");
 }
 export function createMergeState(merge: Merge3Result) {
   let offset = 0;
   const ranges: MergeRange[] = [];
-  const automatic: Span[] = [];
   for (const [index, block] of merge.blocks.entries()) {
-    const text = (block.kind === "conflict" ? block.baseLines : block.resultLines).join("");
+    const text = block.baseLines.join("");
     const length = parseSource(text).doc.length;
-    if (block.kind === "conflict")
+    if (block.kind !== "equal")
       ranges.push({
         index,
+        kind: block.kind,
         from: offset,
         to: offset + length,
         ours: "pending",
@@ -115,7 +99,6 @@ export function createMergeState(merge: Merge3Result) {
         order: [],
         manual: false,
       });
-    else if (block.kind !== "equal") automatic.push({ index, from: offset, to: offset + length });
     offset += length;
   }
   const source = parseSource(initialMergeText(merge));
@@ -124,15 +107,11 @@ export function createMergeState(merge: Merge3Result) {
     extensions: [
       sourceExtensions(source),
       history(),
-      automaticRanges.init(() => automatic),
       mergeRanges.init(() => ranges),
       mergeViewConfig.of([]),
       invertedEffects.of((tr) =>
         tr.docChanged || tr.effects.some((e) => e.is(restoreRanges))
-          ? [
-              restoreRanges.of(tr.startState.field(mergeRanges)),
-              restoreAuto.of(tr.startState.field(automaticRanges)),
-            ]
+          ? [restoreRanges.of(tr.startState.field(mergeRanges))]
           : [],
       ),
     ],
@@ -176,8 +155,8 @@ export function decideMergeSide(
     [side]: choice,
     order: choice === "accept" ? [...current.order, side] : current.order,
   };
-  if (exclusive) {
-    next[side === "ours" ? "theirs" : "ours"] = "ignore";
+  if (exclusive || current.kind !== "conflict") {
+    next[side === "ours" ? "theirs" : "ours"] = current.kind === "bothSame" ? choice : "ignore";
     next.order = choice === "accept" ? [side] : [];
   }
   const parsed = parseSource(chosenText(merge, next));
@@ -200,7 +179,7 @@ export function decideMergeSide(
 export function decideAllMergeSide(
   state: EditorState,
   merge: Merge3Result,
-  side: MergeSide,
+  target: MergeSide | "simple",
 ): TransactionSpec | null {
   const changes = [];
   const endings = [];
@@ -208,14 +187,16 @@ export function decideAllMergeSide(
   let delta = 0;
   for (const range of state.field(mergeRanges)) {
     const from = range.from + delta;
-    if (!rangePending(range)) {
+    const matches = target === "simple" ? range.kind !== "conflict" : range.kind === "conflict";
+    if (!matches || !rangePending(range)) {
       ranges.push({ ...range, from, to: range.to + delta });
       continue;
     }
+    const side = target === "simple" ? (range.kind === "onlyTheirs" ? "theirs" : "ours") : target;
     const next: MergeRange = {
       ...range,
-      ours: "ignore",
-      theirs: "ignore",
+      ours: range.kind === "bothSame" ? "accept" : "ignore",
+      theirs: range.kind === "bothSame" ? "accept" : "ignore",
       [side]: "accept",
       order: [side],
     };

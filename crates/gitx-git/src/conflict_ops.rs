@@ -158,9 +158,64 @@ impl GitRunner {
         path: &str,
         cancel: &CancellationToken,
     ) -> Result<ConflictVersions, AppError> {
-        let base = self.show_stage(cwd, path, 1, cancel).await?;
-        let ours = self.show_stage(cwd, path, 2, cancel).await?;
-        let theirs = self.show_stage(cwd, path, 3, cancel).await?;
+        // Snapshot all three stage ids together. A failed blob read is never
+        // evidence of a deletion, and a resolved path has no merge preview.
+        let inv = GitInvocation::new(cwd, ["ls-files", "-u", "-z", "--", path])
+            .env("GIT_LITERAL_PATHSPECS", "1")
+            .kind(OpKind::Read)
+            .git_bin(self.git_bin.clone());
+        let out = self.run(inv, cancel).await?;
+        let mut stages = [None, None, None];
+        for row in out.stdout.split(|&b| b == 0).filter(|r| !r.is_empty()) {
+            let Some((meta, name)) = std::str::from_utf8(row)
+                .ok()
+                .and_then(|s| s.split_once('\t'))
+            else {
+                return Err(AppError::new(
+                    ErrorCode::InvalidArgument,
+                    "Invalid unmerged entry",
+                ));
+            };
+            if name != path {
+                continue;
+            }
+            let mut parts = meta.split_whitespace();
+            let (Some(mode), Some(oid), Some(stage)) = (parts.next(), parts.next(), parts.next())
+            else {
+                return Err(AppError::new(
+                    ErrorCode::InvalidArgument,
+                    "Missing conflict stage",
+                ));
+            };
+            if !mode.starts_with("100") {
+                return Err(AppError::new(
+                    ErrorCode::InvalidArgument,
+                    "Use Accept Yours/Theirs for non-file conflicts",
+                ));
+            }
+            let slot = match stage {
+                "1" => 0,
+                "2" => 1,
+                "3" => 2,
+                _ => {
+                    return Err(AppError::new(
+                        ErrorCode::InvalidArgument,
+                        "Invalid conflict stage",
+                    ))
+                }
+            };
+            let inv = GitInvocation::new(cwd, ["cat-file", "blob", oid])
+                .kind(OpKind::Read)
+                .git_bin(self.git_bin.clone());
+            stages[slot] = Some(self.run(inv, cancel).await?.stdout);
+        }
+        let [base, ours, theirs] = stages;
+        if ours.is_none() && theirs.is_none() {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "No mergeable conflict stages for this file",
+            ));
+        }
         let is_binary = looks_binary(&base) || looks_binary(&ours) || looks_binary(&theirs);
 
         Ok(ConflictVersions {
@@ -185,11 +240,22 @@ impl GitRunner {
                 "binary conflicts must Accept Yours/Theirs",
             ));
         }
-        Ok(gitx_diff::merge3(
+        let merge = gitx_diff::merge3(
             versions.base.as_deref(),
             versions.ours.as_deref(),
             versions.theirs.as_deref(),
-        ))
+        );
+        if merge
+            .blocks
+            .iter()
+            .all(|b| b.kind == gitx_core::Merge3BlockKind::Equal)
+        {
+            return Err(AppError::new(
+                ErrorCode::MergeConflict,
+                "No text changes to merge. Check file modes or accept a side.",
+            ));
+        }
+        Ok(merge)
     }
 
     pub async fn conflict_save_result(
