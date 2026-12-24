@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-24 本轮新增并解决 QA505、QA506。5819f09 和 018492e 已分别推送至 codex/merge-review-1224，逐次核对完整远端 SHA 一致。未合入 master，未替换安装版，其他历史验收继续。独立 Windows 内嵌资源版 preview506 保持打开，merge-review 还留有 4 个真实冲突，Mixed.vue 待处理 1 冲突与 2 非冲突。cargo clean --frozen 已清 5174 个文件共 3.0 GiB，移除本轮中间预览副本和 Vitest、Vite 临时缓存，保留先前服务所用资源。
+
 2026-12-24 QA506 修复。参考 IntelliJ ByWordRt 分词、换行锚点及分隔符处理，底层使用有扫描上限的 CodeMirror diff，侧栏相对共同祖先比较，中栏合并两侧高亮区间，超过 40000 个 UTF-16 单元保留行色。原测试重复标出 oldName，右侧逗号向前错位，修后通过。前端全量 325 文件 4894 通过、4 跳过，类型、Vite、合并模块 lint 和 Windows 内嵌资源调试构建通过，大包提示仍在。独立原生窗口多选打开 5 份真实冲突，Adjacent.vue 只高亮 STATUS, 和 stripColorAlpha,，明确选左后再保存，索引未合并项 15→12，已保存 blob 与左侧一致。shipping.ts 12 冲突、4 非冲突，定位第二处四行对应一行。保留 Mixed.vue 等 4 个未解决标签供试用，安装版未变更。已复核 master 和交付分支，本项随本次提交推送。
 
 2026-12-24 QA505 已推送 5819f09，远端 SHA 一致。QA506 开始前再次同步 master 和交付分支。原生实测相邻导入的逗号高亮位置不一致，源码确认侧栏直接左右互比会把对方改动归到本侧，中栏同一区间可能重复叠色。参照 JetBrains ByWordRt 与 ByLineRt 检查词、分隔符和共同未改区间。
