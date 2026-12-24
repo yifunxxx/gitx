@@ -2,7 +2,7 @@
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useI18n } from "vue-i18n";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { activeFileDrag, currentFileDrag } from "@/features/file-tree/fileDrag";
+import { activeFileDrag, currentFileDrag, matchesFileDrag } from "@/features/file-tree/fileDrag";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import {
@@ -29,7 +29,7 @@ function currentDrag() {
 }
 function hoverCommit(event: DragEvent) {
   const source = currentDrag();
-  if (!source) {
+  if (!source || !matchesFileDrag(event)) {
     leaveCommit();
     return;
   }

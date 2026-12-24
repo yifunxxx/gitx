@@ -34,6 +34,7 @@ import {
   activeFileDrag,
   currentFileDrag,
   endFileDrag,
+  matchesFileDrag,
   startFileDrag,
   validFileDrop,
 } from "@/features/file-tree/fileDrag";
@@ -291,15 +292,31 @@ watch(
   () => {
     closeMenu();
     clearDrop();
+    if (
+      activeFileDrag.value &&
+      !currentFileDrag(workspace.folderPath, workspace.navigationToken(), workspace.appliedOpenToken())
+    )
+      endFileDrag();
     if (visible.value && workspace.folderPath) void files.loadRoot();
   },
   { immediate: true, flush: "sync" },
 );
 watch(
-  () => files.rows,
-  () => {
+  [() => files.rows, () => files.rowPositions],
+  ([rows, positions], [previous, previousPositions]) => {
     if (menu.value && !menu.value.current()) closeMenu();
+    // A refresh can replace a file with a directory of the same name or
+    // remove just one member of the batch. Never retarget a pending move.
+    if (
+      activeFileDrag.value?.paths.some((path) => {
+        const before = previousPositions.get(path);
+        const after = positions.get(path);
+        return before === undefined || after === undefined || previous[before]!.key !== rows[after]!.key;
+      })
+    )
+      endFileDrag();
   },
+  { flush: "sync" },
 );
 onBeforeUnmount(() => {
   disposed = true;
@@ -580,6 +597,10 @@ function dragStart(row: FileRow, event: DragEvent) {
   });
 }
 function dragOver(event: DragEvent, row?: FileRow) {
+  if (!matchesFileDrag(event)) {
+    clearDrop();
+    return;
+  }
   const source = currentFileDrag(
     workspace.folderPath,
     workspace.navigationToken(),
@@ -621,6 +642,7 @@ function dragOver(event: DragEvent, row?: FileRow) {
 }
 function drop(event: DragEvent, row?: FileRow) {
   dragOver(event, row);
+  if (!matchesFileDrag(event)) return;
   const directory = dropTarget.value;
   const source = currentFileDrag(
     workspace.folderPath,

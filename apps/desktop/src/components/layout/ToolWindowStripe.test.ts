@@ -5,7 +5,7 @@ import { nextTick, reactive } from "vue";
 import ToolWindowStripe from "./ToolWindowStripe.vue";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { i18n } from "@/i18n";
-import { activeFileDrag, endFileDrag } from "@/features/file-tree/fileDrag";
+import { endFileDrag, startFileDrag } from "@/features/file-tree/fileDrag";
 
 const mocks = vi.hoisted(() => ({ workspace: {} as any }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
@@ -36,18 +36,38 @@ afterEach(() => {
   localStorage.clear();
   i18n.global.locale.value = "en";
 });
+function drag(path: string, navigation = 1) {
+  const dataTransfer = new DataTransfer();
+  startFileDrag(Object.assign(new DragEvent("dragstart"), { dataTransfer }), {
+    folder: "C:/p", paths: [path], navigation, applied: 1,
+  });
+  return { dataTransfer };
+}
+it("does not switch panels for external text when a local drag is pending", async () => {
+  vi.useFakeTimers();
+  const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
+  const layout = useLayoutStore();
+  layout.showLeftTab("file");
+  drag("a");
+  const dataTransfer = new DataTransfer();
+  dataTransfer.setData("text/plain", "a");
+  await wrapper.get('[data-tool="commit"]').trigger("dragover", { dataTransfer });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(layout.activeLeftTab).toBe("file");
+});
+
 it("reveals Commit after hovering with a File drag and cancels early exits", async () => {
   vi.useFakeTimers();
   const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
   const layout = useLayoutStore();
   layout.showLeftTab("file");
-  activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
+  const gesture = drag("a");
   const commit = wrapper.get('[data-tool="commit"]');
-  await commit.trigger("dragover");
+  await commit.trigger("dragover", gesture);
   await commit.trigger("dragleave");
   await vi.advanceTimersByTimeAsync(500);
   expect(layout.activeLeftTab).toBe("file");
-  await commit.trigger("dragover");
+  await commit.trigger("dragover", gesture);
   await vi.advanceTimersByTimeAsync(450);
   expect(layout.activeLeftTab).toBe("commit");
 });
@@ -59,12 +79,11 @@ it.each(["end", "replace", "navigation", "folder", "applied", "unmount"])(
     const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
     const layout = useLayoutStore();
     layout.showLeftTab("file");
-    activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
-    await wrapper.get('[data-tool="commit"]').trigger("dragover");
+    const gesture = drag("a");
+    await wrapper.get('[data-tool="commit"]').trigger("dragover", gesture);
     await vi.advanceTimersByTimeAsync(300);
     if (reason === "end") endFileDrag();
-    if (reason === "replace")
-      activeFileDrag.value = { folder: "C:/p", paths: ["b"], navigation: 1, applied: 1 };
+    if (reason === "replace") drag("b");
     if (reason === "navigation") mocks.workspace.navigation++;
     if (reason === "folder") mocks.workspace.folderPath = "C:/other";
     if (reason === "applied") mocks.workspace.applied++;
@@ -81,12 +100,11 @@ it("starts a full new hover delay for a new drag after the old drag ends", async
   const layout = useLayoutStore();
   layout.showLeftTab("file");
   const commit = wrapper.get('[data-tool="commit"]');
-  activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
-  await commit.trigger("dragover");
+  const gesture = drag("a");
+  await commit.trigger("dragover", gesture);
   await vi.advanceTimersByTimeAsync(300);
   endFileDrag();
-  activeFileDrag.value = { folder: "C:/p", paths: ["b"], navigation: 1, applied: 1 };
-  await commit.trigger("dragover");
+  await commit.trigger("dragover", drag("b"));
   await vi.advanceTimersByTimeAsync(449);
   expect(layout.activeLeftTab).toBe("file");
   await vi.advanceTimersByTimeAsync(1);
@@ -98,8 +116,8 @@ it("rejects hovering a drag from a previous workspace generation", async () => {
   const wrapper = mount(ToolWindowStripe, { global: { plugins: [i18n] } });
   const layout = useLayoutStore();
   layout.showLeftTab("file");
-  activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 0, applied: 1 };
-  await wrapper.get('[data-tool="commit"]').trigger("dragover");
+  const gesture = drag("a", 0);
+  await wrapper.get('[data-tool="commit"]').trigger("dragover", gesture);
   await vi.advanceTimersByTimeAsync(500);
   expect(layout.activeLeftTab).toBe("file");
 });
@@ -110,14 +128,13 @@ it("allows a fresh hover after the previous timer has already switched panels", 
   const layout = useLayoutStore();
   layout.showLeftTab("file");
   const commit = wrapper.get('[data-tool="commit"]');
-  activeFileDrag.value = { folder: "C:/p", paths: ["a"], navigation: 1, applied: 1 };
-  await commit.trigger("dragover");
+  const gesture = drag("a");
+  await commit.trigger("dragover", gesture);
   await vi.advanceTimersByTimeAsync(450);
   expect(layout.activeLeftTab).toBe("commit");
   endFileDrag();
   layout.showLeftTab("file");
-  activeFileDrag.value = { folder: "C:/p", paths: ["b"], navigation: 1, applied: 1 };
-  await commit.trigger("dragover");
+  await commit.trigger("dragover", drag("b"));
   await vi.advanceTimersByTimeAsync(450);
   expect(layout.activeLeftTab).toBe("commit");
 });

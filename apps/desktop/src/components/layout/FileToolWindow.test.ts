@@ -533,7 +533,7 @@ it.runIf(process.env.GITX_QA_FILE_SELECTION_COST === "1")(
 it("drops selected files into a directory, supports copy and rejects stale navigation", async () => {
   create();
   await item("changed.txt").trigger("click");
-  const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  const dataTransfer = new DataTransfer();
   await item("changed.txt").trigger("dragstart", { dataTransfer });
   expect(activeFileDrag.value?.paths).toEqual(["changed.txt"]);
   await item("src").trigger("drop", { dataTransfer, ctrlKey: true });
@@ -547,7 +547,7 @@ it("drops selected files into a directory, supports copy and rejects stale navig
 async function hoverDirectory() {
   vi.useFakeTimers();
   create();
-  const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  const dataTransfer = new DataTransfer();
   await item("changed.txt").trigger("dragstart", { dataTransfer });
   await item("src").trigger("dragover", { dataTransfer });
   expect(dataTransfer.dropEffect).toBe("move");
@@ -926,3 +926,77 @@ it("reports current action errors but suppresses a delayed result after switchin
   await flushPromises();
   expect(mocks.toast).not.toHaveBeenCalled();
 });
+
+it.each(["removed", "replaced", "navigation", "applied", "folder"])(
+  "cancels the entire drag when its source becomes stale (%s)",
+  async (reason) => {
+    create();
+    mocks.tree.selectedPaths = ["clean.txt", "changed.txt"];
+    const dataTransfer = new DataTransfer();
+    await item("changed.txt").trigger("dragstart", { dataTransfer });
+    await item("src").trigger("dragover", { dataTransfer });
+    expect(activeFileDrag.value?.paths).toEqual(["changed.txt", "clean.txt"]);
+    if (reason === "removed") mocks.tree.rows = mocks.tree.rows.slice(0, 2);
+    if (reason === "replaced")
+      mocks.tree.rows = [row("src", "directory"), row("changed.txt"), row("clean.txt", "directory")];
+    if (reason === "navigation") mocks.ws.navigation++;
+    if (reason === "applied") mocks.ws.applied++;
+    if (reason === "folder") mocks.ws.folderPath = "C:/other";
+    await nextTick();
+    expect(activeFileDrag.value).toBeNull();
+    expect(item("src").classes()).not.toContain("ring-ring");
+    await item("src").trigger("drop", { dataTransfer });
+    expect(mocks.operation).not.toHaveBeenCalled();
+  },
+);
+
+it("rejects unrelated text and a previous gesture while accepting the current transfer", async () => {
+  create();
+  const old = new DataTransfer();
+  const current = new DataTransfer();
+  const text = new DataTransfer();
+  text.setData("text/plain", "changed.txt");
+  await item("changed.txt").trigger("dragstart", { dataTransfer: old });
+  await item("clean.txt").trigger("dragstart", { dataTransfer: current });
+  for (const dataTransfer of [old, text, null]) {
+    await item("src").trigger("dragover", { dataTransfer });
+    expect(item("src").classes()).not.toContain("ring-ring");
+    await item("src").trigger("drop", { dataTransfer });
+    expect(mocks.operation).not.toHaveBeenCalled();
+  }
+  await item("src").trigger("drop", { dataTransfer: current });
+  expect(mocks.operation).toHaveBeenCalledExactlyOnceWith("move", ["clean.txt"], "src");
+});
+
+it("keeps an unchanged drag source across refresh, reordering and switching to Commit", async () => {
+  create();
+  const dataTransfer = new DataTransfer();
+  await item("changed.txt").trigger("dragstart", { dataTransfer });
+  mocks.tree.rows = [row("clean.txt"), row("src", "directory"), row("changed.txt")];
+  mocks.layout.activeLeftTab = "commit";
+  await nextTick();
+  expect(activeFileDrag.value?.paths).toEqual(["changed.txt"]);
+  await item("changed.txt").trigger("dragend", { dataTransfer });
+  expect(activeFileDrag.value).toBeNull();
+});
+
+it("does not keep the source if dragstart is prevented later in propagation", async () => {
+  vi.useFakeTimers();
+  create();
+  tree().element.addEventListener("dragstart", (event) => event.preventDefault(), { once: true });
+  await item("changed.txt").trigger("dragstart", { dataTransfer: new DataTransfer() });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(activeFileDrag.value).toBeNull();
+});
+
+it.each(["blur", "pointerdown", "pagehide"])(
+  "clears a lost drag and its pending expansion on window %s",
+  async (type) => {
+    await hoverDirectory();
+    window.dispatchEvent(new Event(type));
+    await vi.advanceTimersByTimeAsync(700);
+    expect(activeFileDrag.value).toBeNull();
+    expect(mocks.tree.expand).not.toHaveBeenCalled();
+    expect(item("src").classes()).not.toContain("ring-ring");
+  },
+);

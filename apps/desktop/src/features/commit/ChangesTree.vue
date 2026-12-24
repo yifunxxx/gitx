@@ -17,7 +17,7 @@ import IndeterminateCheckbox from "@/components/common/IndeterminateCheckbox.vue
 import { markContextHandled } from "@/lib/contextMenu";
 import { useI18n } from "vue-i18n";
 import { statusClass } from "./statusColor";
-import { currentFileDrag, endFileDrag } from "@/features/file-tree/fileDrag";
+import { activeFileDrag, currentFileDrag, endFileDrag, matchesFileDrag } from "@/features/file-tree/fileDrag";
 import { relativeToRoot } from "@/lib/projectFilePath";
 import { toast } from "@/composables/useToast";
 
@@ -29,6 +29,7 @@ const changes = useChangesStore();
 const workspace = useWorkspaceStore();
 const settings = useSettingsStore();
 const dropSection = ref<string | null>(null);
+watch(activeFileDrag, () => { dropSection.value = null; }, { flush: "sync" });
 function draggedChanges() {
   const source = currentFileDrag(
     workspace.folderPath,
@@ -49,7 +50,12 @@ function draggedChanges() {
 }
 function dragOverList(event: DragEvent, row: Row) {
   dropSection.value = null;
-  if (row.kind !== "header" || !row.section.startsWith("changelist:") || !draggedChanges().length)
+  if (
+    row.kind !== "header" ||
+    !row.section.startsWith("changelist:") ||
+    !matchesFileDrag(event) ||
+    !draggedChanges().length
+  )
     return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
@@ -57,6 +63,7 @@ function dragOverList(event: DragEvent, row: Row) {
 }
 async function dropOnList(event: DragEvent, row: Row) {
   dragOverList(event, row);
+  if (!matchesFileDrag(event)) return;
   const paths = draggedChanges();
   const accepted =
     dropSection.value === row.section &&

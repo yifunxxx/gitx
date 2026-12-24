@@ -6,7 +6,7 @@ import ChangesTree from "./ChangesTree.vue";
 import { useChangesStore } from "@/stores/changesStore";
 import type { FileChange } from "@/lib/backend";
 import { wasContextHandled } from "@/lib/contextMenu";
-import { activeFileDrag, endFileDrag } from "@/features/file-tree/fileDrag";
+import { endFileDrag, startFileDrag } from "@/features/file-tree/fileDrag";
 
 const mocks = vi.hoisted(() => ({ workspace: {} as any, settings: {} as any }));
 vi.mock("@/stores/workspaceStore", () => ({ useWorkspaceStore: () => mocks.workspace }));
@@ -67,19 +67,19 @@ it("maps File directory drags to changed descendants in the active repository", 
   });
   const { wrapper, store } = fixture();
   const move = vi.spyOn(store, "moveToChangelist").mockResolvedValue(null);
-  activeFileDrag.value = {
-    folder: "C:/p",
-    paths: ["repo/src", "other/a"],
-    navigation: 1,
-    applied: 1,
+  const drag = (navigation: number) => {
+    const dataTransfer = new DataTransfer();
+    startFileDrag(Object.assign(new DragEvent("dragstart"), { dataTransfer }), {
+      folder: "C:/p", paths: ["repo/src", "other/a"], navigation, applied: 1,
+    });
+    return { dataTransfer };
   };
   const header = wrapper.get(
     '[role="treeitem"][data-section="changelist:default"][aria-level="1"]',
   );
-  await header.trigger("drop", { dataTransfer: { dropEffect: "" } });
+  await header.trigger("drop", drag(1));
   expect(move).toHaveBeenCalledExactlyOnceWith(["src/nested/a.ts"], "default");
-  activeFileDrag.value = { folder: "C:/p", paths: ["repo/src"], navigation: 0, applied: 1 };
-  await header.trigger("drop", { dataTransfer: { dropEffect: "" } });
+  await header.trigger("drop", drag(0));
   expect(move).toHaveBeenCalledTimes(1);
 });
 
@@ -227,4 +227,29 @@ it("ignores modified, composing and repeated context keys on directories", async
   }
   expect(wrapper.emitted("context")).toBeUndefined();
   expect(wrapper.emitted("openDiff")).toBeUndefined();
+});
+
+it("only highlights a matching transfer and clears the highlight on cancellation", async () => {
+  Object.assign(mocks.workspace, {
+    folderPath: "C:/p", repoPath: "C:/p/repo", repoId: "fixture",
+    navigationToken: () => 1, appliedOpenToken: () => 1,
+  });
+  const { wrapper, store } = fixture();
+  const move = vi.spyOn(store, "moveToChangelist").mockResolvedValue(null);
+  const header = wrapper.get('[data-section="changelist:default"][aria-level="1"]');
+  const dataTransfer = new DataTransfer();
+  startFileDrag(Object.assign(new DragEvent("dragstart"), { dataTransfer }), {
+    folder: "C:/p", paths: ["repo/src"], navigation: 1, applied: 1,
+  });
+  const text = new DataTransfer();
+  text.setData("text/plain", "repo/src");
+  await header.trigger("dragover", { dataTransfer: text });
+  expect(header.attributes("data-drop-target")).toBe("false");
+  await header.trigger("drop", { dataTransfer: text });
+  expect(move).not.toHaveBeenCalled();
+  await header.trigger("dragover", { dataTransfer });
+  expect(header.attributes("data-drop-target")).toBe("true");
+  endFileDrag();
+  await nextTick();
+  expect(header.attributes("data-drop-target")).toBe("false");
 });

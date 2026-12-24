@@ -11,13 +11,44 @@ export type FileDrag = {
 // Only drags initiated in this window are accepted. External DataTransfer text
 // must never authorize workspace mutations.
 export const activeFileDrag = shallowRef<FileDrag | null>(null);
+let transferType: string | undefined;
+let cleanup: (() => void) | undefined;
 export function startFileDrag(event: DragEvent, source: FileDrag) {
-  if (!event.dataTransfer) return;
-  activeFileDrag.value = source;
+  endFileDrag();
+  if (!event.dataTransfer || event.defaultPrevented || !source.paths.length) {
+    event.preventDefault();
+    return;
+  }
+  // During dragover the browser exposes types, but not data. Give each drag
+  // its own marker so neither paths nor an old transfer can start a new move.
+  const type = FILE_DRAG_TYPE + "-" + crypto.randomUUID();
   event.dataTransfer.effectAllowed = "copyMove";
-  event.dataTransfer.setData(FILE_DRAG_TYPE, "files");
+  event.dataTransfer.setData(type, "files");
+
+  // A canceled dragstart never delivers dragend. Check after propagation and
+  // also release a lost gesture when the window or pointer changes hands.
+  const controller = new AbortController();
+  const { signal } = controller;
+  window.addEventListener("blur", endFileDrag, { signal });
+  window.addEventListener("pagehide", endFileDrag, { signal });
+  window.addEventListener("pointerdown", endFileDrag, { capture: true, signal });
+  const timer = window.setTimeout(() => {
+    if (event.defaultPrevented && activeFileDrag.value === source) endFileDrag();
+  }, 0);
+  cleanup = () => {
+    window.clearTimeout(timer);
+    controller.abort();
+  };
+  transferType = type;
+  activeFileDrag.value = source;
+}
+export function matchesFileDrag(event: DragEvent) {
+  return !!transferType && !!event.dataTransfer?.types.includes(transferType);
 }
 export function endFileDrag() {
+  cleanup?.();
+  cleanup = undefined;
+  transferType = undefined;
   activeFileDrag.value = null;
 }
 export function currentFileDrag(folder: string | null, navigation: number, applied: number | null) {
