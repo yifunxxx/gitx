@@ -579,7 +579,9 @@ const gridStyle = computed(() => {
   const graph = showGraphColumn.value ? `${graphColumnWidth.value}px ` : "";
   const message = showGraphColumn.value ? 140 : 160;
   const author = showAuthor.value ? Math.max(74, Math.min(props.standalone ? 105 : 124, Math.floor(panelWidth.value * 0.17))) : 0;
-  const date = showDate.value ? (props.standalone ? 132 : 112) : 0;
+  // YYYY-MM-DD HH:mm takes 113px with the compact Windows font. Keep the
+  // same extra room for the minutes in the header and the scrollable rows.
+  const date = showDate.value ? (props.standalone ? 132 : 124) : 0;
   return {
     gridTemplateColumns: `${graph}minmax(${message}px, 1fr) ${author ? ` ${author}px` : ""}${date ? ` ${date}px` : ""}`,
     minWidth: `${graphColumnWidth.value + message + author + date + 16}px`,

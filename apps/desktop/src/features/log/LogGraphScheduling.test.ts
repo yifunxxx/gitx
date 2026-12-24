@@ -130,6 +130,19 @@ it.each(["flat", "tree"] as const)("keeps %s dates compact and preserves local d
   const header = wrapper!.get('div[style*="grid-template-columns"]');
   expect((row.element as HTMLElement).style.minWidth).toBe((header.element as HTMLElement).style.minWidth);
   expect((row.element as HTMLElement).style.paddingLeft).toBe("");
+  // The compact 12.5px typeface needs 113px on Windows, before any breathing room.
+  const columns = () => (row.element as HTMLElement).style.gridTemplateColumns;
+  const minWidth = () => parseFloat((row.element as HTMLElement).style.minWidth);
+  const width = minWidth();
+  const dateWidth = parseFloat(columns().split(" ").at(-1)!);
+  expect(dateWidth).toBeGreaterThanOrEqual(120);
+  expect((header.element as HTMLElement).style.gridTemplateColumns).toBe(columns());
+  await wrapper!.get('button[title="log.viewOptions"]').trigger("click");
+  const dateToggle = wrapper!.findAll("label").find((label) => label.text() === "log.dateFilter")!;
+  await dateToggle.get("input").setValue(false);
+  expect(row.find(".tabular-nums").exists()).toBe(false);
+  expect(minWidth()).toBe(width - dateWidth);
+  expect((header.element as HTMLElement).style.gridTemplateColumns).toBe(columns());
 });
 
 function revisionRangeCommits() {
