@@ -40,7 +40,7 @@ A directory cannot move into itself or a descendant. Repository roots, conflicte
 
 ## Select and drag items
 
-Ctrl-click toggles individual items; Shift extends a range. Dragging to a directory normally moves the selection. Hold Ctrl or Alt to copy. Dropping in the root background targets the workspace root. Review the confirmation after dropping.
+Ctrl-click (Command-click on macOS) toggles an item. Shift-click extends a range. With these keys held, a double-click updates the selection once and leaves the editor closed. Double-clicking a folder row, its arrow, or the project name also toggles expansion just once. Dragging to a directory normally moves the selection. Hold Ctrl or Alt to copy. Dropping in the root background targets the workspace root. Review the confirmation after dropping.
 
 Delete acts only on selected items. After deselecting everything, it does not act on the focused row alone. If a refresh finds that a selected item disappeared or changed between a file and a directory, that selection is cleared while other valid selections remain. Select the replacement explicitly before acting on it.
 

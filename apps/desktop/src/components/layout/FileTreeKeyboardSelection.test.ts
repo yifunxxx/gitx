@@ -444,3 +444,72 @@ it("reopens the project disclosure and expands cached folders without probing un
   expect(wrapper.find('[data-path="first/known.txt"]').exists()).toBe(true);
   expect(m.backend.fsReadDir).toHaveBeenCalledTimes(calls);
 });
+
+async function doubleClick(path: string, modifiers: Partial<MouseEventInit> = {}) {
+  await row(path).trigger("click", { ...modifiers, detail: 1 });
+  await row(path).trigger("click", { ...modifiers, detail: 2 });
+  await row(path).trigger("dblclick", { ...modifiers, detail: 2 });
+  await flushPromises();
+}
+
+it.each([{ ctrlKey: true }, { metaKey: true }])(
+  "toggles exactly once and never opens the editor on a modified double-click (%j)",
+  async (keys) => {
+    await row("a.txt").trigger("click");
+    await doubleClick("b.txt", keys);
+    expect(files.selectedPaths).toEqual(["a.txt", "b.txt"]);
+    expect(m.open).not.toHaveBeenCalled();
+    await row("b.txt").trigger("contextmenu");
+    await flushPromises();
+    expect(files.selectedPaths).toEqual(["a.txt", "b.txt"]);
+    command("commitTw.copyRelativePath").click();
+    await flushPromises();
+    expect(m.clipboard).toHaveBeenCalledExactlyOnceWith("a.txt\nb.txt");
+    await doubleClick("b.txt", keys);
+    expect(files.selectedPaths).toEqual(["a.txt"]);
+    expect(m.open).not.toHaveBeenCalled();
+  },
+);
+
+it.each([{ shiftKey: true }, { ctrlKey: true, shiftKey: true }])(
+  "selects the range without opening the last file on double-click (%j)",
+  async (keys) => {
+    await row("a.txt").trigger("click");
+    await doubleClick("b.txt", keys);
+    expect(files.selectedPaths).toEqual(["a.txt", "b.txt"]);
+    expect(m.open).not.toHaveBeenCalled();
+  },
+);
+
+it("opens a file once on ordinary double-click, keeping the keyboard entry point", async () => {
+  await doubleClick("b.txt");
+  expect(files.selectedPaths).toEqual(["b.txt"]);
+  expect(m.open).toHaveBeenCalledExactlyOnceWith("b.txt", { folderPath: "C:/plain" });
+  await tree().trigger("keydown", { key: "Enter" });
+  expect(m.open).toHaveBeenCalledTimes(2);
+});
+
+it("ignores non-primary and Alt double-clicks without opening files", async () => {
+  await row("b.txt").trigger("dblclick", { altKey: true });
+  await row("b.txt").trigger("dblclick", { button: 1 });
+  await row("b.txt").trigger("dblclick", { button: 2 });
+  expect(m.open).not.toHaveBeenCalled();
+});
+
+it.each(["arrow", "row", "project"])("toggles the %s once for a double-click", async (target) => {
+  m.backend.fsReadDir.mockResolvedValue([entry("first/sub.txt")]);
+  const control = () => target === "project"
+    ? wrapper.get("button[aria-controls][aria-expanded]")
+    : target === "arrow" ? row("first").get("button") : row("first");
+  const state = () => (target === "project" ? control() : row("first")).attributes("aria-expanded");
+  const original = state();
+  expect(original).toBeDefined();
+  for (const n of [1, 2]) {
+    await control().trigger("click", { detail: 1 });
+    await control().trigger("click", { detail: 2 });
+    await control().trigger("dblclick", { detail: 2 });
+    await flushPromises();
+    expect(state()).toBe(n === 1 ? String(original !== "true") : original);
+  }
+  expect(m.open).not.toHaveBeenCalled();
+});

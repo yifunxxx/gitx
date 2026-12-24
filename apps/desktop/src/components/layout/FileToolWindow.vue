@@ -368,15 +368,12 @@ function select(row: FileRow, event?: MouseEvent | KeyboardEvent) {
   files.select(row.path, { toggle: event?.ctrlKey || event?.metaKey, range: event?.shiftKey });
   tree.value?.focus({ preventScroll: true });
 }
-function click(row: FileRow, event: MouseEvent) {
-  select(row, event);
-  if (
-    row.kind === "directory" &&
-    event.detail < 2 &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey
-  )
+function click(row: FileRow, event: MouseEvent, disclosure = false) {
+  // A double-click sends two clicks before dblclick. Apply the selection or
+  // disclosure on the first press, including keyboard clicks (detail 0).
+  if (event.detail > 1) return;
+  select(row, disclosure ? undefined : event);
+  if (row.kind === "directory" && (disclosure || !(event.ctrlKey || event.metaKey || event.shiftKey)))
     void files.toggle(row.path);
 }
 function selectContextTarget(row: FileRow) {
@@ -714,7 +711,7 @@ function drop(event: DragEvent, row?: FileRow) {
       </label>
       <button type="button" :aria-expanded="projectOpen" :aria-controls="projectTreeId" :title="workspace.folderPath"
         class="mx-1.5 flex h-6 shrink-0 items-center gap-1.5 rounded px-1.5 text-left text-xs hover:bg-hover-surface focus-visible:ring-1 focus-visible:ring-ring"
-        :class="projectOpen ? 'bg-accent/55' : ''" @click="toggleProject"
+        :class="projectOpen ? 'bg-accent/55' : ''" @click="$event.detail < 2 && toggleProject()"
         @keydown.left.prevent="projectOpen && toggleProject()" @keydown.right.prevent="!projectOpen && toggleProject()">
         <component :is="projectOpen ? ChevronDown : ChevronRight" class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
         <FolderGit2 class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -803,7 +800,7 @@ function drop(event: DragEvent, row?: FileRow) {
                 ]"
                 :style="{ paddingLeft: `${18 + row.depth * 14}px` }"
                 @click="click(row, $event)"
-                @dblclick="row.kind === 'file' && runAction('openFile', row)"
+                @dblclick.left.exact="row.kind === 'file' && runAction('openFile', row)"
                 @contextmenu="openMenu(row, $event)"
                 :draggable="!operations.busy"
                 @dragstart="dragStart(row, $event)"
@@ -823,10 +820,7 @@ function drop(event: DragEvent, row?: FileRow) {
                     t(row.expanded ? 'pathTree.collapse' : 'pathTree.expand', { name: row.name })
                   "
                   @mousedown.prevent
-                  @click.stop="
-                    select(row);
-                    files.toggle(row.path);
-                  "
+                  @click.stop="click(row, $event, true)"
                   @dblclick.stop
                 >
                   <LoaderCircle v-if="row.loading" class="h-3 w-3 animate-spin motion-reduce:animate-none" />
