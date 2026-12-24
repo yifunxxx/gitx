@@ -28,6 +28,7 @@ watch(
     :checked="checked"
     :title="title"
     @click.stop
+    @dblclick.stop
     @change="$emit('change', $event)"
   />
 </template>

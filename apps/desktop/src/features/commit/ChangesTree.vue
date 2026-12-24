@@ -441,12 +441,14 @@ function selectRow(
   if (!props.previewDiff && !multi && !event.shiftKey) emit("followPreview", path, row.section);
 }
 function onClick(row: Row, event: MouseEvent) {
-  if (event.altKey) return;
+  // Selection, preview and expansion belong to the first press. The second
+  // press only completes a potential double-click on the same virtual row.
+  if (event.altKey || event.detail > 1) return;
   if (expandable(row)) toggle(row);
   else selectRow(row, event);
 }
 function onDblClick(row: Row, event: MouseEvent) {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const path = filePath(row);
   if (!path) return;
   if (row.section === "amend") emit("openAmendDiff", path);
@@ -708,7 +710,8 @@ function labelFor(row: FileRow) {
             :aria-expanded="row.expanded"
             class="flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground"
             @mousedown.prevent
-            @click.stop="toggle(row)"
+            @click.stop="$event.detail < 2 && toggle(row)"
+            @dblclick.stop
           >
             <ChevronDown v-if="row.expanded" class="h-3 w-3" />
             <ChevronRight v-else class="h-3 w-3" />

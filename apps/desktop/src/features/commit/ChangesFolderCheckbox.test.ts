@@ -432,3 +432,62 @@ it("restores staging grouping on startup independently of whether the staging ar
   expect(store.groupByStaging).toBe(true);
   expect(store.showStagingGroups).toBe(true);
 });
+
+it.each(["tree", "flat"] as const)("keeps %s checkbox double-clicks out of row actions", async (mode) => {
+  mocks.settings.settings.git.changesListMode = mode;
+  const { wrapper, store } = fixture(["a.txt", "b.txt"]);
+  store.selectedPaths = ["a.txt"];
+  store.checkedPaths = [];
+  const target = wrapper.get('[data-path="b.txt"] input');
+  await target.trigger("click", { detail: 1 });
+  expect(store.checkedPaths).toEqual(["b.txt"]);
+  await target.trigger("click", { detail: 2 });
+  await target.trigger("dblclick", { detail: 2 });
+  expect(store.checkedPaths).toEqual([]);
+  expect(store.selectedPaths).toEqual(["a.txt"]);
+  expect(wrapper.emitted("openDiff")).toBeUndefined();
+  expect(wrapper.emitted("followPreview")).toBeUndefined();
+});
+
+it.each(["row", "arrow", "section"])("changes expansion only once on %s double-click", async (part) => {
+  const { wrapper, folder } = fixture();
+  const item = () => part === "section" ? wrapper.get('[role="treeitem"][aria-level="1"]') : folder("src");
+  const control = () => part === "arrow" ? item().get("button") : item();
+  for (const expanded of ["false", "true"]) {
+    await control().trigger("click", { detail: 1 });
+    await control().trigger("click", { detail: 2 });
+    await control().trigger("dblclick", { detail: 2 });
+    expect(item().attributes("aria-expanded")).toBe(expanded);
+  }
+  expect(wrapper.emitted("openDiff")).toBeUndefined();
+});
+
+it.each([{ ctrlKey: true }, { metaKey: true }])("does not undo a modified file selection on the second click (%j)", async (keys) => {
+  const { wrapper, store } = fixture(["a.txt", "b.txt"]);
+  await wrapper.get('[data-path="a.txt"]').trigger("click");
+  const row = wrapper.get('[data-path="b.txt"]');
+  for (const expected of [["a.txt", "b.txt"], ["a.txt"]]) {
+    await row.trigger("click", { detail: 1, ...keys });
+    await row.trigger("click", { detail: 2, ...keys });
+    await row.trigger("dblclick", { detail: 2, ...keys });
+    expect(store.selectedPaths).toEqual(expected);
+  }
+  expect(wrapper.emitted("openDiff")).toBeUndefined();
+});
+
+it("follows the selection once before opening the double-clicked diff once", async () => {
+  const { wrapper } = fixture(["a.txt"]);
+  const row = wrapper.get('[data-path="a.txt"]');
+  await row.trigger("click", { detail: 1 });
+  await row.trigger("click", { detail: 2 });
+  await row.trigger("dblclick", { detail: 2 });
+  const action = [["a.txt", "changelist:default"]];
+  expect(wrapper.emitted("followPreview")).toEqual(action);
+  expect(wrapper.emitted("openDiff")).toEqual(action);
+});
+
+it.each([1, 2])("ignores a double-click from mouse button %i", async (button) => {
+  const { wrapper } = fixture(["a.txt"]);
+  await wrapper.get('[data-path="a.txt"]').trigger("dblclick", { button });
+  expect(wrapper.emitted("openDiff")).toBeUndefined();
+});
