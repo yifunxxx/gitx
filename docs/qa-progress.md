@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-24 本轮新增并解决 QA507，功能提交 235f0c7 已推送至 codex/file-diff-1224，远端完整 SHA 一致。保留中文独立版 preview507 和 file-review 练习仓库，cargo clean --frozen 已清理 4971 个文件共 3.1 GiB，并清理本轮 Vite 临时缓存和 Vitest 缓存。尚未合入 master 或更新安装版，既有长期验收继续。
+
 2026-12-24 QA507 已实现。参考 IntelliJ ByLineRt.compareSmart 优先匹配含 4 个及以上非空白字符的行，按用户空白策略复核并补齐行间差异，按行暂存和回滚复用。双栏与统一视图复用 ByWordRt 思路生成成对词级标记，三栏与暂存共用分词。8000 行起保留限时 Patience，超长替换保留行色。前端 325 文件 4896 通过、4 跳过，Rust 差异 33 项及 Git 集成 96 项通过，类型、Vite、Windows 内嵌资源构建、fmt 通过，相关 lint 仅既有 diffBands 测试警告。原生 file-review/invoice.ts 实测双栏和统一视图折叠与展开，变量、数字、导入、中文和跨行高亮对应，文件哈希未变。提交前 fetch 已包含 master fb243e4，单独提交至 codex/file-diff-1224，未更新安装版。
 
 2026-12-24 QA507 迁移首轮前端测试发现空区间判断误用外层变量，影响单文件与三栏标记，修正并复测。
