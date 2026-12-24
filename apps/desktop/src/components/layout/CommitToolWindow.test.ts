@@ -373,6 +373,13 @@ it("does not create a list after navigation invalidates its naming dialog", asyn
   expect(mocks.toast).not.toHaveBeenCalled();
 });
 
+it("creates an empty list without changing the active list", async () => {
+  mocks.prompt.mockResolvedValue("new-list");
+  await clickNew();
+  await flushPromises();
+  expect(mocks.changes.createChangelist).toHaveBeenCalledWith("new-list", false);
+});
+
 it("does not move files after navigation invalidates the dialog", async () => {
   const answer = deferred<{
     paths: string[];

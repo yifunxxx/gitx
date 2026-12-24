@@ -62,7 +62,7 @@ export function registerM6Actions() {
         ws.isRepo && ws.repoPath === path && ws.navigationToken() === navigation;
       const name = await promptDialog({ title: "New Changelist…", allowEmpty: false });
       if (!name?.trim() || !current()) return;
-      const created = await useChangesStore().createChangelist(name.trim(), true);
+      const created = await useChangesStore().createChangelist(name.trim(), false);
       if (created && current()) toast({ title: "Changelist created", description: name.trim() });
     },
   });

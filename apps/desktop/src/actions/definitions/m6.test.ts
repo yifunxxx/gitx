@@ -41,6 +41,12 @@ beforeEach(() => {
   mocks.patch.mockResolvedValue({ path: "patch", bytes: 10 });
   registerM6Actions();
 });
+
+it("creates a changelist without making it active or assigning files", async () => {
+  mocks.prompt.mockResolvedValue("list");
+  await getAction("ChangesView.NewChangeList")!.run(context);
+  expect(mocks.changes.createChangelist).toHaveBeenCalledWith("list", false);
+});
 it.each([{ files: ["menu.txt"] }, { files: [] }])(
   "honors an explicit patch selection $files",
   async ({ files }) => {

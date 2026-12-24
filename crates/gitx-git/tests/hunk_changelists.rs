@@ -216,16 +216,16 @@ async fn whole_move_replaces_all_assignments_and_list_deletion_preserves_hunks()
             .iter()
             .flat_map(|assignment| &assignment.hunk_ranges)
             .count(),
-        2
+        0
     );
+    assert_eq!(state.assignments.len(), 1);
+    assert_eq!(state.assignments[0].list_id, "default");
+    assert!(state.assignments[0].hunk_ranges.is_empty());
     let resolved = GitRunner::new("git")
         .changelist_resolve(cwd, &CancellationToken::new())
         .await
         .unwrap();
-    assert!(resolved.partial_files[0]
-        .hunks
-        .iter()
-        .all(|hunk| hunk.list_id == "default"));
+    assert!(resolved.partial_files.is_empty());
     let state = gitx_meta::move_paths(&cwd.join(".git"), &["README.md".into()], "default").unwrap();
     assert_eq!(state.assignments.len(), 1);
     assert!(state.assignments[0].hunk_ranges.is_empty());

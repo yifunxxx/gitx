@@ -161,6 +161,31 @@ pub fn delete_changelist(
                 a.list_id = target.clone();
             }
         }
+        let fully_merged = state
+            .assignments
+            .iter()
+            .filter(|assignment| !assignment.hunk_ranges.is_empty())
+            .map(|assignment| assignment.path.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .filter(|path| {
+                state
+                    .assignments
+                    .iter()
+                    .filter(|assignment| assignment.path == *path)
+                    .all(|assignment| assignment.list_id == target)
+            })
+            .collect::<Vec<_>>();
+        for path in fully_merged {
+            state
+                .assignments
+                .retain(|assignment| assignment.path != path);
+            state.assignments.push(PathAssignment {
+                path,
+                list_id: target.clone(),
+                hunk_ranges: Vec::new(),
+            });
+        }
         if was_active {
             if let Some(t) = state.lists.iter_mut().find(|l| l.id == target) {
                 t.active = true;

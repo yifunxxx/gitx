@@ -480,7 +480,7 @@ async function newChangelist(target = captureSelection()) {
     allowEmpty: false,
   });
   if (!name?.trim() || !target.current()) return;
-  const created = await changes.createChangelist(name.trim(), true);
+  const created = await changes.createChangelist(name.trim(), false);
   if (created && target.current()) toast({ title: t("changelist.new"), description: name.trim() });
 }
 

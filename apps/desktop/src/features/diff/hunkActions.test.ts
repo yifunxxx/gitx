@@ -45,6 +45,20 @@ const controls: HunkControl[] = [
   { action: "revert", label: "Roll back block" },
 ];
 
+it("shows custom changelist owners inline beside their block controls", async () => {
+  const view = mount(CodeMirrorDiff, {
+    props: {
+      side: "right",
+      text: "old\nnew",
+      hunks: [{ index: 0, header: "change", oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-old", "+new"] }],
+      hunkAnchors: [{ index: 0, line: 1 }],
+      hunkControls: [{ action: "changelist", label: "Assign block", labels: { 0: "Review" } }],
+    },
+  });
+  await vi.waitFor(() => expect(view.element.querySelector(".diff-hunk-owner")?.textContent).toBe("Review"));
+  expect(view.element.querySelector(".diff-hunk-owner")?.getAttribute("aria-hidden")).toBe("true");
+});
+
 it("anchors file and expanded diff controls on changes instead of unchanged context", () => {
   expect(changedHunkAnchors(hunks)).toEqual([{ index: 0, line: 3 }, { index: 1, line: 14 }, { index: 2, line: 21 }]);
   expect(changedHunkAnchors([{ ...hunks[0]!, newStart: 0, newLines: 0, lines: ["-deleted"] }])).toEqual([{ index: 0, line: 1 }]);

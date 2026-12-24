@@ -24,6 +24,8 @@ export const hunkActionTheme = EditorView.baseTheme({
     fontFamily: "sans-serif",
   },
   ".diff-hunk-action:hover:not(:disabled)": { backgroundColor: "var(--color-accent)" },
+  ".diff-hunk-action.diff-hunk-owned": { width: "auto", gap: "4px", padding: "0 5px" },
+  ".diff-hunk-owner": { fontSize: "10px", lineHeight: "14px", whiteSpace: "nowrap", maxWidth: "110px", overflow: "hidden", textOverflow: "ellipsis" },
   ".diff-hunk-action:focus-visible": {
     outline: "2px solid var(--color-ring)",
     outlineOffset: "1px",

@@ -282,12 +282,14 @@ const hunkControls = computed<HunkControl[]>(() => {
       partial && JSON.stringify(partial.previewHunks) === JSON.stringify(visibleHunks.value);
     const owners = new Map((partial?.hunks ?? []).map((hunk) => [hunk.index, hunk]));
     for (const hunk of visibleHunks.value) {
-      const owner = matching && owners.get(hunk.index);
-      labels[hunk.index] = partial
-        ? owner && !partial.problem
-          ? (names.get(owner.listId) ?? "…")
-          : t("changelist.reviewRequired")
-        : (names.get(changes.listIdForPath(tab.value!.path)) ?? t("changelist.default"));
+      const owner = matching ? owners.get(hunk.index) : undefined;
+      if (partial && (!owner || partial.problem)) {
+        labels[hunk.index] = t("changelist.reviewRequired");
+        continue;
+      }
+      const listId = owner?.listId ?? changes.listIdForPath(tab.value!.path);
+      if (listId !== "default")
+        labels[hunk.index] = names.get(listId) ?? t("changelist.reviewRequired");
     }
     return [
       {

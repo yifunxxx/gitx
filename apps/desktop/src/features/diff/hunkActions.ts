@@ -86,6 +86,14 @@ class Actions extends GutterMarker {
           if (button.disabled || !view.dom.contains(button)) return;
           this.run(index, control.action);
         });
+        if (control.action === "changelist" && control.labels?.[index]) {
+          button.classList.add("diff-hunk-owned");
+          const owner = view.dom.ownerDocument.createElement("span");
+          owner.className = "diff-hunk-owner";
+          owner.textContent = control.labels[index];
+          owner.setAttribute("aria-hidden", "true");
+          button.append(owner);
+        }
         wrap.append(button);
       }
     return wrap;
