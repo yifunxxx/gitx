@@ -121,8 +121,11 @@ impl GitRunner {
     ) -> Result<ChangelistPreview, AppError> {
         validate_changelist_file(cwd, path)?;
         let head = self.read_blob_side(cwd, path, DiffSide::Head, cancel).await;
-        self.changelist_preview_with_head(cwd, path, state, head, cancel)
-            .await
+        let head = head?;
+        let work = self
+            .read_blob_side(cwd, path, DiffSide::Worktree, cancel)
+            .await?;
+        Self::changelist_preview_from_contents(path, state, head, work)
     }
 
     async fn changelist_preview_with_head(
@@ -134,10 +137,18 @@ impl GitRunner {
         cancel: &CancellationToken,
     ) -> Result<ChangelistPreview, AppError> {
         validate_changelist_file(cwd, path)?;
-        let head = head?;
         let work = self
             .read_blob_side(cwd, path, DiffSide::Worktree, cancel)
             .await?;
+        Self::changelist_preview_from_contents(path, state, head?, work)
+    }
+
+    pub(crate) fn changelist_preview_from_contents(
+        path: &str,
+        state: &ChangelistsState,
+        head: Option<Vec<u8>>,
+        work: Option<Vec<u8>>,
+    ) -> Result<ChangelistPreview, AppError> {
         if gitx_diff::too_large(head.as_deref()) || gitx_diff::too_large(work.as_deref()) {
             return Err(AppError::new(
                 ErrorCode::InvalidArgument,
@@ -364,25 +375,18 @@ impl GitRunner {
                 .iter()
                 .any(|assignment| !assignment.hunk_ranges.is_empty())
             {
-                let preview = self
-                    .changelist_preview(cwd, &file.path, &state, cancel)
-                    .await?;
-                if preview.state.problem.is_some()
-                    || file.expected_token.as_deref() != Some(&preview.state.content_token)
-                {
-                    return Err(AppError::new(ErrorCode::InvalidArgument, format!("{}: file or block ownership changed; refresh and review before committing", file.path)));
-                }
-                let indexes = preview
-                    .state
-                    .hunks
-                    .iter()
-                    .filter(|hunk| file.list_ids.contains(&hunk.list_id))
-                    .map(|hunk| hunk.index)
-                    .collect::<Vec<_>>();
                 selected.push(CommitSelection::Hunks {
                     path: file.path.clone(),
-                    indexes,
-                    token: preview.state.content_token,
+                    list_ids: file.list_ids.clone(),
+                    token: file.expected_token.clone().ok_or_else(|| {
+                        AppError::new(
+                            ErrorCode::InvalidArgument,
+                            format!(
+                                "{}: refresh the diff before committing assigned blocks",
+                                file.path
+                            ),
+                        )
+                    })?,
                 });
             } else {
                 if file.expected_token.is_some() {

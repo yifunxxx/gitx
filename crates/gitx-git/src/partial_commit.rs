@@ -79,7 +79,7 @@ pub(crate) enum CommitSelection {
     Lines(PartialFileSelection),
     Hunks {
         path: String,
-        indexes: Vec<u32>,
+        list_ids: Vec<String>,
         token: String,
     },
     Whole {
@@ -96,7 +96,7 @@ impl CommitSelection {
     fn empty(&self) -> bool {
         match self {
             Self::Lines(selection) => selection.selected_lines.is_empty(),
-            Self::Hunks { indexes, .. } => indexes.is_empty(),
+            Self::Hunks { list_ids, .. } => list_ids.is_empty(),
             Self::Whole { .. } => false,
         }
     }
@@ -226,6 +226,19 @@ impl GitRunner {
         }
         let index = git_dir.join("index");
         let _lock = CommitIndexLock::acquire(&git_dir)?;
+        // Use one changelist snapshot for every selected block file. Recheck
+        // the metadata before publishing the commit in case assignments changed.
+        let changelist_state = if let Some(expected) = expected_state {
+            let actual = gitx_meta::load_changelists(&git_dir)?;
+            if actual.lists != expected.lists || actual.assignments != expected.assignments {
+                return Err(invalid(
+                    "changelist assignments changed before commit; refresh and review",
+                ));
+            }
+            Some(actual)
+        } else {
+            None
+        };
         let gitx = git_dir.join("gitx");
         fs::create_dir_all(&gitx).map_err(io)?;
         let temporary = tempfile::Builder::new()
@@ -359,21 +372,42 @@ impl GitRunner {
                 continue;
             }
             let raw = regular_worktree_file(cwd, path)?;
-            if let CommitSelection::Hunks { token, .. } = selection {
-                let state = gitx_meta::load_changelists(&git_dir)?;
-                if self
-                    .changelist_preview(cwd, path, &state, cancel)
-                    .await?
-                    .state
-                    .content_token
-                    != *token
-                {
-                    return Err(invalid("file or block ownership changed while preparing commit; refresh and review"));
-                }
-            }
             let base = match &head {
                 Some(oid) => self.partial_revision_blob(cwd, path, oid, cancel).await?,
                 None => None,
+            };
+            let selected_hunks = if let CommitSelection::Hunks {
+                list_ids, token, ..
+            } = selection
+            {
+                let state = changelist_state
+                    .as_ref()
+                    .ok_or_else(|| invalid("changelist state is required for block selections"))?;
+                let preview = GitRunner::changelist_preview_from_contents(
+                    path,
+                    state,
+                    base.as_ref().map(|blob| blob.text.as_bytes().to_vec()),
+                    raw.clone(),
+                )?;
+                if preview.state.problem.is_some() || preview.state.content_token != *token {
+                    return Err(invalid("file or block ownership changed while preparing commit; refresh and review"));
+                }
+                let indexes = preview
+                    .state
+                    .hunks
+                    .iter()
+                    .filter(|hunk| list_ids.contains(&hunk.list_id))
+                    .map(|hunk| hunk.index)
+                    .collect::<Vec<_>>();
+                if indexes.is_empty() {
+                    return Err(AppError::new(
+                        ErrorCode::NothingToCommit,
+                        "no changed blocks belong to the selected changelist",
+                    ));
+                }
+                Some(indexes)
+            } else {
+                None
             };
             let staged = self.partial_index_blob(cwd, path, cancel).await?;
             if base.is_some() && staged.is_none() && raw.is_some() {
@@ -434,7 +468,10 @@ impl GitRunner {
                         &selection.selected_lines,
                     )
                 }
-                CommitSelection::Hunks { indexes, .. } => {
+                CommitSelection::Hunks { .. } => {
+                    let indexes = selected_hunks
+                        .as_deref()
+                        .ok_or_else(|| invalid("block selection was not resolved"))?;
                     PartialSelection::Hunks(indexes, None).validate(&hunks)?;
                     gitx_diff::apply_selected_hunks_to_base(base_text, &work, indexes)
                 }
