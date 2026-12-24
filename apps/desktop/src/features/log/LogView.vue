@@ -650,6 +650,7 @@ function commitOptionAttrs(commit: LogCommit) {
     if (count) context.push(t("log.graphConnections", { count }));
   }
   return {
+    "aria-current": commit.sha === log.selectedSha || undefined,
     "aria-busy": isOpeningChanges(commit),
     "aria-label": commit.subject.trim()
       ? `${commit.subject} (${commit.shortSha})`
@@ -1353,6 +1354,7 @@ function onCommitContext(sha: string, e: MouseEvent) {
                       :graph="graphLayout.rows[idx]!.graph"
                       :row-height="rowHeight"
                       :row-index="idx"
+                      :current="idx === selectedGraphRow"
                       :trace="traceForRow(idx)"
                       :edge-colors="graphLayout.rows[idx]!.edgeColors"
                       :incoming="graphLayout.rows[idx]!.incoming"

@@ -9,6 +9,7 @@ const { t } = useI18n();
 const props = defineProps<{
   graph: GraphRow;
   rowIndex?: number;
+  current?: boolean;
   trace?: ParentTrace;
   /** Color index per edge, parallel to `graph.edges`. */
   edgeColors: number[];
@@ -66,6 +67,10 @@ function tipForSegment(segment: Seg) {
 }
 
 const traceWidth = 3.5;
+const parentEndpoint = computed(() =>
+  props.incoming && props.rowIndex !== undefined &&
+  props.trace?.endByLane.get(props.graph.lane) === props.rowIndex,
+);
 function tracedSpine(lane: number) {
   const { trace, rowIndex } = props;
   return trace && rowIndex !== undefined && rowIndex > trace.sourceRow &&
@@ -238,7 +243,7 @@ const hiddenParentPath = computed(() => {
       <path
         v-if="incoming"
         :stroke="laneColor(graph.color)"
-        :stroke-width="trace && trace.endByLane.get(graph.lane) === rowIndex ? traceWidth : undefined"
+        :stroke-width="parentEndpoint ? traceWidth : undefined"
         :d="`M ${cx(graph.lane)} 0 L ${cx(graph.lane)} ${cy()}`"
       >
         <title v-if="tip">{{ tip }}</title>
@@ -278,7 +283,7 @@ const hiddenParentPath = computed(() => {
     <circle
       :cx="cx(graph.lane)"
       :cy="cy()"
-      :r="mergeLabel ? 4 : 3.5"
+      :r="parentEndpoint ? 4.5 : mergeLabel ? 4 : 3.5"
       :fill="mergeLabel ? 'var(--color-background)' : laneColor(graph.color)"
       :stroke="mergeLabel ? laneColor(graph.color) : undefined"
       :class="{ 'stroke-background': !mergeLabel }"
@@ -286,6 +291,24 @@ const hiddenParentPath = computed(() => {
     >
       <title v-if="graphTitle">{{ graphTitle }}</title>
     </circle>
+    <!-- Side arcs leave the vertical connections and hidden-parent hint clear.
+         The current commit can have no visible edges (root or filtered row). -->
+    <circle
+      v-if="current"
+      data-current-node
+      :cx="cx(graph.lane)"
+      :cy="cy()"
+      r="6.25"
+      pathLength="100"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-dasharray="20 30"
+      stroke-dashoffset="10"
+      stroke-linecap="round"
+      fill="none"
+      pointer-events="none"
+      aria-hidden="true"
+    />
   </svg>
 </template>
 

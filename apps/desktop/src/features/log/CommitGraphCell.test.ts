@@ -321,3 +321,41 @@ it("updates a recycled cell's hidden-parent description and removes it when full
   expect(wrapper.find("svg").attributes("aria-description")).toBeUndefined();
   expect(wrapper.find("svg > title").text()).toBe("second");
 });
+
+it("keeps the current node distinct without a parent line and clears the marker on reuse", async () => {
+  const wrapper = cell({
+    current: true,
+    graph: { lane: 1, color: 2, edges: [] },
+    rowIndex: 4,
+    nodeLabel: "tip",
+  });
+  const marker = wrapper.get("[data-current-node]");
+  expect(marker.attributes("cx")).toBe("27");
+  expect(marker.attributes("pointer-events")).toBe("none");
+  expect(wrapper.get("circle > title").text()).toBe("tip");
+  await wrapper.setProps({ mergeLabel: "merge", hiddenParents: ["missing"] });
+  expect(wrapper.get("circle").attributes("fill")).toBe("var(--color-background)");
+  expect(wrapper.find("path[stroke-dasharray]").exists()).toBe(true);
+  expect(wrapper.findAll("[data-current-node]")).toHaveLength(1);
+  await wrapper.setProps({ current: false });
+  expect(wrapper.find("[data-current-node]").exists()).toBe(false);
+});
+
+it("enlarges only the direct parent endpoint on the correct lane", async () => {
+  const wrapper = cell({
+    rowIndex: 3,
+    trace: { sourceRow: 0, lastRow: 4, endByLane: new Map([[1, 3], [2, 4]]) },
+    graph: { lane: 1, color: 2, edges: [] },
+    incoming: true,
+  });
+  const node = wrapper.get("circle");
+  expect(node.attributes("r")).toBe("4.5");
+  expect(node.attributes("fill")).toBe("rgb(var(--graph-lane-2))");
+  await wrapper.setProps({ mergeLabel: "merge" });
+  expect(node.attributes("r")).toBe("4.5");
+  expect(node.attributes("fill")).toBe("var(--color-background)");
+  await wrapper.setProps({ rowIndex: 4 });
+  expect(node.attributes("r")).toBe("4");
+  await wrapper.setProps({ rowIndex: 3, trace: undefined, mergeLabel: undefined });
+  expect(node.attributes("r")).toBe("3.5");
+});

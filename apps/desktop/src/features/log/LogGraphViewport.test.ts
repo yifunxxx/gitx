@@ -310,3 +310,26 @@ it("reveals the parent on resize as soon as the full span fits", async () => {
   await flushPromises();
   expect(offset()).toBe(5);
 });
+
+it("identifies just the primary selection even on a root or a filtered merge", async () => {
+  const row = (sha: string) => wrapper.get(`[data-commit-sha="${sha}"]`);
+  const primary = () => wrapper.findAll('[aria-current="true"]').map((item) => item.attributes("data-commit-sha"));
+  mocks.log.selectedShas = ["merge", "root"];
+  mocks.log.selectedSha = "root";
+  await flushPromises();
+  expect(primary()).toEqual(["root"]);
+  expect(row("root").getComponent(CommitGraphCell).props("current")).toBe(true);
+  expect(row("merge").getComponent(CommitGraphCell).props("current")).toBe(false);
+  expect(row("merge").attributes("aria-selected")).toBe("true");
+  mocks.log.filters = { text: "filtered" };
+  mocks.log.commits = [commit("merge", ["absent", "other"]), commit("root")];
+  mocks.log.selectedSha = "merge";
+  await vi.waitFor(() => expect(wrapper.findAllComponents(CommitGraphCell)).toHaveLength(2));
+  expect(primary()).toEqual(["merge"]);
+  expect(row("merge").getComponent(CommitGraphCell).props("current")).toBe(true);
+  expect(row("merge").getComponent(CommitGraphCell).props("trace")).toBeUndefined();
+  mocks.log.selectedSha = null;
+  mocks.log.selectedShas = [];
+  await flushPromises();
+  expect(primary()).toEqual([]);
+});
