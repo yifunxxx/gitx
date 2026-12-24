@@ -126,13 +126,25 @@ export const useFileTreeStore = defineStore("fileTree", () => {
   const loading = computed(() => !!directories.get("")?.loading);
   const error = computed(() => directories.get("")?.error ?? null);
 
+  // Share one index for the current visible order. The selection watcher also
+  // needs the previous order to tell a replaced file from a retained row.
+  const indexedRows = computed(() => {
+    const items = rows.value;
+    const positions = new Map<string, number>();
+    items.forEach((row, index) => positions.set(row.path, index));
+    return { items, positions };
+  });
+  const rowPositions = computed<ReadonlyMap<string, number>>(() => indexedRows.value.positions);
+
   function select(path: string, options: { toggle?: boolean; range?: boolean } = {}) {
-    const paths = rows.value.map((row) => row.path);
-    if (!paths.includes(path)) return;
-    if (options.range && selectionAnchor && paths.includes(selectionAnchor)) {
-      const a = paths.indexOf(selectionAnchor),
-        b = paths.indexOf(path);
-      const range = paths.slice(Math.min(a, b), Math.max(a, b) + 1);
+    const positions = rowPositions.value;
+    const target = positions.get(path);
+    if (target === undefined) return;
+    const anchor = options.range && selectionAnchor ? positions.get(selectionAnchor) : undefined;
+    if (anchor !== undefined) {
+      const range = rows.value
+        .slice(Math.min(anchor, target), Math.max(anchor, target) + 1)
+        .map((row) => row.path);
       selectedPaths.value = options.toggle
         ? [...new Set([...selectedPaths.value, ...range])]
         : range;
@@ -154,11 +166,13 @@ export const useFileTreeStore = defineStore("fileTree", () => {
   }
   // Hidden or vanished rows cannot remain accidental batch-operation targets.
   watch(
-    rows,
-    (visible, previous) => {
+    indexedRows,
+    ({ items: visible, positions }, previous) => {
       if (!selectedPaths.value.length && !selectedPath.value && !selectionAnchor) return;
-      const kinds = new Map(visible.map((row) => [row.path, row.kind]));
-      const previousKinds = new Map(previous?.map((row) => [row.path, row.kind]));
+      const previousKind = (path: string) => {
+        const index = previous.positions.get(path);
+        return index === undefined ? undefined : previous.items[index]!.kind;
+      };
       // Compaction replaces a directory row with its only descendant directory.
       // Preserve that visible representation, but never substitute an unrelated
       // ancestor for a filtered/deleted row or restore a deselected focus.
@@ -171,14 +185,15 @@ export const useFileTreeStore = defineStore("fileTree", () => {
           end = row.path.lastIndexOf("/", end - 1)
         ) {
           const parent = row.path.slice(0, end);
-          if (previousKinds.get(parent) === "directory") aliases.set(parent, row.path);
+          if (previousKind(parent) === "directory") aliases.set(parent, row.path);
         }
       }
       const resolve = (path: string | null) => {
         if (path === null) return null;
         // A file replaced by a directory (or vice versa) is a new action
         // target, even when its path is unchanged. Require a fresh selection.
-        if (kinds.has(path)) return kinds.get(path) === previousKinds.get(path) ? path : null;
+        const index = positions.get(path);
+        if (index !== undefined) return visible[index]!.kind === previousKind(path) ? path : null;
         return aliases.get(path) ?? null;
       };
       const kept = [
@@ -310,7 +325,7 @@ export const useFileTreeStore = defineStore("fileTree", () => {
     if (!visibleRows.value.some((row) => row.path === normalized)) return false;
     // Filtering matches visible row names, not every component of a full path.
     // Only clear it after locating a real target that the current filter hides.
-    if (!rows.value.some((row) => row.path === normalized)) filter.value = "";
+    if (!rowPositions.value.has(normalized)) filter.value = "";
     select(normalized);
     return selectedPath.value === normalized;
   }
@@ -427,6 +442,7 @@ export const useFileTreeStore = defineStore("fileTree", () => {
 
   return {
     rows,
+    rowPositions,
     selectedPath,
     selectedPaths,
     select,

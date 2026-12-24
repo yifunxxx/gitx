@@ -345,3 +345,43 @@ it("retries failed root and ancestor reads on a later locate", async () => {
   expect(await store.revealPath("src/target.ts")).toBe(true);
   expect(store.selectedPath).toBe("src/target.ts");
 });
+
+it("does not reread unrelated file paths on repeated selection and short ranges", async () => {
+  mocks.fsReadDir.mockResolvedValueOnce(Array.from({ length: 1000 }, (_, i) => file(String(i))));
+  const store = useFileTreeStore();
+  await store.loadRoot();
+  store.select("990");
+  const unrelated = vi.spyOn(Object.defineProperty(store.rows[500]!, "path", {
+    configurable: true, get: () => "500",
+  }), "path", "get");
+  for (let i = 0; i < 10; i++) {
+    store.select("999");
+    store.select("997", { range: true });
+    store.select("missing");
+  }
+  expect(store.selectedPaths).toEqual(["997", "998", "999"]);
+  expect(store.selectedPath).toBe("997");
+  expect(unrelated).not.toHaveBeenCalled();
+});
+
+it("updates visible positions after filtering, reordering, kind changes and switching workspace", async () => {
+  const store = useFileTreeStore();
+  mocks.fsReadDir.mockResolvedValueOnce([file("b"), file("c"), file("a")]);
+  await store.loadRoot();
+  const original = store.rowPositions;
+  expect([...original]).toEqual([["b", 0], ["c", 1], ["a", 2]]);
+  store.select("a");
+  expect(store.rowPositions).toBe(original);
+  store.filter = "a";
+  expect([...store.rowPositions]).toEqual([["a", 0]]);
+  store.filter = "";
+  mocks.fsReadDir.mockResolvedValueOnce([file("c"), dir("a"), file("b")]);
+  await store.refreshExpanded();
+  expect([...store.rowPositions]).toEqual([["c", 0], ["a", 1], ["b", 2]]);
+  expect(store.selectedPaths).toEqual([]);
+  store.select("b");
+  store.select("c", { range: true });
+  expect(store.selectedPaths).toEqual(["c", "a", "b"]);
+  mocks.workspace.token++;
+  expect(store.rowPositions.size).toBe(0);
+});

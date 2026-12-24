@@ -513,3 +513,24 @@ it.each(["arrow", "row", "project"])("toggles the %s once for a double-click", a
   }
   expect(m.open).not.toHaveBeenCalled();
 });
+
+it("uses visible order for sparse menus without rescanning offscreen rows on each click", async () => {
+  m.backend.fsReadDir.mockResolvedValue(Array.from({ length: 1000 }, (_, i) => entry("row-" + i)));
+  await files.refreshExpanded();
+  await flushPromises();
+  await row("row-1").trigger("click");
+  const offscreen = files.rows[700]!;
+  let reads = 0;
+  Object.defineProperty(offscreen, "path", {
+    configurable: true,
+    get: () => { reads++; return "row-700"; },
+  });
+  await row("row-4").trigger("click");
+  await row("row-2").trigger("click", { ctrlKey: true });
+  await row("row-4").trigger("contextmenu");
+  await flushPromises();
+  command("commitTw.copyRelativePath").click();
+  await flushPromises();
+  expect(m.clipboard).toHaveBeenCalledExactlyOnceWith("row-2\nrow-4");
+  expect(reads).toBe(0);
+});

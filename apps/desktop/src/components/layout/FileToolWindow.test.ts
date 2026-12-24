@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
-import { nextTick, reactive } from "vue";
+import { computed, nextTick, reactive } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import FileToolWindow from "./FileToolWindow.vue";
 import type { FileTreeRow } from "@/stores/fileTreeStore";
@@ -116,6 +116,9 @@ beforeEach(() => {
   mocks.tree = reactive({
     rows: [row("src", "directory"), row("changed.txt"), row("clean.txt")],
     selectedPath: null,
+    rowPositions: computed(() =>
+      new Map((mocks.tree.rows as FileTreeRow[]).map((row, i) => [row.path, i])),
+    ),
     selectedPaths: [] as string[],
     select(path: string, options: { toggle?: boolean } = {}) {
       this.selectedPath = path as any;

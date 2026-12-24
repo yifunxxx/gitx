@@ -120,18 +120,30 @@ function revealSelection(index = currentIndex.value) {
 }
 const visible = computed(() => layout.activeLeftTab === "file" && layout.leftOpen);
 const currentIndex = computed(() =>
-  Math.max(
-    0,
-    files.rows.findIndex((row) => row.path === files.selectedPath),
-  ),
+  files.selectedPath ? (files.rowPositions.get(files.selectedPath) ?? 0) : 0,
 );
+function visibleRow(path: string) {
+  const index = files.rowPositions.get(path);
+  return index === undefined ? undefined : files.rows[index];
+}
 const current = computed(() => files.rows[currentIndex.value]);
 // Share membership across the visible rows and batch actions. Scanning the
 // selection array for every project row makes Select All + menu/drag quadratic.
 const selectedPathSet = computed(() => new Set(files.selectedPaths));
 const selectedRows = computed(() => {
   const selected = selectedPathSet.value;
-  return projectOpen.value && selected.size ? files.rows.filter((row) => selected.has(row.path)) : [];
+  if (!projectOpen.value || !selected.size) return [];
+  const rows = files.rows;
+  // Resolve sparse selections in display order without scanning the tree.
+  // For a large range or Select All, a single pass is cheaper than sorting.
+  if (selected.size * Math.log2(selected.size + 1) >= rows.length)
+    return rows.filter((row) => selected.has(row.path));
+  const indices: number[] = [];
+  for (const path of selected) {
+    const index = files.rowPositions.get(path);
+    if (index !== undefined) indices.push(index);
+  }
+  return indices.sort((a, b) => a - b).map((index) => rows[index]!);
 });
 const dropTarget = ref<string | null>(null);
 let expandTimer: ReturnType<typeof setTimeout> | undefined;
@@ -247,8 +259,8 @@ async function locateCurrentFile() {
     }
     await nextTick();
     if (!current()) return;
-    const index = files.rows.findIndex((row) => row.path === target);
-    if (index >= 0) revealSelection(index);
+    const index = files.rowPositions.get(target);
+    if (index !== undefined) revealSelection(index);
     // Browsers blur a button when it becomes disabled. That blur still belongs
     // to this request; focus moved to another control must be left untouched.
     if (
@@ -309,7 +321,7 @@ function capture(row: FileRow) {
       folder === workspace.folderPath &&
       repository === workspace.repoId &&
       navigation === workspace.navigationToken() &&
-      files.rows.some((item) => item.key === row.key),
+      visibleRow(row.path)?.key === row.key,
   };
 }
 
@@ -589,7 +601,7 @@ function dragOver(event: DragEvent, row?: FileRow) {
     if (row?.kind === "directory" && !row.expanded)
       expandTimer = setTimeout(() => {
         expandTimer = undefined;
-        const current = files.rows.find((item) => item.path === directory);
+        const current = visibleRow(directory);
         if (
           !disposed &&
           visible.value &&
