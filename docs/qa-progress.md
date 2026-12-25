@@ -4,9 +4,27 @@
 
 ## 当前进度
 
-2026-12-25 QA523 已接入工作区文本行注释、忽略空白、刷新和日志定位。编辑或切换来源后失效，读取后比对磁盘，输出限 32 MiB。FileViewer 与 LogView 124 项、真实 Git 历史 23 项及 vue-tsc 通过。首次检查缺 helper 已按项目脚本构建，模拟数据转义已修正。未做原生窗口验收，安装版未更新。提交前 fetch 已确认基线，准备单独提交推送。
+2026-12-25 同步 master ce8c5db 后保留 PR #54 的 QA523–528，本轮原 QA523–525 分别更正为 QA529–531。Blame QA529 已推送 9633162，ls-remote 核对一致。
 
-2026-12-25 登记 QA523、QA524、QA525（用户提出的功能改进）。Blame 已有读取接口但缺少逐行查看入口，接入文件视图和提交导航。子模块仅能更新，补添加、注册和递归克隆。大文件缺少 Git LFS 管理，补检测、跟踪规则和对象同步。已 fetch，独立交付工作树 codex/git-tools-1225 基于 master a8386ac2，新分支尚无远端，保留原工作树草稿。
+2026-12-25 QA529 已接入工作区文本行注释、忽略空白、刷新和日志定位。编辑或切换来源后失效，读取后比对磁盘，输出限 32 MiB。FileViewer 与 LogView 124 项、真实 Git 历史 23 项及 vue-tsc 通过。首次检查缺 helper 已按项目脚本构建，模拟数据转义已修正。未做原生窗口验收，安装版未更新。提交前 fetch 已确认基线，准备单独提交推送。
+
+2026-12-25 登记 QA529、QA530、QA531（用户提出的功能改进）。Blame 已有读取接口但缺少逐行查看入口，接入文件视图和提交导航。子模块仅能更新，补添加、注册和递归克隆。大文件缺少 Git LFS 管理，补检测、跟踪规则和对象同步。已 fetch，独立交付工作树 codex/git-tools-1225 基于 master a8386ac2，新分支尚无远端，保留原工作树草稿。
+
+2026-12-25 评测可修复项（QA523–QA528）已在分支 `cursor/review-fixes-5d39` 修改，未升版本、未打 tag、未发版、未合并。核对结论：README 下载区原先只写 Windows；`tauri.conf.json` 的 `security.csp` 为 `null`；应用内更新只校验 URL 前缀；CI `e2e-web-placeholder` 只执行 echo；仓库 description 仍为 `A git manage util`。Changelist、Shelf、Find Action、内置终端在仓库中确实存在。最新 Release v0.2.14 已有 Windows、macOS、Linux 包。仓库内没有跨客户端启动/内存测量脚本；README 旧表把「窗口可见」和主进程 private bytes 拿来对比，已删除该表。本轮在 Linux 上验证：前端测试、Rust lib 测试、preview smoke、开发窗口和打包 debug 窗口。GitHub description 因当前 token 无仓库写权限未能改。未做 Windows 11 真机安装/升级，也未改代码签名。
+
+2026-12-25 QA523 修复（README 定位与下载）。中英文 README 第一屏改为 IDEA 风格 Git 工作台，面向不想打开 JetBrains 的人；补上已实现的 Changelist、Shelf、Find Action、内置终端。下载区列出 Releases 中已有的 Windows、macOS、Linux 包。删除不可比的启动/内存对比表，并写明没有可复现脚本就不保留该表。安装说明同步写出三平台包。未编造新的性能数字。Windows 安装包体积对照表仍是 0.2.6 当时的公开包大小，未当作本轮实测。
+
+2026-12-25 QA524 修复（更新哈希）。下载改为解析 GitHub Release 资源 URL，向 Releases API 读取该资源的 SHA-256 digest，文件落地后核对；不一致则删除文件。安装前再次核对旁路 `.sha256`，缺失或不匹配则拒绝执行安装包。补充 URL、digest 解析、缺 sidecar、哈希匹配/不匹配测试。这不是代码签名。未在 Windows 11 上跑真实升级。
+
+2026-12-25 QA525 修复（CSP）。`security.csp` 从 `null` 改为限制默认源的策略；`style-src` 保留 `'unsafe-inline'` 供界面样式；开发用 `devCsp` 额外允许本机 Vite。未把 CSP 设为 `*`。Linux 上 `pnpm tauri:dev` 与 `pnpm tauri build --debug --no-bundle` 的 `target/debug/gitx` 均打开欢迎页，样式和按钮可见；`Ctrl+Shift+A` 能打开 Find Action。未做 Windows 11 窗口验证，安装版未更新。
+
+2026-12-25 QA526 完成（社区与安全文件）。新增 `SECURITY.md`、`CONTRIBUTING.md`、issue 模板和 Dependabot（npm / cargo / GitHub Actions）。面向贡献者，未写营销文案。
+
+2026-12-25 QA527 完成（CHANGELOG）。新增 `CHANGELOG.md`，按已发布 GitHub Release 写中英文说明；早期只有安装包套话的版本合并叙述。未把 `docs/qa-progress.md` 搬进 CHANGELOG。`v0.1.13` 无 Release，未列入。
+
+2026-12-25 QA528 完成（CI 占位）。属实：原 e2e job 只 echo。已换成生产前端构建后的 preview 命令级检查。完整桌面 e2e（tauri-driver）仍未接入，CI 不再假装有。未引入新依赖。
+
+2026-12-25 QA523–QA528 已提交 `2e0bc193` 并推送到 `cursor/review-fixes-5d39`，PR https://github.com/yifunxxx/gitx/pull/54 。未合并、未升版本、未打 tag、未发版。CI 结果待该 PR 检查结束。
 
 2026-12-25 QA521 修复。文件内搜索的上一个/下一个/替换后跳转，以及按行列打开的搜索结果，共用同一套垂直居中：远处匹配滚到编辑器可视区域中间；已在中间附近不跳动；文件首尾无法真正居中时停在可滚位置且目标仍可见。搜索与 FileViewer 回归及类型检查通过。Linux Chrome 打开 180 行文件：`SCROLL_MARK_90` 相对编辑器中线偏差 0 px；下一个到第 92 行偏差 0 px，上一个回到第 91 行偏差 -17 px；第 2 行停在顶部且可见，第 179 行停在底部且可见。未做 Windows 11 原生窗口验证，安装版未更新。
 

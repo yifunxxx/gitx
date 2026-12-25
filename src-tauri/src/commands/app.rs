@@ -7,7 +7,9 @@ pub use gitx_git::{
 };
 use gitx_meta::{load_app_settings, save_app_settings};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use specta::Type;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, State};
@@ -35,6 +37,7 @@ impl From<gitx_git::StartupOpenTarget> for StartupOpenTarget {
 }
 
 const GITHUB_RELEASES_LATEST: &str = "https://api.github.com/repos/yifunxxx/gitx/releases/latest";
+const GITHUB_RELEASES_TAG: &str = "https://api.github.com/repos/yifunxxx/gitx/releases/tags/";
 const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/yifunxxx/gitx/releases/download/";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -91,6 +94,8 @@ struct GithubRelease {
 struct GithubAsset {
     name: String,
     browser_download_url: String,
+    #[serde(default)]
+    digest: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -213,11 +218,7 @@ fn is_newer(latest: &str, current: &str) -> bool {
 #[specta::specta]
 pub async fn app_check_for_updates() -> Result<AppUpdateInfo, AppError> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let client = reqwest::Client::builder()
-        .user_agent(format!("gitx/{current_version}"))
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|e| AppError::new(ErrorCode::Internal, format!("http client: {e}")))?;
+    let client = github_client(&current_version, 20)?;
     let response = client
         .get(GITHUB_RELEASES_LATEST)
         .header("Accept", "application/vnd.github+json")
@@ -259,24 +260,190 @@ pub async fn app_check_for_updates() -> Result<AppUpdateInfo, AppError> {
     })
 }
 
-fn validate_download_url(url: &str) -> Result<(), AppError> {
-    if url.starts_with(ALLOWED_DOWNLOAD_PREFIX) {
-        Ok(())
+fn parse_release_download(url: &str) -> Result<(String, String), AppError> {
+    let invalid = || {
+        AppError::new(
+            ErrorCode::InvalidArgument,
+            "update download URL must be a gitx GitHub Release asset",
+        )
+    };
+    if url.contains(['?', '#', '\\', '\0']) {
+        return Err(invalid());
+    }
+    let rest = url
+        .strip_prefix(ALLOWED_DOWNLOAD_PREFIX)
+        .ok_or_else(invalid)?;
+    let mut parts = rest.split('/');
+    let tag = parts
+        .next()
+        .filter(|part| !part.is_empty())
+        .ok_or_else(invalid)?;
+    let file_name = parts
+        .next()
+        .filter(|part| !part.is_empty())
+        .ok_or_else(invalid)?;
+    if parts.next().is_some() {
+        return Err(invalid());
+    }
+    if tag.contains("..")
+        || file_name.contains("..")
+        || tag.contains('%')
+        || file_name.contains('%')
+        || !tag
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        || !file_name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err(invalid());
+    }
+    Ok((tag.to_string(), file_name.to_string()))
+}
+
+fn installer_file_name(url: &str, version: &str) -> String {
+    parse_release_download(url)
+        .map(|(_, name)| name)
+        .unwrap_or_else(|_| format!("gitx_{version}_x64-setup.exe"))
+}
+
+fn parse_sha256_digest(digest: &str) -> Result<String, AppError> {
+    let hex = digest
+        .trim()
+        .strip_prefix("sha256:")
+        .unwrap_or(digest.trim())
+        .to_ascii_lowercase();
+    if hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        Ok(hex)
     } else {
         Err(AppError::new(
             ErrorCode::InvalidArgument,
-            "update download URL must be a gitx GitHub Release asset",
+            "release asset digest is not a SHA-256 hex string",
         ))
     }
 }
 
-fn installer_file_name(url: &str, version: &str) -> String {
-    Path::new(url)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty())
-        .map(|name| name.to_string())
-        .unwrap_or_else(|| format!("gitx_{version}_x64-setup.exe"))
+fn sha256_file(path: &Path) -> Result<String, AppError> {
+    let mut file = std::fs::File::open(path).map_err(|e| {
+        AppError::new(
+            ErrorCode::FsError,
+            format!("open update file for hashing: {e}"),
+        )
+    })?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65536];
+    loop {
+        let n = file.read(&mut buf).map_err(|e| {
+            AppError::new(
+                ErrorCode::FsError,
+                format!("read update file for hashing: {e}"),
+            )
+        })?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
+fn digest_sidecar_path(installer: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.sha256", installer.display()))
+}
+
+fn write_digest_sidecar(installer: &Path, digest: &str) -> Result<(), AppError> {
+    std::fs::write(digest_sidecar_path(installer), format!("{digest}\n"))
+        .map_err(|e| AppError::new(ErrorCode::FsError, format!("write update digest: {e}")))
+}
+
+fn verify_installer_hash(installer: &Path) -> Result<(), AppError> {
+    if !installer.is_file() {
+        return Err(AppError::new(
+            ErrorCode::FsError,
+            format!("installer not found: {}", installer.display()),
+        ));
+    }
+    let sidecar = digest_sidecar_path(installer);
+    let expected = std::fs::read_to_string(&sidecar).map_err(|_| {
+        AppError::new(
+            ErrorCode::InvalidArgument,
+            "update installer hash is missing; refusing to run the installer",
+        )
+    })?;
+    let expected = parse_sha256_digest(expected.trim())?;
+    let actual = sha256_file(installer)?;
+    if actual != expected {
+        let _ = std::fs::remove_file(installer);
+        let _ = std::fs::remove_file(&sidecar);
+        return Err(AppError::new(
+            ErrorCode::InvalidArgument,
+            "update installer hash mismatch; refusing to run the installer",
+        ));
+    }
+    Ok(())
+}
+
+fn github_client(user_agent_version: &str, timeout_secs: u64) -> Result<reqwest::Client, AppError> {
+    reqwest::Client::builder()
+        .user_agent(format!("gitx/{user_agent_version}"))
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .build()
+        .map_err(|e| AppError::new(ErrorCode::Internal, format!("http client: {e}")))
+}
+
+async fn expected_asset_sha256(
+    client: &reqwest::Client,
+    tag: &str,
+    file_name: &str,
+) -> Result<String, AppError> {
+    let response = client
+        .get(format!("{GITHUB_RELEASES_TAG}{tag}"))
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await
+        .map_err(|e| {
+            AppError::new(
+                ErrorCode::NetworkError,
+                format!("update digest lookup failed: {e}"),
+            )
+        })?;
+    if !response.status().is_success() {
+        return Err(AppError::new(
+            ErrorCode::NetworkError,
+            format!(
+                "GitHub Releases digest lookup returned HTTP {}",
+                response.status()
+            ),
+        ));
+    }
+    let release: GithubRelease = response.json().await.map_err(|e| {
+        AppError::new(
+            ErrorCode::NetworkError,
+            format!("invalid release payload: {e}"),
+        )
+    })?;
+    let asset = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == file_name)
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorCode::InvalidArgument,
+                format!("release {tag} has no asset named {file_name}"),
+            )
+        })?;
+    let digest = asset.digest.as_deref().ok_or_else(|| {
+        AppError::new(
+            ErrorCode::InvalidArgument,
+            format!("release asset {file_name} has no SHA-256 digest"),
+        )
+    })?;
+    parse_sha256_digest(digest)
 }
 
 #[tauri::command]
@@ -285,13 +452,10 @@ pub async fn app_download_update(
     app: AppHandle,
     req: AppDownloadUpdateReq,
 ) -> Result<AppDownloadUpdateRes, AppError> {
-    validate_download_url(&req.url)?;
+    let (tag, asset_name) = parse_release_download(&req.url)?;
     let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let client = reqwest::Client::builder()
-        .user_agent(format!("gitx/{current_version}"))
-        .timeout(std::time::Duration::from_secs(300))
-        .build()
-        .map_err(|e| AppError::new(ErrorCode::Internal, format!("http client: {e}")))?;
+    let client = github_client(&current_version, 300)?;
+    let expected = expected_asset_sha256(&client, &tag, &asset_name).await?;
     let response = client
         .get(&req.url)
         .send()
@@ -347,6 +511,25 @@ pub async fn app_download_update(
     tokio::fs::rename(&partial, &path)
         .await
         .map_err(|e| AppError::new(ErrorCode::FsError, format!("finalize update file: {e}")))?;
+    let actual = match sha256_file(&path) {
+        Ok(hash) => hash,
+        Err(error) => {
+            let _ = tokio::fs::remove_file(&path).await;
+            return Err(error);
+        }
+    };
+    if actual != expected {
+        let _ = tokio::fs::remove_file(&path).await;
+        let _ = tokio::fs::remove_file(digest_sidecar_path(&path)).await;
+        return Err(AppError::new(
+            ErrorCode::InvalidArgument,
+            "update installer hash mismatch; refusing to keep the installer",
+        ));
+    }
+    if let Err(error) = write_digest_sidecar(&path, &expected) {
+        let _ = tokio::fs::remove_file(&path).await;
+        return Err(error);
+    }
     Ok(AppDownloadUpdateRes {
         path: path.to_string_lossy().into_owned(),
         version: req.version,
@@ -357,12 +540,7 @@ pub async fn app_download_update(
 #[specta::specta]
 pub async fn app_install_update(app: AppHandle, req: AppInstallUpdateReq) -> Result<(), AppError> {
     let path = PathBuf::from(&req.path);
-    if !path.is_file() {
-        return Err(AppError::new(
-            ErrorCode::FsError,
-            format!("installer not found: {}", path.display()),
-        ));
-    }
+    verify_installer_hash(&path)?;
     #[cfg(windows)]
     {
         // NSIS: `/UPDATE` selects in-place upgrade (skip "uninstall old version first").
@@ -733,11 +911,72 @@ mod tests {
 
     #[test]
     fn download_url_must_be_gitx_release_asset() {
-        assert!(validate_download_url(
+        assert!(parse_release_download(
             "https://github.com/yifunxxx/gitx/releases/download/v0.1.32/gitx_0.1.32_x64-setup.exe"
         )
         .is_ok());
-        assert!(validate_download_url("https://evil.example/setup.exe").is_err());
+        assert!(parse_release_download("https://evil.example/setup.exe").is_err());
+        assert!(parse_release_download(
+            "https://github.com/yifunxxx/gitx/releases/download/v0.1.32/gitx_0.1.32_x64-setup.exe?x=1"
+        )
+        .is_err());
+        assert!(parse_release_download(
+            "https://github.com/yifunxxx/gitx/releases/download/../secret/setup.exe"
+        )
+        .is_err());
+        assert!(parse_release_download(
+            "https://github.com/yifunxxx/other/releases/download/v0.1.32/gitx_0.1.32_x64-setup.exe"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn parse_github_sha256_digest() {
+        assert_eq!(
+            parse_sha256_digest(
+                "sha256:3f66f774112f1ec14df85beb8aedc588a653deca154283459410b6d2b704cded"
+            )
+            .unwrap(),
+            "3f66f774112f1ec14df85beb8aedc588a653deca154283459410b6d2b704cded"
+        );
+        assert!(parse_sha256_digest("md5:abcd").is_err());
+        assert!(parse_sha256_digest("sha256:zz").is_err());
+    }
+
+    #[test]
+    fn installer_hash_mismatch_is_rejected_and_file_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let installer = dir.path().join("gitx_setup.exe");
+        std::fs::write(&installer, b"tampered").unwrap();
+        write_digest_sidecar(
+            &installer,
+            "3f66f774112f1ec14df85beb8aedc588a653deca154283459410b6d2b704cded",
+        )
+        .unwrap();
+        let err = verify_installer_hash(&installer).unwrap_err();
+        assert!(err.message.contains("hash mismatch"));
+        assert!(!installer.exists());
+    }
+
+    #[test]
+    fn installer_without_digest_sidecar_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let installer = dir.path().join("gitx_setup.exe");
+        std::fs::write(&installer, b"payload").unwrap();
+        let err = verify_installer_hash(&installer).unwrap_err();
+        assert!(err.message.contains("hash is missing"));
+        assert!(installer.exists());
+    }
+
+    #[test]
+    fn installer_hash_match_is_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let installer = dir.path().join("gitx_setup.exe");
+        std::fs::write(&installer, b"payload").unwrap();
+        let digest = sha256_file(&installer).unwrap();
+        write_digest_sidecar(&installer, &digest).unwrap();
+        verify_installer_hash(&installer).unwrap();
+        assert!(installer.exists());
     }
 
     #[test]

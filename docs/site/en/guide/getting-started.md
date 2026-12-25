@@ -4,9 +4,9 @@ Follow this page to install gitx and create a local commit. Use a separate examp
 
 ## Install and prepare
 
-1. Download a Windows installer from [GitHub Releases](https://github.com/yifunxxx/gitx/releases/latest). Choose either the NSIS `.exe` or the MSI package.
-2. Run the installer and start gitx. Using the app does not require Node.js, pnpm, or Rust.
-3. Git must be available on your computer. If gitx cannot find it, install [Git for Windows](https://git-scm.com/downloads/win), then select `git.exe` in **Settings → Git → Git executable** and click **Test**.
+1. Download the package for your system from [GitHub Releases](https://github.com/yifunxxx/gitx/releases/latest): NSIS `.exe` or MSI on Windows; `.dmg` or `.app.zip` on macOS (Apple Silicon or Intel); `.deb`, `.rpm`, or `.AppImage` on Linux.
+2. Install and start gitx. Using the app does not require Node.js, pnpm, or Rust. Current macOS packages are ad-hoc signed and not notarized; Windows installers are currently unsigned.
+3. Git must be available on your computer. If gitx cannot find it, install Git for your system, then select the executable in **Settings → Git → Git executable** and click **Test**. On Windows you can install [Git for Windows](https://git-scm.com/downloads/win) and select `git.exe`.
 4. Before your first commit, configure your Git author identity. gitx uses Git's configuration. In a system terminal opened in the repository, run:
 
 ```sh
