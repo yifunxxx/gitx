@@ -2,18 +2,20 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-A focused desktop Git workbench — open, clone, or create a repository and get to work.
+An IDEA-style Git workbench for people who do not want to open JetBrains.
 
-Built with Tauri 2 + Vue 3 + Rust. Default UI language is English; 简体中文 is available in Settings → Appearance.
+Open, clone, or create a repository and work with history, branches, and local changes in one window. Built with Tauri 2 + Vue 3 + Rust. Default UI language is English; 简体中文 is available in Settings → Appearance.
 
 ## Why gitx
 
-gitx is an open-source desktop Git workbench. Open a repository and handle history, branches, and local changes in one window.
+gitx is an open-source desktop Git workbench with an IntelliJ IDEA–style layout: commit graph, branches, changelists, and diffs stay in the same window.
 
 - Commit graph, branch list, and commit details as soon as the repository opens
+- Changelists for grouping local changes, plus Shelf and Stash
+- Find Action (`Ctrl+Shift+A` / `Cmd+Shift+A`) and a built-in terminal
 - Grouped change tree and side-by-side diffs with character highlights
 - Three-pane merge editor for conflicts
-- Interactive rebase, squash, drop, and fixup, plus Stash and Shelf
+- Interactive rebase, squash, drop, and fixup
 - Light, dark, and system themes, custom accent colors, English and Simplified Chinese
 
 ## Compared with well-known desktop Git clients
@@ -34,19 +36,17 @@ gitx is an open-source desktop Git workbench. Open a repository and handle histo
 | Fork 2.23.0 | `Fork-2.23.0.exe` 76,277,944 bytes |
 | GitKraken 12.8.0 | `GitKrakenSetup.exe` 394,077,616 bytes |
 
-| Project | Window visible | Ready | Memory (main process private bytes) |
-| --- | --- | --- | --- |
-| gitx 0.2.6 | 0.065 s | 1.233 s | 7.2 MiB |
-| GitHub Desktop 4.0.1 | 0.843 s | 0.955 s | 79.9 MiB |
-| Sourcetree 3.4.33 | 2.761 s | 2.828 s | 124.8 MiB |
-| Fork 2.25.0 | 2.051 s | 2.445 s | 112.9 MiB |
-| GitKraken 12.8.0 | 6.418 s | 6.575 s | 278.8 MiB |
-
-Counts only the private bytes of the main process that owns the main window, excluding UI child processes.
+This repository does not publish a startup-time or memory comparison with other clients. Those numbers need a checked-in measurement script, machine description, sample size, and repeat count; a table without that method is not kept here.
 
 ## Download
 
-Windows installers (NSIS `.exe` / MSI): **[latest Release](https://github.com/yifunxxx/gitx/releases/latest)**.
+Latest packages: **[GitHub Releases](https://github.com/yifunxxx/gitx/releases/latest)**.
+
+- **Windows:** NSIS `.exe` (`*-setup.exe`) or MSI
+- **macOS:** `.dmg` and `.app.zip` for Apple Silicon (`aarch64`) and Intel (`x64`). Current packages are ad-hoc signed and not notarized.
+- **Linux (x86_64):** `.deb`, `.rpm`, and `.AppImage`
+
+See [CHANGELOG.md](./CHANGELOG.md) for published versions.
 
 ## User guide
 
