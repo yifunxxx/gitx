@@ -7,6 +7,7 @@ import {
   lightweightEditorHighlights,
   SyntaxBlockContext,
   tokenizeLine,
+  type BlockCommentState,
   type EditorLanguage,
 } from "./lightweightHighlight";
 
@@ -149,7 +150,7 @@ it.each(["ts", "rust", "clike", "json", "css", "html", "markdown"] as EditorLang
     let doc = Text.of(Array.from({ length: 600 }, () => samples[random(samples.length)]!));
     const context = new SyntaxBlockContext(lang);
     for (let edit = 0; edit < 40; edit++) {
-      let block = false;
+      let block: BlockCommentState = false;
       for (let line = 1; line <= doc.lines; line++) {
         expect(context.before(doc, line), `edit=${edit}, line=${line}`).toBe(block);
         block = tokenizeLine(doc.line(line).text, lang, block).inBlockComment;

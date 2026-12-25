@@ -39,6 +39,37 @@ import {
 let active: EditorView | null = null;
 
 const MAX_SEARCH_SEED_LEN = 200;
+const MAX_SEARCH_MATCH_COUNT = 10_000;
+
+export type SearchMatchStats = {
+  valid: boolean;
+  total: number;
+  current: number;
+  capped: boolean;
+};
+
+export function collectSearchMatchStats(state: EditorState): SearchMatchStats {
+  const query = getSearchQuery(state);
+  if (!query.search) return { valid: true, total: 0, current: 0, capped: false };
+  if (!query.valid) return { valid: false, total: 0, current: 0, capped: false };
+  const cursor = query.getCursor(state);
+  const selection = state.selection.main;
+  let total = 0;
+  let current = 0;
+  let capped = false;
+  for (let item = cursor.next(); !item.done; item = cursor.next()) {
+    total += 1;
+    const { from, to } = item.value;
+    const selected = selection.from === from && selection.to === to;
+    const caretInside = selection.empty && selection.head >= from && selection.head < to;
+    if (!current && (selected || caretInside)) current = total;
+    if (total >= MAX_SEARCH_MATCH_COUNT) {
+      capped = !cursor.next().done;
+      break;
+    }
+  }
+  return { valid: true, total, current, capped };
+}
 
 function sanitizeSeed(raw: string): string {
   if (raw.length > MAX_SEARCH_SEED_LEN) return "";
@@ -362,6 +393,7 @@ class IdeaSearchPanel implements Panel {
   private readonly wordField: HTMLInputElement;
   private readonly replaceRow: HTMLElement | null;
   private readonly expandBtn: HTMLButtonElement | null;
+  private readonly countLabel: HTMLElement;
   private expanded: boolean;
 
   constructor(view: EditorView) {
@@ -417,6 +449,10 @@ class IdeaSearchPanel implements Panel {
     this.caseField = caseToggle.input;
     this.reField = reToggle.input;
     this.wordField = wordToggle.input;
+    this.countLabel = el("span", {
+      class: "cm-search-count",
+      "aria-live": "polite",
+    });
 
     this.expandBtn = view.state.readOnly
       ? null
@@ -449,7 +485,7 @@ class IdeaSearchPanel implements Panel {
     const findRow = el("div", { class: "cm-search-row" }, [
       this.expandBtn ||
         el("span", { class: "cm-search-symbol", "aria-hidden": "true" }, [icon("search")]),
-      el("div", { class: "cm-search-field" }, [this.searchField, findOptions]),
+      el("div", { class: "cm-search-field" }, [this.searchField, this.countLabel, findOptions]),
       findActions,
       el(
         "button",
@@ -494,6 +530,28 @@ class IdeaSearchPanel implements Panel {
       this.replaceRow ? [findRow, this.replaceRow] : [findRow],
     );
     this.applyExpanded();
+    this.refreshCount();
+  }
+
+  private refreshCount() {
+    const query = getSearchQuery(this.view.state);
+    if (!query.search) {
+      this.countLabel.hidden = true;
+      this.countLabel.textContent = "";
+      return;
+    }
+    this.countLabel.hidden = false;
+    const stats = collectSearchMatchStats(this.view.state);
+    if (!stats.valid) {
+      this.countLabel.textContent = phrase(this.view, "Invalid regex");
+      return;
+    }
+    if (!stats.total) {
+      this.countLabel.textContent = phrase(this.view, "No results");
+      return;
+    }
+    const total = stats.capped ? `${stats.total}+` : String(stats.total);
+    this.countLabel.textContent = `${stats.current} / ${total}`;
   }
 
   private setExpanded(on: boolean) {
@@ -526,6 +584,7 @@ class IdeaSearchPanel implements Panel {
       this.query = query;
       this.view.dispatch({ effects: setSearchQuery.of(query) });
     }
+    this.refreshCount();
   }
 
   keydown(event: KeyboardEvent) {
@@ -560,6 +619,13 @@ class IdeaSearchPanel implements Panel {
         }
       }
     }
+    if (
+      update.docChanged ||
+      update.selectionSet ||
+      update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setSearchQuery)))
+    ) {
+      this.refreshCount();
+    }
   }
 
   setQuery(query: SearchQuery) {
@@ -569,6 +635,7 @@ class IdeaSearchPanel implements Panel {
     this.caseField.checked = query.caseSensitive;
     this.reField.checked = query.regexp;
     this.wordField.checked = query.wholeWord;
+    this.refreshCount();
   }
 
   mount() {
@@ -764,6 +831,15 @@ const searchTheme = EditorView.theme({
     gap: "2px",
     padding: "0 3px",
   },
+  ".cm-search-count": {
+    flex: "0 0 auto",
+    padding: "0 6px",
+    color: "var(--color-muted-foreground)",
+    fontSize: "11px",
+    lineHeight: "26px",
+    whiteSpace: "nowrap",
+  },
+  ".cm-search-count[hidden]": { display: "none" },
   ".cm-panel.cm-search .cm-search-toggle": {
     position: "relative",
     display: "inline-flex",
@@ -873,6 +949,8 @@ export function editorSearch(translate?: (key: string) => string): Extension {
             close: translate("common.close"),
             "Expand replace": translate("editor.expandReplace"),
             "Collapse replace": translate("editor.collapseReplace"),
+            "No results": translate("editor.searchNoResults"),
+            "Invalid regex": translate("editor.searchInvalidRegex"),
           }
         : {
             next: "Next",
@@ -887,6 +965,8 @@ export function editorSearch(translate?: (key: string) => string): Extension {
             "Replace All": "Replace All in File",
             "Expand replace": "Show Replace",
             "Collapse replace": "Hide Replace",
+            "No results": "No results",
+            "Invalid regex": "Invalid regex",
           },
     ),
     searchTheme,

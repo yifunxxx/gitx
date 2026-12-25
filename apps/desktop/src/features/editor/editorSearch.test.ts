@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { history, undo } from "@codemirror/commands";
 import { SearchQuery, setSearchQuery, getSearchQuery, searchPanelOpen } from "@codemirror/search";
 import {
+  collectSearchMatchStats,
   editorSearch,
   extractActiveSelectionText,
   extractSearchSeed,
@@ -37,6 +38,19 @@ function key(key: string, options = {}) {
 }
 function replaceRow() {
   return view.dom.querySelector<HTMLElement>(".cm-search-replace");
+}
+function searchCount() {
+  return view.dom.querySelector<HTMLElement>(".cm-search-count");
+}
+function typeSearch(value: string) {
+  const input = view.dom.querySelector<HTMLInputElement>('input[name="search"]')!;
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function setToggle(name: string, checked: boolean) {
+  const input = view.dom.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  input.checked = checked;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 it("opens find, seeds a selection, navigates matches and closes with Escape", () => {
   view.dispatch({ selection: { anchor: 4, head: 7 } });
@@ -159,6 +173,90 @@ it("uses shared tracks and overrides the default search panel positioning", () =
   expect(
     getComputedStyle(view.dom.querySelector(".cm-panels") as HTMLElement).backgroundColor,
   ).not.toBe("");
+});
+
+it("shows file match count and current index, and updates after query, options and navigation", () => {
+  view.dispatch({ selection: { anchor: 4, head: 7 } });
+  runEditorSearch("Editor.Find", view);
+  expect(searchCount()?.hidden).toBe(false);
+  expect(searchCount()?.textContent).toBe("2 / 4");
+  view.dom.querySelector<HTMLButtonElement>('button[name="next"]')!.click();
+  expect(searchCount()?.textContent).toBe("3 / 4");
+  view.dom.querySelector<HTMLButtonElement>('button[name="prev"]')!.click();
+  expect(searchCount()?.textContent).toBe("2 / 4");
+  typeSearch("xyz");
+  expect(searchCount()?.textContent).toBe("No results");
+  typeSearch("hit");
+  expect(searchCount()?.textContent).toMatch(/\/ 4$/);
+  setToggle("case", true);
+  expect(searchCount()?.textContent).toMatch(/\/ 3$/);
+  setToggle("case", false);
+  setToggle("word", true);
+  expect(searchCount()?.textContent).toMatch(/\/ 3$/);
+  typeSearch("(");
+  setToggle("re", true);
+  expect(searchCount()?.textContent).toBe("Invalid regex");
+  typeSearch("");
+  expect(searchCount()?.hidden).toBe(true);
+});
+
+it("counts matches against the current selection and reports invalid or empty queries", () => {
+  const empty = EditorState.create({
+    doc: "hit hit",
+    extensions: [editorSearch()],
+  });
+  expect(collectSearchMatchStats(empty)).toEqual({
+    valid: true,
+    total: 0,
+    current: 0,
+    capped: false,
+  });
+
+  const matched = EditorState.create({
+    doc: "Hit hit hits",
+    selection: { anchor: 4, head: 7 },
+    extensions: [editorSearch()],
+  });
+  const withQuery = matched.update({
+    effects: setSearchQuery.of(new SearchQuery({ search: "hit" })),
+  }).state;
+  expect(collectSearchMatchStats(withQuery)).toEqual({
+    valid: true,
+    total: 3,
+    current: 2,
+    capped: false,
+  });
+  expect(
+    collectSearchMatchStats(
+      withQuery.update({
+        effects: setSearchQuery.of(new SearchQuery({ search: "(", regexp: true })),
+      }).state,
+    ),
+  ).toEqual({ valid: false, total: 0, current: 0, capped: false });
+});
+
+it("uses translated no-result and invalid-regex phrases", () => {
+  view.destroy();
+  view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({
+      doc: "hit",
+      extensions: [
+        editorSearch((key) =>
+          ({
+            "editor.searchNoResults": "无结果",
+            "editor.searchInvalidRegex": "正则无效",
+          })[key] ?? key,
+        ),
+      ],
+    }),
+  });
+  runEditorSearch("Editor.Find", view);
+  typeSearch("zzz");
+  expect(searchCount()?.textContent).toBe("无结果");
+  typeSearch("(");
+  setToggle("re", true);
+  expect(searchCount()?.textContent).toBe("正则无效");
 });
 
 it("seeds Editor.Find and Editor.Replace from the active single-line selection", () => {

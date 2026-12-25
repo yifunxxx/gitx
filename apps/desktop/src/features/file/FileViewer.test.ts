@@ -5,7 +5,7 @@ import { nextTick, reactive } from "vue";
 import { EditorView } from "@codemirror/view";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { redo, undo } from "@codemirror/commands";
-import { SearchQuery, replaceAll, setSearchQuery } from "@codemirror/search";
+import { SearchQuery, openSearchPanel, replaceAll, setSearchQuery } from "@codemirror/search";
 import FileViewer from "./FileViewer.vue";
 import { useFileViewerStore } from "@/stores/fileViewerStore";
 import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
@@ -335,6 +335,45 @@ it("keeps same-language directory moves stable and uses renamed syntax after rem
   await flushPromises();
   expect(wrapper.find('.cm-tok-comment').text()).toBe("# note");
   expect(wrapper.findAll('.cm-tok-keyword').map((item) => item.text())).not.toContain("const");
+});
+
+it("shows in-file search count and current index after query and navigation", async () => {
+  mocks.fsReadFile.mockResolvedValue("hit HIT hits\n");
+  const store = useFileViewerStore();
+  await store.open("a.txt", { folderPath: "C:/plain" });
+  const wrapper = mount(FileViewer, { props: { tabId: store.tabs[0]!.id } });
+  await flushPromises();
+  const view = editor(wrapper);
+  view.dispatch({
+    effects: setSearchQuery.of(new SearchQuery({ search: "hit", caseSensitive: true })),
+    selection: { anchor: 0, head: 3 },
+  });
+  expect(openSearchPanel(view)).toBe(true);
+  await flushPromises();
+  expect(wrapper.get(".cm-search-count").text()).toBe("1 / 2");
+  wrapper.get('button[name="next"]').element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await flushPromises();
+  expect(wrapper.get(".cm-search-count").text()).toBe("2 / 2");
+  const input = wrapper.get('input[name="search"]').element as HTMLInputElement;
+  input.value = "zzz";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await flushPromises();
+  expect(wrapper.get(".cm-search-count").text()).toBe("editor.searchNoResults");
+});
+
+it("restores Vue script colors after a closed JSDoc block", async () => {
+  mocks.fsReadFile.mockResolvedValue("/**\n * 加载场景内数据\n */\nconst loadMain = 1;\n");
+  const store = useFileViewerStore();
+  await store.open("src/Scene.vue", { folderPath: "C:/plain" });
+  const wrapper = mount(FileViewer, { props: { tabId: store.tabs[0]!.id } });
+  await flushPromises();
+  expect(wrapper.findAll(".cm-tok-comment").map((item) => item.text())).toEqual([
+    "/**",
+    "* 加载场景内数据",
+    "*/",
+  ]);
+  expect(wrapper.findAll(".cm-tok-keyword").map((item) => item.text())).toContain("const");
+  expect(wrapper.text()).toContain("loadMain");
 });
 
 it("displays an asynchronous load failure instead of a blank document", async () => {
