@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-25 准备发布 v0.2.14：已将 PR #52 `cursor/editor-comment-search-9ddd` 合入 master `cecd82ce941de4fb5f3743bbca7056d8a83c4c5e`（QA519 Vue/HTML 块注释在 `*/` 结束，QA520 搜索栏显示当前匹配序号和总数）；版本升至 **0.2.14**。发版工作流与安装包核对见发版证据。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。
+
 2026-12-25 QA519 修复。html 模式把跨行块状态分成 `/* */` 与 `<!-- -->`，`*/` 只结束前者。`.js` / `.ts` 原路径保持不变。新增 JSDoc、普通块注释、未闭合 `/**`、注释内 `*/` 及 FileViewer 打开 `Scene.vue` 回归；相关高亮与 FileViewer 测试通过，类型检查通过。Linux Chrome 中 `Scene.vue` 路径的 JSDoc 后 `const loadMain` 恢复关键字色。未做 Windows 11 原生窗口验证，安装版未更新。正则字面量中的 `/*` 仍可能误开块注释，未纳入本项。
 
 2026-12-25 QA520 修复。文件内搜索栏在查询框内显示当前序号和本文件匹配总数，例如 `1 / 3`；无匹配显示现有「无结果 / No results」，无效正则显示「正则无效 / Invalid regex」。切换上下匹配、改查询或大小写/全词/正则后数字更新。相关搜索与 FileViewer 测试通过，类型检查通过。Linux Chrome 打开 `src/app.ts` 与 `src/Scene.vue` 核对计数、无匹配和中英文文案。未做 Windows 11 原生窗口验证，安装版未更新。超过 10000 个匹配时总数显示为 `10000+`。
