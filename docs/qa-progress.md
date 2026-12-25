@@ -4,9 +4,10 @@
 
 ## 当前进度
 
-2026-12-25 QA529 清理未使用文件。按用户确认只删未引用项，保留 vitest、Rust 测试和 CI 校验脚本。删除未被引用的 `mergeResult.ts`、未接入的 shadcn `dropdown-menu` 组件、Vite 默认 `tauri.svg`/`vite.svg`、未接入的 `e2e` 说明、空的 `fixtures/README.md`、手册未引用的旧布局截图 `search-en.jpg`/`stash-en.jpg`/`stash-zh.jpg`，以及 `tauri.conf.json` 未列出的 Android/iOS/Windows Store 图标。保留正在使用的 32/128 图标、`icon.icns`、`icon.ico` 和 `icon.png`。未删 `docs/qa-*.md` 台账证据。未升版本、未打 tag、未发版。已将 master `a8386ac2`（PR #53，QA521、QA522）合入本分支，台账两边记录均保留。
+2026-12-25 QA529 清理未使用文件。按用户确认只删未引用项，保留 vitest、Rust 测试和 CI 校验脚本。删除未被引用的 `mergeResult.ts`、未接入的 shadcn `dropdown-menu` 组件、Vite 默认 `tauri.svg`/`vite.svg`、未接入的 `e2e` 说明、空的 `fixtures/README.md`、手册未引用的旧布局截图 `search-en.jpg`/`stash-en.jpg`/`stash-zh.jpg`，以及 `tauri.conf.json` 未列出的 Android/iOS/Windows Store 图标。保留正在使用的 32/128 图标、`icon.icns`、`icon.ico` 和 `icon.png`。未删 `docs/qa-*.md` 台账证据。未升版本、未打 tag、未发版。已将 master `a8386ac2`（PR #53，QA521、QA522）和随后合入的 master `ce8c5dbc`（PR #54，QA523–QA528）并入本分支，台账两边记录均保留。PR #55 仍未合并。
 
-2026-12-25 评测可修复项（QA523–QA528）已在分支 `cursor/review-fixes-5d39` 修改，未升版本、未打 tag、未发版、未合并。核对结论：README 下载区原先只写 Windows；`tauri.conf.json` 的 `security.csp` 为 `null`；应用内更新只校验 URL 前缀；CI `e2e-web-placeholder` 只执行 echo；仓库 description 仍为 `A git manage util`。Changelist、Shelf、Find Action、内置终端在仓库中确实存在。最新 Release v0.2.14 已有 Windows、macOS、Linux 包。仓库内没有跨客户端启动/内存测量脚本；README 旧表把「窗口可见」和主进程 private bytes 拿来对比，已删除该表。本轮在 Linux 上验证：前端测试、Rust lib 测试、preview smoke、开发窗口和打包 debug 窗口。GitHub description 因当前 token 无仓库写权限未能改。未做 Windows 11 真机安装/升级，也未改代码签名。
+2026-12-25 评测可修复项（QA523–QA528）已合入 master `ce8c5dbc`（PR #54），未升版本、未打 tag、未发版。核对结论：README 下载区原先只写 Windows；`tauri.conf.json` 的 `security.csp` 为 `null`；应用内更新只校验 URL 前缀；CI `e2e-web-placeholder` 只执行 echo。Changelist、Shelf、Find Action、内置终端在仓库中确实存在。最新 Release v0.2.14 已有 Windows、macOS、Linux 包。仓库内没有跨客户端启动/内存测量脚本；README 旧表把「窗口可见」和主进程 private bytes 拿来对比，已删除该表。本轮在 Linux 上验证：前端测试、Rust lib 测试、preview smoke、开发窗口和打包 debug 窗口。合入后仓库 description 已是 `IDEA-style desktop Git workbench`。未做 Windows 11 真机安装/升级，也未改代码签名。
+
 
 2026-12-25 QA523 修复（README 定位与下载）。中英文 README 第一屏改为 IDEA 风格 Git 工作台，面向不想打开 JetBrains 的人；补上已实现的 Changelist、Shelf、Find Action、内置终端。下载区列出 Releases 中已有的 Windows、macOS、Linux 包。删除不可比的启动/内存对比表，并写明没有可复现脚本就不保留该表。安装说明同步写出三平台包。未编造新的性能数字。Windows 安装包体积对照表仍是 0.2.6 当时的公开包大小，未当作本轮实测。
 
@@ -20,7 +21,8 @@
 
 2026-12-25 QA528 完成（CI 占位）。属实：原 e2e job 只 echo。已换成生产前端构建后的 preview 命令级检查。完整桌面 e2e（tauri-driver）仍未接入，CI 不再假装有。未引入新依赖。
 
-2026-12-25 QA523–QA528 已提交 `2e0bc193` 并推送到 `cursor/review-fixes-5d39`，PR https://github.com/yifunxxx/gitx/pull/54 。未合并、未升版本、未打 tag、未发版。CI 结果待该 PR 检查结束。
+2026-12-25 QA523–QA528 已提交 `2e0bc193` 并推送到 `cursor/review-fixes-5d39`，PR https://github.com/yifunxxx/gitx/pull/54 。该 PR 已于 2026-12-25 07:50 UTC 合入 master `ce8c5dbc`。未升版本、未打 tag、未发版。合入前 GitHub CI 通过。
+
 
 2026-12-25 QA521 修复。文件内搜索的上一个/下一个/替换后跳转，以及按行列打开的搜索结果，共用同一套垂直居中：远处匹配滚到编辑器可视区域中间；已在中间附近不跳动；文件首尾无法真正居中时停在可滚位置且目标仍可见。搜索与 FileViewer 回归及类型检查通过。Linux Chrome 打开 180 行文件：`SCROLL_MARK_90` 相对编辑器中线偏差 0 px；下一个到第 92 行偏差 0 px，上一个回到第 91 行偏差 -17 px；第 2 行停在顶部且可见，第 179 行停在底部且可见。未做 Windows 11 原生窗口验证，安装版未更新。
 
