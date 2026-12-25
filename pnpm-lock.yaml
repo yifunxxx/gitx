@@ -59,8 +59,8 @@ importers:
         specifier: ^1.69.0
         version: 1.69.0(vue@3.5.45(typescript@5.9.3))
       '@tauri-apps/api':
-        specifier: ^2.9.0
-        version: 2.12.4
+        specifier: ^2.13.0
+        version: 2.13.0
       '@tauri-apps/plugin-clipboard-manager':
         specifier: ^2.5.0
         version: 2.5.0
@@ -1292,9 +1292,6 @@ packages:
     resolution: {integrity: sha512-qTwG7HNr5o+FPd/u+T05N73A8howtkB9FgQI71VcBzx6J2KsYzlVugRz/0ji17kl26D8SAdKux1Wmk3yhTI1Kw==}
     peerDependencies:
       vue: ^2.7.0 || ^3.0.0
-
-  '@tauri-apps/api@2.12.4':
-    resolution: {integrity: sha512-pVmfis+4zT8H0Qhp3xPZx9Ju7kpzvA6rr/PSJPyuwfvucTQ8sVt61NYU9KMkK703UFlYadFmjKA4HhybOtN0gg==}
 
   '@tauri-apps/api@2.13.0':
     resolution: {integrity: sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==}
@@ -3445,8 +3442,6 @@ snapshots:
       '@tanstack/virtual-core': 3.19.11
       vue: 3.5.45(typescript@5.9.3)
 
-  '@tauri-apps/api@2.12.4': {}
-
   '@tauri-apps/api@2.13.0': {}
 
   '@tauri-apps/cli-darwin-arm64@2.12.4':
@@ -3498,7 +3493,7 @@ snapshots:
 
   '@tauri-apps/plugin-clipboard-manager@2.5.0':
     dependencies:
-      '@tauri-apps/api': 2.12.4
+      '@tauri-apps/api': 2.13.0
 
   '@tauri-apps/plugin-dialog@2.9.0':
     dependencies:
@@ -3506,7 +3501,7 @@ snapshots:
 
   '@tauri-apps/plugin-opener@2.7.3':
     dependencies:
-      '@tauri-apps/api': 2.12.4
+      '@tauri-apps/api': 2.13.0
 
   '@types/chai@5.2.3':
     dependencies:
