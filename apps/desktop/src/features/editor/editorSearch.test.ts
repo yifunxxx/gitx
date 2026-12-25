@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { history, undo } from "@codemirror/commands";
@@ -9,6 +9,8 @@ import {
   extractActiveSelectionText,
   extractSearchSeed,
   runEditorSearch,
+  scrollSearchMatchIntoView,
+  searchMatchNearVerticalCenter,
   selectWordOrNextOccurrence,
   toggleLineComment,
 } from "./editorSearch";
@@ -376,6 +378,51 @@ it("leaves an all-blank multi-selection unchanged", () => {
   const state = view.state;
   expect(toggleLineComment(view, "sample.ts")).toBe(false);
   expect(view.state).toBe(state);
+});
+
+function stubSearchView(coords: { top: number; bottom: number } | null, height = 200) {
+  return {
+    scrollDOM: {
+      getBoundingClientRect: () => ({
+        top: 0,
+        bottom: height,
+        height,
+        left: 0,
+        right: 400,
+        width: 400,
+        x: 0,
+        y: 0,
+        toJSON() {},
+      }),
+    },
+    coordsAtPos: () => coords,
+    defaultLineHeight: 16,
+  } as unknown as EditorView;
+}
+
+it("centers a distant search match and leaves a match already near the middle", () => {
+  const range = EditorSelection.range(0, 3);
+  const spy = vi.spyOn(EditorView, "scrollIntoView");
+  scrollSearchMatchIntoView(range, stubSearchView(null));
+  expect(spy).toHaveBeenLastCalledWith(range, { y: "center" });
+  scrollSearchMatchIntoView(range, stubSearchView({ top: 8, bottom: 24 }));
+  expect(spy).toHaveBeenLastCalledWith(range, { y: "center" });
+  const near = stubSearchView({ top: 92, bottom: 108 });
+  expect(searchMatchNearVerticalCenter(near, range)).toBe(true);
+  scrollSearchMatchIntoView(range, near);
+  expect(spy).toHaveBeenLastCalledWith(range);
+  spy.mockRestore();
+});
+
+it("uses the same centered scroll for next, previous, and replace navigation", () => {
+  view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: "hit", replace: "hit" })) });
+  const spy = vi.spyOn(EditorView, "scrollIntoView");
+  expect(runEditorSearch("Editor.FindNext", view)).toBe(true);
+  expect(spy.mock.calls.some((call) => call[1]?.y === "center")).toBe(true);
+  spy.mockClear();
+  expect(runEditorSearch("Editor.FindPrevious", view)).toBe(true);
+  expect(spy.mock.calls.some((call) => call[1]?.y === "center")).toBe(true);
+  spy.mockRestore();
 });
 
 it("leaves a noneditable multi-selection unchanged", () => {

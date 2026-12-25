@@ -4,7 +4,11 @@
 
 ## 当前进度
 
-2026-12-25 QA529 清理未使用文件。按用户确认只删未引用项，保留 vitest、Rust 测试和 CI 校验脚本。删除未被引用的 `mergeResult.ts`、未接入的 shadcn `dropdown-menu` 组件、Vite 默认 `tauri.svg`/`vite.svg`、未接入的 `e2e` 说明、空的 `fixtures/README.md`、手册未引用的旧布局截图 `search-en.jpg`/`stash-en.jpg`/`stash-zh.jpg`，以及 `tauri.conf.json` 未列出的 Android/iOS/Windows Store 图标。保留正在使用的 32/128 图标、`icon.icns`、`icon.ico` 和 `icon.png`。未删 `docs/qa-*.md` 台账证据。未升版本、未打 tag、未发版。
+2026-12-25 QA529 清理未使用文件。按用户确认只删未引用项，保留 vitest、Rust 测试和 CI 校验脚本。删除未被引用的 `mergeResult.ts`、未接入的 shadcn `dropdown-menu` 组件、Vite 默认 `tauri.svg`/`vite.svg`、未接入的 `e2e` 说明、空的 `fixtures/README.md`、手册未引用的旧布局截图 `search-en.jpg`/`stash-en.jpg`/`stash-zh.jpg`，以及 `tauri.conf.json` 未列出的 Android/iOS/Windows Store 图标。保留正在使用的 32/128 图标、`icon.icns`、`icon.ico` 和 `icon.png`。未删 `docs/qa-*.md` 台账证据。未升版本、未打 tag、未发版。已将 master `a8386ac2`（PR #53，QA521、QA522）合入本分支，台账两边记录均保留。
+
+2026-12-25 QA521 修复。文件内搜索的上一个/下一个/替换后跳转，以及按行列打开的搜索结果，共用同一套垂直居中：远处匹配滚到编辑器可视区域中间；已在中间附近不跳动；文件首尾无法真正居中时停在可滚位置且目标仍可见。搜索与 FileViewer 回归及类型检查通过。Linux Chrome 打开 180 行文件：`SCROLL_MARK_90` 相对编辑器中线偏差 0 px；下一个到第 92 行偏差 0 px，上一个回到第 91 行偏差 -17 px；第 2 行停在顶部且可见，第 179 行停在底部且可见。未做 Windows 11 原生窗口验证，安装版未更新。
+
+2026-12-25 QA522 修复。文件树「定位当前文件」将目标节点滚到树可视区域垂直中间；已在中间附近不跳动；首尾无法居中时停在可滚位置且节点仍可见。键盘上下移动仍用 nearest。FileToolWindow 回归及类型检查通过。Linux Chrome 中定位 `UserDto30.class` 相对树中线偏差 0 px，再次定位滚动位置不变；`UserDto1.class` 停在顶部且可见，`README.md` 停在底部且可见。未做 Windows 11 原生窗口验证，安装版未更新。
 
 2026-12-25 准备发布 v0.2.14：已将 PR #52 `cursor/editor-comment-search-9ddd` 合入 master `cecd82ce941de4fb5f3743bbca7056d8a83c4c5e`（QA519 Vue/HTML 块注释在 `*/` 结束，QA520 搜索栏显示当前匹配序号和总数）；版本升至 **0.2.14**。首次升版本提交 `6eb94db9` 的 `Cargo.toml` 误带尾逗号，tag 发版失败；随后去掉尾逗号。发版工作流与安装包核对见发版证据。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。
 
