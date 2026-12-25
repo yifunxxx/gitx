@@ -18,6 +18,8 @@
 
 2026-12-25 QA528 完成（CI 占位）。属实：原 e2e job 只 echo。已换成生产前端构建后的 preview 命令级检查。完整桌面 e2e（tauri-driver）仍未接入，CI 不再假装有。未引入新依赖。
 
+2026-12-25 QA523–QA528 已提交 `2e0bc193` 并推送到 `cursor/review-fixes-5d39`，PR https://github.com/yifunxxx/gitx/pull/54 。未合并、未升版本、未打 tag、未发版。CI 结果待该 PR 检查结束。
+
 2026-12-25 准备发布 v0.2.14：已将 PR #52 `cursor/editor-comment-search-9ddd` 合入 master `cecd82ce941de4fb5f3743bbca7056d8a83c4c5e`（QA519 Vue/HTML 块注释在 `*/` 结束，QA520 搜索栏显示当前匹配序号和总数）；版本升至 **0.2.14**。首次升版本提交 `6eb94db9` 的 `Cargo.toml` 误带尾逗号，tag 发版失败；随后去掉尾逗号。发版工作流与安装包核对见发版证据。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。
 
 2026-12-25 QA519 修复。html 模式把跨行块状态分成 `/* */` 与 `<!-- -->`，`*/` 只结束前者。`.js` / `.ts` 原路径保持不变。新增 JSDoc、普通块注释、未闭合 `/**`、注释内 `*/` 及 FileViewer 打开 `Scene.vue` 回归；相关高亮与 FileViewer 测试通过，类型检查通过。Linux Chrome 中 `Scene.vue` 路径的 JSDoc 后 `const loadMain` 恢复关键字色。未做 Windows 11 原生窗口验证，安装版未更新。正则字面量中的 `/*` 仍可能误开块注释，未纳入本项。
