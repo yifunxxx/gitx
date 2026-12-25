@@ -39,6 +39,9 @@ export type TokenKind =
 
 export type TokenSpan = { from: number; to: number; kind: TokenKind };
 
+/** Slash-star blocks stay true; HTML comments use "html" so a star-slash cannot close them. */
+export type BlockCommentState = boolean | "html";
+
 const MAX_LINE_LEN = 4000;
 const MAX_PARAGRAPH_RADIUS = 40;
 const MAX_PARAGRAPH_CACHE = 128;
@@ -210,7 +213,7 @@ function isDigit(ch: string): boolean {
   return c >= 48 && c <= 57;
 }
 
-function tokenizeMarkdownLine(line: string, inFence: boolean): { tokens: TokenSpan[]; inBlockComment: boolean } {
+function tokenizeMarkdownLine(line: string, inFence: boolean): { tokens: TokenSpan[]; inBlockComment: BlockCommentState } {
   const trimmed = line.trimStart();
   if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
     return {
@@ -334,15 +337,19 @@ function tokenizeYamlLine(line: string): TokenSpan[] {
   return tokens;
 }
 
+function blockCommentCloseToken(state: BlockCommentState): string {
+  return state === "html" ? "-->" : "*/";
+}
+
 export function tokenizeLine(
   line: string,
   lang: EditorLanguage,
-  inBlockComment = false,
-): { tokens: TokenSpan[]; inBlockComment: boolean } {
+  inBlockComment: BlockCommentState = false,
+): { tokens: TokenSpan[]; inBlockComment: BlockCommentState } {
   if (lang === "plain" || !line || line.length > MAX_LINE_LEN) {
     return { tokens: [], inBlockComment };
   }
-  if (lang === "markdown") return tokenizeMarkdownLine(line, inBlockComment);
+  if (lang === "markdown") return tokenizeMarkdownLine(line, !!inBlockComment);
   if (lang === "yaml") return { tokens: tokenizeYamlLine(line), inBlockComment: false };
 
   const tokens: TokenSpan[] = [];
@@ -359,11 +366,11 @@ export function tokenizeLine(
 
   while (i < line.length) {
     if (block) {
-      const endToken = isHtml ? "-->" : "*/";
+      const endToken = blockCommentCloseToken(block);
       const end = line.indexOf(endToken, i);
       if (end < 0) {
         tokens.push({ from: i, to: line.length, kind: "comment" });
-        return { tokens, inBlockComment: true };
+        return { tokens, inBlockComment: block };
       }
       tokens.push({ from: i, to: end + endToken.length, kind: "comment" });
       i = end + endToken.length;
@@ -379,7 +386,7 @@ export function tokenizeLine(
       const end = line.indexOf("-->", i + 4);
       if (end < 0) {
         tokens.push({ from: i, to: line.length, kind: "comment" });
-        return { tokens, inBlockComment: true };
+        return { tokens, inBlockComment: "html" };
       }
       tokens.push({ from: i, to: end + 3, kind: "comment" });
       i = end + 3;
@@ -701,13 +708,28 @@ function findWordMatchesInVisibleRanges(view: EditorView): { from: number; to: n
   return hits;
 }
 
-// A two-bit transition records the result for both possible incoming states.
-// Compose summaries of immutable text subtrees, so edits reuse untouched parts
-// without retaining old documents, line strings, views or callback closures.
+// Boolean languages keep a two-bit transition for the two incoming states.
+// HTML/Vue also tracks `<!-- -->` separately from `/* */`, so those summaries
+// store a 2-bit outgoing state for each of the three incoming states.
 const IDENTITY_BLOCK_STATE = 2;
+const HTML_IDENTITY_BLOCK_STATE = 0 | (1 << 2) | (2 << 4);
 const syntaxBlockSummaries = new Map<EditorLanguage, WeakMap<Text, number>>();
 function composeBlockStates(first: number, next: number) {
   return ((next >> (first & 1)) & 1) | (((next >> (first >> 1)) & 1) << 1);
+}
+function composeHtmlBlockStates(first: number, next: number) {
+  let result = 0;
+  for (let incoming = 0; incoming < 3; incoming++) {
+    const mid = (first >> (incoming * 2)) & 3;
+    result |= ((next >> (mid * 2)) & 3) << (incoming * 2);
+  }
+  return result;
+}
+function encodeBlockState(state: BlockCommentState): number {
+  return state === "html" ? 2 : state ? 1 : 0;
+}
+function decodeBlockState(state: number): BlockCommentState {
+  return state === 2 ? "html" : state === 1;
 }
 
 export class SyntaxBlockContext {
@@ -720,41 +742,57 @@ export class SyntaxBlockContext {
     this.summaries = summaries;
   }
 
-  before(doc: Text, lineNumber: number): boolean {
+  before(doc: Text, lineNumber: number): BlockCommentState {
     if (["plain", "python", "yaml", "shell"].includes(this.lang)) return false;
-    return !!(this.prefix(doc, lineNumber - 1) & 1);
+    const summary = this.prefix(doc, lineNumber - 1);
+    return this.lang === "html" ? decodeBlockState(summary & 3) : !!(summary & 1);
+  }
+
+  private identityState() {
+    return this.lang === "html" ? HTML_IDENTITY_BLOCK_STATE : IDENTITY_BLOCK_STATE;
+  }
+
+  private compose(first: number, next: number) {
+    return this.lang === "html" ? composeHtmlBlockStates(first, next) : composeBlockStates(first, next);
   }
 
   private lineTransition(line: string): number {
+    const identity = this.identityState();
     // Keep the lightweight tokenizer's existing oversized-line behavior.
-    if (!line || line.length > MAX_LINE_LEN) return IDENTITY_BLOCK_STATE;
+    if (!line || line.length > MAX_LINE_LEN) return identity;
     if (this.lang === "markdown") {
       const trimmed = line.trimStart();
-      return trimmed.startsWith("```") || trimmed.startsWith("~~~") ? 1 : IDENTITY_BLOCK_STATE;
+      return trimmed.startsWith("```") || trimmed.startsWith("~~~") ? 1 : identity;
     }
     if (!line.includes("/*") && !line.includes("*/") &&
       !(this.lang === "html" && (line.includes("<!--") || line.includes("-->"))))
-      return IDENTITY_BLOCK_STATE;
+      return identity;
+    if (this.lang === "html") {
+      return encodeBlockState(tokenizeLine(line, this.lang, false).inBlockComment) |
+        (encodeBlockState(tokenizeLine(line, this.lang, true).inBlockComment) << 2) |
+        (encodeBlockState(tokenizeLine(line, this.lang, "html").inBlockComment) << 4);
+    }
     return Number(tokenizeLine(line, this.lang, false).inBlockComment) |
       (Number(tokenizeLine(line, this.lang, true).inBlockComment) << 1);
   }
 
   private prefix(doc: Text, count: number): number {
-    if (count <= 0) return IDENTITY_BLOCK_STATE;
+    const identity = this.identityState();
+    if (count <= 0) return identity;
     const cached = count === doc.lines ? this.summaries.get(doc) : undefined;
     if (cached !== undefined) return cached;
-    let state = IDENTITY_BLOCK_STATE;
+    let state = identity;
     if (doc.children) {
       let remaining = count;
       for (const child of doc.children) {
-        state = composeBlockStates(state, this.prefix(child, Math.min(remaining, child.lines)));
+        state = this.compose(state, this.prefix(child, Math.min(remaining, child.lines)));
         remaining -= child.lines;
         if (remaining <= 0) break;
       }
     } else {
       let remaining = count;
       for (const line of doc.iterLines()) {
-        state = composeBlockStates(state, this.lineTransition(line));
+        state = this.compose(state, this.lineTransition(line));
         if (--remaining <= 0) break;
       }
     }

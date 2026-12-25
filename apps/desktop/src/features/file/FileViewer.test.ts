@@ -337,6 +337,21 @@ it("keeps same-language directory moves stable and uses renamed syntax after rem
   expect(wrapper.findAll('.cm-tok-keyword').map((item) => item.text())).not.toContain("const");
 });
 
+it("restores Vue script colors after a closed JSDoc block", async () => {
+  mocks.fsReadFile.mockResolvedValue("/**\n * 加载场景内数据\n */\nconst loadMain = 1;\n");
+  const store = useFileViewerStore();
+  await store.open("src/Scene.vue", { folderPath: "C:/plain" });
+  const wrapper = mount(FileViewer, { props: { tabId: store.tabs[0]!.id } });
+  await flushPromises();
+  expect(wrapper.findAll(".cm-tok-comment").map((item) => item.text())).toEqual([
+    "/**",
+    "* 加载场景内数据",
+    "*/",
+  ]);
+  expect(wrapper.findAll(".cm-tok-keyword").map((item) => item.text())).toContain("const");
+  expect(wrapper.text()).toContain("loadMain");
+});
+
 it("displays an asynchronous load failure instead of a blank document", async () => {
   const response = deferred();
   mocks.fsReadFile.mockReturnValue(response.promise);
