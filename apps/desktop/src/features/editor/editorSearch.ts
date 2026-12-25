@@ -71,6 +71,33 @@ export function collectSearchMatchStats(state: EditorState): SearchMatchStats {
   return { valid: true, total, current, capped };
 }
 
+const SEARCH_CENTER_SLACK_RATIO = 0.1;
+
+function rangeMidY(view: EditorView, range: SelectionRange): { top: number; bottom: number } | null {
+  const start = view.coordsAtPos(range.from);
+  if (!start) return null;
+  const endPos = range.empty ? range.from : Math.max(range.from, range.to - 1);
+  const end = endPos === range.from ? start : (view.coordsAtPos(endPos) ?? start);
+  return { top: Math.min(start.top, end.top), bottom: Math.max(start.bottom, end.bottom) };
+}
+
+/** True when the match is already close to the vertical middle of the editor scroller. */
+export function searchMatchNearVerticalCenter(view: EditorView, range: SelectionRange): boolean {
+  const box = view.scrollDOM.getBoundingClientRect();
+  if (box.height <= 0) return false;
+  const coords = rangeMidY(view, range);
+  if (!coords) return false;
+  if (coords.bottom <= box.top || coords.top >= box.bottom) return false;
+  const slack = Math.max(view.defaultLineHeight * 2, box.height * SEARCH_CENTER_SLACK_RATIO);
+  return Math.abs((coords.top + coords.bottom) / 2 - (box.top + box.height / 2)) <= slack;
+}
+
+/** Scroll a search hit to the vertical middle unless it is already near that position. */
+export function scrollSearchMatchIntoView(range: SelectionRange, view: EditorView) {
+  if (searchMatchNearVerticalCenter(view, range)) return EditorView.scrollIntoView(range);
+  return EditorView.scrollIntoView(range, { y: "center" });
+}
+
 function sanitizeSeed(raw: string): string {
   if (raw.length > MAX_SEARCH_SEED_LEN) return "";
   if (!raw || raw.includes("\n") || raw.includes("\r")) return "";
@@ -895,7 +922,12 @@ const searchTheme = EditorView.theme({
 // They contain no component callbacks or DOM references.
 export const editorSearchState = [
   replaceExpanded,
-  search({ top: true, literal: true, createPanel: (view) => new IdeaSearchPanel(view) }),
+  search({
+    top: true,
+    literal: true,
+    createPanel: (view) => new IdeaSearchPanel(view),
+    scrollToMatch: scrollSearchMatchIntoView,
+  }),
 ];
 
 export function editorSearch(translate?: (key: string) => string): Extension {

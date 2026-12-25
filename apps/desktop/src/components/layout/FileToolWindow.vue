@@ -100,7 +100,7 @@ let locateRequest = 0;
 const tree = ref<HTMLElement | null>(null);
 const list = ref<{
   el: HTMLElement | null;
-  scrollToIndex(index: number): void;
+  scrollToIndex(index: number, align?: "nearest" | "center"): void;
   isIndexVisible(index: number): boolean;
 } | null>(null);
 const prefix = useId();
@@ -118,6 +118,24 @@ function ensureSelectionVisible() {
 function revealSelection(index = currentIndex.value) {
   suppressSelectionScroll = false;
   list.value?.scrollToIndex(index);
+}
+function locatedRowNearCenter(index: number) {
+  const port = list.value?.el;
+  const row = files.rows[index];
+  if (!port || !row) return false;
+  const node = port.querySelector<HTMLElement>(`[data-path="${CSS.escape(row.path)}"]`);
+  if (!node) return false;
+  const rowBox = node.getBoundingClientRect();
+  const viewBox = port.getBoundingClientRect();
+  if (viewBox.height <= 0) return false;
+  if (rowBox.bottom <= viewBox.top || rowBox.top >= viewBox.bottom) return false;
+  const slack = Math.max(rowBox.height, viewBox.height * 0.1);
+  return Math.abs((rowBox.top + rowBox.bottom) / 2 - (viewBox.top + viewBox.bottom) / 2) <= slack;
+}
+function revealLocatedFile(index: number) {
+  suppressSelectionScroll = false;
+  if (locatedRowNearCenter(index)) return;
+  list.value?.scrollToIndex(index, "center");
 }
 const visible = computed(() => layout.activeLeftTab === "file" && layout.leftOpen);
 const currentIndex = computed(() =>
@@ -261,7 +279,7 @@ async function locateCurrentFile() {
     await nextTick();
     if (!current()) return;
     const index = files.rowPositions.get(target);
-    if (index !== undefined) revealSelection(index);
+    if (index !== undefined) revealLocatedFile(index);
     // Browsers blur a button when it becomes disabled. That blur still belongs
     // to this request; focus moved to another control must be left untouched.
     if (

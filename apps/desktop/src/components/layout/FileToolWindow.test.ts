@@ -874,6 +874,92 @@ it("still scrolls to a file for locate and keyboard moves after the user scrolle
   expect(port.scrollTop).toBeLessThan(48);
 });
 
+it("centers the located file and keeps an already centered row still", async () => {
+  mocks.tree.rows = Array.from({ length: 400 }, (_, i) => row(`file-${i}.txt`));
+  create();
+  const port = wrapper.get(".overflow-auto").element as HTMLElement;
+  Object.defineProperty(port, "clientHeight", { configurable: true, value: 240 });
+  Object.defineProperty(port, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({
+      top: 0,
+      bottom: 240,
+      height: 240,
+      left: 0,
+      right: 200,
+      width: 200,
+      x: 0,
+      y: 0,
+      toJSON() {},
+    }),
+  });
+  mocks.viewer.tabs = [{ id: "file:file-200.txt", path: "file-200.txt" }];
+  mocks.viewer.activeId = "file:file-200.txt";
+  mocks.layout.activeEditorKind = "file";
+  mocks.revealPath.mockImplementation(async () => {
+    mocks.tree.selectedPath = "file-200.txt";
+    mocks.tree.selectedPaths = ["file-200.txt"];
+    return true;
+  });
+  await nextTick();
+  await wrapper.get('[aria-label="fileTree.locateCurrent"]').trigger("click");
+  await flushPromises();
+  await nextTick();
+  expect(port.scrollTop).toBe(200 * 24 - (240 - 24) / 2);
+  const centered = port.scrollTop;
+  const node = item("file-200.txt").element as HTMLElement;
+  Object.defineProperty(node, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({
+      top: 108,
+      bottom: 132,
+      height: 24,
+      left: 0,
+      right: 200,
+      width: 200,
+      x: 0,
+      y: 108,
+      toJSON() {},
+    }),
+  });
+  await wrapper.get('[aria-label="fileTree.locateCurrent"]').trigger("click");
+  await flushPromises();
+  await nextTick();
+  expect(port.scrollTop).toBe(centered);
+});
+
+it("keeps a located file at the start or end visible when it cannot sit in the middle", async () => {
+  mocks.tree.rows = Array.from({ length: 400 }, (_, i) => row(`file-${i}.txt`));
+  create();
+  const port = wrapper.get(".overflow-auto").element as HTMLElement;
+  Object.defineProperty(port, "clientHeight", { configurable: true, value: 240 });
+  mocks.viewer.tabs = [{ id: "file:file-0.txt", path: "file-0.txt" }];
+  mocks.viewer.activeId = "file:file-0.txt";
+  mocks.layout.activeEditorKind = "file";
+  mocks.revealPath.mockImplementation(async (path: string) => {
+    mocks.tree.selectedPath = path;
+    mocks.tree.selectedPaths = [path];
+    return true;
+  });
+  await nextTick();
+  port.scrollTop = 2400;
+  port.dispatchEvent(new Event("scroll"));
+  await wrapper.get('[aria-label="fileTree.locateCurrent"]').trigger("click");
+  await flushPromises();
+  await nextTick();
+  expect(port.scrollTop).toBe(0);
+  expect(wrapper.find('[role="treeitem"][data-path="file-0.txt"]').exists()).toBe(true);
+
+  mocks.viewer.tabs = [{ id: "file:file-399.txt", path: "file-399.txt" }];
+  mocks.viewer.activeId = "file:file-399.txt";
+  await nextTick();
+  await wrapper.get('[aria-label="fileTree.locateCurrent"]').trigger("click");
+  await flushPromises();
+  await nextTick();
+  expect(wrapper.find('[role="treeitem"][data-path="file-399.txt"]').exists()).toBe(true);
+  expect(port.scrollTop).toBeGreaterThan(2400);
+});
+
 it("shows the no-folder empty state and does not request a directory", () => {
   mocks.ws.folderPath = null;
   create();
