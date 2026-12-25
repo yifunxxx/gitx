@@ -44,4 +44,20 @@ Run **Update Submodules** through Find Action. Wait for completion and review up
 
 A submodule is a separate Git repository whose commit is recorded by its parent. Commit changes inside the submodule, then commit the updated pointer in the parent. One parent commit does not automatically commit every submodule.
 
-This guide covers updating existing submodules. Dedicated graphical add/register and recursive-clone wizards are not part of the current UI; use Git tools where needed, then refresh gitx.
+## Add, register and clone submodules
+
+Open **Manage Submodules** from **VCS Operations** or **Find Action**.
+
+1. Enter a repository URL and a path relative to the parent, such as `libs/core`. Choose **Add submodule**. For an existing nested repository, enter its current path and the URL collaborators should clone.
+2. Review the staged changes to `.gitmodules` and the recorded commit in the parent before committing. Push the child commit to a location collaborators can access.
+3. For a module already declared in `.gitmodules`, choose **Register** beside its path to initialize the local configuration without checking out files. **Initialize and update recursively** checks out recorded commits and reports skipped or failed modules. Review local branches and edits before retrying.
+
+When cloning the parent, select **Clone submodules recursively** to populate nested modules in the same operation. This is off by default. Each remote may require separate credentials.
+
+## Git LFS
+
+Install Git LFS for the Git executable used by gitx. Open **Git LFS** from **VCS Operations** or **Find Action**. Check the version, then choose **Initialize locally** to configure this repository’s filters and hooks. Review any hook conflicts before retrying.
+
+- Enter a pattern such as `*.psd` and choose **Track** or **Untrack**. Review the rules and commit `.gitattributes` with the affected files. Re-add existing files to apply changed rules. This leaves earlier commits intact.
+- Use **Status** and **LFS files** to inspect changes and objects. Select a configured remote. **Fetch** downloads objects to the local cache. **Restore from local cache** fills in pointer files using cached content. **Pull and check out** performs both steps.
+- **Push HEAD objects** asks for confirmation before uploading objects reachable from HEAD. Push your branch separately to publish the Git commits.
