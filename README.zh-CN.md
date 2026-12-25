@@ -2,18 +2,20 @@
 
 [English](./README.md) | 简体中文
 
-清晰、专注的桌面 Git 工作台 — 打开、克隆或创建仓库，立刻开始。
+面向不想打开 JetBrains 的人的 IDEA 风格 Git 工作台。
 
-基于 Tauri 2 + Vue 3 + Rust。默认界面语言为 English；可在「设置 → 外观」切换简体中文。
+打开、克隆或创建仓库后，在同一窗口处理历史、分支和本地变更。基于 Tauri 2 + Vue 3 + Rust。默认界面语言为 English；可在「设置 → 外观」切换简体中文。
 
 ## 优势
 
-gitx 是开源的桌面 Git 工作台。打开仓库后，提交历史、分支和本地变更在同一窗口里处理。
+gitx 是开源的桌面 Git 工作台，布局接近 IntelliJ IDEA：提交图、分支、变更列表和差异在同一窗口里。
 
 - 打开仓库即进入提交图，左侧分支，右侧文件和详情
+- 用变更列表（Changelist）分组本地改动，并提供 Shelf 与 Stash
+- Find Action（`Ctrl+Shift+A` / `Cmd+Shift+A`）和内置终端
 - 按目录分组的变更树，以及带字符高亮的双栏差异
 - 冲突在三栏合并编辑器里按块处理
-- 交互式 Rebase、Squash、Drop、Fixup，以及 Stash 与 Shelf
+- 交互式 Rebase、Squash、Drop、Fixup
 - 浅色、深色和跟随系统主题，自定义强调色，支持简体中文和 English
 
 ## 与知名桌面 Git 客户端比较
@@ -34,19 +36,17 @@ gitx 是开源的桌面 Git 工作台。打开仓库后，提交历史、分支�
 | Fork 2.23.0 | `Fork-2.23.0.exe` 76,277,944 字节 |
 | GitKraken 12.8.0 | `GitKrakenSetup.exe` 394,077,616 字节 |
 
-| 项目 | 窗口可见 | 就绪 | 内存（主进程私有字节） |
-| --- | --- | --- | --- |
-| gitx 0.2.6 | 0.065 秒 | 1.233 秒 | 7.2 MiB |
-| GitHub Desktop 4.0.1 | 0.843 秒 | 0.955 秒 | 79.9 MiB |
-| Sourcetree 3.4.33 | 2.761 秒 | 2.828 秒 | 124.8 MiB |
-| Fork 2.25.0 | 2.051 秒 | 2.445 秒 | 112.9 MiB |
-| GitKraken 12.8.0 | 6.418 秒 | 6.575 秒 | 278.8 MiB |
-
-只计有主窗口的主进程私有字节，不含界面子进程。
+本仓库不发布与其他客户端的启动耗时或内存对比。这类数字需要仓库内可复现的测量脚本，并写明机器、样本数和重复次数；没有这套口径就不保留对比表。
 
 ## 下载
 
-Windows 安装包（NSIS `.exe` / MSI）：**[最新 Release](https://github.com/yifunxxx/gitx/releases/latest)**。
+最新安装包：**[GitHub Releases](https://github.com/yifunxxx/gitx/releases/latest)**。
+
+- **Windows：** NSIS `.exe`（`*-setup.exe`）或 MSI
+- **macOS：** Apple Silicon（`aarch64`）和 Intel（`x64`）的 `.dmg` 与 `.app.zip`。当前包为 ad-hoc 签名，未经公证。
+- **Linux（x86_64）：** `.deb`、`.rpm` 和 `.AppImage`
+
+已发布版本见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 使用文档
 

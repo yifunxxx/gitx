@@ -4,9 +4,9 @@
 
 ## 安装与准备
 
-1. 从 [GitHub Releases](https://github.com/yifunxxx/gitx/releases/latest) 下载 Windows 安装包：NSIS `.exe` 或 MSI，选一种即可。
-2. 运行安装包，安装并启动 gitx。普通使用无需安装 Node.js、pnpm 或 Rust。
-3. 系统需要可用的 Git。若软件提示找不到 Git，安装 [Git for Windows](https://git-scm.com/downloads/win)，然后在 **Settings → Git → Git executable** 选择 `git.exe` 并点 **Test**。
+1. 从 [GitHub Releases](https://github.com/yifunxxx/gitx/releases/latest) 下载对应系统的安装包：Windows 用 NSIS `.exe` 或 MSI；macOS 用 `.dmg` 或 `.app.zip`（区分 Apple Silicon / Intel）；Linux 用 `.deb`、`.rpm` 或 `.AppImage`。
+2. 安装并启动 gitx。普通使用无需安装 Node.js、pnpm 或 Rust。macOS 当前包为 ad-hoc 签名、未经公证；Windows 安装包目前未做代码签名。
+3. 系统需要可用的 Git。若软件提示找不到 Git，先安装本系统的 Git，然后在 **Settings → Git → Git executable** 选择可执行文件并点 **Test**。Windows 可安装 [Git for Windows](https://git-scm.com/downloads/win) 后选择 `git.exe`。
 4. 首次提交前，配置 Git 作者身份。gitx 沿用 Git 配置；可在系统终端中对当前仓库设置：
 
 ```sh
