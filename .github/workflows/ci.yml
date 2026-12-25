@@ -59,8 +59,17 @@ jobs:
       - run: cargo test -p gitx --lib --locked
       - run: cargo build -p gitx
 
-  # Full desktop e2e (tauri-driver) is deferred — smoke via web mock in M0.
-  e2e-web-placeholder:
+  # Full desktop e2e (tauri-driver / WebdriverIO) is not wired. This job only
+  # checks that the production frontend build can be served.
+  web-preview-smoke:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Playwright web e2e scaffold deferred; vitest covers registry + i18n for M0"
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install
+      - run: pnpm --filter @gitx/desktop build
+      - run: node scripts/ci-web-smoke.mjs
