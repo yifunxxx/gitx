@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # version comes from package.json "packageManager" (pnpm@10.33.4)
       - name: Setup pnpm
