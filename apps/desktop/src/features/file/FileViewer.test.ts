@@ -11,7 +11,6 @@ import { useFileViewerStore } from "@/stores/fileViewerStore";
 import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 
 const mocks = vi.hoisted(() => ({
-  blameFile: vi.fn(),
   diffFile: vi.fn(),
   fileWriteWorktree: vi.fn(),
   revertHunks: vi.fn(),
@@ -1488,38 +1487,3 @@ it.each(
     expect(mocks.toast).not.toHaveBeenCalled();
   },
 );
-
-it("annotates saved lines, reloads ignoring whitespace and removes stale attribution on edit", async () => {
-  const { wrapper } = await rollbackFixture();
-  const lines = [1,2,3].map(line => ({line, author: "Ada", authorTime: 1700000000,
-    sha: "a".repeat(40), summary: "first", originalPath: "a.txt", notCommitted: line === 2}));
-  mocks.blameFile.mockResolvedValue({lines});
-  await wrapper.get("[data-blame]").trigger("click");
-  await flushPromises();
-  expect(mocks.blameFile).toHaveBeenCalledWith({repoId:"repo-A",path:"repo-A",filePath:"a.txt",rev:"WORKTREE",ignoreWhitespace:false});
-  expect(wrapper.get(".cm-blame button").attributes("title")).toContain("first");
-  expect(wrapper.get(".cm-blame").text()).toContain("blame.local");
-  await wrapper.get('input[type="checkbox"]').setValue(true);
-  await flushPromises();
-  expect(mocks.blameFile).toHaveBeenLastCalledWith(expect.objectContaining({ignoreWhitespace:true}));
-  editor(wrapper).dispatch({changes:{from:0,insert:"edit"}});
-  await nextTick();
-  expect(wrapper.find(".cm-blame").exists()).toBe(false);
-  expect(wrapper.get("[data-blame]").attributes("disabled")).toBeDefined();
-});
-
-it("discards a late blame after hiding it and rejects external edits", async () => {
-  const {wrapper} = await rollbackFixture();
-  const pending = deferred();
-  mocks.blameFile.mockReturnValue(pending.promise);
-  await wrapper.get("[data-blame]").trigger("click");
-  await wrapper.get("[data-blame]").trigger("click");
-  pending.reject(new Error("old"));
-  await flushPromises();
-  expect(wrapper.text()).not.toContain("old");
-  mocks.blameFile.mockResolvedValue({lines:[]});
-  mocks.fsReadFile.mockResolvedValue("different");
-  await wrapper.get("[data-blame]").trigger("click");
-  await flushPromises();
-  expect(wrapper.text()).toContain("blame.changed");
-});

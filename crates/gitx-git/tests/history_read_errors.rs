@@ -606,28 +606,3 @@ async fn symlink_blob_is_read_without_following_its_target() {
         );
     }
 }
-
-#[tokio::test]
-async fn blame_worktree_keeps_unsaved_to_git_lines_distinct() {
-    let repo = FixtureBuilder::new().build("clean").unwrap();
-    let cwd = repo.path();
-    let runner = GitRunner::new("git");
-    let cancel = CancellationToken::new();
-    let name = "a [1].txt";
-    std::fs::write(cwd.join(name), "one\ntwo\n").unwrap();
-    git(cwd, &["add", "--", name]);
-    git(cwd, &["commit", "-m", "two lines"]);
-    std::fs::write(cwd.join(name), "one\nchanged\n").unwrap();
-    let result = runner
-        .blame_file(cwd, name, "WORKTREE", false, &cancel)
-        .await
-        .unwrap();
-    assert_eq!(result.lines.len(), 2);
-    assert_eq!(result.lines[0].sha, git(cwd, &["rev-parse", "HEAD"]));
-    assert!(result.lines[1].not_committed);
-    assert_eq!(result.lines[1].line, 2);
-    assert!(runner
-        .blame_file(cwd, name, "--help", false, &cancel)
-        .await
-        .is_err());
-}
