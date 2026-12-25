@@ -1,4 +1,16 @@
 {
+  "blame": {
+    "show": "Annotate (Blame)",
+    "hide": "Hide annotations",
+    "tip": "Hover for details or click a commit to open it in Log",
+    "save": "Save changes before annotating",
+    "ignore": "Ignore whitespace",
+    "local": "Uncommitted",
+    "loading": "Reading annotations…",
+    "refresh": "Refresh",
+    "changed": "File changed or lines differ. Reopen the file to check.",
+    "empty": "No lines to annotate."
+  },
   "repoNav": {
     "repository": "Repository",
     "history": "Commit history",

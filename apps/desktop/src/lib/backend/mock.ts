@@ -1151,29 +1151,15 @@ export const mockBackend: Backend = {
     };
   },
   async blameFile(req) {
+    const text = workspaceTexts.get(`${req.path}/${req.filePath}`) ?? `// ${req.filePath}\n`;
+    const commits = mockLog();
     return {
-      path: req.filePath,
-      rev: req.rev || "HEAD",
-      lines: [
-        {
-          line: 1,
-          sha: mockLog()[1]!.sha,
-          author: "gitx",
-          authorTime: 1_704_000_000,
-          summary: "Initial commit",
-          originalPath: req.filePath,
-          notCommitted: false,
-        },
-        {
-          line: 2,
-          sha: mockLog()[0]!.sha,
-          author: "gitx",
-          authorTime: 1_704_067_200,
-          summary: "Add staging Changes UI",
-          originalPath: req.filePath,
-          notCommitted: false,
-        },
-      ],
+      path: req.filePath, rev: req.rev || "HEAD",
+      lines: Array.from({ length: text.split("\n").length - Number(text.endsWith("\n")) }, (_, i) => ({
+        line: i + 1, sha: commits[i % commits.length]!.sha, author: "gitx",
+        authorTime: 1704000000, summary: commits[i % commits.length]!.subject,
+        originalPath: req.filePath, notCommitted: false,
+      })),
     };
   },
   async revisionResolve(req) {

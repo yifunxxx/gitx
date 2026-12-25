@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFileBlame } from "./fileBlame";
 import { fileTheme } from "@/features/editor/editorThemes";
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { LoaderCircle } from "@lucide/vue";
@@ -83,6 +84,7 @@ async function reloadStaged() {
 }
 let view: EditorView | null = null;
 let viewTab: FileViewerTab | null = null;
+const blame = useFileBlame(tab, () => viewTab === tab.value ? view : null);
 let viewGeneration = 0;
 let viewEditable = false;
 let viewSource: SourceSnapshot | null = null;
@@ -410,6 +412,7 @@ function mount() {
         // Update fewer offscreen syntax nodes per batch during continuous WebView scrolling.
         EditorView.viewportMargin.of(240),
         rollbackControls.of(rollbackExtensions(state)),
+        blame.slot.of([]),
         lineNumbers(),
         keymap.of([
           {
@@ -699,7 +702,15 @@ function menuShortcut(action: MenuAction) {
         </ContextMenuSurface>
       </template>
       <template v-else>
-        <span class="font-medium">{{ tab.path }}</span>
+        <span class="min-w-0 truncate font-medium" :title="tab.path">{{ tab.path }}</span>
+        <Button v-if="blame.available.value" size="xs" variant="ghost" class="shrink-0"
+          data-blame :aria-pressed="blame.active.value" :disabled="tab.dirty || tab.saving || tab.restorePending"
+          :title="t(tab.dirty ? 'blame.save' : 'blame.tip')" @click="blame.toggle">
+          {{ t(blame.active.value ? 'blame.hide' : 'blame.show') }}
+        </Button>
+        <label v-if="blame.active.value" class="flex shrink-0 items-center gap-1">
+          <input v-model="blame.ignore.value" type="checkbox" />{{ t("blame.ignore") }}
+        </label>
         <span v-if="!tab.folderPath" class="text-muted-foreground">vs HEAD</span>
       </template>
       <span v-if="tab.dirty" class="text-muted-foreground">· {{ t("editor.unsaved") }}</span>
@@ -708,6 +719,11 @@ function menuShortcut(action: MenuAction) {
         >· {{ t("history.restoring") }}</span
       >
       <span v-if="tab.deletedOnDisk" class="text-warning">{{ t("fileOps.deletedDraft") }}</span>
+    </div>
+    <div v-if="blame.active.value" class="flex items-center gap-2 border-b px-2 py-1 text-xs">
+      <span v-if="blame.error.value" role="alert" class="break-all text-destructive">{{ blame.error.value }}</span>
+      <span v-else role="status">{{ t(blame.busy.value ? 'blame.loading' : 'blame.tip') }}</span>
+      <Button size="xs" variant="outline" :disabled="blame.busy.value" @click="blame.load">{{ t("blame.refresh") }}</Button>
     </div>
     <div v-if="tab.stagedSaveError" role="alert" class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs">
       <span class="min-w-0 flex-1 break-words text-destructive">{{ tab.stagedSaveError }}</span>

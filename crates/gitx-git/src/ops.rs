@@ -1027,6 +1027,12 @@ impl GitRunner {
         ignore_whitespace: bool,
         cancel: &CancellationToken,
     ) -> Result<BlameResult, AppError> {
+        if rev.starts_with('-') {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "invalid blame revision",
+            ));
+        }
         let mut args = vec!["blame".to_string(), "--line-porcelain".into()];
         if ignore_whitespace {
             args.push("-w".into());
@@ -1038,11 +1044,18 @@ impl GitRunner {
         args.push(path.to_string());
 
         let inv = GitInvocation::new(cwd, args)
+            .stdout_limit(32 * 1024 * 1024)
             .kind(OpKind::Read)
             .git_bin(self.git_bin.clone())
             .timeout(Some(std::time::Duration::from_secs(120)));
         let out = self.run(inv, cancel).await?;
 
+        if out.stdout_bytes > out.stdout.len() as u64 {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "Blame output too large",
+            ));
+        }
         Ok(BlameResult {
             path: path.to_string(),
             rev: if rev.is_empty() {
@@ -1398,7 +1411,7 @@ pub(crate) fn classify_commit_error(err: AppError) -> AppError {
 
 fn looks_like_sha(s: &str) -> bool {
     let len = s.len();
-    (7..=40).contains(&len) && s.chars().all(|c| c.is_ascii_hexdigit())
+    matches!(len, 40 | 64) && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 fn parse_blame_porcelain(stdout: &[u8]) -> Vec<BlameLine> {
@@ -1430,7 +1443,7 @@ fn parse_blame_porcelain(stdout: &[u8]) -> Vec<BlameLine> {
         }
         let mut parts = raw.split_whitespace();
         let first = parts.next().unwrap_or("");
-        if looks_like_sha(first) && first.len() >= 40 {
+        if looks_like_sha(first) {
             current_sha = first.to_string();
             // <sha> <orig> <final> [<num>]
             let _orig = parts.next();
