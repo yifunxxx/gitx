@@ -1,4 +1,20 @@
 {
+  "modules": {
+    "title": "管理子模块",
+    "recursive": "递归克隆子模块",
+    "url": "仓库地址",
+    "path": "相对路径，如 libs/core",
+    "add": "添加子模块",
+    "init": "注册",
+    "update": "初始化并递归更新",
+    "hint": "添加会暂存 .gitmodules 和子模块。已有嵌套仓库也可填入其地址和路径。注册仅将已声明的地址写入本地配置，不检出文件。",
+    "empty": "尚未声明子模块",
+    "added": "已添加并暂存",
+    "registered": "已在本地注册",
+    "close": "关闭",
+    "loading": "处理中…",
+    "refresh": "刷新"
+  },
   "blame": {
     "show": "行注释 (Blame)",
     "hide": "隐藏行注释",

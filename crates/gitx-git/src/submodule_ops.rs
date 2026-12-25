@@ -10,6 +10,69 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 impl GitRunner {
+    pub async fn submodule_add(
+        &self,
+        root: &Path,
+        url: &str,
+        path: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        if url.trim().is_empty()
+            || url.starts_with('-')
+            || url.contains("::")
+            || url.chars().any(char::is_control)
+            || path.starts_with('-')
+            || path.chars().any(char::is_control)
+            || path.contains(['\\', ':'])
+            || path.split('/').any(|part| {
+                part.is_empty() || part == "." || part == ".." || part.eq_ignore_ascii_case(".git")
+            })
+        {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "Invalid submodule URL or path",
+            ));
+        }
+        self.ensure_not_busy(root, cancel).await?;
+        validate_child_path(root, path).await?;
+        self.run(
+            GitInvocation::new(root, ["submodule", "add", "--", url, path])
+                .kind(OpKind::NetworkWrite)
+                .timeout(Some(Duration::from_secs(600))),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn submodule_init(
+        &self,
+        root: &Path,
+        path: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        self.ensure_not_busy(root, cancel).await?;
+        if !self
+            .submodule_paths(root, cancel)
+            .await?
+            .iter()
+            .any(|item| item == path)
+        {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "Unknown submodule path",
+            ));
+        }
+        self.run(
+            GitInvocation::new(root, ["submodule", "init", "--", path])
+                .env("GIT_LITERAL_PATHSPECS", "1")
+                .kind(OpKind::Write),
+            cancel,
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Update each module separately so nested modules get the same branch and
     /// dirty-worktree protection as top-level modules. The caller holds the
     /// scheduler's superproject scope for this complete operation.
@@ -155,7 +218,7 @@ impl GitRunner {
         })
     }
 
-    async fn submodule_paths(
+    pub async fn submodule_paths(
         &self,
         cwd: &Path,
         cancel: &CancellationToken,

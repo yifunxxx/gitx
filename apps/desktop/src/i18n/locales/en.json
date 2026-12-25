@@ -1,4 +1,20 @@
 {
+  "modules": {
+    "title": "Manage Submodules",
+    "recursive": "Clone submodules recursively",
+    "url": "Repository URL",
+    "path": "Relative path, e.g. libs/core",
+    "add": "Add submodule",
+    "init": "Register",
+    "update": "Initialize and update recursively",
+    "hint": "Add also stages .gitmodules and the module. To register an existing nested repository, enter its URL and path. Register copies a declared URL into local config without checkout.",
+    "empty": "No submodules declared",
+    "added": "Added and staged",
+    "registered": "Registered locally",
+    "close": "Close",
+    "loading": "Working…",
+    "refresh": "Refresh"
+  },
   "blame": {
     "show": "Annotate (Blame)",
     "hide": "Hide annotations",

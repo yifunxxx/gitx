@@ -603,6 +603,9 @@ export const commands = {
   async syncFork(req: SyncForkReq): Promise<SyncForkResult> {
     return await TAURI_INVOKE("sync_fork", { req });
   },
+  async manageSubmodules(req: ModuleReq): Promise<string[]> {
+    return await TAURI_INVOKE("manage_submodules", { req });
+  },
   async submoduleUpdate(req: SubmoduleUpdateReq): Promise<SubmoduleUpdateResult> {
     return await TAURI_INVOKE("submodule_update", { req });
   },
@@ -822,6 +825,7 @@ export type CleanTreeMethod = "stash" | "shelve";
 export type CloneCheckUrlReq = { url: string };
 export type CloneResult = { path: string; shallow: boolean };
 export type CloneRunReq = {
+  recursive?: boolean;
   jobId: string;
   url: string;
   dir: string;
@@ -2088,3 +2092,5 @@ export type StagingDiffResult = { headToIndex: DiffFileResult; indexToLocal: Dif
 
 export type StagingBlockAction = "stage" | "unstage" | "revert";
 export type StagingBlockReq = { path: string; filePath: string; block: number; action: StagingBlockAction; leftText: string; rightText: string; };
+
+export type ModuleReq = { path: string; operation: { action: "list" } | { action: "init"; target: string } | { action: "add"; target: string; url: string } };

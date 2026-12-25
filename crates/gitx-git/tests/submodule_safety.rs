@@ -494,3 +494,90 @@ async fn unrelated_nested_repository_does_not_lock_its_containing_repository() {
     .unwrap()
     .unwrap();
 }
+
+#[tokio::test]
+async fn add_existing_repository_and_register_declared_module() {
+    let f = fixture("libs/one");
+    let root = f.parent.path();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    let url = f._source.path().to_str().unwrap();
+    git(root, &["submodule", "deinit", "--force", "--", &f.relative]);
+    runner
+        .submodule_init(root, &f.relative, &cancel)
+        .await
+        .unwrap();
+    assert!(!git(root, &["config", "--local", "submodule.libs/one.url"]).is_empty());
+    assert!(!f.module.join(".git").exists());
+    git(root, &["clone", "--", url, "libs/existing repo"]);
+    runner
+        .submodule_add(root, url, "libs/existing repo", &cancel)
+        .await
+        .unwrap();
+    assert!(git(root, &["ls-files", "--stage", "libs/existing repo"]).starts_with("160000"));
+    assert_eq!(
+        runner.submodule_paths(root, &cancel).await.unwrap().len(),
+        2
+    );
+    for bad in ["../other", ".git/x", "/abs", "-foo", "a/../b"] {
+        assert_eq!(
+            runner
+                .submodule_add(root, url, bad, &cancel)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidArgument
+        );
+    }
+    assert!(runner
+        .submodule_init(root, "libs/*", &cancel)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn recursive_clone_checks_out_declared_repository_only_when_requested() {
+    // This test explicitly permits local transport only in its child test process.
+    const NAME: &str = "recursive_clone_checks_out_declared_repository_only_when_requested";
+    if std::env::var_os("GITX_RECURSIVE_FIXTURE").is_none() {
+        assert!(Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME])
+            .env("GITX_RECURSIVE_FIXTURE", "1")
+            .env("GIT_ALLOW_PROTOCOL", "file")
+            .status()
+            .unwrap()
+            .success());
+        return;
+    }
+    let parent = FixtureBuilder::new().build("clean").unwrap();
+    let child = FixtureBuilder::new().build("clean").unwrap();
+    let runner = GitRunner::new("git");
+    let cancel = CancellationToken::new();
+    runner
+        .submodule_add(
+            parent.path(),
+            child.path().to_str().unwrap(),
+            "libs/new one",
+            &cancel,
+        )
+        .await
+        .unwrap();
+    git(parent.path(), &["commit", "-m", "add module"]);
+    let dir = tempfile::tempdir().unwrap();
+    for recursive in [false, true] {
+        let dest = dir.path().join(format!("clone-{recursive}"));
+        runner
+            .clone_with_options(
+                parent.path().to_str().unwrap(),
+                &dest,
+                None,
+                None,
+                recursive,
+                &cancel,
+                |_, _| {},
+            )
+            .await
+            .unwrap();
+        assert_eq!(dest.join("libs/new one/README.md").is_file(), recursive);
+    }
+}

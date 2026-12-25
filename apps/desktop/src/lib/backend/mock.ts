@@ -2195,6 +2195,9 @@ export const mockBackend: Backend = {
       message: "Synced with upstream",
     };
   },
+  async manageSubmodules() {
+    throw new Error("This operation requires the GitX desktop application");
+  },
   async submoduleUpdate() {
     return { items: [], message: "No .gitmodules" };
   },

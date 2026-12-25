@@ -334,13 +334,14 @@ it("honors the open-after checkbox and validates whole positive depths", async (
   const checkboxes = wrapper.findAll('input[type="checkbox"]');
   await checkboxes[0]!.setValue(true);
   await checkboxes[1]!.setValue(false);
+  await wrapper.get("[data-recursive]").setValue(true);
   await wrapper.get('input[type="number"]').setValue(1.5);
   await submit(wrapper);
   expect(mocks.cloneRun).not.toHaveBeenCalled();
   await wrapper.get('input[type="number"]').setValue(2);
   await submit(wrapper);
   await flushPromises();
-  expect(mocks.cloneRun.mock.calls[0]![0]).toMatchObject({ depth: 2, openAfter: false });
+  expect(mocks.cloneRun.mock.calls[0]![0]).toMatchObject({ depth: 2, openAfter: false, recursive: true });
   expect(mocks.close).toHaveBeenCalledWith(null, 23);
 });
 
