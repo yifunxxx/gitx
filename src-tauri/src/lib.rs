@@ -73,7 +73,7 @@ use commands::stash::{
 };
 use commands::status::{file_write_worktree, staged_text_read, staged_text_save, status_get};
 use commands::sync::{
-    fetch_run, ls_remote_check, manage_submodules, pull_run, push_preview, push_run,
+    fetch_run, git_lfs, ls_remote_check, manage_submodules, pull_run, push_preview, push_run,
     submodule_update, sync_fork, update_project_run,
 };
 use commands::terminal::{
@@ -298,6 +298,7 @@ pub fn run() {
             parse_wsl_path,
             sync_fork,
             manage_submodules,
+            git_lfs,
             submodule_update,
             credential_session_set,
             credential_session_clear,

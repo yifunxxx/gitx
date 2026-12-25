@@ -70,6 +70,7 @@ export const ACTION_TITLE_KEYS: Record<string, string> = {
   "Git.Worktrees.OpenRef": "worktrees.openRefTitle",
   "Github.Sync.Fork": "actions.syncFork",
   "Git.Submodule.Manage": "modules.title",
+  "Git.LFS.Manage": "lfs.title",
   "Git.Submodule.Update": "actions.updateSubmodules",
   "Git.Commit.Tw.Docked": "actions.commitDocked",
   "Git.Commit.Tw.Window": "actions.commitWindow",

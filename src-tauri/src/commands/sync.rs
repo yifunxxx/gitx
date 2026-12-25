@@ -344,3 +344,58 @@ pub async fn manage_submodules(
     }
     Ok(Vec::new())
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", tag = "action")]
+pub enum LfsOperation {
+    Version,
+    Rules,
+    Status,
+    Files,
+    Install,
+    Checkout,
+    Remotes,
+    Track { pattern: String },
+    Untrack { pattern: String },
+    Fetch { remote: String },
+    Pull { remote: String },
+    Push { remote: String },
+}
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LfsReq {
+    pub path: String,
+    pub operation: LfsOperation,
+}
+#[tauri::command]
+#[specta::specta]
+pub async fn git_lfs(state: State<'_, AppState>, req: LfsReq) -> Result<String, AppError> {
+    use gitx_git::LfsAction as A;
+    use LfsOperation::*;
+    let git = state.git.read().await;
+    let cancel = CancellationToken::new();
+    let action = match &req.operation {
+        Version => A::Version,
+        Rules => A::Rules,
+        Status => A::Status,
+        Files => A::Files,
+        Install => A::Install,
+        Remotes => A::Remotes,
+        Checkout => A::Checkout,
+        Track { pattern } => A::Track(pattern),
+        Untrack { pattern } => A::Untrack(pattern),
+        Fetch { remote } => A::Fetch(remote),
+        Pull { remote } => A::Pull(remote),
+        Push { remote } => A::Push(remote),
+    };
+    let _permits = state
+        .scheduler
+        .acquire_repo_write(&git, &req.path, &cancel)
+        .await?;
+    let root = PathBuf::from(
+        git.resolve_repo_root(&PathBuf::from(&req.path), 0, &cancel)
+            .await?
+            .worktree_root,
+    );
+    git.lfs(&root, action, &cancel).await
+}

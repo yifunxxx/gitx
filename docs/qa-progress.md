@@ -4,13 +4,17 @@
 
 ## 当前进度
 
+2026-12-25 QA531 新增 Git LFS 检测、仓库本地初始化、跟踪和取消跟踪、状态及文件列表、远端选择、下载、拉取、缓存检出与确认后上传 HEAD 对象。不自动迁移历史。Windows Git LFS 3.0.2 临时裸仓库往返及参数回归通过。完整前端 4973 通过、4 跳过，vue-tsc、Vite、Windows debug 构建与接口导出通过，Vite 有大包提示。未做托管服务认证、原生窗口验收或安装版更新。提交前复核远端，准备独立提交推送。
+
+2026-12-25 子模块 QA530 已推送 017bc9a，ls-remote 一致。QA531 开始前再次同步主分支和交付分支。使用本机 git-lfs，仅在用户点击初始化时运行 install --local，显式选择远端操作。
+
 2026-12-25 QA530 已实现子模块管理、添加新仓库和已有嵌套仓库、按声明注册、复用安全递归更新及可选递归克隆。合并 master fe6edded 后真实 Git 两种添加、init、递归与普通克隆对照、保护和调度回归，前端定向、类型与 cargo check 通过。未做原生窗口和远程认证验收，安装版未更新。已复核远端，准备独立提交推送。
 
-2026-12-25 同步 master ce8c5db 后保留 PR #54 的 QA523–528，本轮原 QA523–525 分别更正为 QA529–531。Blame QA529 已推送 9633162，ls-remote 核对一致。
+2026-12-25 同步 master ce8c5db 后保留 PR #54 的 QA523–528，本轮原 QA523–525 分别更正为 QA532、QA530、QA531（QA529 由 master fe6edded 的清理记录使用）。Blame QA532 已推送 9633162，ls-remote 核对一致。
 
-2026-12-25 QA529 已接入工作区文本行注释、忽略空白、刷新和日志定位。编辑或切换来源后失效，读取后比对磁盘，输出限 32 MiB。FileViewer 与 LogView 124 项、真实 Git 历史 23 项及 vue-tsc 通过。首次检查缺 helper 已按项目脚本构建，模拟数据转义已修正。未做原生窗口验收，安装版未更新。提交前 fetch 已确认基线，准备单独提交推送。
+2026-12-25 QA532 已接入工作区文本行注释、忽略空白、刷新和日志定位。编辑或切换来源后失效，读取后比对磁盘，输出限 32 MiB。FileViewer 与 LogView 124 项、真实 Git 历史 23 项及 vue-tsc 通过。首次检查缺 helper 已按项目脚本构建，模拟数据转义已修正。未做原生窗口验收，安装版未更新。提交前 fetch 已确认基线，准备单独提交推送。
 
-2026-12-25 登记 QA529、QA530、QA531（用户提出的功能改进）。Blame 已有读取接口但缺少逐行查看入口，接入文件视图和提交导航。子模块仅能更新，补添加、注册和递归克隆。大文件缺少 Git LFS 管理，补检测、跟踪规则和对象同步。已 fetch，独立交付工作树 codex/git-tools-1225 基于 master a8386ac2，新分支尚无远端，保留原工作树草稿。
+2026-12-25 登记 QA532、QA530、QA531（用户提出的功能改进）。Blame 已有读取接口但缺少逐行查看入口，接入文件视图和提交导航。子模块仅能更新，补添加、注册和递归克隆。大文件缺少 Git LFS 管理，补检测、跟踪规则和对象同步。已 fetch，独立交付工作树 codex/git-tools-1225 基于 master a8386ac2，新分支尚无远端，保留原工作树草稿。
 
 2026-12-25 评测可修复项（QA523–QA528）已在分支 `cursor/review-fixes-5d39` 修改，未升版本、未打 tag、未发版、未合并。核对结论：README 下载区原先只写 Windows；`tauri.conf.json` 的 `security.csp` 为 `null`；应用内更新只校验 URL 前缀；CI `e2e-web-placeholder` 只执行 echo；仓库 description 仍为 `A git manage util`。Changelist、Shelf、Find Action、内置终端在仓库中确实存在。最新 Release v0.2.14 已有 Windows、macOS、Linux 包。仓库内没有跨客户端启动/内存测量脚本；README 旧表把「窗口可见」和主进程 private bytes 拿来对比，已删除该表。本轮在 Linux 上验证：前端测试、Rust lib 测试、preview smoke、开发窗口和打包 debug 窗口。GitHub description 因当前 token 无仓库写权限未能改。未做 Windows 11 真机安装/升级，也未改代码签名。
 

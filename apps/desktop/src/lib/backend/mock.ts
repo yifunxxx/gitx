@@ -2198,6 +2198,9 @@ export const mockBackend: Backend = {
   async manageSubmodules() {
     throw new Error("This operation requires the GitX desktop application");
   },
+  async gitLfs() {
+    throw new Error("This operation requires the GitX desktop application");
+  },
   async submoduleUpdate() {
     return { items: [], message: "No .gitmodules" };
   },
