@@ -216,7 +216,17 @@ function onParentKeydown(event: KeyboardEvent, run: () => Promise<void>) {
     void run();
 }
 
+function revealAnnotation() {
+  const target = log.annotationTarget;
+  if (!target) return false;
+  log.annotationTarget = null;
+  log.goToInput = target.sha;
+  void goToCommit(false, target.sha);
+  return true;
+}
+watch(() => log.annotationTarget, revealAnnotation, { flush: "post" });
 onMounted(() => {
+  if (revealAnnotation()) return;
   if (workspace.isRepo && !ownsWorkspaceInitialReads(workspace)) void log.load(true);
 });
 
@@ -968,12 +978,12 @@ async function clearSearch() {
   await reloadFilters("clear");
 }
 
-async function goToCommit(reveal = false) {
-  if (log.locating) return;
+async function goToCommit(reveal = false, revision?: string) {
+  if (log.locating && !revision) return;
   const source = captureAction();
   try {
     const selected = await waitForAction(
-      reveal ? log.revealNavigationTarget() : log.goToHashOrRef(),
+      reveal ? log.revealNavigationTarget() : revision ? log.goToHashOrRef(revision) : log.goToHashOrRef(),
       source.current,
     );
     if (!source.current() || !selected) return;

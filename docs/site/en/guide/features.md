@@ -10,7 +10,7 @@ This index connects the current desktop UI to task-oriented guides. Registered c
 | Panels, layouts, tabs, projects, and Find Action | [Read guide](./workspace) |
 | Changelists, staging, commits, Amend, ignoring, and rollback | [Read guide](./commit) |
 | Side-by-side/unified diffs, line staging, and limits | [Read guide](./diff) |
-| File editing, batches, drag-and-drop, and path menus | [Read guide](./files) |
+| File editing, Blame, batches, drag-and-drop, and path menus | [Read guide](./files) |
 | Loaded-tree filtering, fuzzy jumping, and text search | [Read guide](./search) |
 | Branch creation/checkout/rename/deletion, favorites, comparison, and tags | [Read guide](./branches) |
 | Remotes, authentication, Fetch/Pull/Push, updates, and fork sync | [Read guide](./sync) |
@@ -19,7 +19,7 @@ This index connects the current desktop UI to task-oriented guides. Registered c
 | Interactive rebase, Reword, Squash, Drop, Fixup, Reset, Revert, and undo | [Read guide](./rewrite) |
 | Create, apply, preview, delete, and restore Stash/Shelf records | [Read guide](./stash-shelf) |
 | Local-change patches, Shelf export, and patch import | [Read guide](./patches) |
-| Worktree creation/management, ref review, multiple roots, and submodules | [Read guide](./worktrees) |
+| Worktree creation/management, ref review, multiple roots, submodules and Git LFS | [Read guide](./worktrees) |
 | Interactive terminals, sessions, Console, and background jobs | [Read guide](./terminal) |
 | Every settings field, appearance, language, keymap, and app updates | [Read guide](./settings) |
 
@@ -81,6 +81,7 @@ Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository s
 | Create Git Repository… | — | [Steps](./getting-started) |
 | Extract Selected Changes… | — | [Steps](./rewrite) |
 | Interactively Rebase from Here… | — | [Steps](./rewrite) |
+| Git LFS | — | [Steps](./worktrees) |
 | Compare with Local | — | [Steps](./history) |
 | Merge… | — | [Steps](./conflicts) |
 | Abort Merge | — | [Steps](./conflicts) |
@@ -108,6 +109,7 @@ Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository s
 | Stage | — | [Steps](./commit) |
 | Unstage | — | [Steps](./commit) |
 | Stash… | — | [Steps](./stash-shelf) |
+| Manage Submodules | — | [Steps](./worktrees) |
 | Update Submodules | — | [Steps](./worktrees) |
 | Undo Commit | — | [Steps](./rewrite) |
 | Undo Last History Rewrite | — | [Steps](./rewrite) |
@@ -123,4 +125,4 @@ Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository s
 
 ## Current UI boundaries
 
-Per-hunk Stage/Unstage/Rollback controls are available in ordinary live file diffs; see the Diff guide for supported comparisons and preview checks. Changelist HEAD-to-Local diffs also offer block assignment; see the Commit guide for selection and safety boundaries. Dedicated submodule registration, hosting-account management, PR Review, and platform MR tools are also outside this UI. Windows is the documented installer and screenshot platform; key definitions for other platforms do not establish published native packages.
+Per-hunk Stage/Unstage/Rollback controls are available in ordinary live file diffs; see the Diff guide for supported comparisons and preview checks. Changelist HEAD-to-Local diffs also offer block assignment; see the Commit guide for selection and safety boundaries. Hosting-account management, PR Review, and platform MR tools are also outside this UI. Windows is the documented installer and screenshot platform; key definitions for other platforms do not establish published native packages.

@@ -32,6 +32,7 @@ const parentFieldFocused = ref(false);
 const folderName = ref("");
 const invalidFolder = computed(() => !!folderName.value && !validCloneFolderName(folderName.value));
 const destination = computed(() => cloneDestination(dir.value, folderName.value));
+const recursive = ref(false);
 const shallow = ref(false);
 const depth = ref(1);
 const maxCloneDepth = 2_147_483_647;
@@ -189,6 +190,7 @@ async function ok() {
     depth: shallow.value ? depth.value : null,
     branch: null,
     openAfter: openAfter.value,
+    recursive: recursive.value,
   };
   const run = async () => {
     const jobId = crypto.randomUUID();
@@ -344,6 +346,9 @@ async function ok() {
       </p>
       <label class="mt-1 flex items-center gap-2 text-xs">
         <input v-model="openAfter" type="checkbox" :disabled="busy" /> {{ t("clone.openAfter") }}
+      </label>
+      <label class="mt-1 flex items-center gap-2 text-xs">
+        <input v-model="recursive" data-recursive type="checkbox" :disabled="busy" /> {{ t("modules.recursive") }}
       </label>
       <p
         v-if="error"

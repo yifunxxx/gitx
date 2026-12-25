@@ -22,6 +22,8 @@ pub struct CloneRunReq {
     pub depth: Option<u32>,
     pub branch: Option<String>,
     pub open_after: bool,
+    #[serde(default)]
+    pub recursive: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -87,11 +89,12 @@ pub async fn clone_run(
             .scheduler
             .acquire_repo_writes(&git, &[], std::slice::from_ref(&dir), &job.cancel)
             .await?;
-        git.clone_run_with_progress(
+        git.clone_with_options(
             &req.url,
             &dir,
             req.depth,
             req.branch.as_deref(),
+            req.recursive,
             &job.cancel,
             |phase, percent| {
                 let _ = app.emit(

@@ -53,6 +53,21 @@ impl GitRunner {
         depth: Option<u32>,
         branch: Option<&str>,
         cancel: &CancellationToken,
+        progress: impl FnMut(&'static str, u8) + Send,
+    ) -> Result<CloneResult, AppError> {
+        self.clone_with_options(url, dir, depth, branch, false, cancel, progress)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn clone_with_options(
+        &self,
+        url: &str,
+        dir: &Path,
+        depth: Option<u32>,
+        branch: Option<&str>,
+        recursive: bool,
+        cancel: &CancellationToken,
         mut progress: impl FnMut(&'static str, u8) + Send,
     ) -> Result<CloneResult, AppError> {
         if cancel.is_cancelled() {
@@ -84,6 +99,9 @@ impl GitRunner {
         }
 
         let mut args = vec!["clone".to_string(), "--progress".into()];
+        if recursive {
+            args.push("--recurse-submodules".into());
+        }
         if let Some(d) = depth {
             // Local (file) clones skip shallow unless --no-local is set.
             args.push("--no-local".into());

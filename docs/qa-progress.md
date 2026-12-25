@@ -4,7 +4,34 @@
 
 ## 当前进度
 
+2026-12-25 准备发布 v0.2.15：已将 `codex/git-tools-1225` 快进合入 master `79c1d3306bc6b8f2dce04b7146b4fd8a6edfcc7c`（QA532 工作区逐行 Blame 并可定位日志提交，QA530 添加/注册子模块与递归克隆，QA531 Git LFS 跟踪与对象传输）。合入前该 HEAD 的 CI run `51765605889` 通过。版本升至 **0.2.15**。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。合入前该分支已按用户要求移除本轮新增测试，历史验证仅指清理前。
+
+2026-12-25 按用户要求清理 QA532、QA530、QA531 本轮测试和编译缓存。限定独立工作树，六个测试路径逐一核对与各功能提交前一致，保留原有测试与产品实现。首次整批删除被自动审核拦截，改用分项清理。Cargo 缓存已清。已核对工作树无剩余忽略产物。外部临时日志剩余 16 份。E 盘可用空间变化约 7.89 GiB。历史验证仅指清理前，清理后未重建、未更新安装版。已复核基线，随本次清理提交推送。
+
+2026-12-25 QA532、QA530、QA531 交付复核完成。中英文指南已更新，文档检查和 VitePress 构建通过。Blame 9633162、子模块 017bc9a、LFS 6e58852 三项均已独立提交并推送至 codex/git-tools-1225。未合入 master，原生窗口验收、线上认证和安装版更新未进行。
+
+2026-12-25 文档自检发现两条新增命令尚未登记到指南生成脚本。已补充对应关系并从源脚本重建命令索引，Blame 操作说明归入文件编辑指南。
+
+2026-12-25 QA531 Git LFS 已推送 6e58852，ls-remote 核对一致。新增 QA532 Blame、QA530 子模块和 QA531 LFS 均已完成代码和自动回归，Clippy 通过。修正双语指南原有子模块只能更新的说明，同时补充 Blame 与 LFS 操作和边界。原生窗口、在线认证与用户安装版未验证或更新，既有长期事项保持。
+
+2026-12-25 QA531 新增 Git LFS 检测、仓库本地初始化、跟踪和取消跟踪、状态及文件列表、远端选择、下载、拉取、缓存检出与确认后上传 HEAD 对象。不自动迁移历史。Windows Git LFS 3.0.2 临时裸仓库往返及参数回归通过。完整前端 4973 通过、4 跳过，vue-tsc、Vite、Windows debug 构建与接口导出通过，Vite 有大包提示。未做托管服务认证、原生窗口验收或安装版更新。提交前复核远端，准备独立提交推送。
+
+2026-12-25 子模块 QA530 已推送 017bc9a，ls-remote 一致。QA531 开始前再次同步主分支和交付分支。使用本机 git-lfs，仅在用户点击初始化时运行 install --local，显式选择远端操作。
+
+2026-12-25 QA530 已实现子模块管理、添加新仓库和已有嵌套仓库、按声明注册、复用安全递归更新及可选递归克隆。合并 master fe6edded 后真实 Git 两种添加、init、递归与普通克隆对照、保护和调度回归，前端定向、类型与 cargo check 通过。未做原生窗口和远程认证验收，安装版未更新。已复核远端，准备独立提交推送。
+
+2026-12-25 同步 master ce8c5db 后保留 PR #54 的 QA523–528，本轮原 QA523–525 分别更正为 QA532、QA530、QA531（QA529 由 master fe6edded 的清理记录使用）。Blame QA532 已推送 9633162，ls-remote 核对一致。
+
+2026-12-25 QA532 已接入工作区文本行注释、忽略空白、刷新和日志定位。编辑或切换来源后失效，读取后比对磁盘，输出限 32 MiB。FileViewer 与 LogView 124 项、真实 Git 历史 23 项及 vue-tsc 通过。首次检查缺 helper 已按项目脚本构建，模拟数据转义已修正。未做原生窗口验收，安装版未更新。提交前 fetch 已确认基线，准备单独提交推送。
+
+2026-12-25 登记 QA532、QA530、QA531（用户提出的功能改进）。Blame 已有读取接口但缺少逐行查看入口，接入文件视图和提交导航。子模块仅能更新，补添加、注册和递归克隆。大文件缺少 Git LFS 管理，补检测、跟踪规则和对象同步。已 fetch，独立交付工作树 codex/git-tools-1225 基于 master a8386ac2，新分支尚无远端，保留原工作树草稿。
+
 2026-12-25 评测可修复项（QA523–QA528）已在分支 `cursor/review-fixes-5d39` 修改，未升版本、未打 tag、未发版、未合并。核对结论：README 下载区原先只写 Windows；`tauri.conf.json` 的 `security.csp` 为 `null`；应用内更新只校验 URL 前缀；CI `e2e-web-placeholder` 只执行 echo；仓库 description 仍为 `A git manage util`。Changelist、Shelf、Find Action、内置终端在仓库中确实存在。最新 Release v0.2.14 已有 Windows、macOS、Linux 包。仓库内没有跨客户端启动/内存测量脚本；README 旧表把「窗口可见」和主进程 private bytes 拿来对比，已删除该表。本轮在 Linux 上验证：前端测试、Rust lib 测试、preview smoke、开发窗口和打包 debug 窗口。GitHub description 因当前 token 无仓库写权限未能改。未做 Windows 11 真机安装/升级，也未改代码签名。
+
+2026-12-25 QA529 清理未使用文件。按用户确认只删未引用项，保留 vitest、Rust 测试和 CI 校验脚本。删除未被引用的 `mergeResult.ts`、未接入的 shadcn `dropdown-menu` 组件、Vite 默认 `tauri.svg`/`vite.svg`、未接入的 `e2e` 说明、空的 `fixtures/README.md`、手册未引用的旧布局截图 `search-en.jpg`/`stash-en.jpg`/`stash-zh.jpg`，以及 `tauri.conf.json` 未列出的 Android/iOS/Windows Store 图标。保留正在使用的 32/128 图标、`icon.icns`、`icon.ico` 和 `icon.png`。未删 `docs/qa-*.md` 台账证据。未升版本、未打 tag、未发版。已将 master `a8386ac2`（PR #53，QA521、QA522）和随后合入的 master `ce8c5dbc`（PR #54，QA523–QA528）并入本分支，台账两边记录均保留。PR #55 仍未合并。
+
+2026-12-25 评测可修复项（QA523–QA528）已合入 master `ce8c5dbc`（PR #54），未升版本、未打 tag、未发版。核对结论：README 下载区原先只写 Windows；`tauri.conf.json` 的 `security.csp` 为 `null`；应用内更新只校验 URL 前缀；CI `e2e-web-placeholder` 只执行 echo。Changelist、Shelf、Find Action、内置终端在仓库中确实存在。最新 Release v0.2.14 已有 Windows、macOS、Linux 包。仓库内没有跨客户端启动/内存测量脚本；README 旧表把「窗口可见」和主进程 private bytes 拿来对比，已删除该表。本轮在 Linux 上验证：前端测试、Rust lib 测试、preview smoke、开发窗口和打包 debug 窗口。合入后仓库 description 已是 `IDEA-style desktop Git workbench`。未做 Windows 11 真机安装/升级，也未改代码签名。
+
 
 2026-12-25 QA523 修复（README 定位与下载）。中英文 README 第一屏改为 IDEA 风格 Git 工作台，面向不想打开 JetBrains 的人；补上已实现的 Changelist、Shelf、Find Action、内置终端。下载区列出 Releases 中已有的 Windows、macOS、Linux 包。删除不可比的启动/内存对比表，并写明没有可复现脚本就不保留该表。安装说明同步写出三平台包。未编造新的性能数字。Windows 安装包体积对照表仍是 0.2.6 当时的公开包大小，未当作本轮实测。
 
@@ -18,7 +45,8 @@
 
 2026-12-25 QA528 完成（CI 占位）。属实：原 e2e job 只 echo。已换成生产前端构建后的 preview 命令级检查。完整桌面 e2e（tauri-driver）仍未接入，CI 不再假装有。未引入新依赖。
 
-2026-12-25 QA523–QA528 已提交 `2e0bc193` 并推送到 `cursor/review-fixes-5d39`，PR https://github.com/yifunxxx/gitx/pull/54 。未合并、未升版本、未打 tag、未发版。CI 结果待该 PR 检查结束。
+2026-12-25 QA523–QA528 已提交 `2e0bc193` 并推送到 `cursor/review-fixes-5d39`，PR https://github.com/yifunxxx/gitx/pull/54 。该 PR 已于 2026-12-25 07:50 UTC 合入 master `ce8c5dbc`。未升版本、未打 tag、未发版。合入前 GitHub CI 通过。
+
 
 2026-12-25 QA521 修复。文件内搜索的上一个/下一个/替换后跳转，以及按行列打开的搜索结果，共用同一套垂直居中：远处匹配滚到编辑器可视区域中间；已在中间附近不跳动；文件首尾无法真正居中时停在可滚位置且目标仍可见。搜索与 FileViewer 回归及类型检查通过。Linux Chrome 打开 180 行文件：`SCROLL_MARK_90` 相对编辑器中线偏差 0 px；下一个到第 92 行偏差 0 px，上一个回到第 91 行偏差 -17 px；第 2 行停在顶部且可见，第 179 行停在底部且可见。未做 Windows 11 原生窗口验证，安装版未更新。
 

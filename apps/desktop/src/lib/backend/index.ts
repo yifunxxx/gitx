@@ -207,6 +207,8 @@ import type {
   WslPathInfo,
   SyncForkReq,
   SyncForkResult,
+  ModuleReq,
+  LfsReq,
   SubmoduleUpdateReq,
   SubmoduleUpdateResult,
 } from "./bindings";
@@ -401,6 +403,8 @@ export type Backend = {
   uiSyncBroadcast(payload: UiSyncPayload): Promise<null>;
   parseWslPath(req: ParseWslPathReq): Promise<WslPathInfo | null>;
   syncFork(req: SyncForkReq): Promise<SyncForkResult>;
+  manageSubmodules(req: ModuleReq): Promise<string[]>;
+  gitLfs(req: LfsReq): Promise<string>;
   submoduleUpdate(req: SubmoduleUpdateReq): Promise<SubmoduleUpdateResult>;
   credentialSessionSet(req: CredentialSessionReq): Promise<CredentialSessionRes>;
   credentialSessionClear(): Promise<null>;
@@ -586,6 +590,8 @@ export const tauriBackend: Backend = {
   uiSyncBroadcast: (payload) => commands.uiSyncBroadcast(payload),
   parseWslPath: (req) => commands.parseWslPath(req),
   syncFork: (req) => commands.syncFork(req),
+  manageSubmodules: (req) => commands.manageSubmodules(req),
+  gitLfs: (req) => commands.gitLfs(req),
   submoduleUpdate: (req) => commands.submoduleUpdate(req),
   credentialSessionSet: (req) => commands.credentialSessionSet(req),
   credentialSessionClear: () => commands.credentialSessionClear(),

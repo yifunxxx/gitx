@@ -40,6 +40,28 @@ export function registerM7Actions() {
       await openDialog(FileSearchDialog, { content: true, replace: true });
     },
   });
+  registerAction({
+    id: "Git.Submodule.Manage",
+    title: "Manage Submodules…",
+    titleKey: "modules.title",
+    icon: GitBranch,
+    scope: "global",
+    enabled: hasRepo,
+    async run() {
+      await openDialog(defineAsyncComponent(() => import("@/features/sync/SubmodulesDialog.vue")));
+    },
+  });
+  registerAction({
+    id: "Git.LFS.Manage",
+    title: "Git LFS…",
+    titleKey: "lfs.title",
+    icon: GitBranch,
+    scope: "global",
+    enabled: hasRepo,
+    async run() {
+      await openDialog(defineAsyncComponent(() => import("@/features/sync/LfsDialog.vue")));
+    },
+  });
   const syncingForks = ref(new Set<string>());
   const updatingSubmodules = ref(new Set<string>());
   registerAction({

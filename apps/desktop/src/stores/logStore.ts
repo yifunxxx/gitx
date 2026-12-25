@@ -124,6 +124,7 @@ export const useLogStore = defineStore("log", () => {
   const showTagNames = ref(true);
   const showLongEdges = ref(false);
   const indexStatus = ref<IndexStatus | null>(null);
+  const annotationTarget = ref<{ sha: string } | null>(null);
   const goToInput = ref("");
   let foregroundRequest: {
     current: () => boolean;
@@ -231,6 +232,7 @@ export const useLogStore = defineStore("log", () => {
       invalidateHistory();
       invalidateSelection();
       ++indexGen;
+      annotationTarget.value = null;
       commits.value = [];
       details.value = null;
       changedFiles.value = [];
@@ -1152,6 +1154,7 @@ export const useLogStore = defineStore("log", () => {
     showLongEdges,
     indexStatus,
     rebuildingIndex,
+    annotationTarget,
     goToInput,
     activeFilterChips,
     load,
