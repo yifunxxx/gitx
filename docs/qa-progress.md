@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-25 准备发布 v0.2.16（QA533）：已合入 Dependabot PR #56、#58、#59、#60、#61、#62、#63、#64、#66、#67、#68、#69、#70。合入内容为 GitHub Actions 与小版本应用依赖：`actions/deploy-pages` 4→5、`actions/configure-pages` 5→6、`pnpm/action-setup` 4→6、`actions/checkout` 4→7、`tracing` 0.1.44→0.1.45、`serde` 1.0.229→1.0.230、`@tauri-apps/plugin-dialog` 2.8.4→2.9.0、`libc` 0.2.191→0.2.192、`@tauri-apps/plugin-opener` 2.7.2→2.7.3、`url` 2.5.8→2.5.9、`@tailwindcss/vite` 4.3.4→4.3.5、`@vitejs/plugin-vue` 6.0.10→6.1.2、`@codemirror/commands` 6.11.1→6.11.2。#60 与 master 上 `pnpm/action-setup` 6 冲突，已在该分支合并 master 后保留 checkout 7 与 action-setup 6，新 CI 通过后再合。#66 与已合入的 dialog 2.9.0 在 `apps/desktop/package.json` 冲突，已保留两者目标版本，新 CI 通过后再合。未合入 #57：`dtolnay/rust-toolchain@1.120.0` 安装失败，官方渠道返回不存在的 `1.120.0`（404），rust 与 Windows 升级检查失败。未合入 #65：`notify` 9.0.1 需要 rustc 1.91，当前工具链仍是 1.90.0。版本升至 **0.2.16**。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。
+
 2026-12-25 准备发布 v0.2.15：已将 `codex/git-tools-1225` 快进合入 master `79c1d3306bc6b8f2dce04b7146b4fd8a6edfcc7c`（QA532 工作区逐行 Blame 并可定位日志提交，QA530 添加/注册子模块与递归克隆，QA531 Git LFS 跟踪与对象传输）。合入前该 HEAD 的 CI run `51765605889` 通过。版本升至 **0.2.15**。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。合入前该分支已按用户要求移除本轮新增测试，历史验证仅指清理前。
 
 2026-12-25 按用户要求清理 QA532、QA530、QA531 本轮测试和编译缓存。限定独立工作树，六个测试路径逐一核对与各功能提交前一致，保留原有测试与产品实现。首次整批删除被自动审核拦截，改用分项清理。Cargo 缓存已清。已核对工作树无剩余忽略产物。外部临时日志剩余 16 份。E 盘可用空间变化约 7.89 GiB。历史验证仅指清理前，清理后未重建、未更新安装版。已复核基线，随本次清理提交推送。

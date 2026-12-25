@@ -4,6 +4,22 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.16
+
+### 中文
+
+- 将 GitHub Actions 升至 `actions/checkout` 7、`pnpm/action-setup` 6、`actions/configure-pages` 6、`actions/deploy-pages` 5。
+- 将 `tracing` 升至 0.1.45、`serde` 升至 1.0.230、`libc` 升至 0.2.192、`url` 升至 2.5.9。
+- 将 `@tauri-apps/plugin-dialog` 升至 2.9.0、`@tauri-apps/plugin-opener` 升至 2.7.3。
+- 将 `@codemirror/commands` 升至 6.11.2、`@tailwindcss/vite` 升至 4.3.5、`@vitejs/plugin-vue` 升至 6.1.2。
+
+### English
+
+- GitHub Actions are updated to `actions/checkout` 7, `pnpm/action-setup` 6, `actions/configure-pages` 6, and `actions/deploy-pages` 5.
+- `tracing` is updated to 0.1.45, `serde` to 1.0.230, `libc` to 0.2.192, and `url` to 2.5.9.
+- `@tauri-apps/plugin-dialog` is updated to 2.9.0 and `@tauri-apps/plugin-opener` to 2.7.3.
+- `@codemirror/commands` is updated to 6.11.2, `@tailwindcss/vite` to 4.3.5, and `@vitejs/plugin-vue` to 6.1.2.
+
 ## 0.2.15
 
 ### 中文

@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "gitx"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "futures-util",
  "gitx-core",
@@ -1523,7 +1523,7 @@ dependencies = [
 
 [[package]]
 name = "gitx-core"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "serde",
  "serde_json",
@@ -1535,7 +1535,7 @@ dependencies = [
 
 [[package]]
 name = "gitx-diff"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
  "sha2",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "gitx-git"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
  "gitx-diff",
@@ -1565,14 +1565,14 @@ dependencies = [
 
 [[package]]
 name = "gitx-graph"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
 ]
 
 [[package]]
 name = "gitx-helper"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
  "gitx-git",
@@ -1586,7 +1586,7 @@ dependencies = [
 
 [[package]]
 name = "gitx-index"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
  "rusqlite",
@@ -1595,7 +1595,7 @@ dependencies = [
 
 [[package]]
 name = "gitx-meta"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
  "libc",
@@ -1610,14 +1610,14 @@ dependencies = [
 
 [[package]]
 name = "gitx-read"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
 ]
 
 [[package]]
 name = "gitx-testkit"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
  "tempfile",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "gitx-watch"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "gitx-core",
  "notify",
