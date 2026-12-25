@@ -17,6 +17,7 @@ import {
 } from "@codemirror/commands";
 import { fileChangeHighlights } from "./fileChangeHighlights";
 import { editorChrome } from "@/features/editor/editorChrome";
+import { scrollSearchMatchIntoView } from "@/features/editor/editorSearch";
 import {
   detectLanguage,
   lightweightEditorHighlights,
@@ -525,7 +526,7 @@ function revealPosition() {
     Math.max(0, Math.min(line.length, Math.floor(target.column) - 1));
   view.dispatch({
     selection: { anchor: position },
-    effects: EditorView.scrollIntoView(position, { y: "center" }),
+    effects: scrollSearchMatchIntoView(EditorSelection.cursor(position), view),
   });
   if (
     loadRetryFocus?.tab !== tab.value ||
