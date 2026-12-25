@@ -4,6 +4,20 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.15
+
+### 中文
+
+- 已跟踪的工作区文本可显示逐行 Blame：短提交号、日期和作者；点击已提交行可在日志中定位对应提交。可忽略空白并刷新。
+- 可添加或注册子模块，克隆时可递归检出子模块。
+- 可初始化当前仓库的 Git LFS，跟踪或取消跟踪规则，查看状态和文件，并按所选远端下载、检出或上传 HEAD 对象。
+
+### English
+
+- Tracked worktree text can show line-by-line Blame with a short commit, date, and author. Clicking a committed line locates that commit in the log. Whitespace can be ignored, and annotations can be refreshed.
+- Submodules can be added or registered, and clones can check them out recursively.
+- Git LFS can be initialized for the current repository. Tracking rules can be added or removed, status and files can be inspected, and objects can be fetched, checked out, or uploaded for HEAD on the selected remote.
+
 ## 0.2.14
 
 ### 中文

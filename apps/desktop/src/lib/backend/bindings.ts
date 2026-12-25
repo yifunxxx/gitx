@@ -603,6 +603,12 @@ export const commands = {
   async syncFork(req: SyncForkReq): Promise<SyncForkResult> {
     return await TAURI_INVOKE("sync_fork", { req });
   },
+  async manageSubmodules(req: ModuleReq): Promise<string[]> {
+    return await TAURI_INVOKE("manage_submodules", { req });
+  },
+  async gitLfs(req: LfsReq): Promise<string> {
+    return await TAURI_INVOKE("git_lfs", { req });
+  },
   async submoduleUpdate(req: SubmoduleUpdateReq): Promise<SubmoduleUpdateResult> {
     return await TAURI_INVOKE("submodule_update", { req });
   },
@@ -822,6 +828,7 @@ export type CleanTreeMethod = "stash" | "shelve";
 export type CloneCheckUrlReq = { url: string };
 export type CloneResult = { path: string; shallow: boolean };
 export type CloneRunReq = {
+  recursive?: boolean;
   jobId: string;
   url: string;
   dir: string;
@@ -2088,3 +2095,22 @@ export type StagingDiffResult = { headToIndex: DiffFileResult; indexToLocal: Dif
 
 export type StagingBlockAction = "stage" | "unstage" | "revert";
 export type StagingBlockReq = { path: string; filePath: string; block: number; action: StagingBlockAction; leftText: string; rightText: string; };
+export type ModuleAction =
+  | { action: "list" }
+  | { action: "add"; url: string; target: string }
+  | { action: "init"; target: string };
+export type ModuleReq = { path: string; operation: ModuleAction };
+export type LfsOperation =
+  | { action: "version" }
+  | { action: "rules" }
+  | { action: "status" }
+  | { action: "files" }
+  | { action: "install" }
+  | { action: "checkout" }
+  | { action: "remotes" }
+  | { action: "track"; pattern: string }
+  | { action: "untrack"; pattern: string }
+  | { action: "fetch"; remote: string }
+  | { action: "pull"; remote: string }
+  | { action: "push"; remote: string };
+export type LfsReq = { path: string; operation: LfsOperation };

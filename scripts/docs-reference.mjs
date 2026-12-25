@@ -37,7 +37,7 @@ export const coverage = {
   rewrite: ['Git.Undo.Rewrite', 'Git.Interactive.Rebase', 'Git.Reword.Commit', 'Git.Squash.Commits', 'Git.Drop.Commits', 'Git.Fixup.To.Commit', 'Git.Squash.Into.Commit', 'Git.Uncommit', 'Git.Revert.In.Log', 'Git.Reset.In.Log', 'Git.Revert.Abort', 'Git.InMemory.Extract.Selected.Changes', 'Git.Drop.Selected.Changes'],
   'stash-shelf': ['Git.Stash', 'Git.Show.Stash', 'Git.Shelve'],
   patches: ['Git.Shelf.ImportPatch', 'Create Patch'],
-  worktrees: ['Git.Show.WorkingTrees', 'Git.CreateNewWorkingTree', 'Git.Worktrees.OpenRef', 'Git.Submodule.Update'],
+  worktrees: ['Git.Show.WorkingTrees', 'Git.CreateNewWorkingTree', 'Git.Worktrees.OpenRef', 'Git.Submodule.Update', 'Git.Submodule.Manage', 'Git.LFS.Manage'],
   settings: ['Settings'],
 };
 export function getActions() {
@@ -80,7 +80,7 @@ const guides = [
   ['workspace','面板、布局、标签、项目切换和命令查找','Panels, layouts, tabs, projects, and Find Action'],
   ['commit','更改列表、暂存、提交、Amend、忽略与回退','Changelists, staging, commits, Amend, ignoring, and rollback'],
   ['diff','双栏/统一差异、行号暂存与比较限制','Side-by-side/unified diffs, line staging, and limits'],
-  ['files','文件编辑、批量操作、拖放与路径菜单','File editing, batches, drag-and-drop, and path menus'],
+  ['files','文件编辑、Blame、批量操作、拖放与路径菜单','File editing, Blame, batches, drag-and-drop, and path menus'],
   ['search','已加载过滤、模糊跳转、全局内容搜索','Loaded-tree filtering, fuzzy jumping, and text search'],
   ['branches','分支新建/检出/改名/删除、收藏、比较和标签','Branch creation/checkout/rename/deletion, favorites, comparison, and tags'],
   ['sync','Remote、认证、Fetch/Pull/Push、更新项目和同步 Fork','Remotes, authentication, Fetch/Pull/Push, updates, and fork sync'],
@@ -89,7 +89,7 @@ const guides = [
   ['rewrite','交互式变基、Reword、Squash、Drop、Fixup、Reset、Revert、撤销','Interactive rebase, Reword, Squash, Drop, Fixup, Reset, Revert, and undo'],
   ['stash-shelf','Stash/Shelf 创建、应用、预览、删除与恢复','Create, apply, preview, delete, and restore Stash/Shelf records'],
   ['patches','当前变更补丁、Shelf 导出、补丁导入','Local-change patches, Shelf export, and patch import'],
-  ['worktrees','Worktree 创建/管理、Ref 审查、多仓库与子模块','Worktree creation/management, ref review, multiple roots, and submodules'],
+  ['worktrees','Worktree 创建/管理、Ref 审查、多仓库、子模块与 Git LFS','Worktree creation/management, ref review, multiple roots, submodules and Git LFS'],
   ['terminal','真实终端、会话、Console 和后台队列','Interactive terminals, sessions, Console, and background jobs'],
   ['settings','所有设置字段、外观、语言、快捷键和软件更新','Every settings field, appearance, language, keymap, and app updates'],
 ];
@@ -105,7 +105,7 @@ export function renderReferences() {
     for (const [slug,zh,english] of guides) text += `| ${en?english:zh} | [${en?'Read guide':'查看步骤'}](./${slug}) |\n`;
     text += `\n## ${en?'Registered commands':'已注册命令'}\n\n${en?'Use Find Action (`Ctrl+Shift+A`) to search. Availability depends on repository state and selection. A blank default binding does not mean the feature is unavailable.':'用查找动作（`Ctrl+Shift+A`）搜索名称。是否可执行取决于仓库状态和当前选择；没有默认快捷键不代表功能不可用。'}\n\n| ${en?'Command':'命令'} | ${en?'Windows default':'Windows 默认键'} | ${en?'Guide':'说明'} |\n| --- | --- | --- |\n`;
     for(const action of actions) text += `| ${escapeCell(en?action.en:action.zh)} | ${action.win.map(c=>'`'+keyLabel(c)+'`').join(' / ')||'—'} | [${en?'Steps':'使用方式'}](./${ownership.get(action.id)||'MISSING'}) |\n`;
-    text += `\n## ${en?'Current UI boundaries':'当前界面边界'}\n\n${en ? 'Per-hunk Stage/Unstage/Rollback controls are available in ordinary live file diffs; see the Diff guide for supported comparisons and preview checks. Changelist HEAD-to-Local diffs also offer block assignment; see the Commit guide for selection and safety boundaries. Dedicated submodule registration, hosting-account management, PR Review, and platform MR tools are also outside this UI. Windows is the documented installer and screenshot platform; key definitions for other platforms do not establish published native packages.' : '普通本地文件 Diff 已提供逐块 Stage/Unstage/Rollback 按钮，支持范围及预览核对见差异教程。Changelist 的 HEAD→Local 差异支持按块归属，选择规则及限制见提交教程。专门的子模块注册、托管平台账号管理、PR Review 与 MR 工具也不属于当前界面。安装包与截图以 Windows 为准，存在其他平台快捷键定义不代表已有对应原生发行包。'}\n`;
+    text += `\n## ${en?'Current UI boundaries':'当前界面边界'}\n\n${en ? 'Per-hunk Stage/Unstage/Rollback controls are available in ordinary live file diffs; see the Diff guide for supported comparisons and preview checks. Changelist HEAD-to-Local diffs also offer block assignment; see the Commit guide for selection and safety boundaries. Hosting-account management, PR Review, and platform MR tools are also outside this UI. Windows is the documented installer and screenshot platform; key definitions for other platforms do not establish published native packages.' : '普通本地文件 Diff 已提供逐块 Stage/Unstage/Rollback 按钮，支持范围及预览核对见差异教程。Changelist 的 HEAD→Local 差异支持按块归属，选择规则及限制见提交教程。托管平台账号管理、PR Review 与 MR 工具也不属于当前界面。安装包与截图以 Windows 为准，存在其他平台快捷键定义不代表已有对应原生发行包。'}\n`;
     out.set(`${folder}/features.md`,text);
     let keys=`# ${en?'Keyboard shortcuts':'快捷键速查'}\n\n${en?'The table is generated from the registered default bindings. Windows/Linux use Ctrl for Mod; macOS uses Cmd where defined. These definitions do not imply that native installers are published for every platform. Custom Keymap settings override the defaults.':'下表从动作注册中的默认绑定生成。Windows/Linux 的 Mod 为 Ctrl，macOS 按定义使用 Cmd；快捷键定义不代表每个平台都已提供安装包。自定义 Keymap 会覆盖默认键。'}\n\n| ${en?'Action':'动作'} | Windows | macOS |\n| --- | --- | --- |\n`;
     for(const action of actions.filter(a=>a.win.length||a.mac.length)) keys+=`| [${escapeCell(en?action.en:action.zh)}](./${ownership.get(action.id)}) | ${action.win.map(c=>'`'+keyLabel(c)+'`').join(' / ')||'—'} | ${action.mac.map(c=>'`'+keyLabel(c,true)+'`').join(' / ')||'—'} |\n`;

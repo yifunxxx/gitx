@@ -15,6 +15,8 @@ mod head_state;
 mod history_rewrite_ops;
 mod ignore_ops;
 mod jobs;
+mod lfs_ops;
+pub use lfs_ops::LfsAction;
 mod multi_root_checkout;
 mod multi_root_ops;
 mod ops;

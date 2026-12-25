@@ -100,3 +100,9 @@ Text edits, in-file replacements, and saves preserve existing LF, CRLF, or CR se
 The unsaved marker updates immediately while editing large files. Undoing or retyping the exact content of the last successful save clears it. Edits made while a save is in progress remain as a draft for the next save; a failed save keeps the draft and its unsaved marker.
 
 The File tree, search results, and Commit's **Open File** read the complete UTF-8 text from disk using the same rules, without the former 5 MiB cutoff. Binary, invalid UTF-8, and unreadable files show a read-only message and cannot be saved as text. Editing needs memory for the entire document; large files omit the optional HEAD gutter comparison. A failed HEAD comparison does not prevent opening valid disk text. Resolve conflicts before saving normally. Find in File searches drafts; global search reads disk. See [search and replace](./search).
+
+## Inspect line history with Blame
+
+Open a tracked text file in the working tree and save any edits. Choose **Annotate (Blame)** in the editor toolbar. The gutter shows the short commit ID, date and author. Hover for the summary and original path. Click a committed line’s annotation to locate its commit in **Log**. Uncommitted lines have no commit to open.
+
+Use **Ignore whitespace** to skip whitespace-only changes, or **Refresh** after the repository changes. Editing hides annotations. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
