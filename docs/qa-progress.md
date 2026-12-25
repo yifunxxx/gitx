@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-25 QA529 清理未使用文件。按用户确认只删未引用项，保留 vitest、Rust 测试和 CI 校验脚本。删除未被引用的 `mergeResult.ts`、未接入的 shadcn `dropdown-menu` 组件、Vite 默认 `tauri.svg`/`vite.svg`、未接入的 `e2e` 说明、空的 `fixtures/README.md`、手册未引用的旧布局截图 `search-en.jpg`/`stash-en.jpg`/`stash-zh.jpg`，以及 `tauri.conf.json` 未列出的 Android/iOS/Windows Store 图标。保留正在使用的 32/128 图标、`icon.icns`、`icon.ico` 和 `icon.png`。未删 `docs/qa-*.md` 台账证据。未升版本、未打 tag、未发版。
+
 2026-12-25 准备发布 v0.2.14：已将 PR #52 `cursor/editor-comment-search-9ddd` 合入 master `cecd82ce941de4fb5f3743bbca7056d8a83c4c5e`（QA519 Vue/HTML 块注释在 `*/` 结束，QA520 搜索栏显示当前匹配序号和总数）；版本升至 **0.2.14**。首次升版本提交 `6eb94db9` 的 `Cargo.toml` 误带尾逗号，tag 发版失败；随后去掉尾逗号。发版工作流与安装包核对见发版证据。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。
 
 2026-12-25 QA519 修复。html 模式把跨行块状态分成 `/* */` 与 `<!-- -->`，`*/` 只结束前者。`.js` / `.ts` 原路径保持不变。新增 JSDoc、普通块注释、未闭合 `/**`、注释内 `*/` 及 FileViewer 打开 `Scene.vue` 回归；相关高亮与 FileViewer 测试通过，类型检查通过。Linux Chrome 中 `Scene.vue` 路径的 JSDoc 后 `const loadMain` 恢复关键字色。未做 Windows 11 原生窗口验证，安装版未更新。正则字面量中的 `/*` 仍可能误开块注释，未纳入本项。
