@@ -111,7 +111,7 @@ The gutter shows the short commit ID, date and author by default. Narrow editors
 
 Right-click a line number or annotation and select **Display options** to choose columns, color lines by commit date or author, or turn off the background. GitX remembers these choices. **Reset display** restores the default columns and colors.
 
-Right-click a line number or annotation to **Hide annotations**, **Ignore whitespace** or **Refresh**. You can hide annotations even while they load. Editing hides them automatically. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
+Right-click a line number or annotation to **Hide annotations**, **Ignore whitespace** or **Refresh**. Hiding annotations, editing the file or switching away cancels the active Blame request. You can also cancel it from the **Background processes** list at the bottom right. Right-click a line number to start again. Editing hides annotations automatically. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
 
 When you return from history or another tab, GitX reloads annotations using that file tab’s **Ignore whitespace** setting. Hiding annotations, editing the file or closing its tab stops automatic restoration.
 

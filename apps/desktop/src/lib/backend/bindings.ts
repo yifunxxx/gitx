@@ -713,6 +713,7 @@ export type BlameLine = {
 };
 export type BlameReq = {
   repoId: string;
+  jobId?: string | null;
   path: string;
   filePath: string;
   rev?: string;

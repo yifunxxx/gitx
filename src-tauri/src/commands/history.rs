@@ -102,6 +102,8 @@ pub struct FileHistoryReq {
 #[serde(rename_all = "camelCase")]
 pub struct BlameReq {
     pub repo_id: String,
+    #[serde(default)]
+    pub job_id: Option<String>,
     pub path: String,
     pub file_path: String,
     #[serde(default)]
@@ -266,40 +268,43 @@ pub struct LineHistoryReq {
     pub query: LineHistoryQuery,
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn line_history(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    req: LineHistoryReq,
-) -> Result<LineHistoryPage, AppError> {
+// Use the caller's ID before waiting on Git so leaving a tab can also
+// cancel a read queued behind a settings change.
+async fn history_read<T>(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    repo_id: String,
+    job_id: Option<&str>,
+    title: &'static str,
+    read: impl AsyncFnOnce(&gitx_git::GitRunner, &CancellationToken) -> Result<T, AppError>,
+) -> Result<T, AppError> {
     use tauri::Emitter;
 
-    let id = uuid::Uuid::parse_str(&req.job_id)
-        .map_err(|_| AppError::new(ErrorCode::InvalidArgument, "invalid history job ID"))?;
+    let id = match job_id {
+        Some(id) => JobId(
+            uuid::Uuid::parse_str(id)
+                .map_err(|_| AppError::new(ErrorCode::InvalidArgument, "invalid history job ID"))?
+                .to_string(),
+        ),
+        None => JobId::new(),
+    };
     let job = state
         .jobs
         .start_with_id(
-            JobId(id.to_string()),
+            id,
             JobKind::Read,
-            "Git log -L",
-            vec![RepoId::new(req.repo_id)],
+            title,
+            vec![RepoId::new(repo_id)],
             true,
             true,
         )
         .await?;
     let _ = app.emit("job://started", &job.info);
-    let result = async {
-        let git = tokio::select! {
-            _ = job.cancel.cancelled() => {
-                return Err(AppError::new(ErrorCode::Cancelled, "line history cancelled"));
-            }
-            git = state.git.read() => git,
-        };
-        git.line_history(&PathBuf::from(req.path), req.query, &job.cancel)
-            .await
-    }
-    .await;
+    let result = tokio::select! {
+        biased;
+        _ = job.cancel.cancelled() => Err(AppError::new(ErrorCode::Cancelled, "history read cancelled")),
+        git = state.git.read() => read(&git, &job.cancel).await,
+    };
     state
         .jobs
         .finish(
@@ -315,19 +320,48 @@ pub async fn line_history(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn line_history(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    req: LineHistoryReq,
+) -> Result<LineHistoryPage, AppError> {
+    history_read(
+        &app,
+        &state,
+        req.repo_id,
+        Some(&req.job_id),
+        "Git log -L",
+        async move |git, cancel| {
+            git.line_history(&PathBuf::from(req.path), req.query, cancel)
+                .await
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn blame_file(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     req: BlameReq,
 ) -> Result<BlameResult, AppError> {
-    let cwd = PathBuf::from(&req.path);
-    let git = state.git.read().await;
-    let cancel = CancellationToken::new();
-    git.blame_file(
-        &cwd,
-        &req.file_path,
-        &req.rev,
-        req.ignore_whitespace,
-        &cancel,
+    history_read(
+        &app,
+        &state,
+        req.repo_id,
+        req.job_id.as_deref(),
+        "Git blame",
+        async move |git, cancel| {
+            git.blame_file(
+                &PathBuf::from(req.path),
+                &req.file_path,
+                &req.rev,
+                req.ignore_whitespace,
+                cancel,
+            )
+            .await
+        },
     )
     .await
 }

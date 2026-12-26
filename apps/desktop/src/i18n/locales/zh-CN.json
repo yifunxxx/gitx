@@ -59,6 +59,7 @@
     "cancelled": "已取消读取行历史。"
   },
   "blame": {
+    "cancelled": "已取消读取行注释。",
     "untracked": "此文件尚未被 Git 跟踪。加入版本控制后即可查看行注释。",
     "ignored": "Git 已忽略此文件，暂无行注释。",
     "noHead": "没有可读取的 HEAD 提交。请确认仓库已有首次提交。",

@@ -3,6 +3,7 @@ import { useI18n } from "vue-i18n";
 import { Compartment } from "@codemirror/state";
 import { gutter, type BlockInfo, type EditorView } from "@codemirror/view";
 import { getBackend, type BlameLine } from "@/lib/backend";
+import { cancellableWait } from "@/lib/cancellableWait";
 import { markContextHandled } from "@/lib/contextMenu";
 import { writeClipboardText } from "@/lib/clipboard";
 import { toast } from "@/composables/useToast";
@@ -41,6 +42,7 @@ export function useFileBlame(
     marker: ReturnType<typeof blameMarkers>;
   } | null = null;
   let generation = 0;
+  let pending: { cancel: () => void; jobId?: string } | null = null;
   let resumeTimer: ReturnType<typeof setTimeout> | undefined;
   const available = computed(
     () =>
@@ -216,6 +218,15 @@ export function useFileBlame(
     active.value = false;
     closeMenu();
     generation++;
+    // Release the editor immediately, even if the native reply is delayed.
+    const request = pending;
+    pending = null;
+    request?.cancel();
+    if (request?.jobId) {
+      void getBackend().jobCancel(request.jobId).catch(() => {
+        // A finished job may disappear before cancellation reaches the backend.
+      });
+    }
     busy.value = false;
     error.value = "";
     removeGutter();
@@ -293,18 +304,28 @@ export function useFileBlame(
     busy.value = true;
     try {
       const backend = getBackend();
-      const { lines } = await backend.blameFile({
-        path,
-        repoId,
-        filePath,
-        rev: "WORKTREE",
-        ignoreWhitespace: ignore.value,
-      });
-      if (!current()) return;
-      const disk = await backend.fsReadFile({ folderPath: path, filePath });
-      if (!current()) return;
+      const jobId = crypto.randomUUID();
+      const blame = cancellableWait(
+        backend.blameFile({
+          path,
+          repoId,
+          jobId,
+          filePath,
+          rev: "WORKTREE",
+          ignoreWhitespace: ignore.value,
+        }),
+      );
+      pending = { jobId, cancel: blame.cancel };
+      const result = await blame.result;
+      if (result.cancelled || !current()) return;
+      const { lines } = result.value;
+      // Git has finished. The disk check can be abandoned independently.
+      const check = cancellableWait(backend.fsReadFile({ folderPath: path, filePath }));
+      pending = { cancel: check.cancel };
+      const disk = await check.result;
+      if (disk.cancelled || !current()) return;
       if (
-        disk !== file.baseline ||
+        disk.value !== file.baseline ||
         lines.length !== doc.lines - Number(!doc.line(doc.lines).length) ||
         lines.some((line, i) => line.line !== i + 1)
       )
@@ -318,6 +339,14 @@ export function useFileBlame(
       view.dispatch({ effects: slot.reconfigure(annotationGutter()) });
     } catch (reason) {
       if (current()) {
+        if (typeof reason === "object" && reason && "code" in reason && reason.code === "cancelled") {
+          // The user cancelled from Background Processes. Don't cancel twice
+          // or open an error banner that shifts the editor under the pointer.
+          pending = null;
+          close();
+          toast({ title: t("blame.cancelled"), history: false });
+          return;
+        }
         closeMenu();
         removeGutter();
         const message = formatErrorMessage(reason);
@@ -329,7 +358,10 @@ export function useFileBlame(
         else error.value = message;
       }
     } finally {
-      if (token === generation) busy.value = false;
+      if (token === generation) {
+        pending = null;
+        busy.value = false;
+      }
     }
   }
   watch(

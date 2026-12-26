@@ -59,6 +59,7 @@
     "cancelled": "Line history cancelled."
   },
   "blame": {
+    "cancelled": "Annotation cancelled.",
     "untracked": "Git does not track this file yet. Add it to version control to annotate it.",
     "ignored": "Git ignores this file. Annotations are unavailable.",
     "noHead": "No HEAD commit is available. Check that this repository has its first commit.",

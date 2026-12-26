@@ -1057,6 +1057,12 @@ impl GitRunner {
                 "Blame output too large",
             ));
         }
+        // Parsing a large porcelain response can outlive the Git process.
+        // Keep the async runtime free to receive cancellation during that work.
+        let token = cancel.clone();
+        let lines = tokio::task::spawn_blocking(move || parse_blame_porcelain(&out.stdout, &token))
+            .await
+            .map_err(|err| AppError::new(ErrorCode::Internal, err.to_string()))??;
         Ok(BlameResult {
             path: path.to_string(),
             rev: if rev.is_empty() {
@@ -1064,7 +1070,7 @@ impl GitRunner {
             } else {
                 rev.to_string()
             },
-            lines: parse_blame_porcelain(&out.stdout),
+            lines,
         })
     }
 
@@ -1415,7 +1421,10 @@ pub(crate) fn looks_like_sha(s: &str) -> bool {
     matches!(len, 40 | 64) && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-fn parse_blame_porcelain(stdout: &[u8]) -> Vec<BlameLine> {
+fn parse_blame_porcelain(
+    stdout: &[u8],
+    cancel: &CancellationToken,
+) -> Result<Vec<BlameLine>, AppError> {
     let text = String::from_utf8_lossy(stdout);
     let mut lines = Vec::new();
     let mut current_sha = String::new();
@@ -1426,7 +1435,10 @@ fn parse_blame_porcelain(stdout: &[u8]) -> Vec<BlameLine> {
     let mut line_no: u32 = 0;
     let mut not_committed = false;
 
-    for raw in text.lines() {
+    for (index, raw) in text.lines().enumerate() {
+        if index.is_multiple_of(512) && cancel.is_cancelled() {
+            return Err(AppError::new(ErrorCode::Cancelled, "blame cancelled"));
+        }
         if raw.starts_with('\t') {
             lines.push(BlameLine {
                 line: line_no,
@@ -1466,7 +1478,7 @@ fn parse_blame_porcelain(stdout: &[u8]) -> Vec<BlameLine> {
             original_path = Some(decode_porcelain_value(rest, true));
         }
     }
-    lines
+    Ok(lines)
 }
 
 fn parse_ls_tree_z(stdout: &[u8], prefix: &str) -> Vec<TreeEntry> {
