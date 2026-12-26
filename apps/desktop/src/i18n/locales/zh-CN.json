@@ -41,6 +41,20 @@
     "refresh": "刷新"
   },
   "blame": {
+    "appearance": "显示选项",
+    "columns": "显示列",
+    "column": {
+      "revision": "提交号",
+      "date": "日期",
+      "author": "作者"
+    },
+    "colors": "背景色",
+    "color": {
+      "age": "按提交时间",
+      "author": "按作者",
+      "none": "无背景色"
+    },
+    "reset": "恢复默认显示",
     "menu": "行注释 (Blame)",
     "showLog": "在 Git 日志中显示",
     "wait": "请等待文件操作完成",

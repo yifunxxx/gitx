@@ -1,0 +1,101 @@
+[data-blame-available] .cm-lineNumbers {
+  cursor: context-menu;
+}
+
+[data-blame-columns] {
+  container: blame-editor / inline-size;
+}
+
+.cm-blame {
+  --revision-width: 0px;
+  --date-width: 0px;
+  --author-width: 0px;
+  border-inline-end: 1px solid rgb(var(--border));
+  font: 12px/1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--foreground) / 88%);
+}
+[data-blame-columns~="revision"] .cm-blame {
+  --revision-width: 58px;
+}
+[data-blame-columns~="date"] .cm-blame {
+  --date-width: 82px;
+}
+[data-blame-columns~="author"] .cm-blame {
+  --author-width: clamp(76px, 12cqi, 106px);
+}
+
+/* Keep the user's only selected column at every size. Hidden fields remain in the tooltip. */
+@container blame-editor (width < 670px) {
+  [data-blame-columns~="revision"][data-blame-columns~="author"] .cm-blame {
+    --date-width: 0px;
+  }
+}
+@container blame-editor (width < 490px) {
+  [data-blame-columns~="author"] .cm-blame {
+    --revision-width: 0px;
+    --date-width: 0px;
+    --author-width: clamp(58px, 25cqi, 110px);
+  }
+  [data-blame-columns~="revision"] .cm-blame {
+    --date-width: 0px;
+  }
+}
+
+.cm-blame [data-blame-line] {
+  display: grid;
+  grid-template-columns: var(--revision-width) var(--date-width) var(--author-width);
+  align-items: center;
+  width: calc(var(--revision-width) + var(--date-width) + var(--author-width) + 14px);
+  height: 100%;
+  padding-inline: 7px;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  line-height: inherit;
+  cursor: pointer;
+}
+.cm-blame [data-blame-line] > span {
+  pointer-events: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cm-blame [data-blame-line] > span:first-child {
+  font-family: var(--font-mono);
+}
+.cm-blame [aria-disabled="true"] {
+  display: block;
+  color: rgb(var(--muted-foreground));
+  text-overflow: ellipsis;
+  cursor: context-menu;
+}
+[data-blame-color="age"] [data-blame-commit] {
+  background: color-mix(in srgb, rgb(var(--accent-tone)) var(--blame-age), transparent);
+}
+[data-blame-color="author"] [data-blame-commit] {
+  background: rgb(var(--blame-author) / 14%);
+}
+.cm-blame [data-continuation]:not(:hover, :focus-visible) > span {
+  visibility: hidden;
+}
+.cm-blame [data-continuation] {
+  box-shadow: inset 2px 0 rgb(var(--foreground) / 15%);
+}
+.cm-blame [data-blame-commit][data-related] {
+  background: rgb(var(--accent-tone) / 22%);
+  box-shadow: inset 2px 0 rgb(var(--accent-tone));
+}
+.cm-blame [data-blame-commit]:is(:hover, :focus-visible) {
+  color: rgb(var(--foreground));
+  background: rgb(var(--accent-tone) / 30%);
+}
+[data-blame-refreshing] .cm-blame [data-blame-line] {
+  cursor: progress;
+  opacity: 0.65;
+}
+@media (forced-colors: active) {
+  .cm-blame [data-related] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}

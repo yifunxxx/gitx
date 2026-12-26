@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Compartment } from "@codemirror/state";
-import { gutter, GutterMarker, type BlockInfo, type EditorView } from "@codemirror/view";
+import { gutter, type BlockInfo, type EditorView } from "@codemirror/view";
 import { getBackend, type BlameLine } from "@/lib/backend";
 import { markContextHandled } from "@/lib/contextMenu";
 import { writeClipboardText } from "@/lib/clipboard";
@@ -11,39 +11,8 @@ import type { FileViewerTab } from "@/stores/fileViewerStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useLogStore } from "@/stores/logStore";
-
-class Annotation extends GutterMarker {
-  constructor(
-    readonly item: BlameLine,
-    readonly local: string,
-    readonly jump: (sha: string) => void,
-  ) {
-    super();
-  }
-  eq(other: Annotation) {
-    return this.item === other.item;
-  }
-  toDOM() {
-    const row = document.createElement("button");
-    const { author, authorTime, sha, summary, originalPath, notCommitted } = this.item;
-    row.type = "button";
-    row.dataset.blameLine = String(this.item.line);
-    row.className =
-      "block w-56 truncate px-2 text-left text-xs leading-[inherit] aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-[disabled=false]:cursor-pointer aria-[disabled=false]:hover:bg-accent";
-    row.tabIndex = -1;
-    row.setAttribute("aria-disabled", String(notCommitted));
-    row.textContent = notCommitted
-      ? this.local
-      : [sha.slice(0, 7), new Date(authorTime * 1000).toLocaleDateString(), author].join("  ");
-    row.title = notCommitted
-      ? this.local
-      : [summary, author, new Date(authorTime * 1000).toLocaleString(), originalPath, sha].join(
-          "\n",
-        );
-    if (!notCommitted) row.onclick = () => this.jump(sha);
-    return row;
-  }
-}
+import { annotationRow, blameMarkers, highlightCommit } from "./blameAnnotations";
+import "./blameAnnotations.css";
 
 export function useFileBlame(
   tab: ComputedRef<FileViewerTab | undefined>,
@@ -85,7 +54,8 @@ export function useFileBlame(
   }
   function openMenu(x: number, y: number, number?: number) {
     if (!available.value || !editor()) return;
-    const line = number && displayed?.current() ? displayed.lines[number - 1] : undefined;
+    const line =
+      number && (busy.value || displayed?.current()) ? displayed?.lines[number - 1] : undefined;
     menu.value = { x, y, line };
   }
   const gutterEvents = {
@@ -96,10 +66,7 @@ export function useFileBlame(
     contextmenu(view: EditorView, _block: BlockInfo, event: Event) {
       if (!available.value || view !== editor() || !(event instanceof MouseEvent)) return false;
       markContextHandled(event);
-      const row =
-        event.target instanceof Element
-          ? event.target.closest<HTMLElement>("[data-blame-line]")
-          : null;
+      const row = annotationRow(event);
       openMenu(event.clientX, event.clientY, Number(row?.dataset.blameLine));
       return true;
     },
@@ -133,11 +100,7 @@ export function useFileBlame(
       toast({ title: t("editor.clipboardFailed.copy"), description: formatErrorMessage(reason) });
     }
   }
-  function clear() {
-    closeMenu();
-    generation++;
-    busy.value = false;
-    error.value = "";
+  function removeGutter() {
     if (displayed) {
       displayed = null;
       editor()?.dispatch({ effects: slot.reconfigure([]) });
@@ -145,10 +108,15 @@ export function useFileBlame(
   }
   function close() {
     active.value = false;
-    clear();
+    closeMenu();
+    generation++;
+    busy.value = false;
+    error.value = "";
+    removeGutter();
   }
   async function load() {
-    clear();
+    closeMenu();
+    if (busy.value) return;
     const file = tab.value;
     const view = editor();
     const { repoPath: path, repoId } = workspace;
@@ -162,7 +130,9 @@ export function useFileBlame(
       !repoId
     )
       return;
-    const token = generation;
+    // Invalidate actions immediately, but leave the column in place until its replacement is ready.
+    const token = ++generation;
+    error.value = "";
     const filePath = file.path;
     const doc = view.state.doc;
     const current = () =>
@@ -195,24 +165,41 @@ export function useFileBlame(
         throw new Error(t("blame.changed"));
       if (!lines.length) throw new Error(t("blame.empty"));
       displayed = { lines, current };
-      const local = t("blame.local");
-      const jumpHere = (sha: string) => {
-        if (current()) jump(sha);
-      };
+      // A right click during refresh keeps its line number, never its old revision.
+      const target = menu.value;
+      if (target?.line) openMenu(target.x, target.y, target.line.line);
       view.dispatch({
         effects: slot.reconfigure(
           gutter({
             class: "cm-blame",
-            domEventHandlers: gutterEvents,
-            lineMarker(v, block) {
-              const line = lines[v.state.doc.lineAt(block.from).number - 1];
-              return line ? new Annotation(line, local, jumpHere) : null;
+            domEventHandlers: {
+              ...gutterEvents,
+              click(_view, _block, event) {
+                const row = annotationRow(event);
+                if (!row || !current()) return false;
+                const line = lines[Number(row.dataset.blameLine) - 1];
+                if (line && !line.notCommitted) jump(line.sha);
+                return true;
+              },
+              mouseover(_view, _block, event) {
+                highlightCommit(event, annotationRow(event)?.dataset.blameCommit);
+                return false;
+              },
+              mouseleave(_view, _block, event) {
+                highlightCommit(event);
+                return false;
+              },
             },
+            lineMarker: blameMarkers(lines, t("blame.local")),
           }),
         ),
       });
     } catch (reason) {
-      if (current()) error.value = formatErrorMessage(reason);
+      if (current()) {
+        closeMenu();
+        removeGutter();
+        error.value = formatErrorMessage(reason);
+      }
     } finally {
       if (token === generation) busy.value = false;
     }

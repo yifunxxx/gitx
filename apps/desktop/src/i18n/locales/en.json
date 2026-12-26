@@ -41,6 +41,20 @@
     "refresh": "Refresh"
   },
   "blame": {
+    "appearance": "Display options",
+    "columns": "Columns",
+    "column": {
+      "revision": "Revision",
+      "date": "Date",
+      "author": "Author"
+    },
+    "colors": "Background",
+    "color": {
+      "age": "By commit date",
+      "author": "By author",
+      "none": "No background"
+    },
+    "reset": "Reset display",
     "menu": "Git Blame",
     "showLog": "Show in Git Log",
     "wait": "Wait for the current file operation to finish",

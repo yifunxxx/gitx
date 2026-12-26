@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useFileBlame } from "./fileBlame";
 import FileBlameMenu from "./FileBlameMenu.vue";
+import { blameDisplay } from "./blameDisplay";
 import { fileTheme } from "@/features/editor/editorThemes";
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { LoaderCircle } from "@lucide/vue";
@@ -850,6 +851,9 @@ function menuShortcut(action: MenuAction) {
       class="min-h-0 flex-1 overflow-hidden"
       data-file-viewer-host
       :data-blame-available="blame.available.value || undefined"
+      :data-blame-columns="blame.active.value ? blameDisplay.columns.join(' ') : undefined"
+      :data-blame-color="blame.active.value ? blameDisplay.color : undefined"
+      :data-blame-refreshing="blame.busy.value || undefined"
       @contextmenu="openMenu"
     />
     <FileBlameMenu :blame="blame" />
@@ -895,9 +899,6 @@ function menuShortcut(action: MenuAction) {
 </template>
 
 <style>
-[data-blame-available] .cm-lineNumbers {
-  cursor: context-menu;
-}
 .cm-file-modified {
   border-left: 2px solid #ca8a04;
 }
