@@ -126,7 +126,7 @@ jobs:
           Get-ChildItem staging/msi | Format-Table Name, Length
 
       - name: Upload NSIS installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gitx-windows-nsis
           path: staging/nsis/*.exe
@@ -134,7 +134,7 @@ jobs:
           retention-days: 30
 
       - name: Upload MSI installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gitx-windows-msi
           path: staging/msi/*.msi
