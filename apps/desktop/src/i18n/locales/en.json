@@ -40,6 +40,24 @@
     "loading": "Working…",
     "refresh": "Refresh"
   },
+  "lineHistory": {
+    "showLine": "Show History for Line",
+    "showSelection": "Show History for Selection",
+    "title": "History #{lines} · {file}",
+    "range": "Line {lines}",
+    "count": "Commits · {count}",
+    "loading": "Tracing line history…",
+    "local": "Local Changes",
+    "new": "New lines with no committed history",
+    "subject": "Commit message",
+    "before": "Before",
+    "after": "After",
+    "actions": "Revision actions",
+    "merge": "Git did not return a separate line diff for this merge. Open Git Log to inspect its parents.",
+    "snapshot": "Refresh using the editor snapshot from when this tab opened. Reopen history from the file to change the selection.",
+    "tooLarge": "The file or a single change is too large. Select fewer lines or open file history.",
+    "cancelled": "Line history cancelled."
+  },
   "blame": {
     "untracked": "Git does not track this file yet. Add it to version control to annotate it.",
     "ignored": "Git ignores this file. Annotations are unavailable.",

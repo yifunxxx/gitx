@@ -11,6 +11,7 @@ import type { FileViewerTab } from "@/stores/fileViewerStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useChangesStore } from "@/stores/changesStore";
 import { useLayoutStore } from "@/stores/layoutStore";
+import { useHistoryStore } from "@/stores/historyStore";
 import { useLogStore } from "@/stores/logStore";
 import { annotationRow, blameMarkers, highlightCommit } from "./blameAnnotations";
 import "./blameAnnotations.css";
@@ -27,7 +28,12 @@ export function useFileBlame(
   const ignore = ref(false);
   const busy = ref(false);
   const error = ref("");
-  const menu = shallowRef<{ x: number; y: number; line?: BlameLine } | null>(null);
+  const menu = shallowRef<{
+    x: number;
+    y: number;
+    line?: BlameLine;
+    target?: ReturnType<typeof historyTarget>;
+  } | null>(null);
   let displayed: { lines: BlameLine[]; current: () => boolean } | null = null;
   let generation = 0;
   const available = computed(
@@ -44,13 +50,11 @@ export function useFileBlame(
         !tab.value.deletedOnDisk
       ),
   );
-  const blockedReason = computed(() => {
+  const historyBlocked = computed(() => {
     const file = tab.value;
     if (file?.saving) return t("editor.saving");
     if (file?.restorePending || file?.fileOperationPending) return t("blame.wait");
-    if (file?.dirty) return t("blame.save");
     if (!file || !available.value) return "";
-    if (!file.baseline) return t("blame.empty");
 
     // Git may still find history for staged additions and renames. Only block a known
     // unversioned entry from this repository, without starting a status read on right-click.
@@ -64,25 +68,78 @@ export function useFileBlame(
     return entry?.kind === "untracked" ? t("blame.untracked") : "";
   });
 
+  const blockedReason = computed(() => {
+    if (historyBlocked.value) return historyBlocked.value;
+    if (tab.value?.dirty) return t("blame.save");
+    if (available.value && !tab.value?.baseline) return t("blame.empty");
+    return "";
+  });
+
+  function historyTarget(position?: number, gutter = false) {
+    const view = editor();
+    const file = tab.value;
+    if (!view || !file || !available.value || historyBlocked.value) return;
+    const { doc, selection } = view.state;
+    const clicked = doc.lineAt(position ?? selection.main.head);
+    const selected =
+      position == null
+        ? selection.main
+        : selection.ranges.find(
+            (range) =>
+              !range.empty &&
+              (gutter
+                ? range.from <= clicked.to && range.to > clicked.from
+                : range.from <= position && position < range.to),
+          );
+    const range =
+      selected && !selected.empty
+        ? { start: doc.lineAt(selected.from).number, end: doc.lineAt(selected.to - 1).number }
+        : { start: clicked.number, end: clicked.number };
+    // CodeMirror has an extra empty row after a terminal newline. Git does not.
+    if (range.start === doc.lines && !doc.line(doc.lines).length) return;
+    const path = file.path;
+    const token = workspace.navigationToken();
+    return {
+      ...range,
+      run() {
+        closeMenu();
+        if (
+          editor() !== view ||
+          view.state.doc !== doc ||
+          tab.value !== file ||
+          file.path !== path ||
+          !available.value ||
+          historyBlocked.value ||
+          workspace.navigationToken() !== token
+        )
+          return;
+        void useHistoryStore().openLineHistory(path, range, doc.toString());
+      },
+    };
+  }
+
   function closeMenu() {
     menu.value = null;
   }
-  function openMenu(x: number, y: number, number?: number) {
+  function openMenu(x: number, y: number, number?: number, position?: number) {
     if (!available.value || !editor()) return;
     const line =
       number && (busy.value || displayed?.current()) ? displayed?.lines[number - 1] : undefined;
-    menu.value = { x, y, line };
+    menu.value = { x, y, line, target: historyTarget(position, true) };
   }
   const gutterEvents = {
     mousedown(_view: EditorView, _block: BlockInfo, event: Event) {
       // Leave the selection, including multiple ranges, exactly where it was.
       return available.value && event instanceof MouseEvent && event.button === 2;
     },
-    contextmenu(view: EditorView, _block: BlockInfo, event: Event) {
+    contextmenu(view: EditorView, block: BlockInfo, event: Event) {
       if (!available.value || view !== editor() || !(event instanceof MouseEvent)) return false;
       markContextHandled(event);
       const row = annotationRow(event);
-      openMenu(event.clientX, event.clientY, Number(row?.dataset.blameLine));
+      const number = Number(row?.dataset.blameLine);
+      const position =
+        number && number <= view.state.doc.lines ? view.state.doc.line(number).from : block.from;
+      openMenu(event.clientX, event.clientY, number, position);
       return true;
     },
   };
@@ -283,6 +340,7 @@ export function useFileBlame(
     menu,
     closeMenu,
     gutterEvents,
+    historyTarget,
     openFromKeyboard,
     runLineAction,
     toggleIgnore,

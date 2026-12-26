@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useFileBlame } from "./fileBlame";
+import LineHistoryAction from "./LineHistoryAction.vue";
 import FileBlameMenu from "./FileBlameMenu.vue";
 import { blameDisplay } from "./blameDisplay";
 import { fileTheme } from "@/features/editor/editorThemes";
@@ -183,6 +184,7 @@ type MenuState = {
   x: number;
   y: number;
   keyboard?: boolean;
+  historyTarget?: ReturnType<typeof blame.historyTarget>;
   hasSelection: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -237,6 +239,9 @@ function snapshotMenu(event: MouseEvent | KeyboardEvent): MenuState | null {
         })();
   return {
     keyboard: event instanceof KeyboardEvent,
+    historyTarget: blame.historyTarget(
+      event instanceof KeyboardEvent ? undefined : view.posAtCoords(point) ?? undefined,
+    ),
     x: point.x,
     y: point.y,
     hasSelection: view.state.selection.ranges.some((range) => !range.empty),
@@ -482,18 +487,8 @@ function mount() {
             editorView.focus();
             return true;
           },
-          contextmenu: (event, editorView) => {
-            event.preventDefault();
-            menu.value = {
-              x: event.clientX,
-              y: event.clientY,
-              hasSelection: editorView.state.selection.ranges.some((range) => !range.empty),
-              canUndo: undoDepth(editorView.state) > 0,
-              canRedo: redoDepth(editorView.state) > 0,
-              editable: !!current.editable && !current.restorePending,
-              dirty: !!store.tabs.find((t) => t.id === props.tabId)?.dirty,
-              saving: !!store.tabs.find((t) => t.id === props.tabId)?.saving,
-            };
+          contextmenu: (event) => {
+            openMenu(event);
             return true;
           },
         }),
@@ -870,7 +865,7 @@ function menuShortcut(action: MenuAction) {
       :anchor-x="menu?.x ?? 0"
       :anchor-y="menu?.y ?? 0"
       :width="280"
-      :estimated-height="(menuActions.length + (menu?.keyboard && blame.available.value ? 1 : 0)) * 32"
+      :estimated-height="(menuActions.length + (menu?.keyboard && blame.available.value ? 1 : 0) + Number(!!menu?.historyTarget)) * 32"
       @close="closeMenu"
     >
       <div>
@@ -889,6 +884,7 @@ function menuShortcut(action: MenuAction) {
             menuShortcut(action)
           }}</span>
         </button>
+        <LineHistoryAction v-if="menu?.historyTarget" :target="menu.historyTarget" @close="closeMenu" />
         <button
           v-if="menu?.keyboard && blame.available.value"
           type="button"

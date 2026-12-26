@@ -1,7 +1,8 @@
 use crate::state::AppState;
 use gitx_core::{
     AppError, BlameResult, BlobContent, ChangedFile, CommitDetails, ErrorCode, GraphRow,
-    HistoryPage, IndexStatus, LogCommit, LogFilters, LogLocation, LogPage, TreeEntry,
+    HistoryPage, IndexStatus, JobId, JobKind, LineHistoryPage, LineHistoryQuery, LogCommit,
+    LogFilters, LogLocation, LogPage, RepoId, TreeEntry,
 };
 use gitx_index::LogIndex;
 use serde::{Deserialize, Serialize};
@@ -254,6 +255,62 @@ pub async fn file_history(
         &cancel,
     )
     .await
+}
+
+#[derive(Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineHistoryReq {
+    pub repo_id: String,
+    pub path: String,
+    pub job_id: String,
+    pub query: LineHistoryQuery,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn line_history(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    req: LineHistoryReq,
+) -> Result<LineHistoryPage, AppError> {
+    use tauri::Emitter;
+
+    let id = uuid::Uuid::parse_str(&req.job_id)
+        .map_err(|_| AppError::new(ErrorCode::InvalidArgument, "invalid history job ID"))?;
+    let job = state
+        .jobs
+        .start_with_id(
+            JobId(id.to_string()),
+            JobKind::Read,
+            "Git log -L",
+            vec![RepoId::new(req.repo_id)],
+            true,
+            true,
+        )
+        .await?;
+    let _ = app.emit("job://started", &job.info);
+    let result = async {
+        let git = tokio::select! {
+            _ = job.cancel.cancelled() => {
+                return Err(AppError::new(ErrorCode::Cancelled, "line history cancelled"));
+            }
+            git = state.git.read() => git,
+        };
+        git.line_history(&PathBuf::from(req.path), req.query, &job.cancel)
+            .await
+    }
+    .await;
+    state
+        .jobs
+        .finish(
+            &job.info.id,
+            result.is_ok(),
+            result.as_ref().err().cloned(),
+            None,
+        )
+        .await;
+    let _ = app.emit("job://finished", serde_json::json!({ "id": job.info.id }));
+    result
 }
 
 #[tauri::command]

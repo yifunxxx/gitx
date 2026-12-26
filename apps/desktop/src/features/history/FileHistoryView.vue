@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { formatCommitTime as formatTime } from "@/lib/commitTime";
-import { computed, ref, useId } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
+import LineHistoryControls from "./LineHistoryControls.vue";
+import LineHistoryDiff from "./LineHistoryDiff.vue";
+import { LOCAL_LINE } from "@/stores/lineHistory";
 import { useI18n } from "vue-i18n";
 import { Pane, Splitpanes } from "splitpanes";
 import { historyRevisionIndex, useHistoryStore } from "@/stores/historyStore";
@@ -14,7 +17,8 @@ const history = useHistoryStore();
 const { t } = useI18n();
 
 const tab = computed(() => history.tabs.find((t) => t.id === props.tabId));
-const ROW_HEIGHT = 52;
+const rowHeight = computed(() => (tab.value?.line ? 30 : 52));
+const controls = ref<InstanceType<typeof LineHistoryControls> | null>(null);
 const list = ref<{
   el: HTMLElement | null;
   isIndexVisible(index: number): boolean;
@@ -22,9 +26,10 @@ const list = ref<{
 } | null>(null);
 const listId = useId();
 const optionId = (sha: string) => `${listId}-revision-${encodeURIComponent(sha)}`;
-const selectedIndex = computed(
-  () => (tab.value ? historyRevisionIndex(tab.value, tab.value.selectedSha) : -1),
+const selectedIndex = computed(() =>
+  tab.value ? historyRevisionIndex(tab.value, tab.value.selectedSha) : -1,
 );
+const selected = computed(() => tab.value?.commits[selectedIndex.value]);
 const activeDescendant = computed(() => {
   const index = selectedIndex.value;
   // Wheel scrolling may unmount the selected option. Keep DOM focus on the
@@ -33,6 +38,18 @@ const activeDescendant = computed(() => {
     ? optionId(tab.value!.commits[index]!.sha)
     : undefined;
 });
+
+watch(
+  [() => tab.value?.id, list, () => !!tab.value?.selectedSha],
+  () => {
+    if (!tab.value?.line || selectedIndex.value < 0 || !list.value) return;
+    list.value.scrollToIndex(selectedIndex.value);
+    // The editor and its menu unmount when opening history. Only move focus
+    // if the user hasn't focused another control while Git was reading.
+    if (document.activeElement === document.body) list.value.el?.focus({ preventScroll: true });
+  },
+  { flush: "post" },
+);
 
 function onListFocus(event: FocusEvent) {
   const port = list.value?.el;
@@ -63,15 +80,27 @@ function onRevisionClick(event: MouseEvent, sha: string, index: number) {
   port.focus({ preventScroll: true });
 }
 
+function onRevisionContext(event: MouseEvent, sha: string, index: number) {
+  if (!tab.value?.line) return;
+  event.preventDefault();
+  event.stopPropagation();
+  onRevisionClick(event, sha, index);
+  if (tab.value.selectedSha === sha) controls.value?.openMenu(event.clientX, event.clientY, sha);
+}
+
 const revisionPanel = ref<HTMLElement | null>(null);
 
 function reloadHistory(event: MouseEvent) {
   const current = tab.value;
   if (!current || current.loading) return;
-  if (document.activeElement === event.currentTarget) {
-    revisionPanel.value?.focus({ preventScroll: true });
-  }
-  void history.load(current, true);
+  const focus = document.activeElement === event.currentTarget;
+  if (focus) revisionPanel.value?.focus({ preventScroll: true });
+  void history.load(current, true).then(async () => {
+    if (!current.line || !focus || tab.value !== current || !current.selectedSha) return;
+    await nextTick();
+    if (document.activeElement === revisionPanel.value)
+      list.value?.el?.focus({ preventScroll: true });
+  });
 }
 
 const diffPreview = ref<HTMLElement | null>(null);
@@ -79,7 +108,8 @@ const diffPreview = ref<HTMLElement | null>(null);
 function retryDiff(event: MouseEvent) {
   const current = tab.value;
   if (!current?.selectedSha || current.diffLoading) return;
-  if (document.activeElement === event.currentTarget) diffPreview.value?.focus({ preventScroll: true });
+  if (document.activeElement === event.currentTarget)
+    diffPreview.value?.focus({ preventScroll: true });
   void history.select(current, current.selectedSha);
 }
 
@@ -98,6 +128,30 @@ function onListKeydown(event: KeyboardEvent) {
   const current = tab.value;
   const port = list.value?.el;
   if (
+    current?.line &&
+    port &&
+    event.target === port &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    current.selectedSha &&
+    (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    list.value?.scrollToIndex(selectedIndex.value);
+    const sha = current.selectedSha;
+    void nextTick(() => {
+      if (tab.value !== current || current.selectedSha !== sha || document.activeElement !== port)
+        return;
+      const rect = (document.getElementById(optionId(sha)) ?? port).getBoundingClientRect();
+      controls.value?.openMenu(rect.left + 8, rect.bottom, sha);
+    });
+    return;
+  }
+  if (
     !current?.commits.length ||
     !port ||
     event.target !== port ||
@@ -112,7 +166,7 @@ function onListKeydown(event: KeyboardEvent) {
   // scroll can continue after the next arrow key and hide its selected row.
   if ((event.ctrlKey || event.metaKey) && event.key !== "Home" && event.key !== "End") return;
   const index = selectedIndex.value;
-  const page = Math.max(1, Math.floor(port.clientHeight / ROW_HEIGHT));
+  const page = Math.max(1, Math.floor(port.clientHeight / rowHeight.value));
   let target: number;
   switch (event.key) {
     case "ArrowDown":
@@ -137,6 +191,11 @@ function onListKeydown(event: KeyboardEvent) {
     case " ":
       event.preventDefault();
       if (event.repeat) return;
+      if (event.key === "Enter" && current.line && current.selectedSha) {
+        event.stopPropagation();
+        controls.value?.showLog();
+        return;
+      }
       target = Math.max(0, index);
       break;
     default:
@@ -153,7 +212,15 @@ function onListKeydown(event: KeyboardEvent) {
 
 <template>
   <div v-if="tab" class="flex h-full min-h-0 flex-col">
+    <LineHistoryControls
+      v-if="tab.line"
+      ref="controls"
+      :tab="tab"
+      :line="tab.line"
+      @reload="reloadHistory"
+    />
     <div
+      v-else
       class="flex min-h-8 shrink-0 flex-wrap items-center gap-2 border-b bg-dbx-chrome px-2 py-1 text-xs"
     >
       <span class="max-w-64 truncate font-medium" :title="tab.filePath">{{ tab.filePath }}</span>
@@ -177,7 +244,7 @@ function onListKeydown(event: KeyboardEvent) {
         >{{ t("history.compareWithLocal") }}</Button
       >
     </div>
-    <Splitpanes class="min-h-0 flex-1">
+    <Splitpanes :key="tab.line ? 'lines' : 'file'" :horizontal="!!tab.line" class="min-h-0 flex-1">
       <Pane :size="40" min-size="24">
         <div
           ref="revisionPanel"
@@ -185,10 +252,32 @@ function onListKeydown(event: KeyboardEvent) {
           tabindex="-1"
           :aria-label="t('history.revisionList', { file: tab.filePath })"
           :aria-busy="tab.loading"
-          class="h-full min-h-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          class="flex h-full min-h-0 flex-col focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          :class="{ 'line-history': tab.line }"
         >
+          <div
+            v-if="tab.line && tab.commits.length"
+            aria-hidden="true"
+            class="line-columns h-7 shrink-0 items-center border-b bg-dbx-chrome px-2 text-[11px] text-muted-foreground"
+          >
+            <span>{{ t("blame.column.revision") }}</span>
+            <span>{{ t("log.date") }}</span>
+            <span>{{ t("log.author") }}</span>
+            <span>{{ t("lineHistory.subject") }}</span>
+          </div>
+          <div v-if="tab.line && !tab.commits.length" class="min-h-0 overflow-auto p-2 text-xs">
+            <div v-if="tab.error" role="alert" class="flex flex-wrap items-center gap-2">
+              <Button size="xs" variant="outline" @click="reloadHistory">{{
+                t("history.retry")
+              }}</Button>
+              <span class="min-w-0 break-words text-destructive">{{ tab.error }}</span>
+            </div>
+            <div v-else role="status" class="text-muted-foreground">
+              {{ t(tab.loading ? "lineHistory.loading" : "history.empty") }}
+            </div>
+          </div>
           <EmptyState
-            v-if="!tab.commits.length"
+            v-else-if="!tab.commits.length"
             :title="
               tab.loading
                 ? t('common.loading')
@@ -206,9 +295,9 @@ function onListKeydown(event: KeyboardEvent) {
             v-else
             ref="list"
             :key="tab.allBranches ? 'all' : 'branch'"
-            class="history-list h-full text-[12px]"
+            class="history-list min-h-0 flex-1 text-[12px]"
             :items="tab.commits"
-            :item-height="ROW_HEIGHT"
+            :item-height="rowHeight"
             :get-key="(c) => c.sha"
             :scroll-tabindex="0"
             scroll-role="listbox"
@@ -224,21 +313,51 @@ function onListKeydown(event: KeyboardEvent) {
                 type="button"
                 role="option"
                 tabindex="-1"
-                class="flex h-full w-full min-w-0 flex-col justify-center gap-0.5 border-b px-2 text-left"
-                :class="tab.selectedSha === c.sha ? 'bg-accent' : 'hover:bg-accent/40'"
+                class="h-full w-full min-w-0 border-b px-2 text-left"
+                :class="[
+                  tab.selectedSha === c.sha ? 'bg-accent' : 'hover:bg-accent/40',
+                  tab.line ? 'line-columns items-center' : 'flex flex-col justify-center gap-0.5',
+                ]"
+                :title="
+                  tab.line && c.sha !== LOCAL_LINE
+                    ? `${c.subject} · ${c.author} · ${formatTime(c.authorTime)} · ${c.pathAtCommit} · ${c.sha}`
+                    : undefined
+                "
                 :aria-selected="tab.selectedSha === c.sha"
                 :aria-posinset="index + 1"
                 :aria-setsize="tab.commits.length"
                 @click="onRevisionClick($event, c.sha, index)"
+                @dblclick="controls?.showLog(c.sha)"
+                @contextmenu="onRevisionContext($event, c.sha, index)"
               >
-                <span class="truncate font-medium">{{ c.subject }}</span>
-                <span
-                  class="max-w-full truncate text-[11px] text-muted-foreground"
-                  :title="`${c.author} · ${formatTime(c.authorTime)} · ${c.pathAtCommit}`"
-                >
-                  {{ c.shortSha }} · {{ c.author }} · {{ formatTime(c.authorTime) }}
-                  <template v-if="c.pathAtCommit !== tab.filePath"> · {{ c.pathAtCommit }} </template>
-                </span>
+                <template v-if="tab.line">
+                  <span v-if="c.sha === LOCAL_LINE" class="col-span-full truncate font-medium">
+                    {{ t("lineHistory.local") }}
+                    <span v-if="!tab.line.anchor" class="ml-2 text-muted-foreground">{{
+                      t("lineHistory.new")
+                    }}</span>
+                  </span>
+                  <template v-else>
+                    <span class="truncate font-mono text-[11px]">{{ c.shortSha }}</span>
+                    <span class="truncate tabular-nums text-muted-foreground">{{
+                      formatTime(c.authorTime, "compact")
+                    }}</span>
+                    <span class="truncate">{{ c.author }}</span>
+                    <span class="truncate">{{ c.subject }}</span>
+                  </template>
+                </template>
+                <template v-else>
+                  <span class="truncate font-medium">{{ c.subject }}</span>
+                  <span
+                    class="max-w-full truncate text-[11px] text-muted-foreground"
+                    :title="`${c.author} · ${formatTime(c.authorTime)} · ${c.pathAtCommit}`"
+                  >
+                    {{ c.shortSha }} · {{ c.author }} · {{ formatTime(c.authorTime) }}
+                    <template v-if="c.pathAtCommit !== tab.filePath">
+                      · {{ c.pathAtCommit }}
+                    </template>
+                  </span>
+                </template>
               </button>
             </template>
             <template #footer>
@@ -273,15 +392,19 @@ function onListKeydown(event: KeyboardEvent) {
           :aria-busy="tab.diffLoading"
           class="h-full min-h-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <EmptyState v-if="tab.diffLoading" :title="t('common.loading')" />
+          <LineHistoryDiff
+            v-if="tab.line && selected"
+            :commit="selected"
+            :base="tab.line.anchor?.sha"
+            :hunks="tab.line.patches.get(selected.sha) ?? []"
+          />
+          <EmptyState v-else-if="tab.diffLoading" :title="t('common.loading')" />
           <EmptyState
             v-else-if="tab.diffError"
             :title="t('history.diffFailed')"
             :description="tab.diffError"
           >
-            <Button size="xs" @click="retryDiff">{{
-              t("history.retry")
-            }}</Button>
+            <Button size="xs" @click="retryDiff">{{ t("history.retry") }}</Button>
           </EmptyState>
           <div v-else-if="tab.diff" class="h-full min-h-0">
             <div v-if="tab.diff.binary" class="p-4 text-xs text-muted-foreground">
@@ -297,9 +420,11 @@ function onListKeydown(event: KeyboardEvent) {
               :text="''"
               :hunks="tab.diff.hunks"
             />
-            <div v-else class="p-4 text-xs text-muted-foreground">{{ t("diff.noDifferences") }}</div>
+            <div v-else class="p-4 text-xs text-muted-foreground">
+              {{ t("diff.noDifferences") }}
+            </div>
           </div>
-          <div v-else class="p-4 text-xs text-muted-foreground">
+          <div v-else-if="!tab.line" class="p-4 text-xs text-muted-foreground">
             {{ t("history.selectRevision") }}
           </div>
         </div>
@@ -309,6 +434,34 @@ function onListKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.line-history {
+  container-type: inline-size;
+}
+.line-columns {
+  display: grid;
+  grid-template-columns: 72px 144px minmax(88px, 18%) 1fr;
+  gap: 8px;
+}
+.line-history :deep([role="option"][aria-selected="true"]) {
+  box-shadow: inset 3px 0 0 rgb(var(--primary));
+}
+@container (max-width: 580px) {
+  .line-columns {
+    grid-template-columns: 60px minmax(68px, 24%) 1fr;
+  }
+  .line-columns > span:nth-child(2) {
+    display: none;
+  }
+}
+@container (max-width: 350px) {
+  .line-columns {
+    grid-template-columns: 56px 1fr;
+  }
+  .line-columns > span:nth-child(3) {
+    display: none;
+  }
+}
+
 .history-list :deep([role="listbox"]:focus-visible) {
   outline: 2px solid rgb(var(--ring));
   outline-offset: -2px;

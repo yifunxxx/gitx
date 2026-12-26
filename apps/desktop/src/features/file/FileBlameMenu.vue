@@ -4,6 +4,7 @@ import { Check, Copy, GitCommitHorizontal, ListTree, RefreshCw, X } from "@lucid
 import { useI18n } from "vue-i18n";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import type { useFileBlame } from "./fileBlame";
+import LineHistoryAction from "./LineHistoryAction.vue";
 import FileBlameOptions from "./FileBlameOptions.vue";
 import { formatCommitTime } from "@/lib/commitTime";
 
@@ -18,8 +19,10 @@ const reasonId = useId();
     :open="!!menu"
     :anchor-x="menu?.x ?? 0"
     :anchor-y="menu?.y ?? 0"
-    :width="menu?.line ? 288 : 228"
-    :estimated-height="menu?.line ? 244 : active ? 112 : menu && blockedReason ? 94 : 48"
+    :width="menu?.line ? 288 : menu?.target ? 264 : 228"
+    :estimated-height="
+      (menu?.line ? 244 : active ? 112 : menu && blockedReason ? 94 : 48) + (menu?.target ? 32 : 0)
+    "
     :label="t('blame.menu')"
     @close="blame.closeMenu"
   >
@@ -76,6 +79,7 @@ const reasonId = useId();
       >
         {{ blockedReason }}
       </p>
+      <LineHistoryAction v-if="menu?.target" :target="menu.target" />
       <template v-if="active">
         <FileBlameOptions @close="blame.closeMenu" />
         <button

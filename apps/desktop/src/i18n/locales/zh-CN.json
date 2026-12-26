@@ -40,6 +40,24 @@
     "loading": "处理中…",
     "refresh": "刷新"
   },
+  "lineHistory": {
+    "showLine": "查看此行历史",
+    "showSelection": "查看选区历史",
+    "title": "第 {lines} 行历史 · {file}",
+    "range": "第 {lines} 行",
+    "count": "{count} 次提交",
+    "loading": "正在追溯行历史…",
+    "local": "本地修改",
+    "new": "新增内容，暂无提交历史",
+    "subject": "提交说明",
+    "before": "修改前",
+    "after": "修改后",
+    "actions": "修订操作",
+    "merge": "Git 没有为这次合并提供单独的行差异。可在 Git 日志中查看父提交。",
+    "snapshot": "使用打开历史时的编辑器内容重新查询。要更换选区，请回到文件重新打开历史。",
+    "tooLarge": "文件或单次变更过大，请缩小选区或查看文件历史。",
+    "cancelled": "已取消读取行历史。"
+  },
   "blame": {
     "untracked": "此文件尚未被 Git 跟踪。加入版本控制后即可查看行注释。",
     "ignored": "Git 已忽略此文件，暂无行注释。",

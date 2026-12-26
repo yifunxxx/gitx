@@ -1,5 +1,12 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { markRaw, onScopeDispose, ref } from "vue";
+import {
+  cancelLineHistory,
+  lineLabel,
+  loadLinePage,
+  type EditorRange,
+  type LineHistory,
+} from "./lineHistory";
 import { getBackend } from "@/lib/backend";
 import type { DiffFileResult, HistoryCommit } from "@/lib/backend";
 import { useLayoutStore } from "./layoutStore";
@@ -31,6 +38,7 @@ export type HistoryTab = {
   filePath: string;
   title: string;
   allBranches: boolean;
+  line?: LineHistory;
   commits: HistoryCommit[];
   truncated: boolean;
   nextOffset: number;
@@ -43,7 +51,11 @@ export type HistoryTab = {
   diffError: string | null;
 };
 
-export function historyRevisionIndex(tab: HistoryTab, sha: string | null, hint = tab.selectedIndexHint) {
+export function historyRevisionIndex(
+  tab: HistoryTab,
+  sha: string | null,
+  hint = tab.selectedIndexHint,
+) {
   if (sha === null) return -1;
   if (hint !== undefined && tab.commits[hint]?.sha === sha) return hint;
   return tab.commits.findIndex((commit) => commit.sha === sha);
@@ -52,7 +64,10 @@ export function historyRevisionIndex(tab: HistoryTab, sha: string | null, hint =
 export const useHistoryStore = defineStore("history", () => {
   const tabs = ref<HistoryTab[]>([]);
   const activeId = ref<string | null>(null);
+  const cancelReads = () => tabs.value.forEach(cancelLineHistory);
+  onScopeDispose(cancelReads);
   const capture = useRepositoryAction(() => {
+    cancelReads();
     tabs.value = [];
     activeId.value = null;
   });
@@ -71,17 +86,40 @@ export const useHistoryStore = defineStore("history", () => {
   const tabId = (filePath: string, allBranches: boolean) =>
     `history:${JSON.stringify([filePath, allBranches])}`;
 
-  async function openFileHistory(filePath: string, allBranches = false) {
+  function openFileHistory(filePath: string, allBranches = false) {
+    return openHistory(filePath, allBranches);
+  }
+
+  function openLineHistory(filePath: string, range: EditorRange, text: string) {
+    return openHistory(filePath, false, {
+      snapshot: markRaw({ kind: "editor" as const, file: filePath, ...range, text }),
+      anchor: null,
+      patches: markRaw(new Map()),
+      jobId: null,
+    });
+  }
+
+  async function openHistory(filePath: string, allBranches: boolean, line?: LineHistory) {
     const source = capture();
     if (!source.current() || !source.repoId) return;
-    const id = tabId(filePath, allBranches);
+    const id = line
+      ? `lines:${JSON.stringify([filePath, line.snapshot.start, line.snapshot.end])}`
+      : tabId(filePath, allBranches);
     let tab = tabs.value.find((t) => t.id === id);
     const existing = !!tab;
     if (!tab) {
       tab = {
         id,
         filePath,
+        line,
         get title() {
+          if (this.line)
+            return String(
+              i18n.global.t("lineHistory.title", {
+                file: this.filePath.split(/[\\/]/).pop() ?? this.filePath,
+                lines: lineLabel(this.line.snapshot),
+              }),
+            );
           return String(
             i18n.global.t(this.allBranches ? "history.allBranchesTabTitle" : "history.tabTitle", {
               file: this.filePath.split(/[\\/]/).pop() ?? this.filePath,
@@ -104,7 +142,11 @@ export const useHistoryStore = defineStore("history", () => {
     tab = tabs.value.find((t) => t.id === id)!;
     activeId.value = id;
     useLayoutStore().activeEditorKind = "history";
-    if (!existing) await load(tab, true);
+    if (line && existing) {
+      cancelLineHistory(tab);
+      tab.line = line;
+    }
+    if (!existing || line) await load(tab, true);
   }
 
   async function load(tab: HistoryTab, reset: boolean) {
@@ -130,6 +172,19 @@ export const useHistoryStore = defineStore("history", () => {
       tab.diffLoading = false;
     }
     try {
+      if (tab.line) {
+        await loadLinePage(
+          tab,
+          tab.line,
+          { repoId: source.repoId, path: source.path },
+          reset,
+          current,
+        );
+        if (current() && !tab.selectedSha && tab.commits[0]) {
+          await select(tab, tab.commits[0].sha, 0);
+        }
+        return;
+      }
       const page = await useJobsStore().run(
         String(i18n.global.t("history.readingHistory", { file: tab.filePath })),
         source.path,
@@ -187,6 +242,10 @@ export const useHistoryStore = defineStore("history", () => {
     const commit = tab.commits[index];
     if (!commit) return;
     tab.selectedIndexHint = index;
+    if (tab.line) {
+      tab.selectedSha = sha;
+      return;
+    }
     if (tab.selectedSha === sha && (tab.diffLoading || tab.diff)) return;
     const state = stateFor(tab);
     const generation = ++state.selection;
@@ -221,13 +280,15 @@ export const useHistoryStore = defineStore("history", () => {
   }
 
   async function compareLocal(tab: HistoryTab) {
-    if (!live(tab)) return;
+    if (!live(tab) || tab.line) return;
     const commit = tab.commits[historyRevisionIndex(tab, tab.selectedSha)];
     if (!commit) return;
     await useDiffStore().openRevDiff(tab.filePath, commit.sha, "WORKTREE", commit.pathAtCommit);
   }
 
   function closeTab(id: string) {
+    const tab = tabs.value.find((t) => t.id === id);
+    if (tab) cancelLineHistory(tab);
     tabs.value = tabs.value.filter((t) => t.id !== id);
     if (activeId.value === id) {
       activeId.value = tabs.value[tabs.value.length - 1]?.id ?? null;
@@ -236,7 +297,7 @@ export const useHistoryStore = defineStore("history", () => {
 
   async function toggleAllBranches(id: string) {
     const tab = tabs.value.find((t) => t.id === id);
-    if (!tab || !live(tab)) return;
+    if (!tab || tab.line || !live(tab)) return;
     const nextId = tabId(tab.filePath, !tab.allBranches);
     if (tabs.value.some((t) => t.id === nextId)) {
       activeId.value = nextId;
@@ -252,6 +313,7 @@ export const useHistoryStore = defineStore("history", () => {
     tabs,
     activeId,
     openFileHistory,
+    openLineHistory,
     load,
     select,
     compareLocal,

@@ -228,6 +228,9 @@ export const commands = {
   async fileHistory(req: FileHistoryReq): Promise<HistoryPage> {
     return await TAURI_INVOKE("file_history", { req });
   },
+  async lineHistory(req: LineHistoryReq): Promise<LineHistoryPage> {
+    return await TAURI_INVOKE("line_history", { req });
+  },
   async blameFile(req: BlameReq): Promise<BlameResult> {
     return await TAURI_INVOKE("blame_file", { req });
   },
@@ -1429,6 +1432,35 @@ export type JsonValue =
   | string
   | JsonValue[]
   | Partial<{ [key in string]: JsonValue }>;
+export type LineHistoryAnchor = {
+  sha: string;
+  file: string;
+  /**
+   * One-based, inclusive lines in the committed file.
+   */
+  start: number;
+  end: number;
+};
+export type LineHistoryPage = {
+  anchor: LineHistoryAnchor | null;
+  local: DiffHunk[];
+  revisions: LineRevision[];
+  truncated: boolean;
+};
+/**
+ * The editor snapshot is supplied once. Further pages follow the same
+ * committed object and mapped lines even if HEAD or the editor changes.
+ */
+export type LineHistoryQuery =
+  | { kind: "editor"; file: string; start: number; end: number; text: string }
+  | { kind: "older"; anchor: LineHistoryAnchor; offset: number };
+export type LineHistoryReq = {
+  repoId: string;
+  path: string;
+  jobId: string;
+  query: LineHistoryQuery;
+};
+export type LineRevision = { commit: HistoryCommit; hunks: DiffHunk[] };
 export type LinesReq = {
   repoId: string;
   path: string;
