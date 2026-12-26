@@ -4,6 +4,28 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.17
+
+### 中文
+
+- 文件编辑器可右键行号开启或隐藏逐行 Blame。可调整列、按时间或作者着色，标注栏随窗口宽度收窄；刷新时保留原栏宽。
+- 可从行号、Blame 或选区查看该行或选区的历次修改和差异。右键历史查询会保持点击时的范围，返回同一文件标签时会恢复已启用的标注。
+- Git 引号路径（含中文、空格与特殊字符）会按原始文件名显示。未跟踪、忽略、空文件或尚无提交时，会说明无法标注的原因。
+- 缓存文件标签后会释放旧解析引用，避免隐藏视图继续持有标注数据。
+- 将 GitHub Actions 升至 `actions/setup-node` 7、`actions/upload-artifact` 7、`actions/upload-pages-artifact` 5。
+- 将 `windows-sys` 升至 0.101.0、`tauri-plugin-opener` 升至 2.7.3、`rustix` 升至 1.1.7。
+- 将 `@tauri-apps/api` 升至 2.13.0、`@lucide/vue` 升至 1.95.0、`@codemirror/search` 升至 6.7.3、`tailwind-merge` 升至 3.7.3、`@types/node` 升至 26.6.12。
+
+### English
+
+- File editors can turn line-by-line Blame on or off from the line-number context menu. Columns can be chosen, lines can be colored by time or author, and the annotation gutter narrows with the editor width. Refresh keeps the previous gutter width.
+- A line or selection can be traced from line numbers, Blame, or the current selection, with matching diffs. History queries keep the range that was clicked, and returning to the same file tab restores annotations that were already enabled.
+- Git-quoted paths, including Chinese names, spaces, and special characters, are shown as the original file names. Untracked, ignored, empty files, or files with no commits explain why annotations are unavailable.
+- Caching a file tab releases old parser references so a hidden view no longer keeps annotation data.
+- GitHub Actions are updated to `actions/setup-node` 7, `actions/upload-artifact` 7, and `actions/upload-pages-artifact` 5.
+- `windows-sys` is updated to 0.101.0, `tauri-plugin-opener` to 2.7.3, and `rustix` to 1.1.7.
+- `@tauri-apps/api` is updated to 2.13.0, `@lucide/vue` to 1.95.0, `@codemirror/search` to 6.7.3, `tailwind-merge` to 3.7.3, and `@types/node` to 26.6.12.
+
 ## 0.2.16
 
 ### 中文
