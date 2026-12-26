@@ -1,57 +1,43 @@
-import { computed, onBeforeUnmount, ref, watch, type ComputedRef } from "vue";
+import { computed, ref, shallowRef, watch, type ComputedRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Compartment } from "@codemirror/state";
-import { gutter, GutterMarker, type EditorView } from "@codemirror/view";
+import { gutter, type BlockInfo, type EditorView } from "@codemirror/view";
 import { getBackend, type BlameLine } from "@/lib/backend";
+import { markContextHandled } from "@/lib/contextMenu";
+import { writeClipboardText } from "@/lib/clipboard";
+import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
+import type { FileEditorSnapshot } from "./fileEditorState";
 import type { FileViewerTab } from "@/stores/fileViewerStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useChangesStore } from "@/stores/changesStore";
 import { useLayoutStore } from "@/stores/layoutStore";
+import { useHistoryStore } from "@/stores/historyStore";
 import { useLogStore } from "@/stores/logStore";
-
-class Annotation extends GutterMarker {
-  constructor(
-    readonly item: BlameLine,
-    readonly local: string,
-    readonly jump: (sha: string) => void,
-  ) {
-    super();
-  }
-  eq(other: Annotation) {
-    return this.item === other.item;
-  }
-  toDOM() {
-    const row = document.createElement("button");
-    const { author, authorTime, sha, summary, originalPath, notCommitted } = this.item;
-    row.type = "button";
-    row.className =
-      "block w-56 truncate px-2 text-left text-xs leading-[inherit] enabled:cursor-pointer enabled:hover:bg-accent";
-    row.disabled = notCommitted;
-    row.textContent = notCommitted
-      ? this.local
-      : [sha.slice(0, 7), new Date(authorTime * 1000).toLocaleDateString(), author].join("  ");
-    row.title = notCommitted
-      ? this.local
-      : [summary, author, new Date(authorTime * 1000).toLocaleString(), originalPath, sha].join(
-          "\n",
-        );
-    row.onclick = () => this.jump(sha);
-    return row;
-  }
-}
+import { annotationRow, blameMarkers, highlightCommit } from "./blameAnnotations";
+import "./blameAnnotations.css";
 
 export function useFileBlame(
   tab: ComputedRef<FileViewerTab | undefined>,
   editor: () => EditorView | null,
 ) {
   const workspace = useWorkspaceStore();
+  const changes = useChangesStore();
   const { t } = useI18n();
   const slot = new Compartment();
   const active = ref(false);
   const ignore = ref(false);
   const busy = ref(false);
   const error = ref("");
+  const menu = shallowRef<{
+    x: number;
+    y: number;
+    line?: BlameLine;
+    target?: ReturnType<typeof historyTarget>;
+  } | null>(null);
+  let displayed: { lines: BlameLine[]; current: () => boolean } | null = null;
   let generation = 0;
+  let resumeTimer: ReturnType<typeof setTimeout> | undefined;
   const available = computed(
     () =>
       !!(
@@ -66,24 +52,203 @@ export function useFileBlame(
         !tab.value.deletedOnDisk
       ),
   );
-  function clear() {
+  const historyBlocked = computed(() => {
+    const file = tab.value;
+    if (file?.saving) return t("editor.saving");
+    if (file?.restorePending || file?.fileOperationPending) return t("blame.wait");
+    if (!file || !available.value) return "";
+
+    // Git may still find history for staged additions and renames. Only block a known
+    // unversioned entry from this repository, without starting a status read on right-click.
+    const status = changes.snapshot;
+    if (!status || status.repoId !== workspace.repoId || changes.error) return "";
+    const path = file.path;
+    const entry = status.files.find(
+      (item) => item.path === path || (item.path.endsWith("/") && path.startsWith(item.path)),
+    );
+    if (entry?.kind === "ignored") return t("blame.ignored");
+    return entry?.kind === "untracked" ? t("blame.untracked") : "";
+  });
+
+  const blockedReason = computed(() => {
+    if (historyBlocked.value) return historyBlocked.value;
+    if (tab.value?.dirty) return t("blame.save");
+    if (available.value && !tab.value?.baseline) return t("blame.empty");
+    return "";
+  });
+
+  function historyTarget(position?: number, gutter = false) {
+    const view = editor();
+    const file = tab.value;
+    if (!view || !file || !available.value || historyBlocked.value) return;
+    const { doc, selection } = view.state;
+    const clicked = doc.lineAt(position ?? selection.main.head);
+    const selected =
+      position == null
+        ? selection.main
+        : selection.ranges.find(
+            (range) =>
+              !range.empty &&
+              (gutter
+                ? range.from <= clicked.to && range.to > clicked.from
+                : range.from <= position && position < range.to),
+          );
+    const range =
+      selected && !selected.empty
+        ? { start: doc.lineAt(selected.from).number, end: doc.lineAt(selected.to - 1).number }
+        : { start: clicked.number, end: clicked.number };
+    // CodeMirror has an extra empty row after a terminal newline. Git does not.
+    if (range.start === doc.lines && !doc.line(doc.lines).length) return;
+    const path = file.path;
+    const token = workspace.navigationToken();
+    return {
+      ...range,
+      run() {
+        closeMenu();
+        if (
+          editor() !== view ||
+          view.state.doc !== doc ||
+          tab.value !== file ||
+          file.path !== path ||
+          !available.value ||
+          historyBlocked.value ||
+          workspace.navigationToken() !== token
+        )
+          return;
+        void useHistoryStore().openLineHistory(path, range, doc.toString());
+      },
+    };
+  }
+
+  function closeMenu() {
+    menu.value = null;
+  }
+  function openMenu(x: number, y: number, number?: number, position?: number) {
+    if (!available.value || !editor()) return;
+    const line =
+      number && (busy.value || displayed?.current()) ? displayed?.lines[number - 1] : undefined;
+    menu.value = { x, y, line, target: historyTarget(position, true) };
+  }
+  const gutterEvents = {
+    mousedown(_view: EditorView, _block: BlockInfo, event: Event) {
+      // Leave the selection, including multiple ranges, exactly where it was.
+      return available.value && event instanceof MouseEvent && event.button === 2;
+    },
+    contextmenu(view: EditorView, block: BlockInfo, event: Event) {
+      if (!available.value || view !== editor() || !(event instanceof MouseEvent)) return false;
+      markContextHandled(event);
+      const row = annotationRow(event);
+      const number = Number(row?.dataset.blameLine);
+      const position =
+        number && number <= view.state.doc.lines ? view.state.doc.line(number).from : block.from;
+      openMenu(event.clientX, event.clientY, number, position);
+      return true;
+    },
+  };
+  function openFromKeyboard(x: number, y: number) {
+    const state = editor()?.state;
+    if (state) openMenu(x, y, state.doc.lineAt(state.selection.main.head).number);
+  }
+  function jump(sha: string) {
+    if (!displayed?.current()) return;
+    const layout = useLayoutStore();
+    layout.showTool("git");
+    layout.activeBottomTab = "log";
+    useLogStore().annotationTarget = { sha };
+  }
+  async function runLineAction(action: "copy" | "log") {
+    const line = menu.value?.line;
+    closeMenu();
+    if (
+      !line ||
+      line.notCommitted ||
+      !displayed?.current() ||
+      displayed.lines[line.line - 1] !== line
+    )
+      return;
+    if (action === "log") return jump(line.sha);
+    try {
+      await writeClipboardText(line.sha);
+      toast({ title: t("log.copiedRevision") });
+    } catch (reason) {
+      toast({ title: t("editor.clipboardFailed.copy"), description: formatErrorMessage(reason) });
+    }
+  }
+  function removeGutter() {
+    if (displayed) {
+      displayed = null;
+      editor()?.dispatch({ effects: slot.reconfigure([]) });
+    }
+  }
+  function close() {
+    clearTimeout(resumeTimer);
+    resumeTimer = undefined;
+    active.value = false;
+    closeMenu();
     generation++;
     busy.value = false;
     error.value = "";
-    editor()?.dispatch({ effects: slot.reconfigure([]) });
+    removeGutter();
   }
-  function close() {
-    active.value = false;
-    clear();
+  // Release runs before the editor is destroyed, for both a component
+  // unmount and a file-to-file switch that reuses the same component.
+  function detach(file: FileViewerTab): FileEditorSnapshot["blame"] {
+    const saved =
+      active.value && !error.value && !file.dirty
+        ? {
+            path: file.path,
+            navigation: workspace.navigationToken(),
+            diskRevision: file.diskRevision,
+            ignoreWhitespace: ignore.value,
+          }
+        : undefined;
+    displayed = null;
+    close();
+    ignore.value = false;
+    return saved;
+  }
+  function restore(saved: FileEditorSnapshot["blame"]) {
+    const file = tab.value;
+    if (
+      !file ||
+      !saved ||
+      saved.path !== file.path ||
+      saved.navigation !== workspace.navigationToken() ||
+      saved.diskRevision !== file.diskRevision ||
+      !available.value ||
+      blockedReason.value ||
+      !editor()
+    )
+      return;
+    ignore.value = saved.ignoreWhitespace;
+    active.value = true;
+    busy.value = true;
+    // Skimming across several tabs should start Git only for the one kept open.
+    resumeTimer = setTimeout(() => {
+      resumeTimer = undefined;
+      busy.value = false;
+      void load();
+    }, 120);
   }
   async function load() {
-    clear();
+    closeMenu();
+    if (busy.value) return;
     const file = tab.value;
     const view = editor();
     const { repoPath: path, repoId } = workspace;
-    if (!active.value || !available.value || !view || !file || file.dirty || !path || !repoId)
+    if (
+      !active.value ||
+      !available.value ||
+      !view ||
+      !file ||
+      blockedReason.value ||
+      !path ||
+      !repoId
+    )
       return;
-    const token = generation;
+    // Invalidate actions immediately, but leave the column in place until its replacement is ready.
+    const token = ++generation;
+    error.value = "";
     const filePath = file.path;
     const doc = view.state.doc;
     const current = () =>
@@ -91,7 +256,7 @@ export function useFileBlame(
       editor() === view &&
       view.state.doc === doc &&
       file.path === filePath &&
-      !file.dirty &&
+      !blockedReason.value &&
       available.value &&
       workspace.repoPath === path &&
       workspace.repoId === repoId;
@@ -115,27 +280,49 @@ export function useFileBlame(
       )
         throw new Error(t("blame.changed"));
       if (!lines.length) throw new Error(t("blame.empty"));
-      const jump = (sha: string) => {
-        if (!current()) return;
-        const layout = useLayoutStore();
-        layout.showTool("git");
-        layout.activeBottomTab = "log";
-        useLogStore().annotationTarget = { sha };
-      };
-      const local = t("blame.local");
+      displayed = { lines, current };
+      // Refresh the revision only. The caret or selection may no longer
+      // describe the line range the user right-clicked.
+      const target = menu.value;
+      if (target?.line) menu.value = { ...target, line: lines[target.line.line - 1] };
       view.dispatch({
         effects: slot.reconfigure(
           gutter({
             class: "cm-blame",
-            lineMarker(v, block) {
-              const line = lines[v.state.doc.lineAt(block.from).number - 1];
-              return line ? new Annotation(line, local, jump) : null;
+            domEventHandlers: {
+              ...gutterEvents,
+              click(_view, _block, event) {
+                const row = annotationRow(event);
+                if (!row || !current()) return false;
+                const line = lines[Number(row.dataset.blameLine) - 1];
+                if (line && !line.notCommitted) jump(line.sha);
+                return true;
+              },
+              mouseover(_view, _block, event) {
+                highlightCommit(event, annotationRow(event)?.dataset.blameCommit);
+                return false;
+              },
+              mouseleave(_view, _block, event) {
+                highlightCommit(event);
+                return false;
+              },
             },
+            lineMarker: blameMarkers(lines, t("blame.local")),
           }),
         ),
       });
     } catch (reason) {
-      if (current()) error.value = formatErrorMessage(reason);
+      if (current()) {
+        closeMenu();
+        removeGutter();
+        const message = formatErrorMessage(reason);
+        // Status can be absent or exclude ignored files. GitRunner uses LC_ALL=C.
+        if (message === "fatal: no such ref: HEAD") error.value = t("blame.noHead");
+        else if (message.startsWith("fatal: no such path ") && message.endsWith(" in HEAD"))
+          error.value = t("blame.noHistory");
+        else if (message === "Blame output too large") error.value = t("blame.tooLarge");
+        else error.value = message;
+      }
     } finally {
       if (token === generation) busy.value = false;
     }
@@ -149,24 +336,56 @@ export function useFileBlame(
       () => tab.value?.loadGeneration,
       () => tab.value?.diskRevision,
       () => tab.value?.restorePending,
+      () => tab.value?.fileOperationPending,
+      () => tab.value?.saving,
       () => workspace.repoId,
       () => workspace.repoPath,
       () => workspace.navigationToken(),
     ],
-    () => {
-      if (active.value) close();
+    ([file], [previous]) => {
+      closeMenu();
+      // On a tab switch detach() still needs the outgoing file's settings.
+      if (active.value && file === previous) close();
     },
   );
-  watch(ignore, () => {
-    if (active.value) void load();
-  });
-  onBeforeUnmount(() => {
-    generation++;
-  });
+  watch(
+    () => active.value && !!blockedReason.value,
+    (blocked) => {
+      if (blocked && editor()) close();
+    },
+  );
   function toggle() {
+    closeMenu();
     if (active.value) return close();
+    if (!available.value || blockedReason.value || !editor()) return;
     active.value = true;
     void load();
   }
-  return { available, slot, active, ignore, busy, error, toggle, load };
+  function toggleIgnore() {
+    closeMenu();
+    if (active.value && !busy.value) {
+      ignore.value = !ignore.value;
+      void load();
+    }
+  }
+  return {
+    available,
+    blockedReason,
+    detach,
+    restore,
+    slot,
+    active,
+    ignore,
+    busy,
+    error,
+    toggle,
+    load,
+    menu,
+    closeMenu,
+    gutterEvents,
+    historyTarget,
+    openFromKeyboard,
+    runLineAction,
+    toggleIgnore,
+  };
 }

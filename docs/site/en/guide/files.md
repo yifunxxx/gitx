@@ -101,8 +101,26 @@ The unsaved marker updates immediately while editing large files. Undoing or ret
 
 The File tree, search results, and Commit's **Open File** read the complete UTF-8 text from disk using the same rules, without the former 5 MiB cutoff. Binary, invalid UTF-8, and unreadable files show a read-only message and cannot be saved as text. Editing needs memory for the entire document; large files omit the optional HEAD gutter comparison. A failed HEAD comparison does not prevent opening valid disk text. Resolve conflicts before saving normally. Find in File searches drafts; global search reads disk. See [search and replace](./search).
 
-## Inspect line history with Blame
+## See who last changed a line with Blame
 
-Open a tracked text file in the working tree and save any edits. Choose **Annotate (Blame)** in the editor toolbar. The gutter shows the short commit ID, date and author. Hover for the summary and original path. Click a committed line’s annotation to locate its commit in **Log**. Uncommitted lines have no commit to open.
+Open a tracked text file in the working tree and save any edits. **Right-click a line number** and select **Annotate (Blame)**. You can also press Shift+F10 in the editor and choose **Git Blame…**. Right-clicking the text still opens the editing menu.
 
-Use **Ignore whitespace** to skip whitespace-only changes, or **Refresh** after the repository changes. Editing hides annotations. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
+For untracked, ignored or empty files, GitX explains why annotations are unavailable. Once the repository has its first commit, staged new files can show “Uncommitted” and renamed files can show their original paths.
+
+The gutter shows the short commit ID, date and author by default. Narrow editors collapse some columns automatically. Consecutive lines from one commit share a label. Hover over any annotation to see the full details and highlight other visible lines from that commit. Click a committed line’s annotation to locate its commit in **Log**, or right-click it to copy the full revision number. Uncommitted lines have no revision to open or copy.
+
+Right-click a line number or annotation and select **Display options** to choose columns, color lines by commit date or author, or turn off the background. GitX remembers these choices. **Reset display** restores the default columns and colors.
+
+Right-click a line number or annotation to **Hide annotations**, **Ignore whitespace** or **Refresh**. You can hide annotations even while they load. Editing hides them automatically. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
+
+When you return from history or another tab, GitX reloads annotations using that file tab’s **Ignore whitespace** setting. Hiding annotations, editing the file or closing its tab stops automatic restoration.
+
+## View the history of a line or selection
+
+In a working tree text file, right-click a line number, a Blame annotation or the text and choose **Show History for Line**. For multiple lines, select the text and right-click inside the selection to choose **Show History for Selection**. You can also press Shift+F10. The menu shows the line numbers that GitX will trace. You can use this command with unsaved edits and with Blame off.
+
+The new tab lists changes from newest to oldest. Click a row or use ↑ and ↓ to see the code before and after the change with the original line numbers. Drag the divider to resize the list. Switch between side-by-side and unified diffs from the upper right of the preview. Right-click to copy a revision, or double-click or press Enter to locate it in Git Log. Load earlier entries at the bottom of the list.
+
+**Local Changes** compares the editor snapshot with the current commit. A newly inserted line has only a local entry. Refresh reuses the snapshot from when you opened history. Reopen history from the editor to capture later edits or a new selection.
+
+GitX uses `git log -L` to follow line shifts and Git-detected renames back from the current commit. When adjacent lines change together, Git may include the whole previous block. Shallow clones can show only the history available locally. Some merge commits have no separate line diff.

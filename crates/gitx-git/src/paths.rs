@@ -2,6 +2,44 @@ use gitx_core::{parse_wsl_unc_path, AppError, ErrorCode};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+/// LF porcelain C-quotes special characters and (by default) non-ASCII bytes.
+/// NUL porcelain values are literal, including surrounding quotes/whitespace.
+pub(crate) fn decode_porcelain_value(value: &str, quoted: bool) -> String {
+    if !quoted || !value.starts_with('"') || !value.ends_with('"') || value.len() < 2 {
+        return value.to_owned();
+    }
+    let mut input = value.as_bytes()[1..value.len() - 1].iter().copied();
+    let mut output = Vec::new();
+    while let Some(byte) = input.next() {
+        if byte != b'\\' {
+            output.push(byte);
+            continue;
+        }
+        let escaped = match input.next() {
+            Some(b'a') => 7,
+            Some(b'b') => 8,
+            Some(b't') => b'\t',
+            Some(b'n') => b'\n',
+            Some(b'v') => 11,
+            Some(b'f') => 12,
+            Some(b'r') => b'\r',
+            Some(b'"') => b'"',
+            Some(b'\\') => b'\\',
+            Some(first @ b'0'..=b'3') => {
+                let (Some(second @ b'0'..=b'7'), Some(third @ b'0'..=b'7')) =
+                    (input.next(), input.next())
+                else {
+                    return value.to_owned();
+                };
+                (first - b'0') * 64 + (second - b'0') * 8 + (third - b'0')
+            }
+            _ => return value.to_owned(),
+        };
+        output.push(escaped);
+    }
+    String::from_utf8_lossy(&output).into_owned()
+}
+
 fn git_path_text(output: &[u8]) -> Result<&str, AppError> {
     let text = std::str::from_utf8(output)
         .map_err(|_| AppError::new(ErrorCode::FsError, "Git repository path is not UTF-8"))?;

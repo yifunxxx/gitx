@@ -1,5 +1,6 @@
 //! High-level git operations for M1 (status / stage / commit / log / init / diff sides).
 
+use crate::paths::decode_porcelain_value;
 use crate::runner::{read_prefix, GitInvocation, GitRunner, OpKind};
 use crate::status::parse_status_porcelain_v2;
 use gitx_core::{
@@ -1409,7 +1410,7 @@ pub(crate) fn classify_commit_error(err: AppError) -> AppError {
     err
 }
 
-fn looks_like_sha(s: &str) -> bool {
+pub(crate) fn looks_like_sha(s: &str) -> bool {
     let len = s.len();
     matches!(len, 40 | 64) && s.chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -1462,7 +1463,7 @@ fn parse_blame_porcelain(stdout: &[u8]) -> Vec<BlameLine> {
         } else if let Some(rest) = raw.strip_prefix("summary ") {
             summary = rest.to_string();
         } else if let Some(rest) = raw.strip_prefix("filename ") {
-            original_path = Some(rest.to_string());
+            original_path = Some(decode_porcelain_value(rest, true));
         }
     }
     lines
@@ -1590,7 +1591,7 @@ fn parse_file_history_z(
     Ok(commits)
 }
 
-fn parse_name_status_z(stdout: &[u8]) -> Vec<ChangedFile> {
+pub(crate) fn parse_name_status_z(stdout: &[u8]) -> Vec<ChangedFile> {
     let text = String::from_utf8_lossy(stdout);
     let parts: Vec<&str> = text.split('\0').filter(|s| !s.is_empty()).collect();
     let mut out = Vec::new();

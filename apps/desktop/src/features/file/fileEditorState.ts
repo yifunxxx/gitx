@@ -17,6 +17,13 @@ export type FileEditorSnapshot = {
   source: SourceSnapshot;
   generation: number;
   editable: boolean;
+  // Retain only display intent. Re-read Git and the disk after a tab switch.
+  blame?: {
+    path: string;
+    navigation: number;
+    diskRevision?: number;
+    ignoreWhitespace: boolean;
+  };
 };
 
 export function createFileEditorState(text: string) {

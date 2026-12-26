@@ -165,6 +165,47 @@ pub fn eol_mismatch(left: &str, right: &str) -> bool {
     l != r
 }
 
+/// Project a nonempty, zero-based half-open editor range onto the base
+/// version. A pure insertion spans no base lines. When a replacement has
+/// no one-to-one alignment, retain its old block, as Git's -L traversal does.
+pub fn selection_in_base(
+    base: &[&str],
+    editor: &[&str],
+    selection: std::ops::Range<usize>,
+) -> Option<std::ops::Range<usize>> {
+    if selection.is_empty() || selection.end > editor.len() {
+        return None;
+    }
+    if base == editor {
+        return Some(selection);
+    }
+    let mut start = None;
+    for op in line_ops(base, editor) {
+        let current = op.new_range();
+        if current.is_empty() || current.end <= selection.start {
+            continue;
+        }
+        let old = op.old_range();
+        let aligned = current.len() == old.len();
+        if start.is_none() {
+            start = Some(if aligned {
+                old.start + (selection.start - current.start)
+            } else {
+                old.start
+            });
+        }
+        if current.end >= selection.end {
+            let end = if aligned {
+                old.end - (current.end - selection.end)
+            } else {
+                old.end
+            };
+            return Some(start?..end);
+        }
+    }
+    None
+}
+
 /// Compute unified hunks between left (old) and right (new) text.
 pub fn compute_hunks(
     left: Option<&str>,

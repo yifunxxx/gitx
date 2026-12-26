@@ -45,7 +45,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -57,7 +57,7 @@ jobs:
           DOCS_BRANCH: ${{ github.head_ref || github.ref_name }}
       - name: Check generated routes, anchors, and assets
         run: node scripts/check-docs-output.mjs
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
           path: docs/site/.vitepress/dist

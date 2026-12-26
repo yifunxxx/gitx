@@ -44,7 +44,7 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -134,7 +134,7 @@ jobs:
           ls -la staging/rpm || true
 
       - name: Upload deb
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gitx-linux-deb
           path: staging/deb/*.deb
@@ -142,7 +142,7 @@ jobs:
           retention-days: 30
 
       - name: Upload AppImage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gitx-linux-appimage
           path: staging/appimage/*.AppImage
@@ -150,7 +150,7 @@ jobs:
           retention-days: 30
 
       - name: Upload rpm
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gitx-linux-rpm
           path: staging/rpm/*.rpm

@@ -1150,6 +1150,24 @@ export const mockBackend: Backend = {
       nextOffset: offset + slice.length,
     };
   },
+  async lineHistory({ query }) {
+    if (query.kind === "older") {
+      return { anchor: query.anchor, local: [], revisions: [], truncated: false };
+    }
+    const { file, text, start, end } = query;
+    const commit = mockLog()[0]!;
+    const lines = text.split(/\r?\n/).slice(start - 1, end).map((line) => "+" + line);
+    return {
+      anchor: { file, start, end, sha: commit.sha },
+      local: [],
+      revisions: [{
+        commit: { ...commit, pathAtCommit: file, origPath: null, status: "A" },
+        hunks: [{ index: 0, header: `@@ -0,0 +${start},${lines.length} @@`,
+          oldStart: 0, oldLines: 0, newStart: start, newLines: lines.length, lines }],
+      }],
+      truncated: false,
+    };
+  },
   async blameFile(req) {
     const text = workspaceTexts.get(`${req.path}/${req.filePath}`) ?? `// ${req.filePath}\n`;
     const commits = mockLog();

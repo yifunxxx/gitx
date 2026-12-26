@@ -34,9 +34,9 @@ use commands::filesystem::{fs_read_dir, fs_read_file, fs_write_file};
 use commands::filesystem_ops::fs_mutate;
 use commands::filesystem_search::{fs_cancel_search, fs_search_files};
 use commands::history::{
-    blame_file, blob_read, checkout_path_from_rev, file_history, list_refs, log_changed_files,
-    log_commit_details, log_index_rebuild, log_index_status, log_locate, log_query, log_users,
-    revision_resolve, rollback_new_file, tree_list,
+    blame_file, blob_read, checkout_path_from_rev, file_history, line_history, list_refs,
+    log_changed_files, log_commit_details, log_index_rebuild, log_index_status, log_locate,
+    log_query, log_users, revision_resolve, rollback_new_file, tree_list,
 };
 use commands::ignore::{exclude_open, ignore_add, ignore_suggest_patterns, rm_cached};
 use commands::index_ops::{
@@ -168,6 +168,7 @@ pub fn run() {
             log_changed_files,
             // M3
             file_history,
+            line_history,
             blame_file,
             revision_resolve,
             tree_list,

@@ -61,6 +61,8 @@ import type {
   FetchRunReq,
   FetchSummary,
   FileHistoryReq,
+  LineHistoryPage,
+  LineHistoryReq,
   GitDetectDto,
   HeadMessageReq,
   HistoryPage,
@@ -275,6 +277,7 @@ export type Backend = {
   logChangedFiles(req: LogChangedFilesReq): Promise<ChangedFile[]>;
   // M3
   fileHistory(req: FileHistoryReq): Promise<HistoryPage>;
+  lineHistory(req: LineHistoryReq): Promise<LineHistoryPage>;
   blameFile(req: BlameReq): Promise<BlameResult>;
   revisionResolve(req: RevisionResolveReq): Promise<string>;
   treeList(req: TreeListReq): Promise<TreeEntry[]>;
@@ -467,6 +470,7 @@ export const tauriBackend: Backend = {
   logCommitDetails: (req) => commands.logCommitDetails(req),
   logChangedFiles: (req) => commands.logChangedFiles(req),
   fileHistory: (req) => commands.fileHistory(req),
+  lineHistory: (req) => commands.lineHistory(req),
   blameFile: (req) => commands.blameFile(req),
   revisionResolve: (req) => commands.revisionResolve(req),
   treeList: (req) => commands.treeList(req),

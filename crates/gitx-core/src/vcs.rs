@@ -151,6 +151,49 @@ pub struct HistoryPage {
     pub next_offset: u32,
 }
 
+/// The editor snapshot is supplied once. Further pages follow the same
+/// committed object and mapped lines even if HEAD or the editor changes.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LineHistoryQuery {
+    Editor {
+        file: String,
+        start: u32,
+        end: u32,
+        text: String,
+    },
+    Older {
+        anchor: LineHistoryAnchor,
+        offset: u32,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineHistoryAnchor {
+    pub sha: String,
+    pub file: String,
+    /// One-based, inclusive lines in the committed file.
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineRevision {
+    pub commit: HistoryCommit,
+    pub hunks: Vec<DiffHunk>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineHistoryPage {
+    pub anchor: Option<LineHistoryAnchor>,
+    pub local: Vec<DiffHunk>,
+    pub revisions: Vec<LineRevision>,
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TreeEntry {
