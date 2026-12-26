@@ -2,7 +2,12 @@
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useI18n } from "vue-i18n";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { activeFileDrag, currentFileDrag, matchesFileDrag } from "@/features/file-tree/fileDrag";
+import {
+  activeFileDrag,
+  currentFileDrag,
+  matchesFileDrag,
+  staysInDropTarget,
+} from "@/features/file-tree/fileDrag";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import {
@@ -175,8 +180,9 @@ function move(slot: DockSlot) {
         :title="id === 'notifications' && unread ? t('notifications.unread', { count: unread }) : t(`toolWindows.${id}`)"
         @click="toggle(id)"
         @contextmenu="openMenu($event, id)"
+        @dragenter="id === 'commit' && hoverCommit($event)"
         @dragover="id === 'commit' && hoverCommit($event)"
-        @dragleave="leaveCommit"
+        @dragleave="id === 'commit' && !staysInDropTarget($event) && leaveCommit()"
         @drop.prevent="leaveCommit"
       >
         <component :is="icons[id]" :size="19" :stroke-width="1.65" />

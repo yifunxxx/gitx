@@ -17,7 +17,13 @@ import IndeterminateCheckbox from "@/components/common/IndeterminateCheckbox.vue
 import { markContextHandled } from "@/lib/contextMenu";
 import { useI18n } from "vue-i18n";
 import { statusClass } from "./statusColor";
-import { activeFileDrag, currentFileDrag, endFileDrag, matchesFileDrag } from "@/features/file-tree/fileDrag";
+import {
+  activeFileDrag,
+  currentFileDrag,
+  endFileDrag,
+  matchesFileDrag,
+  staysInDropTarget,
+} from "@/features/file-tree/fileDrag";
 import { relativeToRoot } from "@/lib/projectFilePath";
 import { toast } from "@/composables/useToast";
 
@@ -79,6 +85,11 @@ function dragOverList(event: DragEvent, row: Row) {
   if (!accepted) return;
   event.preventDefault();
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+}
+function leaveList(event: DragEvent, row: Row) {
+  // The next target can receive dragenter before the previous one gets leave.
+  if (row.kind === "header" && dropSection.value === row.section && !staysInDropTarget(event))
+    dropSection.value = null;
 }
 async function dropOnList(event: DragEvent, row: Row) {
   dropSection.value = null;
@@ -718,8 +729,9 @@ function labelFor(row: FileRow) {
           @click="onClick(row, $event)"
           @dblclick="onDblClick(row, $event)"
           @contextmenu="onContext(row, $event)"
+          @dragenter="dragOverList($event, row)"
           @dragover="dragOverList($event, row)"
-          @dragleave="dropSection = null"
+          @dragleave="leaveList($event, row)"
           @drop.prevent="dropOnList($event, row)"
           :data-drop-target="dropSection === row.section && row.kind === 'header'"
         >

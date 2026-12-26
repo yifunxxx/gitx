@@ -45,6 +45,15 @@ export function startFileDrag(event: DragEvent, source: FileDrag) {
 export function matchesFileDrag(event: DragEvent) {
   return !!transferType && !!event.dataTransfer?.types.includes(transferType);
 }
+// Moving from the button background into its SVG, label or badge also emits
+// dragleave. Only leaving the entire target should cancel a pending hover.
+export function staysInDropTarget(event: DragEvent) {
+  return (
+    event.currentTarget instanceof Node &&
+    event.relatedTarget instanceof Node &&
+    event.currentTarget.contains(event.relatedTarget)
+  );
+}
 export function endFileDrag() {
   cleanup?.();
   cleanup = undefined;
