@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useId } from "vue";
 import { Check, Copy, GitCommitHorizontal, ListTree, RefreshCw, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
@@ -9,6 +10,7 @@ import { formatCommitTime } from "@/lib/commitTime";
 const { blame } = defineProps<{ blame: ReturnType<typeof useFileBlame> }>();
 const { menu, active, busy, ignore, blockedReason } = blame;
 const { t } = useI18n();
+const reasonId = useId();
 </script>
 
 <template>
@@ -17,7 +19,7 @@ const { t } = useI18n();
     :anchor-x="menu?.x ?? 0"
     :anchor-y="menu?.y ?? 0"
     :width="menu?.line ? 288 : 228"
-    :estimated-height="menu?.line ? 244 : active ? 112 : 68"
+    :estimated-height="menu?.line ? 244 : active ? 112 : menu && blockedReason ? 94 : 48"
     :label="t('blame.menu')"
     @close="blame.closeMenu"
   >
@@ -61,12 +63,17 @@ const { t } = useI18n();
         role="menuitem"
         data-blame-action="toggle"
         :disabled="!active && !!blockedReason"
+        :aria-describedby="!active && blockedReason ? reasonId : undefined"
         @click="blame.toggle"
       >
         <X v-if="active" /><GitCommitHorizontal v-else />
         {{ t(active ? "blame.hide" : "blame.show") }}
       </button>
-      <p v-if="!active && blockedReason" class="px-2 pb-1.5 text-xs text-muted-foreground">
+      <p
+        v-if="!active && blockedReason"
+        :id="reasonId"
+        class="px-2 pb-1.5 text-xs text-muted-foreground"
+      >
         {{ blockedReason }}
       </p>
       <template v-if="active">

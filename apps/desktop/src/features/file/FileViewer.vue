@@ -729,11 +729,18 @@ function menuShortcut(action: MenuAction) {
       >
       <span v-if="tab.deletedOnDisk" class="text-warning">{{ t("fileOps.deletedDraft") }}</span>
     </div>
-    <div v-if="blame.error.value" role="alert"
-      class="flex shrink-0 items-center gap-2 border-b px-2 py-1 text-xs">
-      <span class="min-w-0 flex-1 break-all text-destructive">{{ blame.error.value }}</span>
-      <Button size="xs" variant="outline" @click="blame.load">{{ t("blame.refresh") }}</Button>
-      <Button size="xs" variant="ghost" @click="blame.toggle">{{ t("blame.hide") }}</Button>
+    <div
+      v-if="blame.error.value"
+      role="alert"
+      class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1 text-xs"
+    >
+      <span class="max-h-24 min-w-[min(100%,14rem)] flex-1 overflow-y-auto text-destructive [overflow-wrap:anywhere]">
+        {{ blame.error.value }}
+      </span>
+      <div class="ml-auto flex flex-wrap items-center gap-1">
+        <Button size="xs" variant="outline" @click="blame.load">{{ t("blame.refresh") }}</Button>
+        <Button size="xs" variant="ghost" @click="blame.toggle">{{ t("blame.hide") }}</Button>
+      </div>
     </div>
     <div v-if="tab.stagedSaveError" role="alert" class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs">
       <span class="min-w-0 flex-1 break-words text-destructive">{{ tab.stagedSaveError }}</span>

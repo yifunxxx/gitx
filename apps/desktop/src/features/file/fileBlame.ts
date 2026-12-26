@@ -9,6 +9,7 @@ import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
 import type { FileViewerTab } from "@/stores/fileViewerStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useChangesStore } from "@/stores/changesStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useLogStore } from "@/stores/logStore";
 import { annotationRow, blameMarkers, highlightCommit } from "./blameAnnotations";
@@ -19,6 +20,7 @@ export function useFileBlame(
   editor: () => EditorView | null,
 ) {
   const workspace = useWorkspaceStore();
+  const changes = useChangesStore();
   const { t } = useI18n();
   const slot = new Compartment();
   const active = ref(false);
@@ -46,7 +48,20 @@ export function useFileBlame(
     const file = tab.value;
     if (file?.saving) return t("editor.saving");
     if (file?.restorePending || file?.fileOperationPending) return t("blame.wait");
-    return file?.dirty ? t("blame.save") : "";
+    if (file?.dirty) return t("blame.save");
+    if (!file || !available.value) return "";
+    if (!file.baseline) return t("blame.empty");
+
+    // Git may still find history for staged additions and renames. Only block a known
+    // unversioned entry from this repository, without starting a status read on right-click.
+    const status = changes.snapshot;
+    if (!status || status.repoId !== workspace.repoId || changes.error) return "";
+    const path = file.path;
+    const entry = status.files.find(
+      (item) => item.path === path || (item.path.endsWith("/") && path.startsWith(item.path)),
+    );
+    if (entry?.kind === "ignored") return t("blame.ignored");
+    return entry?.kind === "untracked" ? t("blame.untracked") : "";
   });
 
   function closeMenu() {
@@ -198,7 +213,13 @@ export function useFileBlame(
       if (current()) {
         closeMenu();
         removeGutter();
-        error.value = formatErrorMessage(reason);
+        const message = formatErrorMessage(reason);
+        // Status can be absent or exclude ignored files. GitRunner uses LC_ALL=C.
+        if (message === "fatal: no such ref: HEAD") error.value = t("blame.noHead");
+        else if (message.startsWith("fatal: no such path ") && message.endsWith(" in HEAD"))
+          error.value = t("blame.noHistory");
+        else if (message === "Blame output too large") error.value = t("blame.tooLarge");
+        else error.value = message;
       }
     } finally {
       if (token === generation) busy.value = false;
@@ -222,6 +243,12 @@ export function useFileBlame(
     () => {
       closeMenu();
       if (active.value) close();
+    },
+  );
+  watch(
+    () => active.value && !!blockedReason.value,
+    (blocked) => {
+      if (blocked) close();
     },
   );
   watch(ignore, () => {

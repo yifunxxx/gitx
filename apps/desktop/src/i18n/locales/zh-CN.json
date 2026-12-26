@@ -41,6 +41,11 @@
     "refresh": "刷新"
   },
   "blame": {
+    "untracked": "此文件尚未被 Git 跟踪。加入版本控制后即可查看行注释。",
+    "ignored": "Git 已忽略此文件，暂无行注释。",
+    "noHead": "没有可读取的 HEAD 提交。请确认仓库已有首次提交。",
+    "noHistory": "当前提交中找不到此文件。请检查文件是否已被 Git 跟踪。",
+    "tooLarge": "行注释数据超过 32 MiB 的读取上限。",
     "appearance": "显示选项",
     "columns": "显示列",
     "column": {

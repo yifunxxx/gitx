@@ -105,6 +105,8 @@ The File tree, search results, and Commit's **Open File** read the complete UTF-
 
 Open a tracked text file in the working tree and save any edits. **Right-click a line number** and select **Annotate (Blame)**. You can also press Shift+F10 in the editor and choose **Git Blame…**. Right-clicking the text still opens the editing menu.
 
+For untracked, ignored or empty files, GitX explains why annotations are unavailable. Once the repository has its first commit, staged new files can show “Uncommitted” and renamed files can show their original paths.
+
 The gutter shows the short commit ID, date and author by default. Narrow editors collapse some columns automatically. Consecutive lines from one commit share a label. Hover over any annotation to see the full details and highlight other visible lines from that commit. Click a committed line’s annotation to locate its commit in **Log**, or right-click it to copy the full revision number. Uncommitted lines have no revision to open or copy.
 
 Right-click a line number or annotation and select **Display options** to choose columns, color lines by commit date or author, or turn off the background. GitX remembers these choices. **Reset display** restores the default columns and colors.

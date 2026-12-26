@@ -41,6 +41,11 @@
     "refresh": "Refresh"
   },
   "blame": {
+    "untracked": "Git does not track this file yet. Add it to version control to annotate it.",
+    "ignored": "Git ignores this file. Annotations are unavailable.",
+    "noHead": "No HEAD commit is available. Check that this repository has its first commit.",
+    "noHistory": "The file is missing from the current commit. Check whether Git tracks it.",
+    "tooLarge": "Annotation data exceeds the 32 MiB limit.",
     "appearance": "Display options",
     "columns": "Columns",
     "column": {
