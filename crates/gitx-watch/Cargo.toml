@@ -10,7 +10,7 @@ description = "Debounced repository filesystem notifications"
 gitx-core = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
-notify = "8.2"
+notify = "9.0"
 
 [dev-dependencies]
 tempfile = "3"
