@@ -214,6 +214,7 @@ function release() {
       source: viewSource!,
       generation: viewGeneration,
       editable: viewEditable,
+      blame: blame.detach(viewTab),
     });
   }
   view?.destroy();
@@ -495,6 +496,7 @@ function mount() {
       ]),
     }).state,
   });
+  blame.restore(snapshot?.blame);
 }
 
 let loadRetryFocus: { tab: FileViewerTab; button: HTMLElement } | null = null;

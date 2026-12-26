@@ -113,6 +113,8 @@ Right-click a line number or annotation and select **Display options** to choose
 
 Right-click a line number or annotation to **Hide annotations**, **Ignore whitespace** or **Refresh**. You can hide annotations even while they load. Editing hides them automatically. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
 
+When you return from history or another tab, GitX reloads annotations using that file tab’s **Ignore whitespace** setting. Hiding annotations, editing the file or closing its tab stops automatic restoration.
+
 ## View the history of a line or selection
 
 In a working tree text file, right-click a line number, a Blame annotation or the text and choose **Show History for Line**. For multiple lines, select the text and right-click inside the selection to choose **Show History for Selection**. You can also press Shift+F10. The menu shows the line numbers that GitX will trace. You can use this command with unsaved edits and with Blame off.

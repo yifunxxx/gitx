@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type ComputedRef } from "vue";
+import { computed, ref, shallowRef, watch, type ComputedRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Compartment } from "@codemirror/state";
 import { gutter, type BlockInfo, type EditorView } from "@codemirror/view";
@@ -7,6 +7,7 @@ import { markContextHandled } from "@/lib/contextMenu";
 import { writeClipboardText } from "@/lib/clipboard";
 import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
+import type { FileEditorSnapshot } from "./fileEditorState";
 import type { FileViewerTab } from "@/stores/fileViewerStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useChangesStore } from "@/stores/changesStore";
@@ -36,6 +37,7 @@ export function useFileBlame(
   } | null>(null);
   let displayed: { lines: BlameLine[]; current: () => boolean } | null = null;
   let generation = 0;
+  let resumeTimer: ReturnType<typeof setTimeout> | undefined;
   const available = computed(
     () =>
       !!(
@@ -179,12 +181,54 @@ export function useFileBlame(
     }
   }
   function close() {
+    clearTimeout(resumeTimer);
+    resumeTimer = undefined;
     active.value = false;
     closeMenu();
     generation++;
     busy.value = false;
     error.value = "";
     removeGutter();
+  }
+  // Release runs before the editor is destroyed, for both a component
+  // unmount and a file-to-file switch that reuses the same component.
+  function detach(file: FileViewerTab): FileEditorSnapshot["blame"] {
+    const saved =
+      active.value && !error.value && !file.dirty
+        ? {
+            path: file.path,
+            navigation: workspace.navigationToken(),
+            diskRevision: file.diskRevision,
+            ignoreWhitespace: ignore.value,
+          }
+        : undefined;
+    displayed = null;
+    close();
+    ignore.value = false;
+    return saved;
+  }
+  function restore(saved: FileEditorSnapshot["blame"]) {
+    const file = tab.value;
+    if (
+      !file ||
+      !saved ||
+      saved.path !== file.path ||
+      saved.navigation !== workspace.navigationToken() ||
+      saved.diskRevision !== file.diskRevision ||
+      !available.value ||
+      blockedReason.value ||
+      !editor()
+    )
+      return;
+    ignore.value = saved.ignoreWhitespace;
+    active.value = true;
+    busy.value = true;
+    // Skimming across several tabs should start Git only for the one kept open.
+    resumeTimer = setTimeout(() => {
+      resumeTimer = undefined;
+      busy.value = false;
+      void load();
+    }, 120);
   }
   async function load() {
     closeMenu();
@@ -297,25 +341,18 @@ export function useFileBlame(
       () => workspace.repoPath,
       () => workspace.navigationToken(),
     ],
-    () => {
+    ([file], [previous]) => {
       closeMenu();
-      if (active.value) close();
+      // On a tab switch detach() still needs the outgoing file's settings.
+      if (active.value && file === previous) close();
     },
   );
   watch(
     () => active.value && !!blockedReason.value,
     (blocked) => {
-      if (blocked) close();
+      if (blocked && editor()) close();
     },
   );
-  watch(ignore, () => {
-    if (active.value) void load();
-  });
-  onBeforeUnmount(() => {
-    generation++;
-    displayed = null;
-    closeMenu();
-  });
   function toggle() {
     closeMenu();
     if (active.value) return close();
@@ -325,11 +362,16 @@ export function useFileBlame(
   }
   function toggleIgnore() {
     closeMenu();
-    if (active.value && !busy.value) ignore.value = !ignore.value;
+    if (active.value && !busy.value) {
+      ignore.value = !ignore.value;
+      void load();
+    }
   }
   return {
     available,
     blockedReason,
+    detach,
+    restore,
     slot,
     active,
     ignore,
