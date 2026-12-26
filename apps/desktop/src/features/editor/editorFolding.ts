@@ -29,7 +29,6 @@ import { cancellableWait } from "@/lib/cancellableWait";
 
 type FoldRange = { from: number; to: number };
 const languageConfig = new Compartment();
-const setLoadedLanguage = StateEffect.define<LanguageDescription | null>();
 const setFoldingBusy = StateEffect.define<boolean>();
 const foldingBusy = StateField.define({
   create: () => false,
@@ -41,17 +40,9 @@ const foldingBusy = StateField.define({
   provide: (field) =>
     EditorView.editorAttributes.from(field, (busy) => ({ "aria-busy": String(busy) })),
 });
-const loadedLanguage = StateField.define<LanguageDescription | null>({
-  create: () => null,
-  update(value, transaction) {
-    for (const effect of transaction.effects)
-      if (effect.is(setLoadedLanguage)) value = effect.value;
-    return value;
-  },
-});
 
-/** State survives removing FileViewer's view callbacks when a tab is hidden. */
-export const editorFoldingState: Extension = [foldState, loadedLanguage, languageConfig.of([])];
+/** Only the user's folded ranges belong to a hidden tab's document. */
+export const editorFoldingState: Extension = foldState;
 
 const indentCache = new WeakMap<Text, { tabSize: number; ranges: Map<number, FoldRange | null> }>();
 const lezerFallbackCache = new WeakMap<
@@ -180,7 +171,7 @@ class FoldingController {
   private command = 0;
   private parseGeneration = 0;
   private scheduled = false;
-  private parseScheduled = false;
+  private parseTimer: ReturnType<typeof setTimeout> | undefined;
   private frame: ReturnType<typeof setTimeout> | undefined;
   private resumeFrame: (() => void) | undefined;
 
@@ -217,12 +208,13 @@ class FoldingController {
   }
 
   private scheduleFullParse() {
-    if (this.parseScheduled) return;
-    this.parseScheduled = true;
-    queueMicrotask(() => {
-      this.parseScheduled = false;
+    // The language already parsed the viewport. Let tab switching and paint
+    // proceed before spending a parse slice on the rest of a large file.
+    if (this.parseTimer !== undefined) return;
+    this.parseTimer = setTimeout(() => {
+      this.parseTimer = undefined;
       if (this.alive) void this.ensureFullParse();
-    });
+    }, 0);
   }
 
   private ensureLanguage() {
@@ -233,15 +225,14 @@ class FoldingController {
     this.cancelLoading = undefined;
     this.requested = wanted;
     const generation = ++this.generation;
-    if (this.view.state.field(loadedLanguage) === wanted) {
+    const installed = this.view.state.facet(language);
+    if (installed === (wanted ? wanted.support?.language : null)) {
       this.scheduleFullParse();
       return (this.loading = Promise.resolve());
     }
     // Clear obsolete language immediately on rename. Fold positions themselves
     // remain document state; switching language must not change text or history.
-    this.view.dispatch({
-      effects: [languageConfig.reconfigure([]), setLoadedLanguage.of(null)],
-    });
+    if (installed) this.view.dispatch({ effects: languageConfig.reconfigure([]) });
     if (!wanted) return (this.loading = Promise.resolve());
     const wait = cancellableWait(wanted.load());
     this.cancelLoading = wait.cancel;
@@ -255,12 +246,7 @@ class FoldingController {
           this.ensureLanguage();
           return;
         }
-        this.view.dispatch({
-          effects: [
-            languageConfig.reconfigure(result.value.language),
-            setLoadedLanguage.of(wanted),
-          ],
-        });
+        this.view.dispatch({ effects: languageConfig.reconfigure(result.value.language) });
         this.scheduleFullParse();
       },
       () => {
@@ -285,7 +271,7 @@ class FoldingController {
       this.generation === generation &&
       this.view.state.doc === document &&
       this.requested === descriptionFor(this.options.path(), this.view.state) &&
-      this.view.state.field(loadedLanguage) === this.requested
+      this.view.state.facet(language) === (this.requested ? this.requested.support?.language : null)
     );
   }
 
@@ -307,6 +293,8 @@ class FoldingController {
   cancel() {
     this.command++;
     this.parseGeneration++;
+    if (this.parseTimer !== undefined) clearTimeout(this.parseTimer);
+    this.parseTimer = undefined;
     if (this.frame !== undefined) clearTimeout(this.frame);
     this.frame = undefined;
     this.resumeFrame?.();
@@ -471,11 +459,18 @@ const foldingTheme = EditorView.theme({
   },
 });
 
-/** View-only UI and callbacks; language and folded ranges live outside it. */
-export function editorFolding(options: Options): Extension {
+/**
+ * The parse context retains the state that started the parse, including
+ * view callbacks. Detach it with the view and reuse only the shared grammar.
+ */
+export function editorFolding(options: Options, cachedState?: EditorState): Extension {
+  // Warm tabs can install the shared grammar with the other extensions,
+  // avoiding an extra redraw and a frame without the restored fold markers.
+  const cached = cachedState && descriptionFor(options.path(), cachedState);
   const foldTitle = options.translate?.("editor.fold") ?? "Fold line";
   const unfoldTitle = options.translate?.("editor.unfold") ?? "Unfold line";
   return [
+    languageConfig.of(cached?.support?.language ?? []),
     codeFolding({
       preparePlaceholder: foldedPlaceholder,
     }),

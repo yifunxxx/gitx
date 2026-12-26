@@ -452,7 +452,7 @@ function mount() {
         ]),
         ...editorChrome({ caret: !!current.editable, translate: t }),
         editorEditing(() => current.path),
-        editorFolding({ path: () => current.path, translate: t }),
+        editorFolding({ path: () => current.path, translate: t }, snapshot?.state),
         editorFormatting({
           path: () => current.path,
           onStatus: (status) => {
