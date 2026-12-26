@@ -41,9 +41,11 @@
     "refresh": "刷新"
   },
   "blame": {
+    "menu": "行注释 (Blame)",
+    "showLog": "在 Git 日志中显示",
+    "wait": "请等待文件操作完成",
     "show": "行注释 (Blame)",
     "hide": "隐藏行注释",
-    "tip": "悬停查看详情，点击提交在日志中定位",
     "save": "请先保存修改再查看行注释",
     "ignore": "忽略空白",
     "local": "未提交",

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useFileBlame } from "./fileBlame";
+import FileBlameMenu from "./FileBlameMenu.vue";
 import { fileTheme } from "@/features/editor/editorThemes";
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { LoaderCircle } from "@lucide/vue";
@@ -180,6 +181,7 @@ const canRetryClipboard = computed(() => {
 type MenuState = {
   x: number;
   y: number;
+  keyboard?: boolean;
   hasSelection: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -220,6 +222,7 @@ function release() {
 
 function closeMenu() {
   menu.value = null;
+  blame.closeMenu();
 }
 
 function snapshotMenu(event: MouseEvent | KeyboardEvent): MenuState | null {
@@ -232,6 +235,7 @@ function snapshotMenu(event: MouseEvent | KeyboardEvent): MenuState | null {
           return { x: rect.left + 8, y: rect.top + 8 };
         })();
   return {
+    keyboard: event instanceof KeyboardEvent,
     x: point.x,
     y: point.y,
     hasSelection: view.state.selection.ranges.some((range) => !range.empty),
@@ -247,6 +251,13 @@ function openMenu(event: MouseEvent | KeyboardEvent) {
   event.preventDefault();
   event.stopPropagation();
   menu.value = snapshotMenu(event);
+}
+
+function openKeyboardBlameMenu() {
+  const target = menu.value;
+  if (!target) return;
+  closeMenu();
+  blame.openFromKeyboard(target.x, target.y);
 }
 
 function menuDisabled(action: MenuAction) {
@@ -413,7 +424,7 @@ function mount() {
         EditorView.viewportMargin.of(240),
         rollbackControls.of(rollbackExtensions(state)),
         blame.slot.of([]),
-        lineNumbers(),
+        lineNumbers({ domEventHandlers: blame.gutterEvents }),
         keymap.of([
           {
             key: "Mod-s",
@@ -668,7 +679,7 @@ function menuShortcut(action: MenuAction) {
   <div
     v-if="tab"
     class="flex h-full min-h-0 flex-col"
-    :aria-busy="tab.loading || tab.restorePending || !!clipboardPending || formatting.busy || undefined"
+    :aria-busy="tab.loading || tab.restorePending || !!clipboardPending || formatting.busy || blame.busy.value || undefined"
     @keydown="
       ($event.key === 'ContextMenu' || ($event.shiftKey && $event.key === 'F10')) &&
       openMenu($event)
@@ -703,14 +714,11 @@ function menuShortcut(action: MenuAction) {
       </template>
       <template v-else>
         <span class="min-w-0 truncate font-medium" :title="tab.path">{{ tab.path }}</span>
-        <Button v-if="blame.available.value" size="xs" variant="ghost" class="shrink-0"
-          data-blame :aria-pressed="blame.active.value" :disabled="tab.dirty || tab.saving || tab.restorePending"
-          :title="t(tab.dirty ? 'blame.save' : 'blame.tip')" @click="blame.toggle">
-          {{ t(blame.active.value ? 'blame.hide' : 'blame.show') }}
-        </Button>
-        <label v-if="blame.active.value" class="flex shrink-0 items-center gap-1">
-          <input v-model="blame.ignore.value" type="checkbox" />{{ t("blame.ignore") }}
-        </label>
+        <span v-if="blame.busy.value" role="status" data-blame-busy
+          class="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+          <LoaderCircle class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          {{ t("blame.loading") }}
+        </span>
         <span v-if="!tab.folderPath" class="text-muted-foreground">vs HEAD</span>
       </template>
       <span v-if="tab.dirty" class="text-muted-foreground">· {{ t("editor.unsaved") }}</span>
@@ -720,10 +728,11 @@ function menuShortcut(action: MenuAction) {
       >
       <span v-if="tab.deletedOnDisk" class="text-warning">{{ t("fileOps.deletedDraft") }}</span>
     </div>
-    <div v-if="blame.active.value" class="flex items-center gap-2 border-b px-2 py-1 text-xs">
-      <span v-if="blame.error.value" role="alert" class="break-all text-destructive">{{ blame.error.value }}</span>
-      <span v-else role="status">{{ t(blame.busy.value ? 'blame.loading' : 'blame.tip') }}</span>
-      <Button size="xs" variant="outline" :disabled="blame.busy.value" @click="blame.load">{{ t("blame.refresh") }}</Button>
+    <div v-if="blame.error.value" role="alert"
+      class="flex shrink-0 items-center gap-2 border-b px-2 py-1 text-xs">
+      <span class="min-w-0 flex-1 break-all text-destructive">{{ blame.error.value }}</span>
+      <Button size="xs" variant="outline" @click="blame.load">{{ t("blame.refresh") }}</Button>
+      <Button size="xs" variant="ghost" @click="blame.toggle">{{ t("blame.hide") }}</Button>
     </div>
     <div v-if="tab.stagedSaveError" role="alert" class="flex shrink-0 items-start gap-2 border-b px-2 py-1 text-xs">
       <span class="min-w-0 flex-1 break-words text-destructive">{{ tab.stagedSaveError }}</span>
@@ -840,15 +849,17 @@ function menuShortcut(action: MenuAction) {
       ref="host"
       class="min-h-0 flex-1 overflow-hidden"
       data-file-viewer-host
+      :data-blame-available="blame.available.value || undefined"
       @contextmenu="openMenu"
     />
+    <FileBlameMenu :blame="blame" />
     <ContextMenuSurface
       :label="t('editor.menu')"
       :open="!!menu"
       :anchor-x="menu?.x ?? 0"
       :anchor-y="menu?.y ?? 0"
       :width="280"
-      :estimated-height="menuActions.length * 32"
+      :estimated-height="(menuActions.length + (menu?.keyboard && blame.available.value ? 1 : 0)) * 32"
       @close="closeMenu"
     >
       <div>
@@ -867,12 +878,26 @@ function menuShortcut(action: MenuAction) {
             menuShortcut(action)
           }}</span>
         </button>
+        <button
+          v-if="menu?.keyboard && blame.available.value"
+          type="button"
+          role="menuitem"
+          aria-haspopup="menu"
+          data-blame-action="options"
+          class="flex w-full rounded px-2 py-1.5 text-left text-xs hover:bg-accent focus:bg-accent focus:outline-none"
+          @click="openKeyboardBlameMenu"
+        >
+          {{ t("blame.menu") }}…
+        </button>
       </div>
     </ContextMenuSurface>
   </div>
 </template>
 
 <style>
+[data-blame-available] .cm-lineNumbers {
+  cursor: context-menu;
+}
 .cm-file-modified {
   border-left: 2px solid #ca8a04;
 }

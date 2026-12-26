@@ -41,9 +41,11 @@
     "refresh": "Refresh"
   },
   "blame": {
+    "menu": "Git Blame",
+    "showLog": "Show in Git Log",
+    "wait": "Wait for the current file operation to finish",
     "show": "Annotate (Blame)",
     "hide": "Hide annotations",
-    "tip": "Hover for details or click a commit to open it in Log",
     "save": "Save changes before annotating",
     "ignore": "Ignore whitespace",
     "local": "Uncommitted",

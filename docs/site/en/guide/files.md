@@ -103,6 +103,8 @@ The File tree, search results, and Commit's **Open File** read the complete UTF-
 
 ## Inspect line history with Blame
 
-Open a tracked text file in the working tree and save any edits. Choose **Annotate (Blame)** in the editor toolbar. The gutter shows the short commit ID, date and author. Hover for the summary and original path. Click a committed line’s annotation to locate its commit in **Log**. Uncommitted lines have no commit to open.
+Open a tracked text file in the working tree and save any edits. **Right-click a line number** and select **Annotate (Blame)**. You can also press Shift+F10 in the editor and choose **Git Blame…**. Right-clicking the text still opens the editing menu.
 
-Use **Ignore whitespace** to skip whitespace-only changes, or **Refresh** after the repository changes. Editing hides annotations. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
+The gutter shows the short commit ID, date and author. Hover for the summary and original path. Click a committed line’s annotation to locate its commit in **Log**, or right-click it to copy the full revision number. Uncommitted lines have no revision to open or copy.
+
+Right-click a line number or annotation to **Hide annotations**, **Ignore whitespace** or **Refresh**. You can hide annotations even while they load. Editing hides them automatically. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
