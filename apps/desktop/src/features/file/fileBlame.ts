@@ -281,9 +281,10 @@ export function useFileBlame(
         throw new Error(t("blame.changed"));
       if (!lines.length) throw new Error(t("blame.empty"));
       displayed = { lines, current };
-      // A right click during refresh keeps its line number, never its old revision.
+      // Refresh the revision only. The caret or selection may no longer
+      // describe the line range the user right-clicked.
       const target = menu.value;
-      if (target?.line) openMenu(target.x, target.y, target.line.line);
+      if (target?.line) menu.value = { ...target, line: lines[target.line.line - 1] };
       view.dispatch({
         effects: slot.reconfigure(
           gutter({
