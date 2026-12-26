@@ -35,7 +35,11 @@ export function useFileBlame(
     line?: BlameLine;
     target?: ReturnType<typeof historyTarget>;
   } | null>(null);
-  let displayed: { lines: BlameLine[]; current: () => boolean } | null = null;
+  let displayed: {
+    lines: BlameLine[];
+    current: () => boolean;
+    marker: ReturnType<typeof blameMarkers>;
+  } | null = null;
   let generation = 0;
   let resumeTimer: ReturnType<typeof setTimeout> | undefined;
   const available = computed(
@@ -174,6 +178,32 @@ export function useFileBlame(
       toast({ title: t("editor.clipboardFailed.copy"), description: formatErrorMessage(reason) });
     }
   }
+  // A syntax parse can keep an old gutter configuration alive. Look up the
+  // current data at use time so replacing or hiding it releases the whole array.
+  function annotationGutter() {
+    return gutter({
+      class: "cm-blame",
+      domEventHandlers: {
+        ...gutterEvents,
+        click(view, _block, event) {
+          const row = annotationRow(event);
+          if (!row || view !== editor() || !displayed?.current()) return false;
+          const line = displayed.lines[Number(row.dataset.blameLine) - 1];
+          if (line && !line.notCommitted && line.sha === row.dataset.blameCommit) jump(line.sha);
+          return true;
+        },
+        mouseover(_view, _block, event) {
+          highlightCommit(event, annotationRow(event)?.dataset.blameCommit);
+          return false;
+        },
+        mouseleave(_view, _block, event) {
+          highlightCommit(event);
+          return false;
+        },
+      },
+      lineMarker: (view, block) => displayed?.marker(view, block) ?? null,
+    });
+  }
   function removeGutter() {
     if (displayed) {
       displayed = null;
@@ -280,37 +310,12 @@ export function useFileBlame(
       )
         throw new Error(t("blame.changed"));
       if (!lines.length) throw new Error(t("blame.empty"));
-      displayed = { lines, current };
+      displayed = { lines, current, marker: blameMarkers(lines, t("blame.local")) };
       // Refresh the revision only. The caret or selection may no longer
       // describe the line range the user right-clicked.
       const target = menu.value;
       if (target?.line) menu.value = { ...target, line: lines[target.line.line - 1] };
-      view.dispatch({
-        effects: slot.reconfigure(
-          gutter({
-            class: "cm-blame",
-            domEventHandlers: {
-              ...gutterEvents,
-              click(_view, _block, event) {
-                const row = annotationRow(event);
-                if (!row || !current()) return false;
-                const line = lines[Number(row.dataset.blameLine) - 1];
-                if (line && !line.notCommitted) jump(line.sha);
-                return true;
-              },
-              mouseover(_view, _block, event) {
-                highlightCommit(event, annotationRow(event)?.dataset.blameCommit);
-                return false;
-              },
-              mouseleave(_view, _block, event) {
-                highlightCommit(event);
-                return false;
-              },
-            },
-            lineMarker: blameMarkers(lines, t("blame.local")),
-          }),
-        ),
-      });
+      view.dispatch({ effects: slot.reconfigure(annotationGutter()) });
     } catch (reason) {
       if (current()) {
         closeMenu();
