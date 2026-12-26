@@ -1,5 +1,6 @@
 //! Git worktree list / add / remove / prune / lock / unlock (#43–#46).
 
+use crate::paths::decode_porcelain_value;
 use crate::runner::{GitInvocation, GitRunner, OpKind};
 use gitx_core::{AppError, ErrorCode, WorktreeInfo, WorktreePrunePreview};
 use std::path::{Path, PathBuf};
@@ -358,44 +359,6 @@ where
         is_main: false,
         is_current: false,
     })
-}
-
-/// LF porcelain C-quotes special characters and (by default) non-ASCII bytes.
-/// NUL porcelain values are literal, including surrounding quotes/whitespace.
-fn decode_porcelain_value(value: &str, quoted: bool) -> String {
-    if !quoted || !value.starts_with('"') || !value.ends_with('"') || value.len() < 2 {
-        return value.to_owned();
-    }
-    let mut input = value.as_bytes()[1..value.len() - 1].iter().copied();
-    let mut output = Vec::new();
-    while let Some(byte) = input.next() {
-        if byte != b'\\' {
-            output.push(byte);
-            continue;
-        }
-        let escaped = match input.next() {
-            Some(b'a') => 7,
-            Some(b'b') => 8,
-            Some(b't') => b'\t',
-            Some(b'n') => b'\n',
-            Some(b'v') => 11,
-            Some(b'f') => 12,
-            Some(b'r') => b'\r',
-            Some(b'"') => b'"',
-            Some(b'\\') => b'\\',
-            Some(first @ b'0'..=b'3') => {
-                let (Some(second @ b'0'..=b'7'), Some(third @ b'0'..=b'7')) =
-                    (input.next(), input.next())
-                else {
-                    return value.to_owned();
-                };
-                (first - b'0') * 64 + (second - b'0') * 8 + (third - b'0')
-            }
-            _ => return value.to_owned(),
-        };
-        output.push(escaped);
-    }
-    String::from_utf8_lossy(&output).into_owned()
 }
 
 fn canonicalize_lossy(path: &Path) -> String {
