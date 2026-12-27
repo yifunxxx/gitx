@@ -32,22 +32,6 @@ const conflicts = useConflictsStore();
 const fileViewer = useFileViewerStore();
 const layout = useLayoutStore();
 
-const activeDiff = computed(() =>
-  diffs.activeId ? diffs.tabs.find((t) => t.id === diffs.activeId) : null,
-);
-const activeHistory = computed(() =>
-  history.activeId ? history.tabs.find((t) => t.id === history.activeId) : null,
-);
-const activeCompare = computed(() =>
-  compare.activeId ? compare.tabs.find((t) => t.id === compare.activeId) : null,
-);
-const activeRepo = computed(() =>
-  repoAtRev.activeId ? repoAtRev.tabs.find((t) => t.id === repoAtRev.activeId) : null,
-);
-const activeFile = computed(() =>
-  fileViewer.activeId ? fileViewer.tabs.find((t) => t.id === fileViewer.activeId) : null,
-);
-
 type EditorKind = "diff" | "history" | "compare" | "repoAtRev" | "merge" | "file";
 type EditorTab = {
   kind: EditorKind;
@@ -90,9 +74,22 @@ const editorTabs = computed(() => [
 function storeFor(kind: Exclude<EditorKind, "merge">) {
   return { diff: diffs, history, compare, repoAtRev, file: fileViewer }[kind];
 }
+// A computed per kind can keep a closed tab's document or diff alive when
+// the template switches kinds. Cache only the routing data for the visible pane.
+const activeEditor = computed(() => {
+  const kind = layout.activeEditorKind;
+  if (kind === "welcome" || kind === "blame") return null;
+  if (kind === "merge") return { kind, id: conflicts.activeMergeId };
+
+  const { activeId, tabs } = storeFor(kind);
+  const tab = activeId && tabs.find((entry) => entry.id === activeId);
+  if (!tab) return null;
+  return { kind, id: tab.id, staging: "staging" in tab && !!tab.staging };
+});
+
 function isActive(tab: EditorTab) {
-  const id = tab.kind === "merge" ? conflicts.activeMergeId : storeFor(tab.kind).activeId;
-  return layout.activeEditorKind === tab.kind && id === tab.id;
+  const active = activeEditor.value;
+  return active?.kind === tab.kind && active.id === tab.id;
 }
 function activateTab(tab: EditorTab) {
   if (tab.kind === "merge") conflicts.activeMergeId = tab.id;
@@ -207,7 +204,7 @@ function showWorkspace() {
 
 <template>
   <section class="flex h-full min-h-0 flex-col bg-dbx-content"
-    :class="{ 'absolute inset-0 z-20': layout.activeEditorKind === 'merge' && conflicts.activeMergeId }">
+    :class="{ 'absolute inset-0 z-20': activeEditor?.kind === 'merge' && activeEditor.id }">
     <div
       ref="tabBar"
       class="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b bg-dbx-content px-1.5 [scrollbar-width:none] text-xs"
@@ -247,31 +244,31 @@ function showWorkspace() {
 
     <div class="min-h-0 flex-1">
       <StagingDiffViewer
-        v-if="layout.activeEditorKind === 'diff' && activeDiff?.staging"
-        :key="activeDiff.id"
-        :tab-id="activeDiff.id"
+        v-if="activeEditor?.kind === 'diff' && activeEditor.staging"
+        :key="activeEditor.id"
+        :tab-id="activeEditor.id"
       />
       <DiffViewer
-        v-else-if="layout.activeEditorKind === 'diff' && activeDiff"
-        :key="activeDiff.id"
-        :tab-id="activeDiff.id"
+        v-else-if="activeEditor?.kind === 'diff'"
+        :key="activeEditor.id"
+        :tab-id="activeEditor.id"
       />
       <FileHistoryView
-        v-else-if="layout.activeEditorKind === 'history' && activeHistory"
-        :tab-id="activeHistory.id"
+        v-else-if="activeEditor?.kind === 'history'"
+        :tab-id="activeEditor.id"
       />
       <CompareView
-        v-else-if="layout.activeEditorKind === 'compare' && activeCompare"
-        :tab-id="activeCompare.id"
+        v-else-if="activeEditor?.kind === 'compare'"
+        :tab-id="activeEditor.id"
       />
       <RepoAtRevisionView
-        v-else-if="layout.activeEditorKind === 'repoAtRev' && activeRepo"
-        :tab-id="activeRepo.id"
+        v-else-if="activeEditor?.kind === 'repoAtRev'"
+        :tab-id="activeEditor.id"
       />
-      <MergeViewer v-else-if="layout.activeEditorKind === 'merge'" />
+      <MergeViewer v-else-if="activeEditor?.kind === 'merge'" />
       <FileViewer
-        v-else-if="layout.activeEditorKind === 'file' && activeFile"
-        :tab-id="activeFile.id"
+        v-else-if="activeEditor?.kind === 'file'"
+        :tab-id="activeEditor.id"
       />
       <WelcomeView v-else-if="!workspace.folderPath" />
       <div v-else-if="layout.repositoryMode" class="grid h-full place-content-center justify-items-center gap-3 text-sm">
