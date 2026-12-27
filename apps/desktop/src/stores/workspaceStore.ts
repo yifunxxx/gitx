@@ -52,8 +52,11 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     roots?: RepoRoot[];
   }) {
     branch.value = null;
+    // Synchronous subscribers must never treat the picked subfolder as a
+    // repository. Retire the old repo before clearing its roots, and publish
+    // a new one only after the active worktree is ready.
+    if (!res.isRepo) isRepo.value = false;
     folderPath.value = res.path;
-    isRepo.value = res.isRepo;
     gitDir.value = res.gitDir;
     commonDir.value = res.commonDir ?? res.gitDir;
     toplevel.value = res.toplevel;
@@ -76,6 +79,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
           ]
         : [];
     activeRepoId.value = roots.value[0]?.id ?? null;
+    if (res.isRepo) isRepo.value = true;
     appliedOpenGeneration.value = openGeneration.value;
   }
 
