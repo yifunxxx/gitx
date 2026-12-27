@@ -131,9 +131,7 @@ function descriptionFor(path: string, state: EditorState) {
   const known = LanguageDescription.matchFilename(languages, filename);
   if (known) return known;
   const prefix = state.doc.sliceString(0, Math.min(4096, state.doc.length));
-  return /^\s*[[{]/u.test(prefix)
-    ? LanguageDescription.matchLanguageName(languages, "JSON")
-    : null;
+  return /^\s*[[{]/u.test(prefix) ? LanguageDescription.matchLanguageName(languages, "JSON") : null;
 }
 
 type Options = {
@@ -150,7 +148,9 @@ const FOLD_MARKER_SVG =
 
 function foldMarker(open: boolean, title: string) {
   const marker = document.createElement("span");
-  marker.className = open ? "cm-foldMarker cm-foldMarker-open" : "cm-foldMarker cm-foldMarker-closed";
+  marker.className = open
+    ? "cm-foldMarker cm-foldMarker-open"
+    : "cm-foldMarker cm-foldMarker-closed";
   marker.title = title;
   marker.setAttribute("aria-label", title);
   marker.innerHTML = FOLD_MARKER_SVG;
@@ -171,7 +171,7 @@ class FoldingController {
   private command = 0;
   private parseGeneration = 0;
   private scheduled = false;
-  private parseTimer: ReturnType<typeof setTimeout> | undefined;
+  private parseTask: Promise<boolean> | undefined;
   private frame: ReturnType<typeof setTimeout> | undefined;
   private resumeFrame: (() => void) | undefined;
 
@@ -186,14 +186,15 @@ class FoldingController {
   update(update: ViewUpdate) {
     if (update.docChanged || update.selectionSet) this.command++;
     this.scheduleLanguage();
-    if (update.docChanged) this.scheduleFullParse();
-    else if (
+    if (update.docChanged) {
+      this.cancelParsing();
+      this.scheduleFullParse();
+    } else if (
       update.viewportChanged &&
       this.view.state.facet(language) &&
       !syntaxTreeAvailable(this.view.state, this.view.viewport.to)
     ) {
-      // Prioritize the newly visible range so fold arrows appear with the scroll.
-      forceParsing(this.view, this.view.viewport.to, PARSE_SLICE_MS);
+      // forceParsing can dispatch. Never run it inside CodeMirror's update cycle.
       this.scheduleFullParse();
     }
   }
@@ -207,14 +208,36 @@ class FoldingController {
     });
   }
 
-  private scheduleFullParse() {
-    // The language already parsed the viewport. Let tab switching and paint
-    // proceed before spending a parse slice on the rest of a large file.
-    if (this.parseTimer !== undefined) return;
-    this.parseTimer = setTimeout(() => {
-      this.parseTimer = undefined;
-      if (this.alive) void this.ensureFullParse();
-    }, 0);
+  private scheduleFullParse(): Promise<boolean> {
+    if (this.parseTask) return this.parseTask;
+    const state = this.view.state;
+    const parser = state.facet(language);
+    if (!parser || parser instanceof StreamLanguage || syntaxTreeAvailable(state, state.doc.length))
+      return Promise.resolve(true);
+    return (this.parseTask = this.parseDocument(this.parseGeneration));
+  }
+
+  private async parseDocument(generation: number) {
+    try {
+      // Yield before the first slice as well. Scroll, Fold and readiness checks
+      // share one task, which always prioritizes the latest viewport.
+      while (this.alive && generation === this.parseGeneration) {
+        await this.pause();
+        if (!this.alive || generation !== this.parseGeneration) return false;
+        const { state, viewport } = this.view;
+        const end = state.doc.length;
+        const target = syntaxTreeAvailable(state, viewport.to) ? end : viewport.to;
+        if (forceParsing(this.view, target, PARSE_SLICE_MS) && target === end)
+          return this.alive && generation === this.parseGeneration;
+      }
+      return false;
+    } catch (error) {
+      if (this.options.onError) this.options.onError(error);
+      else console.error("Code parsing failed", error);
+      return false;
+    } finally {
+      if (generation === this.parseGeneration) this.parseTask = undefined;
+    }
   }
 
   private ensureLanguage() {
@@ -277,28 +300,24 @@ class FoldingController {
 
   /** Wait until the syntax tree covers the whole document (fold markers ready). */
   async parsed() {
-    if (!(await this.ready())) return false;
-    const generation = this.generation;
-    const document = this.view.state.doc;
-    this.scheduleFullParse();
-    while (this.alive && this.generation === generation && this.view.state.doc === document) {
-      if (syntaxTreeAvailable(this.view.state, document.length)) return true;
-      const parser = this.view.state.facet(language);
-      if (!parser || parser instanceof StreamLanguage) return true;
-      await this.pause();
-    }
-    return false;
+    const ready = this.ready();
+    const generation = this.parseGeneration;
+    if (!(await ready) || generation !== this.parseGeneration) return false;
+    return this.scheduleFullParse();
   }
 
-  cancel() {
-    this.command++;
+  private cancelParsing() {
     this.parseGeneration++;
-    if (this.parseTimer !== undefined) clearTimeout(this.parseTimer);
-    this.parseTimer = undefined;
+    this.parseTask = undefined;
     if (this.frame !== undefined) clearTimeout(this.frame);
     this.frame = undefined;
     this.resumeFrame?.();
     this.resumeFrame = undefined;
+  }
+
+  cancel() {
+    this.command++;
+    this.cancelParsing();
     if (this.alive && this.view.state.field(foldingBusy, false))
       this.view.dispatch({ effects: setFoldingBusy.of(false) });
   }
@@ -312,24 +331,6 @@ class FoldingController {
         resolve();
       }, 0);
     });
-  }
-
-  private async ensureFullParse() {
-    const parser = this.view.state.facet(language);
-    if (!parser || parser instanceof StreamLanguage) return;
-    const parseGeneration = ++this.parseGeneration;
-    const languageGeneration = this.generation;
-    const document = this.view.state.doc;
-    while (
-      this.alive &&
-      this.parseGeneration === parseGeneration &&
-      this.generation === languageGeneration &&
-      this.view.state.doc === document
-    ) {
-      if (syntaxTreeAvailable(this.view.state, document.length)) return;
-      if (forceParsing(this.view, document.length, PARSE_SLICE_MS)) return;
-      await this.pause();
-    }
   }
 
   fold(all: boolean) {
@@ -351,14 +352,7 @@ class FoldingController {
       try {
         await ready;
         if (!current()) return;
-        const parser = this.view.state.facet(language);
-        if (parser && !(parser instanceof StreamLanguage)) {
-          while (!forceParsing(this.view, document.length, PARSE_SLICE_MS)) {
-            await this.pause();
-            if (!current()) return;
-          }
-        }
-        if (!current()) return;
+        if (!(await this.scheduleFullParse()) || !current()) return;
         if (!all) {
           foldCode(this.view);
           return;
@@ -501,7 +495,7 @@ export function foldFileCode(view: EditorView) {
 export function awaitEditorLanguage(view: EditorView): Promise<boolean> {
   return controllers.get(view)?.ready() ?? Promise.resolve(false);
 }
-/** False means the view/document/language changed before the full tree was ready. */
+/** False means the full parse was cancelled, superseded, or failed. */
 export function awaitEditorFoldingParsed(view: EditorView): Promise<boolean> {
   return controllers.get(view)?.parsed() ?? Promise.resolve(false);
 }
