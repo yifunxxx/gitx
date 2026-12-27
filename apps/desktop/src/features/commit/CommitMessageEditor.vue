@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent, PopoverAnchor } from "reka-ui";
 import { ChevronDown, CircleCheck, History, LoaderCircle, RefreshCw, Search, Settings, TriangleAlert, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -20,7 +20,27 @@ import { formatCommitTime } from "@/lib/commitTime";
 import { openDialog } from "@/composables/useDialog";
 import { useRepositoryAction } from "@/composables/useRepositoryAction";
 
-const emit = defineEmits<{ "inspection-rows": [rows: number] }>();
+const emit = defineEmits<{ "minimum-height": [height: number] }>();
+const toolbar = ref<HTMLElement | null>(null);
+const amendFeedback = ref<HTMLElement | null>(null);
+const feedback = ref<HTMLElement | null>(null);
+const actions = ref<HTMLElement | null>(null);
+let rowObserver: ResizeObserver | undefined;
+
+onMounted(() => {
+  if (typeof ResizeObserver === "undefined") return;
+  if (!toolbar.value || !amendFeedback.value || !feedback.value || !actions.value) return;
+  // Observe intrinsic rows, never the flexible field whose height we are setting.
+  // Controls wrap independently when the dock is narrow or labels change.
+  const rows = [toolbar.value, amendFeedback.value, feedback.value, actions.value];
+  rowObserver = new ResizeObserver(() => {
+    const height = rows.reduce((sum, row) => sum + row.offsetHeight, 0);
+    if (height) emit("minimum-height", Math.max(144, height + 56));
+  });
+  for (const row of rows) rowObserver.observe(row);
+});
+onBeforeUnmount(() => rowObserver?.disconnect());
+
 const { t } = useI18n();
 const settings = useSettingsStore();
 const commit = useCommitStore();
@@ -57,6 +77,7 @@ const messageOptions = computed(() => resolveCommitMessageSettings(settings.sett
 const messageLines = computed(() => commit.message.split(/\r\n?|\n/));
 const subjectLength = computed(() => (messageLines.value[0] ?? "").length);
 const subjectLimit = computed(() => messageOptions.value.subjectLimit);
+const earlierTargetLabel = computed(() => commit.earlierAmend?.subject || commit.earlierAmend?.target.oid);
 const needsSubjectSeparator = computed(() =>
   messageOptions.value.blankLineAfterSubject && !!messageLines.value[1]?.trim(),
 );
@@ -73,10 +94,6 @@ const marginColumn = computed(() => {
 });
 const wrapColumn = computed(() => messageOptions.value.limitBody && messageOptions.value.wrapAtMargin
   ? messageOptions.value.bodyLimit : undefined);
-watch([needsSubjectSeparator, longBodyLine], ([blank, long]) => {
-  emit("inspection-rows", Number(blank) + Number(!!long));
-}, { immediate: true });
-
 
 function historyItems() {
   return Array.from(historyList.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
@@ -405,97 +422,103 @@ async function submit(push = false) {
 
 <template>
   <PopoverRoot :open="historyOpen" @update:open="onHistoryOpenChange">
-  <div class="flex h-full min-h-0 flex-col bg-sidebar" data-commit-composer @keydown.capture="onHistoryShortcut">
+  <div class="flex h-full min-h-0 flex-col overflow-y-auto bg-sidebar [container-type:inline-size]" data-commit-composer @keydown.capture="onHistoryShortcut">
     <div
-      class="commit-summary-host flex h-8 min-w-0 shrink-0 flex-nowrap items-center gap-x-2 overflow-x-auto px-2 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      ref="toolbar"
+      class="commit-summary-host flex min-h-8 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-0.5 text-xs"
       data-commit-message-toolbar
     >
-      <Tip :text="t('commit.amendTip')">
-        <label class="flex cursor-pointer items-center gap-1.5">
-          <input
-            type="checkbox"
-            :checked="commit.amend"
-            :disabled="modeBusy"
-            @change="onAmendChange"
-          />
-          {{ t("commit.amend") }}
-        </label>
-      </Tip>
-      <PopoverRoot :open="amendOpen" @update:open="onAmendMenuChange">
-        <PopoverTrigger as-child>
-          <button
-            type="button"
-            class="flex h-6 max-w-28 items-center gap-1 rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            :disabled="modeBusy"
-            :title="commit.earlierAmend?.subject || t('commit.amendTargetTip')"
-            :aria-label="t('commit.amendTargetTip')"
-            aria-haspopup="listbox"
-            data-amend-target-trigger
-            @keydown="onAmendTriggerKey"
-          >
-            <span v-if="commit.earlierAmend" class="truncate">{{ commit.earlierAmend.subject || commit.earlierAmend.target.oid.slice(0, 7) }}</span>
-            <ChevronDown :size="13" class="shrink-0" />
-          </button>
-        </PopoverTrigger>
-        <PopoverPortal>
-          <PopoverContent
-            align="start"
-            :side-offset="4"
-            :collision-padding="8"
-            class="z-[70] flex w-max min-w-[min(280px,calc(100vw-16px))] max-w-[min(520px,calc(100vw-16px))] flex-col rounded-lg border border-border bg-popover p-1 text-xs text-popover-foreground shadow-md"
-            :aria-label="t('commit.amendTargetTip')"
-            data-amend-target-list
-            @open-auto-focus="focusAmendSearch"
-          >
-            <label class="flex h-8 items-center gap-2 border-b border-border px-2 text-muted-foreground">
-              <Search :size="13" aria-hidden="true" />
-              <input
-                ref="amendInput"
-                v-model="amendQuery"
-                role="combobox"
-                aria-expanded="true"
-                aria-autocomplete="list"
-                :aria-controls="amendListId"
-                :aria-activedescendant="activeAmendTarget && amendOptionId(activeAmendTarget.id)"
-                :aria-label="t('commit.amendSearch')"
-                :placeholder="t('commit.amendSearch')"
-                class="min-w-0 flex-1 bg-transparent text-foreground outline-none"
-                @input="amendActive = undefined"
-                @keydown="navigateAmend"
-              />
-            </label>
-            <div :id="amendListId" class="max-h-[140px] overflow-y-auto py-0.5" role="listbox" :aria-label="t('commit.amendTargetTip')">
-              <div
-                v-for="item in visibleAmendTargets"
-                :id="amendOptionId(item.id)"
-                :key="item.id"
-                role="option"
-                :aria-selected="item.id === selectedAmendTarget"
-                :title="item.oid ? `${item.oid.slice(0, 7)} ${item.detail || item.label}` : item.label"
-                class="flex h-7 cursor-pointer items-center gap-2 rounded px-2"
-                :class="item.id === activeAmendTarget?.id ? 'bg-selection text-selection-foreground' : 'hover:bg-hover-surface'"
-                @pointermove="amendActive = item.id"
-                @mousedown.prevent
-                @click="pickAmend(item.candidate)"
-              >
-                <span class="min-w-0 truncate" :class="{ 'font-semibold': !item.candidate }">
-                  <template v-for="(piece, index) in highlightAmend(item.label)" :key="index">
-                    <mark v-if="index % 2" class="rounded-sm bg-amber-400/35 text-inherit">{{ piece }}</mark><template v-else>{{ piece }}</template>
-                  </template>
-                </span>
-                <span v-if="item.detail" class="min-w-0 truncate opacity-70">
-                  <template v-for="(piece, index) in highlightAmend(item.detail)" :key="index">
-                    <mark v-if="index % 2" class="rounded-sm bg-amber-400/35 text-inherit">{{ piece }}</mark><template v-else>{{ piece }}</template>
-                  </template>
-                </span>
+      <div class="commit-amend-tools flex max-w-full items-center gap-1">
+        <Tip :text="t('commit.amendTip')">
+          <label class="flex shrink-0 cursor-pointer items-center gap-1.5">
+            <input
+              type="checkbox"
+              :checked="commit.amend"
+              :disabled="modeBusy"
+              @change="onAmendChange"
+            />
+            {{ t("commit.amend") }}
+          </label>
+        </Tip>
+        <PopoverRoot :open="amendOpen" @update:open="onAmendMenuChange">
+          <PopoverTrigger as-child>
+            <button
+              type="button"
+              class="flex h-6 min-w-0 max-w-28 items-center gap-1 rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              :disabled="modeBusy"
+              :title="earlierTargetLabel || t('commit.amendTargetTip')"
+              :aria-description="earlierTargetLabel"
+              :aria-label="t('commit.amendTargetTip')"
+              aria-haspopup="listbox"
+              data-amend-target-trigger
+              @keydown="onAmendTriggerKey"
+            >
+              <template v-if="commit.earlierAmend">
+                <span class="commit-target-subject truncate">{{ commit.earlierAmend.subject || commit.earlierAmend.target.oid.slice(0, 7) }}</span>
+                <span class="commit-target-id hidden truncate font-mono">{{ commit.earlierAmend.target.oid.slice(0, 7) }}</span>
+              </template>
+              <ChevronDown :size="13" class="shrink-0" />
+            </button>
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              align="start"
+              :side-offset="4"
+              :collision-padding="8"
+              class="z-[70] flex w-max min-w-[min(280px,calc(100vw-16px))] max-w-[min(520px,calc(100vw-16px))] flex-col rounded-lg border border-border bg-popover p-1 text-xs text-popover-foreground shadow-md"
+              :aria-label="t('commit.amendTargetTip')"
+              data-amend-target-list
+              @open-auto-focus="focusAmendSearch"
+            >
+              <label class="flex h-8 items-center gap-2 border-b border-border px-2 text-muted-foreground">
+                <Search :size="13" aria-hidden="true" />
+                <input
+                  ref="amendInput"
+                  v-model="amendQuery"
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-autocomplete="list"
+                  :aria-controls="amendListId"
+                  :aria-activedescendant="activeAmendTarget && amendOptionId(activeAmendTarget.id)"
+                  :aria-label="t('commit.amendSearch')"
+                  :placeholder="t('commit.amendSearch')"
+                  class="min-w-0 flex-1 bg-transparent text-foreground outline-none"
+                  @input="amendActive = undefined"
+                  @keydown="navigateAmend"
+                />
+              </label>
+              <div :id="amendListId" class="max-h-[140px] overflow-y-auto py-0.5" role="listbox" :aria-label="t('commit.amendTargetTip')">
+                <div
+                  v-for="item in visibleAmendTargets"
+                  :id="amendOptionId(item.id)"
+                  :key="item.id"
+                  role="option"
+                  :aria-selected="item.id === selectedAmendTarget"
+                  :title="item.oid ? `${item.oid.slice(0, 7)} ${item.detail || item.label}` : item.label"
+                  class="flex h-7 cursor-pointer items-center gap-2 rounded px-2"
+                  :class="item.id === activeAmendTarget?.id ? 'bg-selection text-selection-foreground' : 'hover:bg-hover-surface'"
+                  @pointermove="amendActive = item.id"
+                  @mousedown.prevent
+                  @click="pickAmend(item.candidate)"
+                >
+                  <span class="min-w-0 truncate" :class="{ 'font-semibold': !item.candidate }">
+                    <template v-for="(piece, index) in highlightAmend(item.label)" :key="index">
+                      <mark v-if="index % 2" class="rounded-sm bg-amber-400/35 text-inherit">{{ piece }}</mark><template v-else>{{ piece }}</template>
+                    </template>
+                  </span>
+                  <span v-if="item.detail" class="min-w-0 truncate opacity-70">
+                    <template v-for="(piece, index) in highlightAmend(item.detail)" :key="index">
+                      <mark v-if="index % 2" class="rounded-sm bg-amber-400/35 text-inherit">{{ piece }}</mark><template v-else>{{ piece }}</template>
+                    </template>
+                  </span>
+                </div>
               </div>
-            </div>
-            <div v-if="amendListStatus !== 'ready' || !visibleAmendTargets.length" class="px-2 py-1 text-muted-foreground" role="status">
-              {{ t(amendListStatus === 'loading' ? 'commit.amendListLoading' : amendListStatus === 'error' ? 'commit.amendListFailed' : 'commit.amendNoMatches') }}
-            </div>
-          </PopoverContent>
-        </PopoverPortal>
-      </PopoverRoot>
+              <div v-if="amendListStatus !== 'ready' || !visibleAmendTargets.length" class="px-2 py-1 text-muted-foreground" role="status">
+                {{ t(amendListStatus === 'loading' ? 'commit.amendListLoading' : amendListStatus === 'error' ? 'commit.amendListFailed' : 'commit.amendNoMatches') }}
+              </div>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
         <PopoverTrigger as-child>
           <Button
             size="icon"
@@ -545,134 +568,142 @@ async function submit(push = false) {
             </div>
           </PopoverContent>
         </PopoverPortal>
-      <span class="flex-1" />
-      <span
-        v-if="messageOptions.limitSubject && subjectLength > subjectLimit"
-        class="shrink-0 text-[11px] text-amber-600 dark:text-amber-400"
-        :title="t('commit.subjectLength')"
-        >{{ subjectLength }}/{{ subjectLimit }}</span
-      >
-      <CommitChangeSummary :files="includedFiles" />
+      </div>
+      <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 empty:hidden">
+        <span
+          v-if="messageOptions.limitSubject && subjectLength > subjectLimit"
+          class="shrink-0 text-[11px] text-amber-600 dark:text-amber-400"
+          :title="t('commit.subjectLength')"
+          >{{ subjectLength }}/{{ subjectLimit }}</span
+        >
+        <CommitChangeSummary :files="includedFiles" />
+      </div>
     </div>
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div v-if="commit.amendLoading" role="status" class="shrink-0 px-2 py-1.5 text-xs text-muted-foreground">
-        {{ t("commit.amendLoading") }}
-      </div>
-      <div
-        v-else-if="commit.amendError"
-        role="alert"
-        class="flex shrink-0 items-center gap-2 px-2 py-1.5 text-xs"
-      >
-        <span class="min-w-0 break-words text-destructive">
-          {{ t("commit.amendLoadFailed") }} {{ commit.amendError }}
-        </span>
-        <Button size="sm" variant="outline" :disabled="modeBusy" @click="commit.setAmend(true)">
-          {{ t("commit.amendRetry") }}
-        </Button>
-      </div>
+    <div class="flex min-h-12 flex-1 flex-col overflow-y-auto">
       <PopoverAnchor as-child>
-      <CommitMessageField
-        ref="messageField"
-        v-model="commit.message"
-        :placeholder="t('commit.messagePlaceholder')"
-        :ariaLabel="t('commit.messagePlaceholder')"
-        :margin="marginColumn"
-        :wrap-column="wrapColumn"
-        :completion-paths="completionPaths"
-        :completion-scope="completionScope"
-        :load-completion-authors="loadCompletionAuthors"
-        @submit="
-          (push) => {
-            if (!submitDisabled) void submit(push);
-          }
-        "
-      />
+        <CommitMessageField
+          ref="messageField"
+          v-model="commit.message"
+          :placeholder="t('commit.messagePlaceholder')"
+          :ariaLabel="t('commit.messagePlaceholder')"
+          :margin="marginColumn"
+          :wrap-column="wrapColumn"
+          :completion-paths="completionPaths"
+          :completion-scope="completionScope"
+          :load-completion-authors="loadCompletionAuthors"
+          @submit="
+            (push) => {
+              if (!submitDisabled) void submit(push);
+            }
+          "
+        />
       </PopoverAnchor>
-    </div>
-    <div
-      v-if="needsSubjectSeparator"
-      role="status"
-      data-commit-message-inspection
-      class="flex h-6 min-w-0 shrink-0 items-center justify-between gap-1 px-2 text-[11px] text-amber-700 dark:text-amber-300"
-    >
-      <span class="min-w-0 truncate" :title="t('commit.missingBlankLine')">{{ t("commit.missingBlankLine") }}</span>
-      <button
-        type="button"
-        class="shrink-0 rounded text-accent-ink hover:underline focus-visible:outline-ring"
-        @click="messageField?.addSubjectSeparator()"
-      >
-        {{ t("commit.addBlankLine") }}
-      </button>
-    </div>
-    <div
-      v-if="longBodyLine"
-      role="status"
-      data-commit-body-inspection
-      class="flex h-6 min-w-0 shrink-0 items-center justify-between gap-1 px-2 text-[11px] text-amber-700 dark:text-amber-300"
-    >
-      <span class="min-w-0 truncate" :title="t('commit.bodyLineTooLong', { line: longBodyLine, limit: messageOptions.bodyLimit })">
-        {{ t("commit.bodyLineTooLong", { line: longBodyLine, limit: messageOptions.bodyLimit }) }}
-      </span>
-      <button
-        type="button"
-        class="shrink-0 rounded text-accent-ink hover:underline focus-visible:outline-ring"
-        @click="messageField?.reformatBody(messageOptions.bodyLimit)"
-      >
-        {{ t("commit.reformatBody") }}
-      </button>
-    </div>
-    <div
-      v-if="commit.checking || commit.checkResult"
-      class="flex min-h-6 min-w-0 shrink-0 items-start gap-2 px-2 pt-1 text-xs"
-      data-commit-check-feedback
-    >
-      <div class="flex min-w-0 flex-1 items-start gap-1.5 py-1" role="status">
-        <LoaderCircle v-if="commit.checking" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
-        <CircleCheck v-else-if="commit.checkResult?.status === 'passed' && !commit.checkResult.stale" class="size-3.5 shrink-0 text-green-700 dark:text-green-400" aria-hidden="true" />
-        <TriangleAlert v-else class="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-        <div class="min-w-0">
-          <div>{{ t(commit.checking ? "commit.checksRunning" : commit.checkResult?.stale ? "commit.checksStale" : commit.checkResult?.status === "passed" ? "commit.checksPassed" : "commit.checksFailed") }}</div>
-          <div
-            v-if="!commit.checking && commit.checkResult?.status === 'failed' && !commit.checkResult.stale"
-            class="max-h-16 overflow-auto overscroll-contain whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]"
-            data-commit-check-detail
-          >{{ commit.checkResult.detail }}</div>
+      <div ref="amendFeedback" class="shrink-0" :role="commit.amendLoading ? 'status' : undefined">
+        <div v-if="commit.amendLoading" class="px-2 py-1.5 text-xs text-muted-foreground">
+          {{ t("commit.amendLoading") }}
+        </div>
+        <div
+          v-else-if="commit.amendError"
+          role="alert"
+          class="flex flex-wrap items-center gap-1 px-2 py-1 text-xs"
+        >
+          <span class="max-h-16 min-w-0 overflow-y-auto text-destructive [overflow-wrap:anywhere]">
+            {{ t("commit.amendLoadFailed") }} {{ commit.amendError }}
+          </span>
+          <Button size="sm" variant="outline" :disabled="modeBusy" @click="commit.setAmend(true)">
+            {{ t("commit.amendRetry") }}
+          </Button>
         </div>
       </div>
-      <Button
-        v-if="!commit.checking"
-        size="icon"
-        variant="ghost"
-        class="size-6 shrink-0"
-        :aria-label="t('commit.rerunChecks')"
-        :title="t('commit.rerunChecks')"
-        :disabled="!canRunChecks"
-        @click="runChecks()"
-      ><RefreshCw class="size-3.5" aria-hidden="true" /></Button>
     </div>
     <PopoverRoot :open="!!options" @update:open="(open) => { if (!open && options) closeOptions(); }">
-    <div
-      v-if="authorLabel || authorDateLabel || options?.kind === 'author'"
-      class="flex min-w-0 shrink-0 flex-wrap items-baseline gap-x-1 px-3 pt-1 text-xs text-muted-foreground"
-      data-commit-author-summary
-    >
-      <template v-if="authorLabel || options?.kind === 'author'">
-        <span>{{ t("commit.byAuthor") }}</span>
-        <button
-          type="button"
-          class="min-w-0 truncate rounded text-accent-ink hover:underline focus-visible:outline-ring"
-          data-commit-options-trigger="author"
-          aria-haspopup="dialog"
-          :aria-expanded="options?.kind === 'author'"
-          :aria-label="t('commit.editAuthor')"
-          :title="commit.author"
-          :disabled="modeBusy"
-          @click="toggleOptions('author', $event)"
-        >{{ authorLabel || t("commit.editAuthor") }}</button>
-      </template>
-      <span v-if="authorDateLabel" :title="t('commit.authorDate')">{{ authorDateLabel }}</span>
+    <div class="commit-feedback overflow-y-auto [overflow-wrap:anywhere]">
+      <div ref="feedback">
+        <div
+          v-if="needsSubjectSeparator"
+          role="status"
+          data-commit-message-inspection
+          class="flex h-6 min-w-0 shrink-0 items-center justify-between gap-1 px-2 text-[11px] text-amber-700 dark:text-amber-300"
+        >
+          <span class="min-w-0 truncate" :title="t('commit.missingBlankLine')">{{ t("commit.missingBlankLine") }}</span>
+          <button
+            type="button"
+            class="shrink-0 rounded text-accent-ink hover:underline focus-visible:outline-ring"
+            @click="messageField?.addSubjectSeparator()"
+          >
+            {{ t("commit.addBlankLine") }}
+          </button>
+        </div>
+        <div
+          v-if="longBodyLine"
+          role="status"
+          data-commit-body-inspection
+          class="flex h-6 min-w-0 shrink-0 items-center justify-between gap-1 px-2 text-[11px] text-amber-700 dark:text-amber-300"
+        >
+          <span class="min-w-0 truncate" :title="t('commit.bodyLineTooLong', { line: longBodyLine, limit: messageOptions.bodyLimit })">
+            {{ t("commit.bodyLineTooLong", { line: longBodyLine, limit: messageOptions.bodyLimit }) }}
+          </span>
+          <button
+            type="button"
+            class="shrink-0 rounded text-accent-ink hover:underline focus-visible:outline-ring"
+            @click="messageField?.reformatBody(messageOptions.bodyLimit)"
+          >
+            {{ t("commit.reformatBody") }}
+          </button>
+        </div>
+        <div
+          v-if="commit.checking || commit.checkResult"
+          class="flex min-h-6 min-w-0 shrink-0 items-start gap-2 px-2 pt-1 text-xs"
+          data-commit-check-feedback
+        >
+          <div class="flex min-w-0 flex-1 items-start gap-1.5 py-1" role="status">
+            <LoaderCircle v-if="commit.checking" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            <CircleCheck v-else-if="commit.checkResult?.status === 'passed' && !commit.checkResult.stale" class="size-3.5 shrink-0 text-green-700 dark:text-green-400" aria-hidden="true" />
+            <TriangleAlert v-else class="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+            <div class="min-w-0">
+              <div>{{ t(commit.checking ? "commit.checksRunning" : commit.checkResult?.stale ? "commit.checksStale" : commit.checkResult?.status === "passed" ? "commit.checksPassed" : "commit.checksFailed") }}</div>
+              <div
+                v-if="!commit.checking && commit.checkResult?.status === 'failed' && !commit.checkResult.stale"
+                class="max-h-16 overflow-auto overscroll-contain whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]"
+                data-commit-check-detail
+              >{{ commit.checkResult.detail }}</div>
+            </div>
+          </div>
+          <Button
+            v-if="!commit.checking"
+            size="icon"
+            variant="ghost"
+            class="size-6 shrink-0"
+            :aria-label="t('commit.rerunChecks')"
+            :title="t('commit.rerunChecks')"
+            :disabled="!canRunChecks"
+            @click="runChecks()"
+          ><RefreshCw class="size-3.5" aria-hidden="true" /></Button>
+        </div>
+        <div
+          v-if="authorLabel || authorDateLabel || options?.kind === 'author'"
+          class="flex min-w-0 shrink-0 flex-wrap items-baseline gap-x-1 px-3 pt-1 text-xs text-muted-foreground"
+          data-commit-author-summary
+        >
+          <template v-if="authorLabel || options?.kind === 'author'">
+            <span>{{ t("commit.byAuthor") }}</span>
+            <button
+              type="button"
+              class="min-w-0 truncate rounded text-accent-ink hover:underline focus-visible:outline-ring"
+              data-commit-options-trigger="author"
+              aria-haspopup="dialog"
+              :aria-expanded="options?.kind === 'author'"
+              :aria-label="t('commit.editAuthor')"
+              :title="commit.author"
+              :disabled="modeBusy"
+              @click="toggleOptions('author', $event)"
+            >{{ authorLabel || t("commit.editAuthor") }}</button>
+          </template>
+          <span v-if="authorDateLabel" :title="t('commit.authorDate')">{{ authorDateLabel }}</span>
+        </div>
+      </div>
     </div>
-    <div class="commit-actions flex min-w-0 shrink-0 flex-wrap items-center gap-1.5" data-commit-actions>
+    <div ref="actions" class="commit-actions flex min-w-0 shrink-0 flex-wrap items-center gap-1.5" data-commit-actions>
       <button
         type="button"
         class="inline-flex h-7 min-w-min shrink-0 items-center justify-center rounded bg-primary px-2 text-center text-xs leading-none font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
@@ -807,6 +838,49 @@ async function submit(push = false) {
 </template>
 
 <style scoped>
+.commit-feedback:has(> div:not(:empty)) {
+  min-height: 24px;
+}
+@container (max-width: 200px) {
+  .commit-summary-host {
+    padding-inline: 4px;
+  }
+  .commit-amend-tools {
+    gap: 2px;
+  }
+  .commit-amend-tools [data-amend-target-trigger] {
+    min-width: 17px;
+    padding-inline: 2px;
+  }
+  .commit-amend-tools [data-commit-message-history] {
+    width: 24px;
+  }
+}
+@container (max-width: 175px) {
+  .commit-target-subject {
+    display: none;
+  }
+  .commit-target-id {
+    display: block;
+  }
+}
+@container (max-width: 160px) {
+  .commit-amend-tools:has(.commit-target-id) {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .commit-amend-tools:has(.commit-target-id) > label {
+    flex-basis: 100%;
+  }
+  .commit-amend-tools [data-amend-target-trigger] {
+    max-width: calc(100% - 28px);
+  }
+}
+@container (max-width: 102px) {
+  .commit-amend-tools {
+    flex-wrap: wrap;
+  }
+}
 .commit-history-popup {
   --history-row: max(24px, calc(1em + 8px));
   min-width: min(180px, calc(100vw - 16px));
@@ -845,6 +919,20 @@ async function submit(push = false) {
 }
 .commit-actions {
   padding: 8px 6px 10px 10px;
+}
+@container (max-width: 190px) {
+  .commit-actions {
+    gap: 4px;
+    padding: 4px;
+  }
+  .commit-actions > button:first-child {
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    min-height: 28px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 .commit-push {
   flex: 0 1 auto;

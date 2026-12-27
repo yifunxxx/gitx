@@ -56,15 +56,18 @@ const description = computed(() =>
 .commit-summary {
   display: inline-flex;
   min-width: 0;
-  flex: none;
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-content: flex-end;
   align-items: center;
-  gap: 12px;
+  gap: 2px 12px;
   white-space: nowrap;
   font-size: 12px;
   line-height: 1.4;
 }
 .commit-summary-item {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 3px;
 }
@@ -81,15 +84,17 @@ const description = computed(() =>
   display: none;
   font-variant-numeric: tabular-nums;
 }
-@container (max-width: 280px) {
+@container (max-width: 380px) {
   .commit-summary {
-    gap: 8px;
+    gap: 2px 8px;
   }
   .commit-summary-full {
     display: none;
   }
   .commit-summary-compact {
     display: inline;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 </style>

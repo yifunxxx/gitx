@@ -191,13 +191,13 @@ const canRollbackSelected = computed(
   () => changes.selectedPaths.length > 0 && changes.selectedSection !== "ignored" && changes.selectedSection !== "conflicts",
 );
 const canSaveSelected = computed(() => changes.selectedPaths.length > 0 && changes.selectedSection !== "conflicts" && !stashShelf.busy);
-// Keep the editor visible alongside a non-scrolling inspection row and actions.
+// Reserve the measured controls plus a usable message field. Keep room for the changes tree.
 const commitPanesHost = ref<HTMLDivElement | null>(null);
 const commitPanesHeight = ref(0);
-const messageInspectionRows = ref(0);
+const messageMinimumHeight = ref(144);
 const commitMessageMinSize = computed(() =>
   commitPanesHeight.value > 0
-    ? Math.min(67, ((144 + 24 * Math.max(0, messageInspectionRows.value - 1)) / Math.max(1, commitPanesHeight.value - 6)) * 100)
+    ? Math.min(67, (messageMinimumHeight.value / Math.max(1, commitPanesHeight.value - 6)) * 100)
     : 0,
 );
 const preferredMessageSize = ref(38);
@@ -1223,7 +1223,7 @@ async function runCtx(action: string) {
                 :max-size="showMessageEditor ? 67 : 0"
                 :aria-hidden="!showMessageEditor || undefined"
               >
-                <CommitMessageEditor v-if="showMessageEditor" @inspection-rows="messageInspectionRows = $event" />
+                <CommitMessageEditor v-if="showMessageEditor" @minimum-height="messageMinimumHeight = $event" />
               </Pane>
             </Splitpanes>
           </div>
