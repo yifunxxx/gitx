@@ -1608,6 +1608,8 @@
     "cancelling": "Cancelling…"
   },
   "editorTabs": {
+    "scrollLeft": "Scroll tabs left",
+    "scrollRight": "Scroll tabs right",
     "menu": "Tab actions",
     "closeCurrent": "Close Tab",
     "closeOthers": "Close Other Tabs",

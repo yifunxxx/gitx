@@ -74,7 +74,7 @@ function close(scope: "current" | "others" | "right" | "all") {
 
 <template>
   <div
-    class="group flex h-[26px] shrink-0 items-center rounded-md"
+    class="group flex h-[26px] max-w-[max(80px,calc(100cqi-4.5rem))] shrink-0 items-center rounded-md"
     :data-active="active"
     :class="
       active
@@ -91,7 +91,7 @@ function close(scope: "current" | "others" | "right" | "all") {
       :title="dirty ? title + ' •' : title"
       :aria-pressed="active"
       :aria-label="dirty ? title + ' (unsaved)' : title"
-      class="flex max-w-[180px] items-center gap-1.5 truncate rounded-md px-2 py-0.5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
+      class="flex min-w-0 max-w-[180px] items-center gap-1.5 truncate rounded-md px-2 py-0.5 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
       @click="emit('activate')"
     >
       <span
@@ -113,7 +113,7 @@ function close(scope: "current" | "others" | "right" | "all") {
       :title="t('editorTabs.closeCurrent')"
       :aria-label="t('editorTabs.closeNamed', { title })"
       :disabled="busy"
-      class="mr-1 rounded p-0.5 hover:bg-accent focus:opacity-100 group-hover:opacity-100 disabled:opacity-40"
+      class="mr-1 shrink-0 rounded p-0.5 hover:bg-accent focus:opacity-100 group-hover:opacity-100 disabled:opacity-40"
       @click.stop="close('current')"
     >
       <X class="h-3 w-3" />

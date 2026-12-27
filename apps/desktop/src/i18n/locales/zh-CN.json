@@ -1608,6 +1608,8 @@
     "cancelling": "正在取消…"
   },
   "editorTabs": {
+    "scrollLeft": "向左滚动标签",
+    "scrollRight": "向右滚动标签",
     "menu": "标签操作",
     "closeCurrent": "关闭当前",
     "closeOthers": "关闭其他",

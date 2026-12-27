@@ -89,10 +89,13 @@ export const useLayoutStore = defineStore("layout", () => {
   const editorKind = ref<
     "welcome" | "diff" | "history" | "compare" | "repoAtRev" | "blame" | "merge" | "file"
   >("welcome");
+  // Reopening the same file must reveal its tab even when the ID is unchanged.
+  const editorActivation = ref(0);
   // Even re-opening an already active tab must leave the graph.
   const activeEditorKind = computed({
     get: () => repositoryMode.value && repositoryPage.value === "history" ? "welcome" as const : editorKind.value,
     set(kind: typeof editorKind.value) {
+      ++editorActivation.value;
       editorKind.value = kind;
       if (!repositoryMode.value) return;
       if (kind === "welcome" && repositoryPage.value === "review") showHistory();
@@ -289,6 +292,7 @@ export const useLayoutStore = defineStore("layout", () => {
     activeBottomTab,
     activeVcsTool,
     activeEditorKind,
+    editorActivation,
     findActionOpen,
     globalSearchOpen,
     vcsPopupOpen,

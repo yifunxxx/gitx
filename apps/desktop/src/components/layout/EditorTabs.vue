@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { GitCompareArrows, FolderOpen } from "@lucide/vue";
 import EditorTabButton from "./EditorTabButton.vue";
+import EditorTabStrip from "./EditorTabStrip.vue";
 import { confirmDialog } from "@/composables/useConfirm";
 import WelcomeView from "@/features/welcome/WelcomeView.vue";
 import StagingDiffViewer from "@/features/diff/StagingDiffViewer.vue";
@@ -42,10 +43,10 @@ type EditorTab = {
   source: object;
 };
 type CloseScope = "current" | "others" | "right" | "all";
-const tabBar = ref<HTMLElement | null>(null);
+const tabBar = ref<InstanceType<typeof EditorTabStrip> | null>(null);
 const closing = ref(false);
 const menuEpoch = ref(0);
-const tabKey = (tab: EditorTab) => JSON.stringify([tab.kind, tab.id]);
+const tabKey = (tab: { kind: EditorKind; id: string | null }) => JSON.stringify([tab.kind, tab.id]);
 const sameTab = (a: EditorTab, b: EditorTab) =>
   a.kind === b.kind && a.id === b.id && a.source === b.source;
 const tabEntries = (
@@ -179,9 +180,7 @@ async function closeTabs(target: EditorTab | null, scope: CloseScope) {
     const focusKey = next ? tabKey(next) : "workspace";
     const activeNow = editorTabs.value.find(isActive);
     if (next ? !activeNow || !sameTab(next, activeNow) : activeNow) return;
-    Array.from(tabBar.value?.querySelectorAll<HTMLButtonElement>("[data-editor-key]") ?? [])
-      .find((button) => button.dataset.editorKey === focusKey)
-      ?.focus({ preventScroll: true });
+    tabBar.value?.focusTab(focusKey);
   } finally {
     closing.value = false;
   }
@@ -205,9 +204,10 @@ function showWorkspace() {
 <template>
   <section class="flex h-full min-h-0 flex-col bg-dbx-content"
     :class="{ 'absolute inset-0 z-20': activeEditor?.kind === 'merge' && activeEditor.id }">
-    <div
+    <EditorTabStrip
       ref="tabBar"
-      class="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b bg-dbx-content px-1.5 [scrollbar-width:none] text-xs"
+      :active-key="activeEditor ? tabKey(activeEditor) : 'workspace'"
+      :activation="layout.editorActivation"
     >
       <EditorTabButton
         tab-key="workspace"
@@ -240,7 +240,7 @@ function showWorkspace() {
         @activate="activateTab(tab)"
         @close="closeTabs(tab, $event)"
       />
-    </div>
+    </EditorTabStrip>
 
     <div class="min-h-0 flex-1">
       <StagingDiffViewer
