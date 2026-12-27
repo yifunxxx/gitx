@@ -889,7 +889,7 @@ async function runCtx(action: string) {
         :id="`${commitTabsId}-panel-changes`"
         role="tabpanel"
         :aria-labelledby="`${commitTabsId}-tab-changes`"
-        class="flex min-h-0 flex-1 flex-col outline-none"
+        class="flex min-h-0 flex-1 flex-col outline-none [container-type:inline-size]"
       >
         <div
           class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-0 px-1.5 py-0.5"
@@ -898,7 +898,7 @@ async function runCtx(action: string) {
           data-commit-toolbar
         >
           <div class="flex max-w-full flex-wrap items-center gap-0.5" data-commit-toolbar-primary>
-            <Tip :text="refreshStatusLabel">
+            <Tip anchor-to-toolbar :text="refreshStatusLabel">
               <Button
                 variant="ghost"
                 size="icon"
@@ -918,7 +918,7 @@ async function runCtx(action: string) {
                 />
               </Button>
             </Tip>
-            <Tip v-if="changes.stagingMode" :text="t('commitTw.stageAllTracked')">
+            <Tip v-if="changes.stagingMode" anchor-to-toolbar :text="t('commitTw.stageAllTracked')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -937,7 +937,7 @@ async function runCtx(action: string) {
                 <Plus v-else aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-            <Tip :text="t('commitTw.rollback')">
+            <Tip anchor-to-toolbar :text="t('commitTw.rollback')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -950,7 +950,7 @@ async function runCtx(action: string) {
                 <Undo2 aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-            <Tip v-if="!changes.stagingMode" :text="t('changelist.new')">
+            <Tip v-if="!changes.stagingMode" anchor-to-toolbar :text="t('changelist.new')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -961,7 +961,7 @@ async function runCtx(action: string) {
                 <ListPlus aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-            <Tip :text="t('shelf.create')">
+            <Tip anchor-to-toolbar :text="t('shelf.create')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -974,7 +974,7 @@ async function runCtx(action: string) {
                 <Archive aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-            <Tip v-if="changes.stagingMode" :text="t('stash.create')">
+            <Tip v-if="changes.stagingMode" anchor-to-toolbar :text="t('stash.create')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -987,7 +987,7 @@ async function runCtx(action: string) {
                 <PackagePlus aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-            <Tip :text="sync.updating ? t('syncUi.updatingProject') : t('actions.updateProject')">
+            <Tip anchor-to-toolbar :text="sync.updating ? t('syncUi.updatingProject') : t('actions.updateProject')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1079,7 +1079,7 @@ async function runCtx(action: string) {
               <div role="separator" />
               <CommitDoubleClickMenu :value="doubleClickOpensDiff" @select="saveActivationPreference" />
             </ContextMenuSurface>
-            <Tip :text="t('commitTw.previewDiff')">
+            <Tip anchor-to-toolbar :text="t('commitTw.previewDiff')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1095,7 +1095,7 @@ async function runCtx(action: string) {
             </Tip>
           </div>
           <div class="ml-auto flex max-w-full flex-wrap items-center gap-0.5" data-commit-toolbar-view>
-            <Tip :text="t('commitTw.selectOpenedFile')">
+            <Tip anchor-to-toolbar :text="t('commitTw.selectOpenedFile')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1107,7 +1107,7 @@ async function runCtx(action: string) {
                 <LocateFixed aria-hidden="true" class="size-3.5" />
               </Button>
             </Tip>
-            <Tip v-if="changeTree" :text="t('commitTw.expandAll')">
+            <Tip v-if="changeTree" anchor-to-toolbar :text="t('commitTw.expandAll')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1118,7 +1118,7 @@ async function runCtx(action: string) {
                 <ChevronsUpDown aria-hidden="true" class="h-3.5 w-3.5" />
               </Button>
             </Tip>
-            <Tip v-if="changeTree" :text="t('commitTw.collapseAll')">
+            <Tip v-if="changeTree" anchor-to-toolbar :text="t('commitTw.collapseAll')">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1494,6 +1494,51 @@ async function runCtx(action: string) {
 @container (max-width: 182px) {
   [data-commit-header] > [role="tab"] {
     padding-inline: 3px;
+  }
+}
+/* Keep the two groups on one line while each icon still has a 24px target. */
+@container (width < 346px) {
+  [data-commit-toolbar] {
+    padding-inline: 4px;
+    column-gap: 4px;
+  }
+  [data-commit-toolbar-primary],
+  [data-commit-toolbar-view] {
+    flex: 1 1 min-content;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  [data-commit-toolbar-view] {
+    justify-content: flex-end;
+  }
+  [data-commit-toolbar] button {
+    flex: 1 1 24px;
+    width: 24px;
+    min-width: 24px;
+    max-width: 28px;
+  }
+}
+/* Once the primary group itself would wrap, flow all icons in DOM order. */
+@container (width < 200px) {
+  [data-commit-toolbar] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(24px, 1fr));
+    justify-items: center;
+    gap: 2px 0;
+  }
+  [data-commit-toolbar-primary],
+  [data-commit-toolbar-view] {
+    display: contents;
+  }
+  [data-commit-toolbar] button {
+    width: 100%;
+    height: 24px;
+  }
+}
+/* Keep locate, expand and collapse together at the end of the last row. */
+@container (80px <= width < 200px) {
+  [data-commit-toolbar-view] > button:first-of-type {
+    grid-column: -4;
   }
 }
 .commit-panes {
