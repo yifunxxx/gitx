@@ -4,6 +4,20 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.18
+
+### 中文
+
+- 刷新或隐藏行注释后会释放旧标注数据，避免隐藏视图继续持有过期标注。
+- 读取行注释时，隐藏、编辑或离开文件会取消对应的 Git 读取。也可以从右下角后台任务列表取消；主动取消会给出短暂提示。
+- 从文件树拖到 Commit 工具窗或变更列表标题时，在图标、文字和数量之间移动会保持悬停与放置高亮。
+
+### English
+
+- Refreshing or hiding line annotations releases the previous annotation data, so a hidden view no longer keeps stale Blame results.
+- Hiding annotations, editing the file, or leaving it cancels the active Blame Git read. The read can also be cancelled from the Background processes list. A manual cancel shows a brief notice.
+- Dragging files onto the Commit tool window or a changelist header keeps the hover and drop highlight while the pointer moves across the icon, label, and count.
+
 ## 0.2.17
 
 ### 中文
