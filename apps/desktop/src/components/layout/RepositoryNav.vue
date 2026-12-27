@@ -8,6 +8,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useStashShelfStore } from "@/stores/stashShelfStore";
 import { useNotifications } from "@/composables/useNotifications";
 import BranchesPane from "@/features/branches/BranchesPane.vue";
+import { useCommitDragHover } from "@/features/file-tree/useCommitDragHover";
 import { runAction } from "@/actions";
 
 const { t } = useI18n();
@@ -16,6 +17,7 @@ const workspace = useWorkspaceStore();
 const changes = useChangesStore();
 const stash = useStashShelfStore();
 const notices = useNotifications();
+const { commitDrag, showChanges } = useCommitDragHover();
 const unread = computed(() => notices.value.filter(n => !n.read).length);
 const panels = [
   ["terminal", Terminal, "terminal"], ["console", SquareTerminal, "console"],
@@ -48,7 +50,7 @@ function step(event: KeyboardEvent, amount: number) {
         <GitGraph /> {{ t("repoNav.history") }}
       </button>
       <button :aria-pressed="layout.repositoryPage === 'commit' && layout.commitContent === 'changes'"
-        @click="layout.commitContent = 'changes'; layout.showLeftTab('commit')">
+        v-bind="commitDrag" @click="showChanges">
         <GitPullRequest /> {{ t("repoNav.changes") }}
         <span v-if="changes.changeCount" class="badge">{{ changes.changeCount }}</span>
       </button>

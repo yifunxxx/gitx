@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useI18n } from "vue-i18n";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import {
-  activeFileDrag,
-  currentFileDrag,
-  matchesFileDrag,
-  staysInDropTarget,
-} from "@/features/file-tree/fileDrag";
-import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { computed, onBeforeUnmount, ref } from "vue";
+import { useCommitDragHover } from "@/features/file-tree/useCommitDragHover";
 
 import {
   ArrowDownToLine, Bell, Check, ChevronRight, Ellipsis, Folder, GitBranch, GitCommitHorizontal,
@@ -22,44 +16,8 @@ import { useNotifications } from "@/composables/useNotifications";
 
 const props = withDefaults(defineProps<{ side?: "left" | "right" }>(), { side: "left" });
 const layout = useLayoutStore();
-const workspace = useWorkspaceStore();
 const { t } = useI18n();
-let dragTimer: ReturnType<typeof setTimeout> | undefined;
-function currentDrag() {
-  return currentFileDrag(
-    workspace.folderPath,
-    workspace.navigationToken(),
-    workspace.appliedOpenToken(),
-  );
-}
-function hoverCommit(event: DragEvent) {
-  const source = currentDrag();
-  if (!source || !matchesFileDrag(event)) {
-    leaveCommit();
-    return;
-  }
-  event.preventDefault();
-  if (!dragTimer)
-    dragTimer = setTimeout(() => {
-      dragTimer = undefined;
-      if (currentDrag() === source) layout.showLeftTab("commit");
-    }, 450);
-}
-function leaveCommit() {
-  clearTimeout(dragTimer);
-  dragTimer = undefined;
-}
-watch(
-  [
-    activeFileDrag,
-    () => workspace.folderPath,
-    () => workspace.navigationToken(),
-    () => workspace.appliedOpenToken(),
-  ],
-  leaveCommit,
-  { flush: "sync" },
-);
-onBeforeUnmount(leaveCommit);
+const { commitDrag } = useCommitDragHover();
 
 const changes = useChangesStore();
 const count = computed(() => changes.changed.length + changes.unversioned.length + (changes.conflicted?.length ?? 0));
@@ -180,10 +138,7 @@ function move(slot: DockSlot) {
         :title="id === 'notifications' && unread ? t('notifications.unread', { count: unread }) : t(`toolWindows.${id}`)"
         @click="toggle(id)"
         @contextmenu="openMenu($event, id)"
-        @dragenter="id === 'commit' && hoverCommit($event)"
-        @dragover="id === 'commit' && hoverCommit($event)"
-        @dragleave="id === 'commit' && !staysInDropTarget($event) && leaveCommit()"
-        @drop.prevent="leaveCommit"
+        v-bind="id === 'commit' ? commitDrag : {}"
       >
         <component :is="icons[id]" :size="19" :stroke-width="1.65" />
         <span v-if="id === 'commit' && count" class="change-badge">{{

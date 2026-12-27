@@ -44,7 +44,7 @@ Ctrl-click (Command-click on macOS) toggles an item. Shift-click extends a range
 
 Delete acts only on selected items. After deselecting everything, it does not act on the focused row alone. If a refresh finds that a selected item disappeared or changed between a file and a directory, that selection is cleared while other valid selections remain. Select the replacement explicitly before acting on it.
 
-Hover over the Commit stripe entry while dragging to switch panels, then drop on a changelist to assign eligible changes. Dragging an unchanged file does not create a Git commit.
+Drag one or more files from the file tree and pause over **Local changes** (**Commit** in the classic layout) to reveal the changelists. Drop on a list heading to assign eligible changes to that list. This does not create a Git commit.
 
 Hover over a collapsed directory while dragging to expand it. Moving between that row's icon and name keeps the original hover delay. Leaving the target, ending the drag or switching projects cancels the pending action; a new drag needs a fresh hover before expanding a directory or switching panels.
 
