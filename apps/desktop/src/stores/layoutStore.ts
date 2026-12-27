@@ -178,25 +178,29 @@ export const useLayoutStore = defineStore("layout", () => {
   }
 
   function persist() {
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({
-        classic: classic.value,
-        navWidth: navWidth.value,
-        leftOpen: classicLeftOpen.value,
-        activeLeftTab: classicActiveLeftTab.value,
-        bottomOpen: classicBottomOpen.value,
-        leftSize: classicLeftSize.value,
-        bottomSize: classicBottomSize.value,
-        rightSize: classicRightSize.value,
-        toolDock: toolDock.value,
-        hiddenTools: hiddenTools.value,
-        showToolNames: showToolNames.value,
-        floatingCommitClosed: floatingCommitClosed.value,
-        commitTwMode: commitTwMode.value,
-        commitControlsHidden: commitControlsHidden.value,
-      }),
-    );
+    try {
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({
+          classic: classic.value,
+          navWidth: navWidth.value,
+          leftOpen: classicLeftOpen.value,
+          activeLeftTab: classicActiveLeftTab.value,
+          bottomOpen: classicBottomOpen.value,
+          leftSize: classicLeftSize.value,
+          bottomSize: classicBottomSize.value,
+          rightSize: classicRightSize.value,
+          toolDock: toolDock.value,
+          hiddenTools: hiddenTools.value,
+          showToolNames: showToolNames.value,
+          floatingCommitClosed: floatingCommitClosed.value,
+          commitTwMode: commitTwMode.value,
+          commitControlsHidden: commitControlsHidden.value,
+        }),
+      );
+    } catch {
+      // Keep the live layout usable when storage is blocked or full.
+    }
   }
 
   load();

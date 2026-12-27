@@ -42,6 +42,7 @@ export const useCommitStore = defineStore("commit", () => {
   const drafts = new Map<string, string>();
   const storageWarnings = new Set<string>();
   let draftPath: string | null = null;
+  let draftReadable = false;
   let draftBeforeAmend = "";
   let displayingMessage = false;
   let messageRevision = 0;
@@ -72,17 +73,22 @@ export const useCommitStore = defineStore("commit", () => {
   }
 
   function readDraft(path: string) {
-    if (drafts.has(path)) return drafts.get(path)!;
     try {
-      return localStorage.getItem(`gitx.commitDraft.${path}`) ?? "";
+      const saved = localStorage.getItem(`gitx.commitDraft.${path}`);
+      draftReadable = true;
+      return drafts.get(path) ?? saved ?? "";
     } catch {
+      draftReadable = false;
       storageWarning(path);
-      return "";
+      return drafts.get(path) ?? "";
     }
   }
 
   function saveDraft(path: string, value: string) {
     drafts.set(path, value);
+    // Keep edits in this session without overwriting a draft we couldn't read.
+    // Opening the repository again retries the read.
+    if (!draftReadable) return;
     try {
       if (value) localStorage.setItem(`gitx.commitDraft.${path}`, value);
       else localStorage.removeItem(`gitx.commitDraft.${path}`);
