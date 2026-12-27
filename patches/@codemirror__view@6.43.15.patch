@@ -65,7 +65,37 @@ diff --git a/dist/index.js b/dist/index.js
      }
      mapLineGaps(gaps, changes) {
          if (!gaps.length || changes.empty)
-@@ -8924,6 +8933,7 @@
+@@ -7334,11 +7343,17 @@
+             safariSelectionRangeHack(this.view, selection) || selection;
+         if (!range || this.selectionRange.eq(range))
+             return false;
+-        let local = hasSelection(this.dom, range);
++        // A document-wide selectionchange also reaches hidden editors.
++        // Don't retain another view's DOM (and document) after it closes.
++        if (!hasSelection(this.dom, range)) {
++            this.clearSelectionRange();
++            this.selectionChanged = false;
++            return false;
++        }
+         // Detect the situation where the browser has, on focus, moved the
+         // selection to the start of the content element. Reset it to the
+         // position from the editor state.
+-        if (local && !this.selectionChanged &&
++        if (!this.selectionChanged &&
+             view.inputState.lastFocusTime > Date.now() - 200 &&
+             view.inputState.lastTouchTime < Date.now() - 300 &&
+             atElementStart(this.dom, range)) {
+@@ -7347,8 +7362,7 @@
+             return false;
+         }
+         this.selectionRange.setRange(range);
+-        if (local)
+-            this.selectionChanged = true;
++        this.selectionChanged = true;
+         return true;
+     }
+     setSelectionRange(anchor, head) {
+@@ -8924,6 +8938,7 @@
  [`readOnly`](https://codemirror.net/6/docs/ref/#state.EditorState.readOnly) facet for that.)
  */
  EditorView.editable = editable;
@@ -140,7 +170,37 @@ diff --git a/dist/index.cjs b/dist/index.cjs
      }
      mapLineGaps(gaps, changes) {
          if (!gaps.length || changes.empty)
-@@ -8929,6 +8938,7 @@
+@@ -7339,11 +7348,17 @@
+             safariSelectionRangeHack(this.view, selection) || selection;
+         if (!range || this.selectionRange.eq(range))
+             return false;
+-        let local = hasSelection(this.dom, range);
++        // A document-wide selectionchange also reaches hidden editors.
++        // Don't retain another view's DOM (and document) after it closes.
++        if (!hasSelection(this.dom, range)) {
++            this.clearSelectionRange();
++            this.selectionChanged = false;
++            return false;
++        }
+         // Detect the situation where the browser has, on focus, moved the
+         // selection to the start of the content element. Reset it to the
+         // position from the editor state.
+-        if (local && !this.selectionChanged &&
++        if (!this.selectionChanged &&
+             view.inputState.lastFocusTime > Date.now() - 200 &&
+             view.inputState.lastTouchTime < Date.now() - 300 &&
+             atElementStart(this.dom, range)) {
+@@ -7352,8 +7367,7 @@
+             return false;
+         }
+         this.selectionRange.setRange(range);
+-        if (local)
+-            this.selectionChanged = true;
++        this.selectionChanged = true;
+         return true;
+     }
+     setSelectionRange(anchor, head) {
+@@ -8929,6 +8943,7 @@
  [`readOnly`](https://codemirror.net/6/docs/ref/#state.EditorState.readOnly) facet for that.)
  */
  EditorView.editable = editable;

@@ -1,3 +1,19 @@
+# CodeMirror view 6.43.15
+
+The patch for both module formats adjusts the viewport margin, maps offscreen
+coordinates using the text inset and character width, and limits the selection
+cached by each editor to selections anchored in its own content (QA549).
+
+A document-level `selectionchange` also reaches the hidden commit message editor.
+Caching a selection from another file there kept its detached DOM and editor
+state alive after the tab closed. The observer clears its local copy and pending
+flag for an external anchor. It leaves the document selection untouched. The
+existing selection handling still runs for editable and read-only content.
+
+When updating CodeMirror, check that a hidden view releases a selected file
+after it closes. Also check backward selection, double-click, cut, undo,
+read-only copy, and selection outside the editor.
+
 # xterm 6.0.0
 
 The pnpm patch fixes two QA163 issues in the dependency, without private runtime
