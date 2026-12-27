@@ -4,6 +4,26 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.19
+
+### 中文
+
+- 从文件树拖动文件并停在「本地变更」（经典布局为 Commit）上，会打开可放入的变更列表。
+- 大文件跳转到尚未解析完的区域后，折叠和展开仍可使用。
+- 恢复文件标签时复用有上限的语法前缀，减少切回时的重复解析。
+- 关闭文件后会释放该视图的选区和已关闭标签，避免隐藏面板继续保留旧数据。
+- 标签溢出时，当前标签和关闭按钮会进入可见区域，并可用左右按钮或滚轮查看。
+- 窄的提交面板中，变更与贮藏页签会收紧或换行；提交说明会按工具条、提示和操作区的高度留出可编辑空间。
+
+### English
+
+- Dragging files from the file tree and pausing over Local changes (Commit in the classic layout) reveals the changelists that can receive them.
+- Folding stays available after jumping to a part of a large file that has not finished parsing.
+- Restoring a file tab reuses a bounded syntax prefix, so switching back repeats less parse work.
+- Closing a file releases that view's selection and closed tabs, so a hidden pane no longer keeps old tab data.
+- When tabs overflow, the active tab and its close control scroll into view. Left and right buttons and the mouse wheel can reach the rest.
+- In a narrow Commit panel, Changes and Stash tabs tighten or wrap. The commit message keeps editable space as toolbars, notices, and actions wrap.
+
 ## 0.2.18
 
 ### 中文
