@@ -863,7 +863,7 @@ async function runCtx(action: string) {
   >
     <div class="flex min-h-0 flex-1 flex-col">
       <div
-        class="flex h-8 shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]"
+        class="flex min-h-8 shrink-0 flex-wrap items-center gap-0.5 border-b px-1 py-0.5 [container-type:inline-size]"
         :aria-label="t('toolWindows.commit')"
         role="tablist"
         data-commit-header
@@ -877,7 +877,7 @@ async function runCtx(action: string) {
           :aria-selected="activeCommitTab === tab.id"
           :aria-controls="`${commitTabsId}-panel-${tab.id}`"
           :tabindex="activeCommitTab === tab.id ? 0 : -1"
-          class="h-6 shrink-0 rounded-md px-2 text-xs hover:bg-hover-surface focus-visible:outline-ring aria-selected:bg-[rgb(var(--accent-tone)/0.14)] aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[rgb(var(--accent-tone)/0.50)]"
+          class="min-h-6 max-w-full shrink-0 rounded-md px-2 text-xs whitespace-normal [overflow-wrap:anywhere] hover:bg-hover-surface focus-visible:outline-ring aria-selected:bg-[rgb(var(--accent-tone)/0.14)] aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-[rgb(var(--accent-tone)/0.50)]"
           @click="selectCommitTab(tab.id)"
           @keydown="onCommitTabKeydown($event, index)"
         >
@@ -1490,6 +1490,12 @@ async function runCtx(action: string) {
 </template>
 
 <style scoped>
+/* Fit both labels at the usual minimum dock width before wrapping. */
+@container (max-width: 182px) {
+  [data-commit-header] > [role="tab"] {
+    padding-inline: 3px;
+  }
+}
 .commit-panes {
   overflow: hidden;
 }
