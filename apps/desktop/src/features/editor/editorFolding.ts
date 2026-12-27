@@ -26,6 +26,7 @@ import {
 } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { cancellableWait } from "@/lib/cancellableWait";
+import { foldingLanguage } from "./foldingLanguage";
 
 type FoldRange = { from: number; to: number };
 const languageConfig = new Compartment();
@@ -53,6 +54,8 @@ const lezerFallbackCache = new WeakMap<
 const MAX_INDENT_LINES = 20_000;
 const MAX_INDENT_CHARS = 500_000;
 const PARSE_SLICE_MS = 12;
+// Let a restored tab paint and a rapid second switch cancel offscreen work.
+const RESTORED_PARSE_DELAY_MS = 64;
 
 function indentation(text: string, tabSize: number) {
   let width = 0;
@@ -134,6 +137,11 @@ function descriptionFor(path: string, state: EditorState) {
   return /^\s*[[{]/u.test(prefix) ? LanguageDescription.matchLanguageName(languages, "JSON") : null;
 }
 
+function loadedLanguage(description: LanguageDescription | null | undefined) {
+  if (!description) return null;
+  return description.support && foldingLanguage(description.support.language);
+}
+
 type Options = {
   path: () => string;
   translate?: (key: string) => string;
@@ -208,21 +216,22 @@ class FoldingController {
     });
   }
 
-  private scheduleFullParse(): Promise<boolean> {
+  private scheduleFullParse(delay = 0): Promise<boolean> {
     if (this.parseTask) return this.parseTask;
     const state = this.view.state;
     const parser = state.facet(language);
     if (!parser || parser instanceof StreamLanguage || syntaxTreeAvailable(state, state.doc.length))
       return Promise.resolve(true);
-    return (this.parseTask = this.parseDocument(this.parseGeneration));
+    return (this.parseTask = this.parseDocument(this.parseGeneration, delay));
   }
 
-  private async parseDocument(generation: number) {
+  private async parseDocument(generation: number, delay: number) {
     try {
       // Yield before the first slice as well. Scroll, Fold and readiness checks
       // share one task, which always prioritizes the latest viewport.
       while (this.alive && generation === this.parseGeneration) {
-        await this.pause();
+        await this.pause(delay);
+        delay = 0;
         if (!this.alive || generation !== this.parseGeneration) return false;
         const { state, viewport } = this.view;
         const end = state.doc.length;
@@ -249,8 +258,8 @@ class FoldingController {
     this.requested = wanted;
     const generation = ++this.generation;
     const installed = this.view.state.facet(language);
-    if (installed === (wanted ? wanted.support?.language : null)) {
-      this.scheduleFullParse();
+    if (installed === loadedLanguage(wanted)) {
+      this.scheduleFullParse(RESTORED_PARSE_DELAY_MS);
       return (this.loading = Promise.resolve());
     }
     // Clear obsolete language immediately on rename. Fold positions themselves
@@ -269,7 +278,9 @@ class FoldingController {
           this.ensureLanguage();
           return;
         }
-        this.view.dispatch({ effects: languageConfig.reconfigure(result.value.language) });
+        this.view.dispatch({
+          effects: languageConfig.reconfigure(foldingLanguage(result.value.language)),
+        });
         this.scheduleFullParse();
       },
       () => {
@@ -294,7 +305,7 @@ class FoldingController {
       this.generation === generation &&
       this.view.state.doc === document &&
       this.requested === descriptionFor(this.options.path(), this.view.state) &&
-      this.view.state.facet(language) === (this.requested ? this.requested.support?.language : null)
+      this.view.state.facet(language) === loadedLanguage(this.requested)
     );
   }
 
@@ -322,14 +333,14 @@ class FoldingController {
       this.view.dispatch({ effects: setFoldingBusy.of(false) });
   }
 
-  private pause() {
+  private pause(delay = 0) {
     return new Promise<void>((resolve) => {
       this.resumeFrame = resolve;
       this.frame = setTimeout(() => {
         this.frame = undefined;
         this.resumeFrame = undefined;
         resolve();
-      }, 0);
+      }, delay);
     });
   }
 
@@ -455,7 +466,7 @@ const foldingTheme = EditorView.theme({
 
 /**
  * The parse context retains the state that started the parse, including
- * view callbacks. Detach it with the view and reuse only the shared grammar.
+ * view callbacks. Detach it with the view. Only the small initial tree can be reused.
  */
 export function editorFolding(options: Options, cachedState?: EditorState): Extension {
   // Warm tabs can install the shared grammar with the other extensions,
@@ -464,7 +475,7 @@ export function editorFolding(options: Options, cachedState?: EditorState): Exte
   const foldTitle = options.translate?.("editor.fold") ?? "Fold line";
   const unfoldTitle = options.translate?.("editor.unfold") ?? "Unfold line";
   return [
-    languageConfig.of(cached?.support?.language ?? []),
+    languageConfig.of(loadedLanguage(cached) ?? []),
     codeFolding({
       preparePlaceholder: foldedPlaceholder,
     }),
