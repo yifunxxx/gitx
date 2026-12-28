@@ -11,6 +11,7 @@ import { formatErrorMessage } from "@/lib/errors";
 import type { FileEditorSnapshot } from "./fileEditorState";
 import type { FileViewerTab } from "@/stores/fileViewerStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useBranchesStore } from "@/stores/branchesStore";
 import { useChangesStore } from "@/stores/changesStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useHistoryStore } from "@/stores/historyStore";
@@ -24,6 +25,11 @@ export function useFileBlame(
 ) {
   const workspace = useWorkspaceStore();
   const changes = useChangesStore();
+  const branches = useBranchesStore();
+  const head = computed(() =>
+    JSON.stringify([workspace.branch?.head, branches.refs?.local.find((ref) => ref.isHead)?.sha]),
+  );
+  type Cache = NonNullable<FileEditorSnapshot["blame"]>["cache"];
   const { t } = useI18n();
   const slot = new Compartment();
   const active = ref(false);
@@ -37,7 +43,7 @@ export function useFileBlame(
     target?: ReturnType<typeof historyTarget>;
   } | null>(null);
   let displayed: {
-    lines: BlameLine[];
+    cache: NonNullable<Cache>;
     current: () => boolean;
     marker: ReturnType<typeof blameMarkers>;
   } | null = null;
@@ -132,7 +138,7 @@ export function useFileBlame(
   function openMenu(x: number, y: number, number?: number, position?: number) {
     if (!available.value || !editor()) return;
     const line =
-      number && (busy.value || displayed?.current()) ? displayed?.lines[number - 1] : undefined;
+      number && (busy.value || displayed?.current()) ? displayed?.cache.lines[number - 1] : undefined;
     menu.value = { x, y, line, target: historyTarget(position, true) };
   }
   const gutterEvents = {
@@ -169,7 +175,7 @@ export function useFileBlame(
       !line ||
       line.notCommitted ||
       !displayed?.current() ||
-      displayed.lines[line.line - 1] !== line
+      displayed.cache.lines[line.line - 1] !== line
     )
       return;
     if (action === "log") return jump(line.sha);
@@ -190,7 +196,7 @@ export function useFileBlame(
         click(view, _block, event) {
           const row = annotationRow(event);
           if (!row || view !== editor() || !displayed?.current()) return false;
-          const line = displayed.lines[Number(row.dataset.blameLine) - 1];
+          const line = displayed.cache.lines[Number(row.dataset.blameLine) - 1];
           if (line && !line.notCommitted && line.sha === row.dataset.blameCommit) jump(line.sha);
           return true;
         },
@@ -241,6 +247,7 @@ export function useFileBlame(
             navigation: workspace.navigationToken(),
             diskRevision: file.diskRevision,
             ignoreWhitespace: ignore.value,
+            cache: busy.value ? undefined : displayed?.cache,
           }
         : undefined;
     displayed = null;
@@ -263,6 +270,17 @@ export function useFileBlame(
       return;
     ignore.value = saved.ignoreWhitespace;
     active.value = true;
+    const cache = saved.cache;
+    if (
+      cache &&
+      cache.repoId === workspace.repoId &&
+      cache.root === workspace.repoPath &&
+      cache.head === head.value &&
+      cache.baseline === file.baseline
+    ) {
+      void loadAnnotations(cache);
+      return;
+    }
     busy.value = true;
     // Skimming across several tabs should start Git only for the one kept open.
     resumeTimer = setTimeout(() => {
@@ -271,7 +289,10 @@ export function useFileBlame(
       void load();
     }, 120);
   }
-  async function load() {
+  function load() {
+    return loadAnnotations();
+  }
+  async function loadAnnotations(cache?: Cache) {
     closeMenu();
     if (busy.value) return;
     const file = tab.value;
@@ -301,6 +322,15 @@ export function useFileBlame(
       available.value &&
       workspace.repoPath === path &&
       workspace.repoId === repoId;
+    const display = (data: NonNullable<Cache>) => {
+      displayed = { cache: data, current, marker: blameMarkers(data.lines, t("blame.local")) };
+      view.dispatch({ effects: slot.reconfigure(annotationGutter()) });
+    };
+    if (cache) {
+      display(cache);
+      return;
+    }
+    const revision = head.value;
     busy.value = true;
     try {
       const backend = getBackend();
@@ -331,12 +361,11 @@ export function useFileBlame(
       )
         throw new Error(t("blame.changed"));
       if (!lines.length) throw new Error(t("blame.empty"));
-      displayed = { lines, current, marker: blameMarkers(lines, t("blame.local")) };
+      display({ repoId, root: path, head: revision, baseline: disk.value, lines });
       // Refresh the revision only. The caret or selection may no longer
       // describe the line range the user right-clicked.
       const target = menu.value;
       if (target?.line) menu.value = { ...target, line: lines[target.line.line - 1] };
-      view.dispatch({ effects: slot.reconfigure(annotationGutter()) });
     } catch (reason) {
       if (current()) {
         if (typeof reason === "object" && reason && "code" in reason && reason.code === "cancelled") {

@@ -1,4 +1,5 @@
 import { Compartment, EditorState, type StateEffect } from "@codemirror/state";
+import type { BlameLine } from "@/lib/backend";
 import { history } from "@codemirror/commands";
 import {
   parseSource,
@@ -17,12 +18,19 @@ export type FileEditorSnapshot = {
   source: SourceSnapshot;
   generation: number;
   editable: boolean;
-  // Retain only display intent. Re-read Git and the disk after a tab switch.
+  // Keep verified data with the tab, never a gutter or editor callback.
   blame?: {
     path: string;
     navigation: number;
     diskRevision?: number;
     ignoreWhitespace: boolean;
+    cache?: {
+      repoId: string;
+      root: string;
+      head: string;
+      baseline: string;
+      lines: BlameLine[];
+    };
   };
 };
 
