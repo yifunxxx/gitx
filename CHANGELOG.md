@@ -4,6 +4,20 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.22
+
+### 中文
+
+- 在 Changelist 模式下，没有勾选文件但暂存区已有更改时，提交框会标出「已暂存」，按钮显示为「提交暂存内容」，变更统计和文件名补全也按暂存区内容显示。
+- 文件暂存删除后又在原路径重新创建时，提交统计会正确计入暂存的删除。
+- 仓库已停用 Dependabot 自动依赖更新。
+
+### English
+
+- In Changelist mode, when no files are checked and the index has changes, the commit box shows Staged, the button reads Commit Staged, and the change counts and filename suggestions follow the staged changes.
+- When a file is staged for deletion and then recreated at the same path, the commit counts correctly include the staged deletion.
+- Automatic Dependabot dependency updates are now disabled for the repository.
+
 ## 0.2.21
 
 ### 中文
