@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import type { FileChange } from "@/lib/backend";
 import { countCommitChanges } from "./commitChangeSummary";
 
-const props = defineProps<{ files: readonly FileChange[] }>();
+const props = defineProps<{ files: readonly FileChange[]; stagedHint?: string }>();
 const { t } = useI18n();
 const summary = computed(() => {
   const counts = countCommitChanges(props.files);
@@ -21,7 +21,9 @@ const summary = computed(() => {
   ).filter((item) => Boolean(item.count));
 });
 const description = computed(() =>
-  summary.value.map((item) => t(item.label, { count: item.count })).join(" · "),
+  [props.stagedHint, ...summary.value.map((item) => t(item.label, { count: item.count }))]
+    .filter(Boolean)
+    .join(" · "),
 );
 </script>
 
@@ -35,6 +37,9 @@ const description = computed(() =>
     :title="description"
     data-commit-change-summary
   >
+    <span v-if="stagedHint" class="font-medium text-foreground" data-commit-staged-scope>
+      {{ t("commit.stagedScope") }}
+    </span>
     <span
       v-for="item in summary"
       :key="item.kind"

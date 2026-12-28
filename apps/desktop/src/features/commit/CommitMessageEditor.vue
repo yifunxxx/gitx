@@ -13,7 +13,7 @@ import CommitChangeSummary from "./CommitChangeSummary.vue";
 import CommitMessageField from "./CommitMessageField.vue";
 import { resolveCommitMessageSettings } from "./commitMessageFormatting";
 import { Tip } from "@/components/ui/tooltip";
-import { getBackend, type AmendCandidate } from "@/lib/backend";
+import { getBackend, type AmendCandidate, type FileChange } from "@/lib/backend";
 import { toast } from "@/composables/useToast";
 import { formatErrorMessage } from "@/lib/errors";
 import { formatCommitTime } from "@/lib/commitTime";
@@ -156,21 +156,35 @@ const commitsAll = computed(
     !changes.staged.length &&
     !!changes.unstaged.length,
 );
-const submitLabel = computed(() => commit.committing || submitting.value
-  ? t("operations.commit")
-  : t(commit.amend
-    ? "commit.amendCommitAction" : commitsAll.value ? "commit.commitAll" : "actions.commit"));
-const pushLabel = computed(() => t(commit.amend
-  ? "commit.amendAndPush" : commitsAll.value ? "commit.commitAllAndPush" : "actions.commitAndPush"));
+const stagedHint = computed(() => commit.stagedFallback ? t("commit.stagedHint") : undefined);
+const submitLabel = computed(() => {
+  if (commit.committing || submitting.value) return t("operations.commit");
+  if (commit.amend) return t("commit.amendCommitAction");
+  if (commit.stagedFallback) return t("commit.commitStaged");
+  return t(commitsAll.value ? "commit.commitAll" : "actions.commit");
+});
+const pushLabel = computed(() => {
+  if (commit.amend) return t("commit.amendAndPush");
+  if (commit.stagedFallback) return t("commit.commitStagedAndPush");
+  return t(commitsAll.value ? "commit.commitAllAndPush" : "actions.commitAndPush");
+});
 const includedFiles = computed(() => {
-  const paths = changes.stagingMode
-    ? (commitsAll.value ? changes.unstaged : changes.staged).map((file) => file.path)
+  const useIndex = commit.stagedFallback || (changes.stagingMode && !commitsAll.value);
+  const paths = useIndex || commitsAll.value
+    ? (useIndex ? changes.staged : changes.unstaged).map((file) => file.path)
     : changes.checkedPaths;
-  const byPath = new Map((changes.snapshot?.files ?? []).map((file) => [file.path, file]));
+  if (!paths.length) return [];
+  const byPath = new Map<string, FileChange>();
+  for (const file of changes.snapshot?.files ?? []) {
+    if (file.kind === "ignored" || file.indexStatus === "!") continue;
+    // Recreating a staged deletion can also produce an untracked record at the same path.
+    if (useIndex && file.indexStatus === "?") continue;
+    byPath.set(file.path, file);
+  }
   return [...new Set(paths)].flatMap((path) => {
     const file = byPath.get(path);
-    if (!file || file.kind === "ignored" || file.indexStatus === "!") return [];
-    if (!changes.stagingMode || commitsAll.value) return [file];
+    if (!file) return [];
+    if (!useIndex) return [file];
     // The worktree can delete or change a file whose index entry is an addition.
     const kind =
       file.indexStatus === "A" ? "added" : file.indexStatus === "D" ? "deleted" : "modified";
@@ -576,7 +590,7 @@ async function submit(push = false) {
           :title="t('commit.subjectLength')"
           >{{ subjectLength }}/{{ subjectLimit }}</span
         >
-        <CommitChangeSummary :files="includedFiles" />
+        <CommitChangeSummary :files="includedFiles" :staged-hint="stagedHint" />
       </div>
     </div>
     <div class="flex min-h-12 flex-1 flex-col overflow-y-auto">
@@ -708,7 +722,8 @@ async function submit(push = false) {
         type="button"
         class="inline-flex h-7 min-w-min shrink-0 items-center justify-center rounded bg-primary px-2 text-center text-xs leading-none font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
         :disabled="submitDisabled"
-        :title="submitLabel"
+        :title="stagedHint ?? submitLabel"
+        :aria-description="stagedHint"
         @click="submit()"
       >
         {{ submitLabel }}
@@ -720,7 +735,8 @@ async function submit(push = false) {
         data-commit-push
         :disabled="submitDisabled"
         :aria-label="pushLabel"
-        :title="pushLabel"
+        :title="stagedHint ?? pushLabel"
+        :aria-description="stagedHint"
         @click="submit(true)"
       >
         <span class="min-w-0">{{ pushLabel }}</span>

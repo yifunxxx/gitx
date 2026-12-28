@@ -39,6 +39,21 @@ export const useCommitStore = defineStore("commit", () => {
   const changes = useChangesStore();
   const pendingPaths = reactive(new Set<string>());
   const committing = computed(() => !!workspace.repoPath && pendingPaths.has(workspace.repoPath));
+  const needsChangelistSelection = computed(() =>
+    !changes.stagingMode &&
+    !changes.checkedPaths.length &&
+    changes.changelists?.assignments.some((item) => item.hunkRanges?.length),
+  );
+  // A plain commit (including HEAD amend) with no checked paths uses the index.
+  // Amending an older commit has its own selection and does not inherit the index.
+  const stagedFallback = computed(() =>
+    !changes.stagingMode &&
+    !changes.checkedPaths.length &&
+    !earlierAmend.value &&
+    !needsChangelistSelection.value &&
+    !changes.conflicted?.length &&
+    !!changes.staged?.length,
+  );
   const drafts = new Map<string, string>();
   const storageWarnings = new Set<string>();
   let draftPath: string | null = null;
@@ -283,11 +298,7 @@ export const useCommitStore = defineStore("commit", () => {
     const paths =
       !changes.stagingMode && changes.checkedPaths.length ? [...changes.checkedPaths] : null;
     const selections = paths ? changes.checkedCommitSelection() : null;
-    if (
-      !changes.stagingMode &&
-      !paths &&
-      changes.changelists?.assignments.some((item) => item.hunkRanges?.length)
-    ) {
+    if (needsChangelistSelection.value) {
       const detail = i18n.global.t("changelist.selectBeforeCommit");
       if (checksOnly) checkResult.value = { status: "failed", detail };
       else toast({ title: detail });
@@ -433,6 +444,7 @@ export const useCommitStore = defineStore("commit", () => {
     checking,
     checkResult,
     commitAllWhenNothingStaged,
+    stagedFallback,
     committing,
     amendLoading,
     amendError,

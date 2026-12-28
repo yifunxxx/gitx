@@ -1327,6 +1327,10 @@
     "workspaceTab": "Workspace"
   },
   "commit": {
+    "stagedScope": "Staged",
+    "stagedHint": "No files checked. Only staged changes will be included.",
+    "commitStaged": "Commit Staged",
+    "commitStagedAndPush": "Commit Staged and Push…",
     "commitAll": "Commit All",
     "commitAllAndPush": "Commit All and Push",
     "commitAllWhenNothingStaged": "Commit All when Nothing Is Staged",

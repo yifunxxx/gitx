@@ -1327,6 +1327,10 @@
     "workspaceTab": "工作区"
   },
   "commit": {
+    "stagedScope": "已暂存",
+    "stagedHint": "未勾选文件，本次只包含已暂存的更改。",
+    "commitStaged": "提交暂存内容",
+    "commitStagedAndPush": "提交暂存内容并推送…",
     "commitAll": "提交全部",
     "commitAllAndPush": "提交全部并推送",
     "commitAllWhenNothingStaged": "暂存区为空时提交全部已跟踪更改",

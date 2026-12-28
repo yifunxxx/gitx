@@ -33,6 +33,8 @@ Right-click a file in the Commit tree and choose **Show Three-Side Diff**, or ch
 | Changelist (default) | Settings → Git, staging mode off | Check the files for this commit; changelists organize changes by task |
 | Staging | Settings → Git, staging mode on | Stage files or selected changed lines first; the commit uses the index |
 
+In **Changelist** mode, look for **Staged** above the message when no files are checked and the index contains changes. **Commit Staged** and **Commit Staged and Push…** use only the staged versions. Checking files switches the counts and filename suggestions to your selection. The **Staged** indicator also applies when amending HEAD. Amending an older commit in this mode leaves out staged changes unless you select them. Check files explicitly when blocks are assigned to changelists.
+
 For a commit containing only part of one file, use [partial staging](./diff) and inspect Staged in staging mode.
 
 The message editor warns if the subject exceeds 72 characters or runs directly into the body. **Add blank line** inserts the separator; Undo removes it. These are editing hints, not commit blockers.
