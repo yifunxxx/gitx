@@ -8,5 +8,5 @@ description = "Git Log Indexing (SQLite + FTS5)"
 
 [dependencies]
 gitx-core = { workspace = true }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { workspace = true }
