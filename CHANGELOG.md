@@ -4,6 +4,26 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.20
+
+### 中文
+
+- 行历史只显示每个提交中实际改动的内容，离散的改动块保留各自的原始行号，单个空行的改动也会高亮。
+- 切回已打开的文件标签时，若仓库和文件没有变化，会直接复用已加载的行注释。
+- 窄的提交面板会收紧变更工具栏，为变更列表和提交说明留出更多空间；按钮提示不再遮挡其他工具栏按钮。
+- 在浮动和停靠之间切换提交面板后，会释放旧面板占用的内存。
+- 本地存储不可用时，应用仍能启动，提交草稿和提交信息历史会在当前会话中保留。
+- 从子目录打开仓库时，直接读取仓库根目录对应的提交草稿和提交信息历史。
+
+### English
+
+- Line history shows only what each commit changed. Separate change blocks keep their original line numbers, and a change to a single blank line is highlighted.
+- Switching back to an open file tab reuses its loaded annotations when the repository and file have not changed.
+- A narrow Commit panel uses a more compact changes toolbar, leaving more room for the changes list and commit message. Tooltips no longer cover other toolbar buttons.
+- Switching the Commit panel between floating and docked releases the memory used by the previous panel.
+- When local storage is unavailable, the app still starts, and commit drafts and commit message history are kept for the current session.
+- Opening a repository from a subfolder loads the commit draft and commit message history for the repository root.
+
 ## 0.2.19
 
 ### 中文
