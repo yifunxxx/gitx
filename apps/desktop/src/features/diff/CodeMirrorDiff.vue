@@ -146,7 +146,7 @@ function buildDecorations(
   unified: boolean,
 ): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
-  if (!doc) return builder.finish();
+  if (!doc && !props.changedLines?.size) return builder.finish();
   const lines = doc.split("\n");
   type Item = { from: number; to: number; deco: Decoration };
   const items: Item[] = [];
@@ -219,7 +219,7 @@ function pushInline(
 
 function buildGutterMarkers(doc: string, hunks: DiffHunk[], side: string, unified: boolean) {
   const builder = new RangeSetBuilder<GutterMarker>();
-  if (!doc) return builder.finish();
+  if (!doc && !props.changedLines?.size) return builder.finish();
   const lines = doc.split("\n");
   if (unified) {
     let pos = 0;

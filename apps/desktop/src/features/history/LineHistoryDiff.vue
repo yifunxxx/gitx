@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { buildCollapsedSides } from "@/features/diff/collapsedDiff";
 import CodeMirrorDiff from "@/features/diff/CodeMirrorDiff.vue";
 import type { DiffHunk, HistoryCommit } from "@/lib/backend";
+import { lineChanges } from "./lineChanges";
 import { LOCAL_LINE } from "@/stores/lineHistory";
 
 const props = defineProps<{ commit: HistoryCommit; hunks: DiffHunk[]; base?: string }>();
@@ -13,7 +14,8 @@ const { t } = useI18n();
 const host = ref<HTMLElement | null>(null);
 const left = ref<InstanceType<typeof CodeMirrorDiff> | null>(null);
 const right = ref<InstanceType<typeof CodeMirrorDiff> | null>(null);
-const sides = computed(() => buildCollapsedSides(props.hunks));
+const changes = computed(() => lineChanges(props.hunks));
+const sides = computed(() => buildCollapsedSides(changes.value));
 const isLocal = computed(() => props.commit.sha === LOCAL_LINE);
 const before = computed(() =>
   isLocal.value
@@ -64,7 +66,7 @@ onBeforeUnmount(() => observer?.disconnect());
         <Rows2 v-else class="size-3.5" />
       </Button>
     </div>
-    <div v-if="!hunks.length" class="p-4 text-xs text-muted-foreground">
+    <div v-if="!changes.length" class="p-4 text-xs text-muted-foreground">
       {{ t(commit.parents.length > 1 ? "lineHistory.merge" : "diff.noDifferences") }}
     </div>
     <div v-else-if="unified" class="min-h-0 flex-1">
@@ -72,7 +74,7 @@ onBeforeUnmount(() => observer?.disconnect());
         side="unified"
         unified
         text=""
-        :hunks="hunks"
+        :hunks="changes"
         :paint-key="commit.sha"
         :file-path="commit.pathAtCommit"
       />
@@ -82,7 +84,7 @@ onBeforeUnmount(() => observer?.disconnect());
         ref="left"
         side="left"
         :text="sides.left.text"
-        :hunks="hunks"
+        :hunks="changes"
         :paint-key="commit.sha"
         :file-path="commit.origPath ?? commit.pathAtCommit"
         :changed-lines="sides.left.changed"
@@ -93,7 +95,7 @@ onBeforeUnmount(() => observer?.disconnect());
         ref="right"
         side="right"
         :text="sides.right.text"
-        :hunks="hunks"
+        :hunks="changes"
         :paint-key="commit.sha"
         :file-path="commit.pathAtCommit"
         :changed-lines="sides.right.changed"
