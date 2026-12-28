@@ -33,7 +33,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",
-    "pinia": "^3.0.3",
+    "pinia": "^4.1.1",
     "prettier": "^3.10.1",
     "reka-ui": "^2.11.0",
     "splitpanes": "^4.0.0",
