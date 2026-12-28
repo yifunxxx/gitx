@@ -4,6 +4,20 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.21
+
+### 中文
+
+- 行历史在遇到整段重写或缩进调整时，会从父版本中对应的行继续追溯，减少混入无关的提交和改动。
+- 将 `tauri` 升至 2.13.1、`tauri-plugin-dialog` 升至 2.9.0、`notify` 升至 9.0.1。
+- 构建使用的 Rust 工具链升至 1.97.1。
+
+### English
+
+- When line history reaches a block rewrite or an indentation change, it continues from the matching lines in the parent version, so fewer unrelated commits and changes appear.
+- `tauri` is updated to 2.13.1, `tauri-plugin-dialog` to 2.9.0, and `notify` to 9.0.1.
+- The Rust toolchain used for builds is updated to 1.97.1.
+
 ## 0.2.20
 
 ### 中文
