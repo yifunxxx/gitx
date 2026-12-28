@@ -8,5 +8,5 @@ description = "Text diff / merge3 / partial-stage stubs"
 
 [dependencies]
 gitx-core = { workspace = true }
-similar = "2"
+similar = "3"
 sha2 = "0.10"
