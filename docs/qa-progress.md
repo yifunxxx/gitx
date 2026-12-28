@@ -4,6 +4,8 @@
 
 ## 当前进度
 
+2026-12-28 已处理 Dependabot #57、#65、#75，已合入但尚未发版：#83 合入 master `d0fcda0561a65f64b3af82c23d391277fd74145a`。Rust 工具链由 1.90.0 升至 1.97.1，同步更新 `rust-toolchain.toml`、`Cargo.toml` 的 `rust-version` 和各工作流；#75 带入的 `cargo-platform` 0.3.5 需要 rustc 1.97。随之合入 #65（`notify` 9.0.1）和 #75（`tauri-plugin-dialog` 2.9.0，连带 `tauri` 2.13.1）。#57 要求的 `1.120.0` 不存在，已关闭并删除分支；`.github/dependabot.yml` 忽略 `dtolnay/rust-toolchain`，避免再次提出未发布版本。合入前 CI `52208364142` 与 Windows 升级检查 `52208364252` 通过。已删除已合并远端分支。按用户要求本次不升版本、不打标签、不发 Release，最新已发布版本仍为 **0.2.20**。未做 Windows 11 原生窗口复测，也未更新用户安装版。
+
 2026-12-28 已发布 v0.2.20：已将 `codex/line-review-1228` 快进合入 master `57019cd80c0f4b7906f721e69049483d3f228ec1`（QA569 行历史只显示实际改动块并保留原始行号，QA570 恢复文件标签时复用已校验的行注释）。合入前该 HEAD 的 CI `52201299312` 通过。未合入 #57：`dtolnay/rust-toolchain@1.120.0` 安装失败，官方渠道返回不存在的 `1.120.0`（404），rust 与 Windows 升级检查失败。未合入 #65：`notify` 9.0.1 需要 rustc 1.91，当前工具链仍是 1.90.0；Dependabot 在 master 变动后重放到 `2109bc93`，CI `52202275363` 的 rust 仍失败。未合入 #75：`tauri-plugin-dialog` 2.9.0 需要 rustc 1.94，当前仍是 1.90.0，CI `51948736277` 的 rust 仍失败。三个 PR 均保持打开。已删除已合并远端分支 `codex/line-review-1228`。版本升至 **0.2.20**，tag `v0.2.20` 指向 `b0878a7658a0c0f3d544bf4214326e151c79acd1`，同时包含此前已合入但尚未发版的 QA555、QA559、QA560、QA562、QA564。升版本提交 CI `52201989752` 与 Documentation `52201989739` 通过。Release Windows `52201992814`、Linux `52201992896`、macOS `52201992799`（x64 与 aarch64）全部成功，9 个安装包资产齐全。GitHub Release 正文已重写为先中文后英文的 0.2.20 说明，连续三次读取未被通用模板覆盖。本轮发版未做 Windows 11 原生窗口复测，也未更新用户安装版。台账在打标签之后单独提交，因此 master 会比 tag 多这一笔记录。QA569、QA570 的原仓库样例与 Windows 原生窗口待复核；QA547、QA556、QA557、QA558、QA563、QA565 仍待后续处理。
 
 2026-12-28 本轮新增 QA569、QA570，分别已推送 429dd23、47c6938 至 codex/line-review-1228，远端已核对。两项代码和自动验证完成，原仓库样例与 Windows 原生窗口待复核，未合入主分支、未更新安装版。
