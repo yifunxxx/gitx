@@ -73,6 +73,127 @@ impl GitRunner {
                 truncated: false,
             });
         };
+        let (revisions, truncated) = self.trace_lines(cwd, at, offset, cancel).await?;
+        Ok(LineHistoryPage {
+            anchor,
+            local,
+            revisions,
+            truncated,
+        })
+    }
+
+    // Offsets count visible revisions. Replay from the immutable anchor so an
+    // older page can never resume inside a discarded, widened Git range.
+    async fn trace_lines(
+        &self,
+        cwd: &Path,
+        anchor: &LineHistoryAnchor,
+        mut skip: u32,
+        cancel: &CancellationToken,
+    ) -> Result<(Vec<LineRevision>, bool), AppError> {
+        let mut at = anchor.clone();
+        let mut offset = 0;
+        let mut result = Vec::new();
+        let mut bytes = 0;
+        let mut rows = 0;
+        'trace: loop {
+            let (batch, more) = self.line_batch(cwd, &at, offset, cancel).await?;
+            let mut batch = batch.into_iter().peekable();
+            while let Some(mut revision) = batch.next() {
+                let mut resume = None;
+                let commit = &revision.commit;
+                if let ([parent], [h]) = (commit.parents.as_slice(), revision.hunks.as_slice()) {
+                    // Git versions disagree on a whole-file rewrite: -L can
+                    // print either the entire old block or just a single '+'
+                    // while following the entire parent in both cases.
+                    let expands = batch.peek().is_some_and(|next| {
+                        next.hunks.iter().map(|h| h.new_lines).sum::<u32>() > h.old_lines
+                    });
+                    if h.new_lines > 0
+                        && (h.old_lines > h.new_lines
+                            || (h.old_lines == 0 && (batch.peek().is_some() || more))
+                            || expands
+                            || (more && batch.peek().is_none()))
+                    {
+                        let (previous, patch) =
+                            self.remap_revision(cwd, commit, parent, h, cancel).await?;
+                        resume = Some(previous);
+                        revision.hunks = patch;
+                    }
+                }
+                if resume.is_none() || !revision.hunks.is_empty() {
+                    if skip > 0 {
+                        skip -= 1;
+                    } else {
+                        for h in &revision.hunks {
+                            rows += h.lines.len();
+                            bytes += h.lines.iter().map(|line| line.len() + 1).sum::<usize>();
+                        }
+                        if !result.is_empty()
+                            && (rows > MAX_LINES || bytes > PAGE_BYTES || result.len() == PAGE)
+                        {
+                            return Ok((result, true));
+                        }
+                        result.push(revision);
+                    }
+                }
+                if let Some(previous) = resume {
+                    let Some(previous) = previous else {
+                        return Ok((result, false));
+                    };
+                    at = previous;
+                    offset = 0;
+                    continue 'trace;
+                }
+                offset += 1;
+            }
+            if !more || skip == 0 && !result.is_empty() {
+                return Ok((result, more));
+            }
+        }
+    }
+
+    async fn remap_revision(
+        &self,
+        cwd: &Path,
+        commit: &HistoryCommit,
+        parent: &str,
+        h: &DiffHunk,
+        cancel: &CancellationToken,
+    ) -> Result<(Option<LineHistoryAnchor>, Vec<DiffHunk>), AppError> {
+        let file = &commit.path_at_commit;
+        let old = commit.orig_path.as_ref().unwrap_or(file);
+        let (before, old_size) = self
+            .read_preview_blob(cwd, parent, old, true, cancel)
+            .await?
+            .unwrap_or_default();
+        let (after, new_size) = self
+            .read_preview_blob(cwd, &commit.sha, file, false, cancel)
+            .await?
+            .ok_or_else(malformed)?;
+        if old_size.max(new_size) > TOO_LARGE_BYTES as u64 {
+            return Err(too_large());
+        }
+        if before.contains(&0) || after.contains(&0) {
+            return Err(invalid("Binary line history"));
+        }
+        map_editor(
+            parent.to_owned(),
+            old.clone(),
+            h.new_start,
+            h.new_start + h.new_lines - 1,
+            &String::from_utf8_lossy(&after),
+            &before,
+        )
+    }
+
+    async fn line_batch(
+        &self,
+        cwd: &Path,
+        at: &LineHistoryAnchor,
+        offset: u32,
+        cancel: &CancellationToken,
+    ) -> Result<(Vec<LineRevision>, bool), AppError> {
         // --skip is applied after Git traces the range through its ancestors,
         // keeping earlier path names and line offsets across page boundaries.
         let range = format!("-L{},{}:{}", at.start, at.end, at.file);
@@ -104,18 +225,12 @@ impl GitRunner {
                 cancel,
             )
             .await?;
-        let (revisions, truncated) = parse_revisions(
+        parse_revisions(
             &out.stdout,
             out.stdout_bytes > out.stdout.len() as u64,
             &at.file,
             cancel,
-        )?;
-        Ok(LineHistoryPage {
-            anchor,
-            local,
-            revisions,
-            truncated,
-        })
+        )
     }
 
     async fn line_anchor(
@@ -214,8 +329,21 @@ fn map_editor(
     let old: Vec<_> = base.lines().collect();
     let new: Vec<_> = current.lines().collect();
     let selected = (start - 1) as usize..end as usize;
-    let mapped = selection_in_base(&old, &new, selected.clone())
+    let mut mapped = selection_in_base(&old, &new, selected.clone())
         .ok_or_else(|| invalid("Invalid line history selection"))?;
+    // A reindent combined with an insertion can otherwise map one selected
+    // line to the entire previous file. Use indentation-independent anchors
+    // only to narrow an expanded range; render the original text below.
+    if mapped.len() > selected.len() {
+        fn trimmed<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+            lines.iter().map(|s| s.trim()).collect()
+        }
+        if let Some(range) = selection_in_base(&trimmed(&old), &trimmed(&new), selected.clone()) {
+            if range.start >= mapped.start && range.end <= mapped.end {
+                mapped = range;
+            }
+        }
+    }
     let anchor = (!mapped.is_empty()).then(|| LineHistoryAnchor {
         sha,
         file,
