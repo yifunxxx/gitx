@@ -26,9 +26,12 @@ export function useFileBlame(
   const workspace = useWorkspaceStore();
   const changes = useChangesStore();
   const branches = useBranchesStore();
-  const head = computed(() =>
-    JSON.stringify([workspace.branch?.head, branches.refs?.local.find((ref) => ref.isHead)?.sha]),
-  );
+  const head = computed(() => {
+    const refs = branches.refs;
+    // Detached checkouts have no local branch marked isHead.
+    const revision = refs?.detached ? refs.current : refs?.local.find((ref) => ref.isHead)?.sha;
+    return JSON.stringify([workspace.branch?.head, refs?.detached, revision]);
+  });
   type Cache = NonNullable<FileEditorSnapshot["blame"]>["cache"];
   const { t } = useI18n();
   const slot = new Compartment();
@@ -138,7 +141,9 @@ export function useFileBlame(
   function openMenu(x: number, y: number, number?: number, position?: number) {
     if (!available.value || !editor()) return;
     const line =
-      number && (busy.value || displayed?.current()) ? displayed?.cache.lines[number - 1] : undefined;
+      number && (busy.value || displayed?.current())
+        ? displayed?.cache.lines[number - 1]
+        : undefined;
     menu.value = { x, y, line, target: historyTarget(position, true) };
   }
   const gutterEvents = {
@@ -218,22 +223,27 @@ export function useFileBlame(
       editor()?.dispatch({ effects: slot.reconfigure([]) });
     }
   }
-  function close() {
+  function cancelLoad() {
     clearTimeout(resumeTimer);
     resumeTimer = undefined;
-    active.value = false;
-    closeMenu();
     generation++;
     // Release the editor immediately, even if the native reply is delayed.
     const request = pending;
     pending = null;
     request?.cancel();
     if (request?.jobId) {
-      void getBackend().jobCancel(request.jobId).catch(() => {
-        // A finished job may disappear before cancellation reaches the backend.
-      });
+      void getBackend()
+        .jobCancel(request.jobId)
+        .catch(() => {
+          // A finished job may disappear before cancellation reaches the backend.
+        });
     }
     busy.value = false;
+  }
+  function close() {
+    active.value = false;
+    closeMenu();
+    cancelLoad();
     error.value = "";
     removeGutter();
   }
@@ -281,8 +291,11 @@ export function useFileBlame(
       void loadAnnotations(cache);
       return;
     }
+    scheduleLoad();
+  }
+  function scheduleLoad() {
     busy.value = true;
-    // Skimming across several tabs should start Git only for the one kept open.
+    // Coalesce quick tab switches and successive status/refs publications.
     resumeTimer = setTimeout(() => {
       resumeTimer = undefined;
       busy.value = false;
@@ -310,11 +323,13 @@ export function useFileBlame(
       return;
     // Invalidate actions immediately, but leave the column in place until its replacement is ready.
     const token = ++generation;
+    const revision = head.value;
     error.value = "";
     const filePath = file.path;
     const doc = view.state.doc;
     const current = () =>
       token === generation &&
+      revision === head.value &&
       editor() === view &&
       view.state.doc === doc &&
       file.path === filePath &&
@@ -330,7 +345,6 @@ export function useFileBlame(
       display(cache);
       return;
     }
-    const revision = head.value;
     busy.value = true;
     try {
       const backend = getBackend();
@@ -368,7 +382,12 @@ export function useFileBlame(
       if (target?.line) menu.value = { ...target, line: lines[target.line.line - 1] };
     } catch (reason) {
       if (current()) {
-        if (typeof reason === "object" && reason && "code" in reason && reason.code === "cancelled") {
+        if (
+          typeof reason === "object" &&
+          reason &&
+          "code" in reason &&
+          reason.code === "cancelled"
+        ) {
           // The user cancelled from Background Processes. Don't cancel twice
           // or open an error banner that shifts the editor under the pointer.
           pending = null;
@@ -419,6 +438,19 @@ export function useFileBlame(
     (blocked) => {
       if (blocked && editor()) close();
     },
+  );
+  watch(
+    () => active.value && head.value,
+    (next, previous) => {
+      if (!previous || !next || !editor() || blockedReason.value) return;
+      // Amend, commit or checkout can change attribution without changing a
+      // single byte on disk. Keep the column width while replacing its data.
+      closeMenu();
+      cancelLoad();
+      error.value = "";
+      scheduleLoad();
+    },
+    { flush: "sync" },
   );
   function toggle() {
     closeMenu();

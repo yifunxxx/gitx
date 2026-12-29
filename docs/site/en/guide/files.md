@@ -113,7 +113,9 @@ Right-click a line number or annotation and select **Display options** to choose
 
 Right-click a line number or annotation to **Hide annotations**, **Ignore whitespace** or **Refresh**. Hiding annotations, editing the file or switching away cancels the active Blame request. You can also cancel it from the **Background processes** list at the bottom right. Right-click a line number to start again. Editing hides annotations automatically. Save and enable them again to match the new lines. Staged and external file views do not offer annotations. If the disk copy changes, reopen the file. Blame output is limited to 32 MiB.
 
-When you return from history or another tab, GitX reloads annotations using that file tab’s **Ignore whitespace** setting. Hiding annotations, editing the file or closing its tab stops automatic restoration.
+When you return from history or another tab, GitX keeps the file’s **Ignore whitespace** setting. If the file and current revision are unchanged, GitX restores the verified annotations immediately. Hiding annotations, editing the file or closing its tab stops automatic restoration.
+
+GitX refreshes visible annotations when it detects a change to the current branch or commit, even if the text stays the same. Copying a revision number and jumping to Log are disabled during the refresh. If GitX has yet to detect an external change, right-click a line number and choose **Refresh**.
 
 ## View the history of a line or selection
 
