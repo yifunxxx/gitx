@@ -39,18 +39,20 @@ export const useCommitStore = defineStore("commit", () => {
   const changes = useChangesStore();
   const pendingPaths = reactive(new Set<string>());
   const committing = computed(() => !!workspace.repoPath && pendingPaths.has(workspace.repoPath));
-  const needsChangelistSelection = computed(() =>
-    !changes.stagingMode &&
-    !changes.checkedPaths.length &&
-    changes.changelists?.assignments.some((item) => item.hunkRanges?.length),
-  );
+  const changelistBlock = computed(() => {
+    if (changes.stagingMode || changes.checkedPaths.length) return null;
+    if (changes.error) return "changelist.readFailed";
+    if (!changes.changelists) return "changelist.reading";
+    return changes.changelists.assignments.some((item) => item.hunkRanges?.length)
+      ? "changelist.selectBeforeCommit" : null;
+  });
   // A plain commit (including HEAD amend) with no checked paths uses the index.
   // Amending an older commit has its own selection and does not inherit the index.
   const stagedFallback = computed(() =>
     !changes.stagingMode &&
     !changes.checkedPaths.length &&
     !earlierAmend.value &&
-    !needsChangelistSelection.value &&
+    !changelistBlock.value &&
     !changes.conflicted?.length &&
     !!changes.staged?.length,
   );
@@ -298,10 +300,10 @@ export const useCommitStore = defineStore("commit", () => {
     const paths =
       !changes.stagingMode && changes.checkedPaths.length ? [...changes.checkedPaths] : null;
     const selections = paths ? changes.checkedCommitSelection() : null;
-    if (needsChangelistSelection.value) {
-      const detail = i18n.global.t("changelist.selectBeforeCommit");
-      if (checksOnly) checkResult.value = { status: "failed", detail };
-      else toast({ title: detail });
+    if (changelistBlock.value) {
+      // The panel already explains the block. No check has run yet.
+      if (checksOnly) clearChecks();
+      else toast({ title: i18n.global.t(changelistBlock.value) });
       return;
     }
     const date = authorDate.value ? new Date(authorDate.value) : null;
@@ -358,7 +360,7 @@ export const useCommitStore = defineStore("commit", () => {
         amend: wasAmend,
         noVerify: !runHooks.value,
         ...(hasOptions ? { options } : {}),
-        ...(selections ? { changelistFiles: selections } : { paths }),
+        ...(selections ? { changelistFiles: selections } : { paths, stagingMode: changes.stagingMode }),
       }));
       if (!source.current()) return result;
       if (checksOnly) {
@@ -372,7 +374,14 @@ export const useCommitStore = defineStore("commit", () => {
       const err = e as { code?: string; message?: string; gitStderr?: string; args?: { preparedAmendToken?: unknown; commitCheck?: unknown } };
       const token = err.args?.preparedAmendToken;
       const expected = target.amendTarget?.expectedHead;
-      if (checksOnly || err.args?.commitCheck === "whitespace") {
+      const check = err.args?.commitCheck;
+      if (check === "changelist" || check === "changelistRead") {
+        const detail = i18n.global.t(check === "changelist" ? "changelist.changedBeforeCommit" : "changelist.readFailed");
+        if (checksOnly && checkedRevision === checkRevision) checkResult.value = { status: "failed", detail };
+        toast({ title: detail, tone: "error" });
+        // Reconcile the panel, but never retry the rejected write automatically.
+        void changes.refresh(true);
+      } else if (checksOnly || check === "whitespace") {
         if (checkedRevision === checkRevision) {
           checkResult.value = {
             status: "failed",
@@ -445,6 +454,7 @@ export const useCommitStore = defineStore("commit", () => {
     checkResult,
     commitAllWhenNothingStaged,
     stagedFallback,
+    changelistBlock,
     committing,
     amendLoading,
     amendError,

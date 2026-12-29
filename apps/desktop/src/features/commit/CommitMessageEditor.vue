@@ -287,7 +287,7 @@ watch(historyDisabled, (disabled) => {
   if (disabled) historyOpen.value = false;
 });
 const submitDisabled = computed(
-  () => modeBusy.value || commit.amendLoading || !!commit.amendError || !commit.message.trim(),
+  () => modeBusy.value || commit.amendLoading || !!commit.amendError || !!commit.changelistBlock || !commit.message.trim(),
 );
 
 async function onAmendMenuChange(open: boolean, initialQuery = "") {
@@ -400,7 +400,9 @@ function keepOptionsOnTrigger(event: Event) {
   if (event.target instanceof Element && event.target.closest("[data-commit-options-trigger]"))
     event.preventDefault();
 }
-const canRunChecks = computed(() => !modeBusy.value && !commit.amendLoading && !commit.amendError);
+const canRunChecks = computed(
+  () => !modeBusy.value && !commit.amendLoading && !commit.amendError && !commit.changelistBlock,
+);
 async function runChecks(fromOptions = false) {
   if (!canRunChecks.value || !captureOperation().current()) return;
   if (fromOptions) {
@@ -633,6 +635,19 @@ async function submit(push = false) {
     <PopoverRoot :open="!!options" @update:open="(open) => { if (!open && options) closeOptions(); }">
     <div class="commit-feedback overflow-y-auto [overflow-wrap:anywhere]">
       <div ref="feedback">
+        <div
+          v-if="commit.changelistBlock"
+          role="status"
+          data-commit-changelist-feedback
+          class="flex min-h-6 items-start gap-1.5 px-2 py-1 text-xs text-muted-foreground"
+        >
+          <LoaderCircle
+            v-if="commit.changelistBlock === 'changelist.reading'"
+            class="mt-0.5 size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t(commit.changelistBlock) }}
+        </div>
         <div
           v-if="needsSubjectSeparator"
           role="status"

@@ -1217,6 +1217,9 @@
     "moveBlock": "分配修改块 {block}",
     "reassignHint": "未匹配和新增的块会归入活动列表。请核对当前文件所有修改块，再确认分配。",
     "moveBlockAction": "分配到变更列表",
+    "reading": "正在读取变更列表…",
+    "readFailed": "无法读取变更列表，请刷新本地更改后重试。",
+    "changedBeforeCommit": "变更列表已更新，请核对并勾选要提交的文件。",
     "selectBeforeCommit": "请先勾选要提交的变更列表文件。"
   },
   "stash": {

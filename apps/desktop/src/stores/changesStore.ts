@@ -175,6 +175,13 @@ export const useChangesStore = defineStore("changes", () => {
   );
 
   const stagingMode = computed(() => useSettingsStore().settings?.stagingMode ?? false);
+  watch(stagingMode, () => {
+    // Mode changes need not generate any Git file events.
+    ++changelistRequest;
+    changelists.value = null;
+    if (workspace.isRepo && snapshot.value) void refresh(true);
+  }, { flush: "sync" });
+
   const groupByStagingKey = "gitx.commit.groupByStaging";
   const groupByStaging = ref(false);
   try {
@@ -452,7 +459,11 @@ export const useChangesStore = defineStore("changes", () => {
       const result = await backend.changelistList({ path });
       if (current() && !sameChangelists(changelists.value, result)) changelists.value = result;
     } catch (e) {
-      if (current()) error.value = formatErrorMessage(e);
+      if (current()) {
+        // Retrying clears the error before the new ownership data arrives.
+        changelists.value = null;
+        error.value = formatErrorMessage(e);
+      }
     }
   }
 

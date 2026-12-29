@@ -1217,6 +1217,9 @@
     "moveBlock": "Assign block {block}",
     "reassignHint": "Unmatched and new blocks join the active list. Review every current block in this file before confirming.",
     "moveBlockAction": "Assign to changelist",
+    "reading": "Reading changelists…",
+    "readFailed": "Could not read changelists. Refresh Local Changes and try again.",
+    "changedBeforeCommit": "Changelists changed. Review the files and select what to commit.",
     "selectBeforeCommit": "Select changelist files before committing."
   },
   "stash": {

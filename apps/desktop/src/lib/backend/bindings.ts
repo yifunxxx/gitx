@@ -899,6 +899,10 @@ export type CommitCreateReq = {
    */
   partial?: PartialFileSelection[] | null;
   changelistFiles?: ChangelistCommitFile[] | null;
+  /**
+   * Mode of the submitting window when no files were explicitly selected.
+   */
+  stagingMode?: boolean | null;
 };
 export type CommitDetails = {
   sha: string;

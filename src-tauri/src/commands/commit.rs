@@ -26,6 +26,9 @@ pub struct CommitCreateReq {
     pub partial: Option<Vec<gitx_core::PartialFileSelection>>,
     #[serde(default)]
     pub changelist_files: Option<Vec<gitx_core::ChangelistCommitFile>>,
+    /// Mode of the submitting window when no files were explicitly selected.
+    #[serde(default)]
+    pub staging_mode: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -43,6 +46,37 @@ pub async fn commit_create(
 ) -> Result<CommitResult, AppError> {
     let cwd = PathBuf::from(&req.path);
     let options = req.options.unwrap_or_default();
+    let git = state.git.read().await;
+    let cancel = CancellationToken::new();
+    let _permits = state
+        .scheduler
+        .acquire_repo_write(&git, &req.path, &cancel)
+        .await?;
+    // No checked paths in changelist mode uses the index only if no hunks
+    // have owners. The UI snapshot may predate another write in this queue.
+    if req.changelist_files.is_none()
+        && req.partial.is_none()
+        && req.paths.as_ref().is_none_or(Vec::is_empty)
+        && !req
+            .staging_mode
+            .unwrap_or(state.settings.read().await.staging_mode)
+    {
+        let dir = git.git_dir(&cwd, &cancel).await?;
+        let lists = gitx_meta::load_changelists(&dir).map_err(|error| {
+            error.with_args(serde_json::json!({ "commitCheck": "changelistRead" }))
+        })?;
+        if lists
+            .assignments
+            .iter()
+            .any(|item| !item.hunk_ranges.is_empty())
+        {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "Changelists changed. Select files before committing.",
+            )
+            .with_args(serde_json::json!({ "commitCheck": "changelist" })));
+        }
+    }
     if !options.checks_only {
         let _ = app.emit(
             "console://line",
@@ -60,12 +94,6 @@ pub async fn commit_create(
             }),
         );
     }
-    let git = state.git.read().await;
-    let cancel = CancellationToken::new();
-    let _permits = state
-        .scheduler
-        .acquire_repo_write(&git, &req.path, &cancel)
-        .await?;
     let result = if let Some(files) = &req.changelist_files {
         if req.paths.is_some() || req.partial.is_some() {
             return Err(AppError::new(
