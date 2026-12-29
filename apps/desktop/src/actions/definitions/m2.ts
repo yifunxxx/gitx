@@ -1,5 +1,6 @@
 import { CloudDownload, Download, GitBranch, GitFork, RefreshCw, Upload } from "@lucide/vue";
 import { registerAction } from "../registry";
+import { runCommitAction } from "./vcs";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useBranchesStore } from "@/stores/branchesStore";
 import { useSyncStore } from "@/stores/syncStore";
@@ -154,10 +155,6 @@ export function registerM2Actions() {
     },
     scope: "global",
     enabled: (ctx) => !!ctx.folderPath,
-    async run(ctx) {
-      const { runAction } = await import("../registry");
-      await runAction("CheckinProject", ctx);
-      await openDialog(PushDialog, {});
-    },
+    run: (ctx) => runCommitAction(ctx, () => openDialog(PushDialog, {})),
   });
 }

@@ -26,7 +26,9 @@ let view: EditorView | null = null;
 function handleShortcut(event: KeyboardEvent) {
   if (
     event.key !== "Enter" ||
-    !(event.metaKey || event.ctrlKey) ||
+    event.metaKey === event.ctrlKey ||
+    event.shiftKey ||
+    event.defaultPrevented ||
     event.isComposing ||
     event.keyCode === 229 ||
     view?.composing

@@ -1330,6 +1330,8 @@
     "workspaceTab": "工作区"
   },
   "commit": {
+    "enterMessage": "请输入提交说明",
+    "nothingToCommit": "没有可提交的更改",
     "stagedScope": "已暂存",
     "stagedHint": "未勾选文件，本次只包含已暂存的更改。",
     "commitStaged": "提交暂存内容",

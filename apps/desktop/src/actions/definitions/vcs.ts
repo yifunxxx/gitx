@@ -12,6 +12,7 @@ import {
   Save,
 } from "@lucide/vue";
 import { registerAction } from "../registry";
+import type { ActionContext } from "../types";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useChangesStore } from "@/stores/changesStore";
 import { useCommitStore } from "@/stores/commitStore";
@@ -45,6 +46,38 @@ function captureRevisionAction() {
       workspace.repoId === repoId &&
       workspace.navigationToken() === navigation,
   };
+}
+
+/** Menus open the composer. Only a shortcut in the same focused editor confirms it. */
+export async function runCommitAction(ctx: ActionContext, afterCommit?: () => Promise<unknown>) {
+  const source = captureRevisionAction();
+  const layout = useLayoutStore();
+  const changes = useChangesStore();
+  const commit = useCommitStore();
+  const focusOnly = await focusCommitUi();
+  if (focusOnly || ctx.source !== "shortcut" || !source.current()) return;
+
+  const selected = changes.stagingMode
+    ? commit.commitAllWhenNothingStaged && changes.unstaged.length > 0
+    : changes.checkedPaths.length > 0;
+  if (!changes.staged.length && !selected && !commit.amend) {
+    toast({ title: i18n.global.t("commit.nothingToCommit") });
+    return;
+  }
+  if (!commit.message.trim()) {
+    toast({ title: i18n.global.t("commit.enterMessage") });
+    return;
+  }
+  let result;
+  try {
+    result = await commit.commit();
+  } catch {
+    // The store reports the failure and retains the draft.
+    return;
+  }
+  if (!result?.sha || !source.current()) return;
+  layout.activeBottomTab = "log";
+  await afterCommit?.();
 }
 
 export function registerVcsActions() {
@@ -234,41 +267,7 @@ export function registerVcsActions() {
       linux: ["ctrl+k"],
     },
     scope: "global",
-    async run() {
-      const layout = useLayoutStore();
-      const changes = useChangesStore();
-      const commit = useCommitStore();
-      const workspace = useWorkspaceStore();
-      // Freeze session before any await so a mid-flight focus cannot pin a newer repo.
-      const path = workspace.repoPath;
-      const repoId = workspace.repoId;
-      const navigation = workspace.navigationToken();
-      const sameSession = () =>
-        workspace.isRepo &&
-        workspace.repoPath === path &&
-        workspace.repoId === repoId &&
-        workspace.navigationToken() === navigation;
-      // IDEA: first invoke focuses the Commit TW / message; second (with text) commits.
-      await focusCommitUi();
-      if (!sameSession()) return;
-      const hasCheckedChanges = !changes.stagingMode && changes.checkedPaths.length > 0;
-      if (!changes.staged.length && !hasCheckedChanges && !commit.amend) {
-        toast({ title: "Nothing to commit" });
-        return;
-      }
-      if (commit.message.trim()) {
-        try {
-          const result = await commit.commit();
-          if (result && sameSession()) {
-            layout.activeBottomTab = "log";
-          }
-        } catch {
-          // The store already reports the failure for its source session.
-        }
-      } else {
-        toast({ title: "Enter a commit message" });
-      }
-    },
+    run: (ctx) => runCommitAction(ctx),
   });
 
   registerAction({

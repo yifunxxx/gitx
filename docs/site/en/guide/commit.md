@@ -41,7 +41,7 @@ The message editor warns if the subject exceeds 72 characters or runs directly i
 
 ## Create a normal commit
 
-1. Open Commit with `Alt+0` or `Ctrl+K`.
+1. Press `Alt+0` to open Commit or `Ctrl+K` to focus the commit message.
 2. Expand directories to inspect changes. Folder checkboxes include or exclude their files; the composer shows how many files are included. Use **View Options** (the eye icon) to switch between a directory tree and flat paths, and drag the divider above the message to resize the composer. `M` means modified, `A` added, `D` deleted, and `?` untracked; renames include source information.
 3. Double-click each file to open the full diff. Enable **Preview Diff** in the toolbar for an embedded diff of the selected file, or use **Select Opened File** to find the active editor’s changed file in the tree. Include new files in version control or check them in the commit scope.
 4. In Changelist mode, check the intended files. In Staging mode, use **Stage** in the context menu and review the Staged section. **Unstage** leaves disk edits intact.
@@ -49,6 +49,8 @@ The message editor warns if the subject exceeds 72 characters or runs directly i
 6. Wait for the result and inspect the new Log entry and its files. On failure, read the message and Console, resolve the cause, and retry with the preserved draft.
 
 ![Commit and the side-by-side diff](/screenshots/commit-diff-en.jpg)
+
+Outside the message field, `Ctrl+K` and `Ctrl+Alt+K` open and focus the field without committing a saved draft. Review the files and message, then press `Ctrl+K` in the field to commit or `Ctrl+Alt+K` to commit and open Push. The Push dialog opens only after a successful commit in the current repository. Confirm the push separately. On macOS, use `⌘` and `Option` in place of `Ctrl` and `Alt`.
 
 Click the history icon or press `Ctrl+M` in the message field to open recent messages for this repository. Use the arrow keys and `Enter` to restore the full message, or `Esc` to close the menu and keep your draft. Press `Ctrl+Enter` to commit, or `Ctrl+Alt+Enter` to commit and open Push (use `⌘` instead of `Ctrl` on macOS). The status legend counts included files by change type, not by the highlighted rows.
 

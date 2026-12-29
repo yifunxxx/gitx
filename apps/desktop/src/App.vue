@@ -150,8 +150,12 @@ function onKeydown(e: KeyboardEvent) {
   }
   const id = findActionIdByEvent(e);
   // Settings and Save must reach CodeMirror / contentEditable hosts (Ctrl/Cmd+S).
+  const commitShortcut =
+    (id === "CheckinProject" || id === "Git.Commit.And.Push") &&
+    !!target?.closest("[data-gitx-commit-message]");
   const toolWindowAction =
-    allowsShortcutInEditor(id) && (!id?.startsWith("Editor.") || !!target?.closest(".cm-editor"));
+    commitShortcut ||
+    (allowsShortcutInEditor(id) && (!id?.startsWith("Editor.") || !!target?.closest(".cm-editor")));
   if (
     editing &&
     id !== "Settings" &&

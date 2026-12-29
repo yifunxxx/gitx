@@ -1330,6 +1330,8 @@
     "workspaceTab": "Workspace"
   },
   "commit": {
+    "enterMessage": "Enter a commit message",
+    "nothingToCommit": "Nothing to commit",
     "stagedScope": "Staged",
     "stagedHint": "No files checked. Only staged changes will be included.",
     "commitStaged": "Commit Staged",
