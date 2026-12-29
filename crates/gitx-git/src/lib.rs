@@ -4,6 +4,7 @@
 
 mod amend_ops;
 mod amend_recovery;
+mod blame;
 mod branch_delete_guard;
 mod changelist_blobs;
 mod changelist_ops;

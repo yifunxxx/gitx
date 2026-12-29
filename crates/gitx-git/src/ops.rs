@@ -1,12 +1,11 @@
 //! High-level git operations for M1 (status / stage / commit / log / init / diff sides).
 
-use crate::paths::decode_porcelain_value;
 use crate::runner::{read_prefix, GitInvocation, GitRunner, OpKind};
 use crate::status::parse_status_porcelain_v2;
 use gitx_core::{
-    AppError, BlameLine, BlameResult, BlobContent, BranchInfo, ChangedFile, CommitDetails,
-    CommitOptions, CommitResult, DiffSide, ErrorCode, HistoryCommit, HistoryPage, LogFilters,
-    LogLocation, LogOrder, StatusSnapshot, TreeEntry,
+    AppError, BlobContent, BranchInfo, ChangedFile, CommitDetails, CommitOptions, CommitResult,
+    DiffSide, ErrorCode, HistoryCommit, HistoryPage, LogFilters, LogLocation, LogOrder,
+    StatusSnapshot, TreeEntry,
 };
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
@@ -1020,60 +1019,6 @@ impl GitRunner {
         })
     }
 
-    pub async fn blame_file(
-        &self,
-        cwd: &Path,
-        path: &str,
-        rev: &str,
-        ignore_whitespace: bool,
-        cancel: &CancellationToken,
-    ) -> Result<BlameResult, AppError> {
-        if rev.starts_with('-') {
-            return Err(AppError::new(
-                ErrorCode::InvalidArgument,
-                "invalid blame revision",
-            ));
-        }
-        let mut args = vec!["blame".to_string(), "--line-porcelain".into()];
-        if ignore_whitespace {
-            args.push("-w".into());
-        }
-        if !rev.is_empty() && !rev.eq_ignore_ascii_case("WORKTREE") {
-            args.push(rev.to_string());
-        }
-        args.push("--".into());
-        args.push(path.to_string());
-
-        let inv = GitInvocation::new(cwd, args)
-            .stdout_limit(32 * 1024 * 1024)
-            .kind(OpKind::Read)
-            .git_bin(self.git_bin.clone())
-            .timeout(Some(std::time::Duration::from_secs(120)));
-        let out = self.run(inv, cancel).await?;
-
-        if out.stdout_bytes > out.stdout.len() as u64 {
-            return Err(AppError::new(
-                ErrorCode::InvalidArgument,
-                "Blame output too large",
-            ));
-        }
-        // Parsing a large porcelain response can outlive the Git process.
-        // Keep the async runtime free to receive cancellation during that work.
-        let token = cancel.clone();
-        let lines = tokio::task::spawn_blocking(move || parse_blame_porcelain(&out.stdout, &token))
-            .await
-            .map_err(|err| AppError::new(ErrorCode::Internal, err.to_string()))??;
-        Ok(BlameResult {
-            path: path.to_string(),
-            rev: if rev.is_empty() {
-                "HEAD".into()
-            } else {
-                rev.to_string()
-            },
-            lines,
-        })
-    }
-
     /// Resolve a revision once so a multi-step reader can keep one immutable snapshot.
     pub async fn resolve_revision(
         &self,
@@ -1419,66 +1364,6 @@ pub(crate) fn classify_commit_error(err: AppError) -> AppError {
 pub(crate) fn looks_like_sha(s: &str) -> bool {
     let len = s.len();
     matches!(len, 40 | 64) && s.chars().all(|c| c.is_ascii_hexdigit())
-}
-
-fn parse_blame_porcelain(
-    stdout: &[u8],
-    cancel: &CancellationToken,
-) -> Result<Vec<BlameLine>, AppError> {
-    let text = String::from_utf8_lossy(stdout);
-    let mut lines = Vec::new();
-    let mut current_sha = String::new();
-    let mut author = String::new();
-    let mut author_time: i64 = 0;
-    let mut summary = String::new();
-    let mut original_path = None;
-    let mut line_no: u32 = 0;
-    let mut not_committed = false;
-
-    for (index, raw) in text.lines().enumerate() {
-        if index.is_multiple_of(512) && cancel.is_cancelled() {
-            return Err(AppError::new(ErrorCode::Cancelled, "blame cancelled"));
-        }
-        if raw.starts_with('\t') {
-            lines.push(BlameLine {
-                line: line_no,
-                sha: current_sha.clone(),
-                author: author.clone(),
-                author_time,
-                summary: summary.clone(),
-                original_path: original_path.clone(),
-                not_committed,
-            });
-            continue;
-        }
-        if raw.is_empty() {
-            continue;
-        }
-        let mut parts = raw.split_whitespace();
-        let first = parts.next().unwrap_or("");
-        if looks_like_sha(first) {
-            current_sha = first.to_string();
-            // <sha> <orig> <final> [<num>]
-            let _orig = parts.next();
-            if let Some(final_line) = parts.next() {
-                line_no = final_line.parse().unwrap_or(line_no + 1);
-            } else {
-                line_no += 1;
-            }
-            not_committed = current_sha.chars().all(|c| c == '0');
-            continue;
-        }
-        if let Some(rest) = raw.strip_prefix("author ") {
-            author = rest.to_string();
-        } else if let Some(rest) = raw.strip_prefix("author-time ") {
-            author_time = rest.parse().unwrap_or(0);
-        } else if let Some(rest) = raw.strip_prefix("summary ") {
-            summary = rest.to_string();
-        } else if let Some(rest) = raw.strip_prefix("filename ") {
-            original_path = Some(decode_porcelain_value(rest, true));
-        }
-    }
-    Ok(lines)
 }
 
 fn parse_ls_tree_z(stdout: &[u8], prefix: &str) -> Vec<TreeEntry> {
