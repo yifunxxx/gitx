@@ -17,6 +17,7 @@ import { useI18n } from "vue-i18n";
 const { t } = useI18n();
 import { computeSideInlineRanges, computeUnifiedInlineRanges, replacementLines, type CharRange } from "./inlineDiff";
 import { countHunkLines } from "./collapsedDiff";
+import { unifiedLineFormatter } from "./expandedDiff";
 import { contentFingerprint } from "./diffPaint";
 import type { DiffPaneScroll, DiffPaneSnapshot, DiffPaneViewState } from "./diffViewState";
 import {
@@ -263,7 +264,12 @@ function contentForProps(): string {
   return props.unified || props.side === "unified" ? unifiedText(props.hunks) : props.text;
 }
 
-function lineNumberExt() {
+function lineNumberExt(unified: boolean) {
+  if (unified) {
+    return lineNumbers({
+      formatNumber: unifiedLineFormatter(props.hunks, props.lineMap ?? undefined),
+    });
+  }
   if (!props.lineMap?.length) return lineNumbers();
   const map = props.lineMap;
   return lineNumbers({
@@ -349,7 +355,7 @@ function mountNow() {
         EditorView.updateListener.of((update) => {
           if (update.geometryChanged || update.viewportChanged) emit("geometry");
         }),
-        lineNumberExt(),
+        lineNumberExt(unified),
         gutter({
           class: "cm-diff-change-gutter",
           markers: () => gutters,

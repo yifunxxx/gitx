@@ -80,6 +80,8 @@ const unifiedHunks = computed(() =>
       ),
 );
 
+const unifiedNumbers = computed(() => unifiedLineMap(unifiedHunks.value));
+
 const collapsed = computed(() => {
   if (!tab.value?.collapseUnchanged || !visibleHunks.value.length) return null;
   return buildCollapsedSides(visibleHunks.value);
@@ -559,7 +561,7 @@ async function runHunk(index: number, action: HunkAction) {
           unified
           :text="''"
           :hunks="unifiedHunks"
-          :line-map="unifiedLineMap(unifiedHunks)"
+          :line-map="unifiedNumbers"
           :paint-key="paintKey"
           :file-path="tab.path"
           :enable-inline="enableInline"

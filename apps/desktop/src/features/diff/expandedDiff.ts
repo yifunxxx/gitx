@@ -9,17 +9,37 @@ function lines(text: string): string[] {
   return result;
 }
 
-/** Unified rows use new-side file numbers; headers/deletions have no new line. */
-export function unifiedLineMap(hunks: DiffHunk[]): number[] {
+/** Map patch rows to one side of the file. Headers and EOF notes have no number. */
+export function unifiedLineMap(hunks: DiffHunk[], side: "old" | "new" = "new"): number[] {
   const map: number[] = [];
+  const prefix = side === "old" ? "-" : "+";
   for (const hunk of hunks) {
     map.push(0);
-    let next = hunk.newStart;
+    let next = side === "old" ? hunk.oldStart : hunk.newStart;
     for (const line of hunk.lines) {
-      map.push(line.startsWith(" ") || line.startsWith("+") ? next++ : 0);
+      map.push(line.startsWith(" ") || line.startsWith(prefix) ? next++ : 0);
     }
   }
   return map;
+}
+
+/** Keep both columns aligned as the viewport moves between distant hunks. */
+export function unifiedLineFormatter(hunks: DiffHunk[], current = unifiedLineMap(hunks)) {
+  const previous = unifiedLineMap(hunks, "old");
+  let oldMax = 0;
+  let newMax = 0;
+  for (const h of hunks) {
+    oldMax = Math.max(oldMax, h.oldStart + h.oldLines - 1);
+    newMax = Math.max(newMax, h.newStart + h.newLines - 1);
+  }
+  const widthBefore = String(oldMax).length;
+  const widthAfter = String(newMax).length;
+  // CodeMirror requests a spacer and the visible rows only. Preserve empty
+  // cells with non-breaking spaces, without adding text to the document.
+  const cell = (value: number | undefined, width: number) =>
+    (value ? String(value) : "").padStart(width, "\u00a0");
+  return (row: number) =>
+    cell(previous[row - 1], widthBefore) + "\u00a0\u00a0" + cell(current[row - 1], widthAfter);
 }
 
 /** Fill the omitted context with right-side text, retaining the original edits. */

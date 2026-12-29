@@ -121,7 +121,7 @@ GitX refreshes visible annotations when it detects a change to the current branc
 
 In a working tree text file, right-click a line number, a Blame annotation or the text and choose **Show History for Line**. For multiple lines, select the text and right-click inside the selection to choose **Show History for Selection**. You can also press Shift+F10. The menu shows the line numbers that GitX will trace. You can use this command with unsaved edits and with Blame off.
 
-The new tab lists changes from newest to oldest. Click a row or use ↑ and ↓ to see the code before and after the change with the original line numbers. Drag the divider to resize the list. Switch between side-by-side and unified diffs from the upper right of the preview. Right-click to copy a revision, or double-click or press Enter to locate it in Git Log. Load earlier entries at the bottom of the list.
+The new tab lists changes from newest to oldest. Click a row or use ↑ and ↓ to see the code before and after the change with the original line numbers. Drag the divider to resize the list. Switch between side-by-side and unified diffs from the upper right of the preview. In a unified diff, the two number columns show lines before and after the change. Deleted lines have only the old number, and added lines have only the new one. Right-click to copy a revision, or double-click or press Enter to locate it in Git Log. Load earlier entries at the bottom of the list.
 
 **Local Changes** compares the editor snapshot with the current commit. A newly inserted line has only a local entry. Refresh reuses the snapshot from when you opened history. Reopen history from the editor to capture later edits or a new selection.
 
