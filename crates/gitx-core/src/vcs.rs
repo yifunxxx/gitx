@@ -111,6 +111,9 @@ pub struct LogFilters {
 #[serde(rename_all = "camelCase")]
 pub struct BlameLine {
     pub line: u32,
+    /// Consecutive lines starting at this one. Omitted for a single line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_count: Option<u32>,
     pub sha: String,
     pub author: String,
     pub author_time: i64,

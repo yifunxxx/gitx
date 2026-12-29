@@ -110,6 +110,8 @@ pub struct BlameReq {
     pub rev: String,
     #[serde(default)]
     pub ignore_whitespace: bool,
+    #[serde(default)]
+    pub grouped: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -353,11 +355,12 @@ pub async fn blame_file(
         req.job_id.as_deref(),
         "Git blame",
         async move |git, cancel| {
-            git.blame_file(
+            git.read_blame(
                 &PathBuf::from(req.path),
                 &req.file_path,
                 &req.rev,
                 req.ignore_whitespace,
+                req.grouped,
                 cancel,
             )
             .await

@@ -704,6 +704,10 @@ export type AppearanceSettings = { theme: string; cornerStyle: string; accentCol
 export type AssignedHunk = { index: number; listId: string; anchor: HunkAnchor };
 export type BlameLine = {
   line: number;
+  /**
+   * Consecutive lines starting at this one. Omitted for a single line.
+   */
+  lineCount?: number | null;
   sha: string;
   author: string;
   authorTime: number;
@@ -718,6 +722,7 @@ export type BlameReq = {
   filePath: string;
   rev?: string;
   ignoreWhitespace?: boolean;
+  grouped?: boolean;
 };
 export type BlameResult = { path: string; rev: string; lines: BlameLine[] };
 export type BlobContent = {

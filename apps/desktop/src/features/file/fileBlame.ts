@@ -16,7 +16,13 @@ import { useChangesStore } from "@/stores/changesStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useHistoryStore } from "@/stores/historyStore";
 import { useLogStore } from "@/stores/logStore";
-import { annotationRow, blameMarkers, highlightCommit } from "./blameAnnotations";
+import {
+  annotationRow,
+  blameAt,
+  blameMarkers,
+  coversDocument,
+  highlightCommit,
+} from "./blameAnnotations";
 import "./blameAnnotations.css";
 
 export function useFileBlame(
@@ -43,6 +49,7 @@ export function useFileBlame(
     x: number;
     y: number;
     line?: BlameLine;
+    row?: number;
     target?: ReturnType<typeof historyTarget>;
   } | null>(null);
   let displayed: {
@@ -141,10 +148,10 @@ export function useFileBlame(
   function openMenu(x: number, y: number, number?: number, position?: number) {
     if (!available.value || !editor()) return;
     const line =
-      number && (busy.value || displayed?.current())
-        ? displayed?.cache.lines[number - 1]
+      number && displayed && (busy.value || displayed.current())
+        ? blameAt(displayed.cache.lines, number)
         : undefined;
-    menu.value = { x, y, line, target: historyTarget(position, true) };
+    menu.value = { x, y, line, row: number, target: historyTarget(position, true) };
   }
   const gutterEvents = {
     mousedown(_view: EditorView, _block: BlockInfo, event: Event) {
@@ -174,13 +181,14 @@ export function useFileBlame(
     useLogStore().annotationTarget = { sha };
   }
   async function runLineAction(action: "copy" | "log") {
-    const line = menu.value?.line;
+    const { line, row } = menu.value ?? {};
     closeMenu();
     if (
       !line ||
+      !row ||
       line.notCommitted ||
       !displayed?.current() ||
-      displayed.cache.lines[line.line - 1] !== line
+      blameAt(displayed.cache.lines, row) !== line
     )
       return;
     if (action === "log") return jump(line.sha);
@@ -201,7 +209,7 @@ export function useFileBlame(
         click(view, _block, event) {
           const row = annotationRow(event);
           if (!row || view !== editor() || !displayed?.current()) return false;
-          const line = displayed.cache.lines[Number(row.dataset.blameLine) - 1];
+          const line = blameAt(displayed.cache.lines, Number(row.dataset.blameLine));
           if (line && !line.notCommitted && line.sha === row.dataset.blameCommit) jump(line.sha);
           return true;
         },
@@ -357,6 +365,7 @@ export function useFileBlame(
           filePath,
           rev: "WORKTREE",
           ignoreWhitespace: ignore.value,
+          grouped: true,
         }),
       );
       pending = { jobId, cancel: blame.cancel };
@@ -370,8 +379,7 @@ export function useFileBlame(
       if (disk.cancelled || !current()) return;
       if (
         disk.value !== file.baseline ||
-        lines.length !== doc.lines - Number(!doc.line(doc.lines).length) ||
-        lines.some((line, i) => line.line !== i + 1)
+        !coversDocument(lines, doc.lines - Number(!doc.line(doc.lines).length))
       )
         throw new Error(t("blame.changed"));
       if (!lines.length) throw new Error(t("blame.empty"));
@@ -379,7 +387,7 @@ export function useFileBlame(
       // Refresh the revision only. The caret or selection may no longer
       // describe the line range the user right-clicked.
       const target = menu.value;
-      if (target?.line) menu.value = { ...target, line: lines[target.line.line - 1] };
+      if (target?.line && target.row) menu.value = { ...target, line: blameAt(lines, target.row) };
     } catch (reason) {
       if (current()) {
         if (

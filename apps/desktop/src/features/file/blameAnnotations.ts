@@ -10,6 +10,7 @@ function authorLane(name: string) {
 
 class Annotation extends GutterMarker {
   constructor(
+    readonly number: number,
     readonly item: BlameLine,
     readonly local: string,
     readonly continuation: boolean,
@@ -19,6 +20,7 @@ class Annotation extends GutterMarker {
   }
   eq(other: Annotation) {
     return (
+      this.number === other.number &&
       this.item === other.item &&
       this.continuation === other.continuation &&
       this.tone === other.tone
@@ -26,10 +28,10 @@ class Annotation extends GutterMarker {
   }
   toDOM() {
     const row = document.createElement("button");
-    const { line, sha, authorTime, author, summary, originalPath, notCommitted } = this.item;
+    const { sha, authorTime, author, summary, originalPath, notCommitted } = this.item;
     row.type = "button";
     row.tabIndex = -1;
-    row.dataset.blameLine = String(line);
+    row.dataset.blameLine = String(this.number);
     row.setAttribute("aria-disabled", String(notCommitted));
     if (notCommitted) {
       row.textContent = row.title = this.local;
@@ -52,26 +54,61 @@ class Annotation extends GutterMarker {
   }
 }
 
+// The native client requests ranges. A single-line response also works for
+// older clients and the mock backend. Never expand untrusted counts.
+export function coversDocument(lines: BlameLine[], expected: number) {
+  let next = 1;
+  for (const line of lines) {
+    const count = line.lineCount ?? 1;
+    if (line.line !== next || !Number.isSafeInteger(count) || count < 1) return false;
+    next += count;
+    if (next > expected + 1) return false;
+  }
+  return next === expected + 1;
+}
+
+function rangeIndex(lines: BlameLine[], number: number) {
+  if (!Number.isInteger(number) || number < 1) return -1;
+  if (lines[number - 1]?.line === number) return number - 1;
+  let low = 0;
+  let high = lines.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    const line = lines[mid]!;
+    if (number < line.line) high = mid;
+    else if (number >= line.line + (line.lineCount ?? 1)) low = mid + 1;
+    else return mid;
+  }
+  return -1;
+}
+
+export function blameAt(lines: BlameLine[], number: number) {
+  return lines[rangeIndex(lines, number)];
+}
+
 export function blameMarkers(lines: BlameLine[], local: string) {
   let oldest = Infinity,
     newest = -Infinity;
-  // One byte per line avoids a backwards scan when an entire file belongs to one commit.
+  // Adjacent ranges may share a commit but have different original positions.
   const offsets = new Uint8Array(lines.length);
   for (const [index, line] of lines.entries()) {
     if (line.notCommitted) continue;
-    if (lines[index - 1]?.sha === line.sha) offsets[index] = (offsets[index - 1]! + 1) % 10;
+    const previous = lines[index - 1];
+    if (previous?.sha === line.sha)
+      offsets[index] = (offsets[index - 1]! + (previous.lineCount ?? 1)) % 10;
     oldest = Math.min(oldest, line.authorTime);
     newest = Math.max(newest, line.authorTime);
   }
   // Periodically repeat a long block's label so it remains identifiable after scrolling.
   return (view: EditorView, block: BlockInfo) => {
-    const index = view.state.doc.lineAt(block.from).number - 1;
+    const number = view.state.doc.lineAt(block.from).number;
+    const index = rangeIndex(lines, number);
     const line = lines[index];
     if (!line) return null;
-    const continuation = offsets[index] !== 0;
+    const continuation = !line.notCommitted && (offsets[index]! + number - line.line) % 10 !== 0;
     const age =
       !line.notCommitted && newest > oldest ? (line.authorTime - oldest) / (newest - oldest) : 0;
-    return new Annotation(line, local, continuation, 4 + Math.round(age * 14));
+    return new Annotation(number, line, local, continuation, 4 + Math.round(age * 14));
   };
 }
 
