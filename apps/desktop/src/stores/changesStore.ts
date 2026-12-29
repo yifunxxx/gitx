@@ -203,7 +203,10 @@ export const useChangesStore = defineStore("changes", () => {
     if (!paths.length || !selected) return;
     if (groupByStaging.value && selected.startsWith("changelist:")) {
       selectInSingleSection(paths, ["unstaged", "staged"]);
-    } else if (!groupByStaging.value && (selected === "staged" || selected === "unstaged")) {
+    } else if (!groupByStaging.value && (
+      selected === "staged" || selected === "unstaged" ||
+      (selected === "unversioned" && paths.some((path) => recreatedPaths.value.has(path)))
+    )) {
       selectInSingleSection(paths, listIdsForPath(paths[0]!).map<ChangesSection>((id) => `changelist:${id}`));
     }
   }
@@ -264,8 +267,37 @@ export const useChangesStore = defineStore("changes", () => {
   const conflictPaths = computed(() => new Set(conflicted.value.map((file) => file.path)));
   const staged = computed(() => files.value.filter(isStaged));
   const unstaged = computed(() => files.value.filter(isUnstaged));
+  // Git reports a staged deletion plus an untracked file at the same path
+  // as two records. A checked whole-file commit uses the file on disk.
+  const recreatedPaths = computed(() => {
+    const deleted = new Set<string>();
+    for (const file of files.value) {
+      if (file.indexStatus === "D" && isStaged(file)) deleted.add(file.path);
+    }
+    const result = new Set<string>();
+    if (deleted.size) {
+      for (const file of files.value) {
+        if (isUntracked(file) && deleted.has(file.path)) result.add(file.path);
+      }
+    }
+    return result;
+  });
+  // HEAD-to-worktree presentation only. Preserve the raw index records for
+  // staging, index-only submissions, and comparisons of the individual sides.
+  const worktreeChanges = computed<FileChange[]>(() => {
+    const recreated = recreatedPaths.value;
+    if (!recreated.size) return files.value;
+    const result: FileChange[] = [];
+    for (const file of files.value) {
+      if (!recreated.has(file.path)) result.push(file);
+      else if (file.indexStatus === "D")
+        result.push({ ...file, kind: "modified", indexStatus: ".", worktreeStatus: "M" });
+    }
+    return result;
+  });
   const unversioned = computed<FileChange[]>((previous) => {
-    const next = files.value.filter(
+    const source = showStagingGroups.value ? files.value : worktreeChanges.value;
+    const next = source.filter(
       (file) =>
         isUntracked(file) && (stagingMode.value || !partialFilesByPath.value.has(file.path)),
     );
@@ -283,7 +315,7 @@ export const useChangesStore = defineStore("changes", () => {
     return sameFileReferences(previous, next) ? previous! : next;
   });
   const ignored = computed(() => files.value.filter(isIgnored));
-  const changed = computed(() => files.value.filter(isChanged));
+  const changed = computed(() => worktreeChanges.value.filter(isChanged));
 
   const activeListId = computed(() => {
     const lists = changelists.value?.lists ?? [];
@@ -366,7 +398,7 @@ export const useChangesStore = defineStore("changes", () => {
 
   const filesByList = computed<Map<string, FileChange[]>>((previous) => {
     const groups = new Map<string, FileChange[]>();
-    for (const file of files.value.filter(
+    for (const file of worktreeChanges.value.filter(
       (file) => isChanged(file) || (isUntracked(file) &&
         (!showUnversionedSeparately.value || partialFilesByPath.value.has(file.path))),
     )) {
@@ -793,12 +825,14 @@ export const useChangesStore = defineStore("changes", () => {
   }
 
   // Count paths once, including untracked files assigned to a partial changelist.
-  const changeCount = computed(() => files.value.reduce(
+  const changeCount = computed(() => worktreeChanges.value.reduce(
     (count, file) => count + Number(isChanged(file) || isUntracked(file) || isConflicted(file)), 0,
   ));
 
   return {
     changeCount,
+    recreatedPaths,
+    worktreeChanges,
     snapshot,
     repositoryContentRevision,
     noteRepositoryContentChange,

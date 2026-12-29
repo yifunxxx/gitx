@@ -28,7 +28,7 @@ const candidateFiles = computed(() => {
     out.push({
       path: file.path,
       origPath: file.origPath,
-      status: fileStatusGlyph(file),
+      status: changes.recreatedPaths?.has(file.path) ? "M" : fileStatusGlyph(file),
     });
   }
   return out;

@@ -27,7 +27,8 @@ const busy = computed(() => submitting.value || commit.committing || rewrite.bus
 const initialPaths = [...new Set(props.initialPaths)];
 const candidateFiles = computed<PathChecklistItem[]>(() => {
   const available = new Set(changes.pathsForSection(props.section));
-  const metadata = new Map(changes.snapshot?.files.map((file) => [file.path, file]) ?? []);
+  const files = changes.worktreeChanges ?? changes.snapshot?.files ?? [];
+  const metadata = new Map(files.map((file) => [file.path, file]));
   return initialPaths
     .filter((path) => available.has(path))
     .map((path) => {

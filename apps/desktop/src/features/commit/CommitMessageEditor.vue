@@ -175,7 +175,8 @@ const includedFiles = computed(() => {
     : changes.checkedPaths;
   if (!paths.length) return [];
   const byPath = new Map<string, FileChange>();
-  for (const file of changes.snapshot?.files ?? []) {
+  const files = useIndex ? changes.snapshot?.files : changes.worktreeChanges;
+  for (const file of files ?? changes.snapshot?.files ?? []) {
     if (file.kind === "ignored" || file.indexStatus === "!") continue;
     // Recreating a staged deletion can also produce an untracked record at the same path.
     if (useIndex && file.indexStatus === "?") continue;

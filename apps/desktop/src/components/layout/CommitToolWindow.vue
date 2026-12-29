@@ -269,16 +269,20 @@ const ctxIsStaged = computed(() => ctxMenu.value?.section === "staged");
 const unversionedPaths = computed(() => new Set(changes.unversioned.map((file) => file.path)));
 const ctxIsUnversioned = computed(() => {
   const menu = ctxMenu.value;
-  if (!menu) return false;
+  if (!menu || menu.section === "staged") return false;
   return menu.section === "unversioned" || (!!menu.path && !!menu.target.paths.length &&
     menu.target.paths.every((path) => unversionedPaths.value.has(path)));
 });
-function onlyDeletedAdditions(paths: string[]) {
+const ctxHasRecreatedFile = computed(() =>
+  !ctxIsUnversioned.value &&
+  ctxMenu.value?.target.paths.some((path) => changes.recreatedPaths?.has(path)),
+);
+function canUnstageInChangelist(paths: string[]) {
   const files = changes.snapshot?.files ?? [];
   return (
     paths.length > 0 &&
     paths.every((path) =>
-      files.some(
+      changes.recreatedPaths?.has(path) || files.some(
         (file) =>
           file.path === path &&
           file.indexStatus === "A" &&
@@ -291,7 +295,8 @@ function onlyDeletedAdditions(paths: string[]) {
 const ctxCanUnstage = computed(() =>
   changes.stagingMode
     ? ctxIsStaged.value
-    : !!ctxMenu.value && !ctxMenu.value.header && onlyDeletedAdditions(ctxMenu.value.target.paths),
+    : !!ctxMenu.value && !ctxMenu.value.header &&
+      !ctxIsUnversioned.value && canUnstageInChangelist(ctxMenu.value.target.paths),
 );
 const ctxIsTrackedChange = computed(
   () =>
@@ -439,7 +444,7 @@ async function stageSelected(target = captureSelection()) {
 
 async function unstageSelected(target = captureSelection()) {
   if (!target.current() || !target.paths.length) return;
-  if (!target.stagingMode && !onlyDeletedAdditions(target.paths)) return;
+  if (!target.stagingMode && !canUnstageInChangelist(target.paths)) return;
   await changes.unstage(target.paths);
   if (target.current())
     toast({
@@ -513,7 +518,7 @@ async function stashSelected(target: ChangesTarget) {
   const ok = await stashShelf.promptStash({
     paths: target.paths,
     includeUntracked: target.section === "unversioned" ||
-      target.paths.some((path) => unversionedPaths.value.has(path)),
+      target.paths.some((path) => unversionedPaths.value.has(path) || changes.recreatedPaths?.has(path)),
   });
   if (!ok || !target.current()) return;
   layout.showSavedChanges("stash", stashShelf.combineTab);
@@ -532,32 +537,46 @@ async function rollbackSelected(target: ChangesTarget) {
   });
   if (!choice?.paths.length || !target.current()) return;
   const paths = [...new Set(choice.paths)];
+  const selected = new Set(paths);
+  const recreated = new Set(paths.filter((path) => changes.recreatedPaths?.has(path)));
   const candidates = [...changes.staged, ...changes.unstaged, ...changes.unversioned];
   const newPaths = new Set(
     candidates
       .filter(
         (file) =>
-          paths.includes(file.path) &&
+          selected.has(file.path) &&
+          !recreated.has(file.path) &&
           !file.origPath &&
           (file.kind === "untracked" || file.indexStatus === "A" || file.worktreeStatus === "A"),
       )
       .map((file) => file.path),
   );
-  if (newPaths.size) {
+  if (newPaths.size || recreated.size) {
+    const warnings = [];
+    if (recreated.size)
+      warnings.push(t("commitTw.rollbackRecreatedConfirm", { paths: describeGitPaths([...recreated]) }));
+    if (newPaths.size)
+      warnings.push(t("commitTw.rollbackNewFilesConfirm", { count: newPaths.size }));
     const confirmed = await confirmDialog({
       title: t("commitTw.rollbackTitle"),
-      message: t("commitTw.rollbackNewFilesConfirm", { count: newPaths.size }),
+      message: warnings.join(" "),
       confirmLabel: t("commitTw.rollbackContinue"),
       destructive: true,
     });
     if (!confirmed || !target.current()) return;
+    if (paths.some((path) => recreated.has(path) !== !!changes.recreatedPaths?.has(path))) {
+      toast({ title: t("commitTw.rollbackChanged") });
+      return;
+    }
   }
   const editors = beginWorktreeRestore(target.path, paths);
   try {
     // Freeze the section as well as paths: confirmation may outlive selection.
     if (target.stagingMode && target.section === "staged") {
       const stagedSet = new Set(changes.staged.map((file) => file.path));
-      const stagedPaths = paths.filter((path) => stagedSet.has(path) && !newPaths.has(path));
+      const stagedPaths = paths.filter((path) =>
+        stagedSet.has(path) && !newPaths.has(path) && !recreated.has(path),
+      );
       if (stagedPaths.length) await changes.unstage(stagedPaths);
     }
     for (const filePath of paths) {
@@ -733,7 +752,7 @@ function onContext(payload: {
     directory: !!payload.directory,
     target,
     addPaths:
-      !header && !payload.directory && payload.path
+      !header && !payload.directory && payload.path && payload.section !== "staged"
         ? addToVcsPaths(changes, payload.path)
         : [],
   };
@@ -1437,8 +1456,9 @@ async function runCtx(action: string) {
         >
           {{ t("commitTw.createPatch") }}
         </button>
-        <div role="separator" />
+        <div v-if="!ctxHasRecreatedFile" role="separator" />
         <button
+          v-if="!ctxHasRecreatedFile"
           role="menuitem"
           type="button"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover-surface"
@@ -1448,7 +1468,7 @@ async function runCtx(action: string) {
         </button>
         <button
           role="menuitem"
-          v-if="ctxIsTrackedChange"
+          v-if="ctxIsTrackedChange && !ctxHasRecreatedFile"
           type="button"
           class="flex w-full rounded px-2 py-1.5 text-left text-[13px] text-destructive hover:bg-hover-surface"
           @click="runCtx('untrack')"

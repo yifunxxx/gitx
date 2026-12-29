@@ -48,6 +48,8 @@ The message editor warns if the subject exceeds 72 characters or runs directly i
 5. Enter a message: summarize the purpose on the first line, then add a blank line and details if needed. Check **Run Git hooks**, then Commit. While the commit is running, the button shows **Committing** and the status bar names the current operation.
 6. Wait for the result and inspect the new Log entry and its files. On failure, read the message and Console, resolve the cause, and retry with the preserved draft.
 
+A staged deletion and a file at the same path on disk appear as one row marked **File on disk** in the default changelist. Checking that row uses the contents on disk. With no files checked, **Commit Staged** keeps the deletion. Choose **Unstage** from the context menu to undo the staged deletion and keep the local file. Staging mode still lets you inspect both sides separately.
+
 ![Commit and the side-by-side diff](/screenshots/commit-diff-en.jpg)
 
 Outside the message field, `Ctrl+K` and `Ctrl+Alt+K` open and focus the field without committing a saved draft. Review the files and message, then press `Ctrl+K` in the field to commit or `Ctrl+Alt+K` to commit and open Push. The Push dialog opens only after a successful commit in the current repository. Confirm the push separately. On macOS, use `⌘` and `Option` in place of `Ctrl` and `Alt`.
@@ -86,6 +88,8 @@ Enable **Amend**, wait for HEAD's full message to load, then edit the message or
 Open the arrow beside **Amend** to search commit targets by title or hash. The first option shows the subject of the latest commit. Use the arrow keys to move the highlight, `Enter` to choose, or `Esc` to close. The list is independent of Log filters: it checks up to 20 commits on the current first-parent chain and stops at a merge or known remote-tracking history. Selecting a target loads its message and adds its historical files to the top of the Commit tree. Double-click a historical file or press `Enter` to compare it against the parent commit. Checking files for the current commit only affects the live changes. Selecting a target does not write to Git. **Amend Commit** applies the checked files or selected sections (the staged content in Staging mode) to the target and replays subsequent commits. If replay conflicts, the branch and index stay unchanged. Use **Keep as Amend Commit** in the notification to append the prepared changes as an `amend! <target hash>` commit. This does not rerun hooks or push. If the branch, HEAD, or affected index entries have changed, prepare the amendment again.
 
 ## Roll back, ignore, or stop tracking
+
+If a file still exists after you stage its deletion, Rollback asks before overwriting it with the HEAD version. To keep the local file, cancel the rollback and choose **Unstage**.
 
 Rollback supports existing and new files. Existing files are restored to HEAD. If the selection includes new files (including added or staged files), an extra confirmation explains that rollback will delete them. Cancel preserves all selected files and staged content. Continue deletes only the selected new files and removes their index entries; unselected files are preserved.
 

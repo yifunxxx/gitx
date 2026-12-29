@@ -663,7 +663,11 @@ function onKeydown(event: KeyboardEvent) {
     }
   } else toggleCheck(row);
 }
+function recreated(row: FileRow) {
+  return row.section !== "amend" && row.node.file && changes.recreatedPaths?.has(row.node.file.change.path);
+}
 function labelFor(row: FileRow) {
+  if (recreated(row)) return `${row.node.name} · ${t("commitTw.recreated")}`;
   if (row.compactLabel) return row.compactLabel;
   const { node } = row;
   const file = node.file?.change;
@@ -783,6 +787,12 @@ function labelFor(row: FileRow) {
             >
               {{ row.compactLabel ?? row.node.name }}
             </span>
+            <span
+              v-if="recreated(row)"
+              data-recreated-file
+              class="ml-auto max-w-[45%] shrink-0 truncate text-[10px] text-muted-foreground"
+              :title="t(changes.stagingMode ? 'commitTw.recreatedStagingHint' : 'commitTw.recreatedHint')"
+            >{{ t("commitTw.recreated") }}</span>
             <span v-if="row.node.file?.change.origPath" class="min-w-0 truncate text-muted-foreground">
               {{ t('pathTree.renameFrom', { path: renameOrigin(row.node.file.change.path, row.node.file.change.origPath) }) }}
             </span>

@@ -14,7 +14,8 @@ export function addToVcsPaths(changes: AddSelection, contextPath?: string): stri
     ...new Set(paths.filter((path) => available.has(path))),
   ];
   const checked = changes.stagingMode ? [] : valid(changes.checkedPaths);
-  const selected = changes.selectedSection === "unversioned" || changes.showUnversionedSeparately === false
+  const selected = changes.selectedSection === "unversioned" ||
+    (changes.selectedSection !== "staged" && changes.showUnversionedSeparately === false)
     ? valid(changes.selectedPaths) : [];
 
   if (contextPath !== undefined) {

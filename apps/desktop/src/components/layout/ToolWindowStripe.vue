@@ -20,7 +20,7 @@ const { t } = useI18n();
 const { commitDrag } = useCommitDragHover();
 
 const changes = useChangesStore();
-const count = computed(() => changes.changed.length + changes.unversioned.length + (changes.conflicted?.length ?? 0));
+const count = computed(() => changes.changeCount);
 const notices = useNotifications();
 const unread = computed(() => notices.value.filter((notice) => !notice.read).length);
 const icons = {
