@@ -227,14 +227,11 @@ pub fn compute_hunks(
     let left_lines = split_lines(left);
     let right_lines = split_lines(right);
     let mode = opts.ignore_whitespace;
+    if mode == IgnoreWhitespace::AllAndEmptyLines {
+        return material_hunks(&left_lines, &right_lines);
+    }
     if mode == IgnoreWhitespace::None {
-        return compute_hunks_normalized(
-            &left_lines,
-            &right_lines,
-            &left_lines,
-            &right_lines,
-            mode,
-        );
+        return compute_hunks_normalized(&left_lines, &right_lines, &left_lines, &right_lines);
     }
     let normalize = |lines: &[&str]| {
         lines
@@ -249,7 +246,6 @@ pub fn compute_hunks(
         &right_lines,
         &a.iter().map(String::as_str).collect::<Vec<_>>(),
         &b.iter().map(String::as_str).collect::<Vec<_>>(),
-        mode,
     )
 }
 
@@ -258,16 +254,80 @@ fn normalize_ws(line: &str, mode: IgnoreWhitespace) -> String {
     match mode {
         IgnoreWhitespace::None => trimmed_nl.to_string(),
         IgnoreWhitespace::Trim => trimmed_nl.trim().to_string(),
-        IgnoreWhitespace::All => trimmed_nl.chars().filter(|c| !c.is_whitespace()).collect(),
-        IgnoreWhitespace::AllAndEmptyLines => {
-            let stripped: String = trimmed_nl.chars().filter(|c| !c.is_whitespace()).collect();
-            if stripped.is_empty() {
-                String::new()
-            } else {
-                stripped
-            }
+        IgnoreWhitespace::All | IgnoreWhitespace::AllAndEmptyLines => {
+            trimmed_nl.chars().filter(|c| !c.is_whitespace()).collect()
         }
     }
+}
+
+// Ignore blank lines before alignment. Removing them only after matching
+// can anchor two identical nonblank sequences to different blank rows.
+fn material_hunks(left: &[&str], right: &[&str]) -> Vec<DiffHunk> {
+    let material = |lines: &[&str]| -> (Vec<usize>, Vec<String>) {
+        lines
+            .iter()
+            .enumerate()
+            .filter_map(|(index, line)| {
+                let key = normalize_ws(line, IgnoreWhitespace::All);
+                (!key.is_empty()).then_some((index, key))
+            })
+            .unzip()
+    };
+    let (old_pos, old_keys) = material(left);
+    let (new_pos, new_keys) = material(right);
+    if old_keys == new_keys {
+        return Vec::new();
+    }
+    let a: Vec<_> = old_keys.iter().map(String::as_str).collect();
+    let b: Vec<_> = new_keys.iter().map(String::as_str).collect();
+    let mut hunks = Vec::new();
+    let mut rows = Vec::new();
+    let (mut old, mut new) = (0, 0);
+    // An empty side of a diff operation need not carry the current
+    // offset. Only advance through physical lines the operation consumes.
+    let mut old_rows = old_pos.into_iter().peekable();
+    let mut new_rows = new_pos.into_iter().peekable();
+    for op in line_ops(&a, &b) {
+        let old_len = op.old_range().len();
+        let new_len = op.new_range().len();
+        for i in 0..old_len.max(new_len) {
+            let x = old_rows.peek().copied().unwrap_or(left.len());
+            let y = new_rows.peek().copied().unwrap_or(right.len());
+            // A hunk describes a contiguous range on each side. Keep shared
+            // blank context, but never count skipped rows as changed lines.
+            if x - old == y - new && x - old <= 2 * HUNK_CONTEXT {
+                for i in 0..x - old {
+                    rows.push((
+                        ChangeTag::Equal,
+                        trim_nl(left[old + i]),
+                        Some(old + i),
+                        Some(new + i),
+                    ));
+                }
+            } else {
+                append_hunks(&mut hunks, &rows, old, new);
+                rows.clear();
+            }
+            old = x;
+            new = y;
+            let take_old = i < old_len && old_rows.next().is_some();
+            let take_new = i < new_len && new_rows.next().is_some();
+            if op.tag() == DiffTag::Equal {
+                rows.push((ChangeTag::Equal, trim_nl(left[x]), Some(x), Some(y)));
+            } else {
+                if take_old {
+                    rows.push((ChangeTag::Delete, trim_nl(left[x]), Some(x), None));
+                }
+                if take_new {
+                    rows.push((ChangeTag::Insert, trim_nl(right[y]), None, Some(y)));
+                }
+            }
+            old += usize::from(take_old);
+            new += usize::from(take_new);
+        }
+    }
+    append_hunks(&mut hunks, &rows, old, new);
+    hunks
 }
 
 fn compute_hunks_normalized(
@@ -275,29 +335,12 @@ fn compute_hunks_normalized(
     right_lines: &[&str],
     a: &[&str],
     b: &[&str],
-    mode: IgnoreWhitespace,
 ) -> Vec<DiffHunk> {
     let mut ops = Vec::new();
     let (mut old_idx, mut new_idx) = (0, 0);
     for change in line_ops(a, b).iter().flat_map(|op| op.iter_changes(a, b)) {
         match change.tag() {
             ChangeTag::Equal => {
-                // Skip equal empty-normalized pairs when ignoring blank lines.
-                if mode == IgnoreWhitespace::AllAndEmptyLines {
-                    let l_empty = left_lines
-                        .get(old_idx)
-                        .map(|l| normalize_ws(l, mode).is_empty())
-                        .unwrap_or(true);
-                    let r_empty = right_lines
-                        .get(new_idx)
-                        .map(|l| normalize_ws(l, mode).is_empty())
-                        .unwrap_or(true);
-                    if l_empty && r_empty {
-                        old_idx += 1;
-                        new_idx += 1;
-                        continue;
-                    }
-                }
                 let text = left_lines.get(old_idx).map(|l| trim_nl(l)).unwrap_or("");
                 ops.push((ChangeTag::Equal, text, Some(old_idx), Some(new_idx)));
                 old_idx += 1;
@@ -305,25 +348,19 @@ fn compute_hunks_normalized(
             }
             ChangeTag::Delete => {
                 let text = left_lines.get(old_idx).map(|l| trim_nl(l)).unwrap_or("");
-                if mode == IgnoreWhitespace::AllAndEmptyLines && text.trim().is_empty() {
-                    old_idx += 1;
-                    continue;
-                }
                 ops.push((ChangeTag::Delete, text, Some(old_idx), None));
                 old_idx += 1;
             }
             ChangeTag::Insert => {
                 let text = right_lines.get(new_idx).map(|l| trim_nl(l)).unwrap_or("");
-                if mode == IgnoreWhitespace::AllAndEmptyLines && text.trim().is_empty() {
-                    new_idx += 1;
-                    continue;
-                }
                 ops.push((ChangeTag::Insert, text, None, Some(new_idx)));
                 new_idx += 1;
             }
         }
     }
-    group_hunks_borrowed(&ops)
+    let mut hunks = Vec::new();
+    append_hunks(&mut hunks, &ops, 0, 0);
+    hunks
 }
 
 fn split_lines(text: &str) -> Vec<&str> {
@@ -341,9 +378,15 @@ fn split_lines(text: &str) -> Vec<&str> {
     lines
 }
 
-fn group_hunks_borrowed(ops: &[(ChangeTag, &str, Option<usize>, Option<usize>)]) -> Vec<DiffHunk> {
-    // Context radius around changes.
-    const CONTEXT: usize = 3;
+type HunkRow<'a> = (ChangeTag, &'a str, Option<usize>, Option<usize>);
+const HUNK_CONTEXT: usize = 3;
+
+fn append_hunks(
+    hunks: &mut Vec<DiffHunk>,
+    ops: &[HunkRow<'_>],
+    old_boundary: usize,
+    new_boundary: usize,
+) {
     let mut change_indexes: Vec<usize> = Vec::new();
     for (i, (tag, _, _, _)) in ops.iter().enumerate() {
         if *tag != ChangeTag::Equal {
@@ -351,14 +394,14 @@ fn group_hunks_borrowed(ops: &[(ChangeTag, &str, Option<usize>, Option<usize>)])
         }
     }
     if change_indexes.is_empty() {
-        return Vec::new();
+        return;
     }
 
     // Merge overlapping context windows into hunk ranges [start, end).
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     for &idx in &change_indexes {
-        let start = idx.saturating_sub(CONTEXT);
-        let end = (idx + CONTEXT + 1).min(ops.len());
+        let start = idx.saturating_sub(HUNK_CONTEXT);
+        let end = (idx + HUNK_CONTEXT + 1).min(ops.len());
         if let Some(last) = ranges.last_mut() {
             if start <= last.1 {
                 last.1 = last.1.max(end);
@@ -368,8 +411,7 @@ fn group_hunks_borrowed(ops: &[(ChangeTag, &str, Option<usize>, Option<usize>)])
         ranges.push((start, end));
     }
 
-    let mut hunks = Vec::new();
-    for (hunk_i, (start, end)) in ranges.into_iter().enumerate() {
+    for (start, end) in ranges {
         let slice = &ops[start..end];
         let mut lines = Vec::with_capacity(slice.len());
         let mut old_start = None;
@@ -405,11 +447,11 @@ fn group_hunks_borrowed(ops: &[(ChangeTag, &str, Option<usize>, Option<usize>)])
                 }
             }
         }
-        let old_start = old_start.unwrap_or(0);
-        let new_start = new_start.unwrap_or(0);
+        let old_start = old_start.unwrap_or(old_boundary as u32);
+        let new_start = new_start.unwrap_or(new_boundary as u32);
         let header = format!("@@ -{old_start},{old_count} +{new_start},{new_count} @@");
         hunks.push(DiffHunk {
-            index: hunk_i as u32,
+            index: hunks.len() as u32,
             header,
             old_start,
             old_lines: old_count,
@@ -418,7 +460,6 @@ fn group_hunks_borrowed(ops: &[(ChangeTag, &str, Option<usize>, Option<usize>)])
             lines,
         });
     }
-    hunks
 }
 
 /// Apply selected hunks from worktree onto index text to produce new index content.

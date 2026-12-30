@@ -77,6 +77,7 @@ const unifiedHunks = computed(() =>
         visibleHunks.value,
         result.value?.leftText ?? "",
         result.value?.rightText ?? "",
+        tab.value?.ignoreWhitespace === "allAndEmptyLines",
       ),
 );
 

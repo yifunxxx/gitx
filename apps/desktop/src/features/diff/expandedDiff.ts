@@ -9,8 +9,32 @@ function lines(text: string): string[] {
   return result;
 }
 
+type UnifiedHunk = DiffHunk & { originalNumbers?: number[] };
+
+// Expanded context comes from the new file. Pair shared blank rows, leave
+// extra ones unnumbered on the old side and skip omitted old blank rows.
+function originalLineMap(body: string[], before: string[]): number[] {
+  const blank = /^\p{White_Space}*$/u;
+  const map = [0];
+  let old = 0;
+  for (const row of body) {
+    if (row.startsWith("+") || row.startsWith("\\")) {
+      map.push(0);
+    } else if (blank.test(row)) {
+      map.push(old < before.length && blank.test(before[old]!) ? ++old : 0);
+    } else {
+      while (old < before.length && blank.test(before[old]!)) old++;
+      map.push(old < before.length ? ++old : 0);
+    }
+  }
+  return map;
+}
+
 /** Map patch rows to one side of the file. Headers and EOF notes have no number. */
-export function unifiedLineMap(hunks: DiffHunk[], side: "old" | "new" = "new"): number[] {
+export function unifiedLineMap(hunks: UnifiedHunk[], side: "old" | "new" = "new"): number[] {
+  if (side === "old" && hunks.length === 1 && hunks[0]?.originalNumbers) {
+    return hunks[0].originalNumbers;
+  }
   const map: number[] = [];
   const prefix = side === "old" ? "-" : "+";
   for (const hunk of hunks) {
@@ -48,7 +72,12 @@ export function newSideOffset(hunk: DiffHunk) {
 }
 
 /** Fill the omitted context with right-side text, retaining the original edits. */
-export function expandUnifiedHunks(hunks: DiffHunk[], left: string, right: string): DiffHunk[] {
+export function expandUnifiedHunks(
+  hunks: DiffHunk[],
+  left: string,
+  right: string,
+  ignoreEmptyLines = false,
+): UnifiedHunk[] {
   const before = lines(left);
   const after = lines(right);
   const body: string[] = [];
@@ -67,5 +96,6 @@ export function expandUnifiedHunks(hunks: DiffHunk[], left: string, right: strin
     oldStart: before.length ? 1 : 0, oldLines: before.length,
     newStart: after.length ? 1 : 0, newLines: after.length,
     lines: body,
+    ...(ignoreEmptyLines ? { originalNumbers: originalLineMap(body, before) } : {}),
   }];
 }
