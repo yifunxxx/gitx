@@ -77,7 +77,12 @@ pub async fn diff_file(
             req.ignore_whitespace,
             req.include_texts,
         );
-        if matches!(sides, (DiffSide::Index, DiffSide::Worktree)) && !result.hunks.is_empty() {
+        // Line staging uses the complete diff. A filtered replacement can
+        // correspond to a different set of removals in the complete edit.
+        if matches!(sides, (DiffSide::Index, DiffSide::Worktree))
+            && req.ignore_whitespace == IgnoreWhitespace::None
+            && !result.hunks.is_empty()
+        {
             result.stage_token = Some(gitx_diff::line_stage_token(
                 &req.file_path,
                 left_bytes.as_deref(),

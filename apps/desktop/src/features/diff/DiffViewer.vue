@@ -133,6 +133,18 @@ function wsLabel(id: IgnoreWhitespace | undefined): string {
   return t(mode.key);
 }
 
+const whitespaceControl = ref<HTMLElement | null>(null);
+const whitespaceFiltered = computed(() => (tab.value?.ignoreWhitespace ?? "none") !== "none");
+const filteredEmpty = computed(
+  () =>
+    whitespaceFiltered.value &&
+    !!result.value &&
+    !result.value.binary &&
+    !result.value.tooLarge &&
+    !visibleHunks.value.length &&
+    !tab.value?.error,
+);
+
 const stagingLines = ref(false);
 const hunkBusy = ref(false);
 const hunkError = ref("");
@@ -172,6 +184,14 @@ onBeforeUnmount(() => {
   stageGeneration += 1;
 });
 
+function showAllChanges() {
+  const source = tab.value;
+  if (!source || !whitespaceFiltered.value || source.loading || hunkBusy.value || stagingLines.value) return;
+  // The quick action disappears when the full comparison opens.
+  whitespaceControl.value?.querySelector<HTMLElement>('[role="combobox"]')?.focus({ preventScroll: true });
+  void diffs.setIgnoreWhitespace(source.id, "none");
+}
+
 const stageableLines = computed(() => {
   const lines = new Set<number>();
   for (const hunk of visibleHunks.value) {
@@ -193,6 +213,7 @@ const canStage = computed(
     (!tab.value.leftPath || tab.value.leftPath === tab.value.path) &&
     !tab.value.loading &&
     !tab.value.error &&
+    !whitespaceFiltered.value &&
     stageableLines.value.size > 0 &&
     !result.value?.binary &&
     !result.value?.tooLarge,
@@ -283,7 +304,7 @@ const hunkSource = computed(() => {
   return null;
 });
 const hunkControls = computed<HunkControl[]>(() => {
-  if (!hunkSource.value || tab.value?.ignoreWhitespace !== "none") return [];
+  if (!hunkSource.value || whitespaceFiltered.value) return [];
   const restore: HunkControl = { action: "revert", label: t("diff.restoreBlock"), arrow: !tab.value?.unified };
   if (hunkSource.value === "changelist") {
     if (changes.stagingMode || (settings.settings?.git?.allowPerHunkChangelists === false && !changes.partialForPath?.(tab.value!.path))) return [restore];
@@ -442,6 +463,7 @@ async function runHunk(index: number, action: HunkAction) {
       <div class="flex-1" />
       <Tip :text="t('toolbar.diffWhitespace')">
         <label
+          ref="whitespaceControl"
           class="flex cursor-pointer items-center gap-1 text-[11px] leading-4 text-muted-foreground"
         >
           {{ t("diff.whitespace") }}
@@ -492,17 +514,26 @@ async function runHunk(index: number, action: HunkAction) {
     </div>
 
     <div
-      v-if="hunkSource"
+      v-if="hunkSource || filteredEmpty"
       class="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-[11px] text-muted-foreground"
       role="status"
     >
-      {{
-        hunkBusy
-          ? t("diff.hunkApplying")
-          : tab.ignoreWhitespace !== "none"
-            ? t("diff.hunkWhitespaceHint")
-            : t("diff.hunkActionsHint")
-      }}
+      <span v-if="hunkBusy">{{ t("diff.hunkApplying") }}</span>
+      <template v-else-if="whitespaceFiltered">
+        <span class="min-w-0 flex-1">{{
+          t(filteredEmpty ? "diff.filteredNoDifferences" : "diff.hunkWhitespaceHint")
+        }}</span>
+        <Button
+          size="xs"
+          variant="outline"
+          class="shrink-0"
+          :disabled="tab.loading || stagingLines"
+          @click="showAllChanges"
+        >
+          {{ t("diff.showAllChanges") }}
+        </Button>
+      </template>
+      <span v-else>{{ t("diff.hunkActionsHint") }}</span>
     </div>
     <div
       v-if="hunkError"
@@ -525,7 +556,11 @@ async function runHunk(index: number, action: HunkAction) {
         {{ t("diff.retry") }}
       </Button>
     </div>
-    <div v-if="tab.loading && (!result || waitingForTexts)" class="space-y-2 p-4">
+    <div
+      v-if="tab.loading && (!result || waitingForTexts || (tab.collapseUnchanged && !visibleHunks.length))"
+      class="space-y-2 p-4"
+      role="status"
+    >
       <div class="text-xs text-muted-foreground">{{ t("diff.loading") }}</div>
       <Skeleton class="h-4 w-2/3" />
       <Skeleton class="h-4 w-1/2" />
@@ -540,12 +575,12 @@ async function runHunk(index: number, action: HunkAction) {
       v-else-if="result && !result.hunks.length && tab.collapseUnchanged"
       class="space-y-2 p-4 text-xs leading-5 text-muted-foreground"
     >
-      <div>{{ t("diff.noDifferences") }}</div>
+      <div v-if="!whitespaceFiltered">{{ t("diff.noDifferences") }}</div>
       <div v-if="result.eolMismatch">{{ t("diff.eolMismatchShort") }}</div>
     </div>
     <div v-else-if="result && !waitingForTexts" class="relative flex min-h-0 flex-1 flex-col">
       <div
-        v-if="!result.hunks.length"
+        v-if="!result.hunks.length && !whitespaceFiltered"
         class="shrink-0 border-b px-3 py-1.5 text-xs text-muted-foreground"
       >
         {{ t("diff.noDifferences") }}
