@@ -190,7 +190,7 @@ impl GitRunner {
         let wsl_distro = self.invocation_distro(&inv);
 
         let mut cmd = if let Some(distro) = wsl_distro {
-            build_wsl_git_command(&distro, &inv)
+            build_wsl_git_command(&distro, &inv)?
         } else {
             let mut c = Command::new(&inv.git_bin);
             #[cfg(windows)]
@@ -703,7 +703,7 @@ fn parse_wsl_git_bin(bin: &str) -> Option<(String, String)> {
     }
 }
 
-fn build_wsl_git_command(distro: &str, inv: &GitInvocation) -> Command {
+fn build_wsl_git_command(distro: &str, inv: &GitInvocation) -> Result<Command, AppError> {
     let linux_cwd = crate::detect::parse_wsl_unc_path(&inv.cwd.to_string_lossy())
         .map(|i| i.linux_path)
         .or_else(|| crate::detect::wsl_translate_path(distro, &inv.cwd.to_string_lossy()))
@@ -711,9 +711,33 @@ fn build_wsl_git_command(distro: &str, inv: &GitInvocation) -> Command {
     let mut prefixed = vec![OsString::from("-C"), OsString::from(linux_cwd)];
     prefixed.extend(inv.args.iter().cloned());
     let mut c = Command::new("wsl.exe");
-    c.arg("-d").arg(distro).arg("--").arg("git");
-    c.args(&prefixed);
-    c
+    c.arg("-d").arg(distro).arg("--");
+    // The environment of wsl.exe is not automatically forwarded to Git.
+    // Pass private index paths as a single argument, without a shell.
+    if let Some((_, index)) = inv
+        .env
+        .iter()
+        .rev()
+        .find(|(key, _)| key == "GIT_INDEX_FILE")
+    {
+        let linux = if index.starts_with('/') {
+            index.clone()
+        } else {
+            crate::detect::parse_wsl_unc_path(index)
+                .filter(|info| info.distro.eq_ignore_ascii_case(distro))
+                .map(|info| info.linux_path)
+                .or_else(|| crate::detect::wsl_translate_path(distro, index))
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::FsError,
+                        "cannot translate private Git index for WSL",
+                    )
+                })?
+        };
+        c.arg("env").arg(format!("GIT_INDEX_FILE={linux}"));
+    }
+    c.arg("git").args(&prefixed);
+    Ok(c)
 }
 
 fn redact_command(cmd: &str) -> String {

@@ -25,7 +25,13 @@ pub(crate) struct CommitIndexLock {
 
 impl CommitIndexLock {
     pub(crate) fn acquire(git_dir: &Path) -> Result<Self, AppError> {
-        let path = git_dir.join("index.lock");
+        Self::acquire_for_index(&git_dir.join("index"))
+    }
+
+    pub(crate) fn acquire_for_index(index: &Path) -> Result<Self, AppError> {
+        let mut path = index.as_os_str().to_owned();
+        path.push(".lock");
+        let path = std::path::PathBuf::from(path);
         let file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -413,7 +419,20 @@ impl GitRunner {
         mode: &str,
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
-        // hash-object -w --stdin --path=<path> then update-index --cacheinfo
+        let (index, _lock) = self.lock_staged_index(cwd, cancel).await?;
+        self.stage_locked_hunk_text(cwd, &index, path, new_index_text, mode, cancel)
+            .await
+    }
+
+    pub(crate) async fn stage_locked_hunk_text(
+        &self,
+        cwd: &Path,
+        index: &Path,
+        path: &str,
+        new_index_text: &str,
+        mode: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
         let inv = GitInvocation::new(
             cwd,
             ["hash-object", "-w", "--stdin", &format!("--path={path}")],
@@ -423,12 +442,8 @@ impl GitRunner {
         .stdin(new_index_text.as_bytes().to_vec());
         let out = self.run(inv, cancel).await?;
         let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let cacheinfo = format!("{mode},{sha},{path}");
-        let inv = GitInvocation::new(cwd, ["update-index", "--add", "--cacheinfo", &cacheinfo])
-            .kind(OpKind::Write)
-            .git_bin(self.git_bin.clone());
-        self.run(inv, cancel).await?;
-        Ok(())
+        self.update_locked_index(cwd, index, path, Some((mode, &sha)), cancel)
+            .await
     }
 
     pub async fn file_mode_in_index(

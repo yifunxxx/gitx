@@ -121,14 +121,69 @@ impl GitRunner {
                 cancel,
             )
             .await?;
-        let index = parse_git_path_output(cwd, &output.stdout)?;
-        // Other index names would need their own lock path, never the checkout's lock.
+        let index =
+            std::path::absolute(parse_git_path_output(cwd, &output.stdout)?).map_err(index_io)?;
+        // Lock the index Git actually uses, including linked worktrees.
+        let lock = CommitIndexLock::acquire_for_index(&index)?;
+        Ok((index, lock))
+    }
+
+    /// The caller keeps the checkout index locked from the first read.
+    /// Git takes its own lock on a private copy. Publish only on success.
+    pub(crate) async fn update_locked_index(
+        &self,
+        cwd: &Path,
+        index: &Path,
+        path: &str,
+        entry: Option<(&str, &str)>,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
         let dir = index
             .parent()
-            .filter(|_| index.file_name().is_some_and(|n| n == "index"))
-            .ok_or_else(|| invalid("Editing a custom Git index is not supported."))?;
-        let lock = CommitIndexLock::acquire(dir)?;
-        Ok((index, lock))
+            .ok_or_else(|| invalid("Invalid Git index path."))?;
+        let temporary = tempfile::Builder::new()
+            .prefix("gitx-index-")
+            .tempdir_in(dir)
+            .map_err(index_io)?;
+        let copy = temporary.path().join("index");
+        match fs::symlink_metadata(index) {
+            Ok(meta) if meta.is_file() => {
+                // Git uses this timestamp to detect same-size edits during staging.
+                let modified = meta.modified().map_err(index_io)?;
+                fs::copy(index, &copy).map_err(index_io)?;
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open(&copy)
+                    .and_then(|f| f.set_modified(modified))
+                    .map_err(index_io)?;
+            }
+            Ok(_) => return Err(invalid("Expected a regular Git index.")),
+            // An unborn branch can have no index yet. Git creates the first one.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(index_io(error)),
+        }
+        let private = copy
+            .to_str()
+            .ok_or_else(|| invalid("The Git index path is not UTF-8."))?;
+        let mut args = vec!["update-index"];
+        let cacheinfo;
+        if let Some((mode, oid)) = entry {
+            cacheinfo = format!("{mode},{oid},{path}");
+            args.extend(["--add", "--cacheinfo", &cacheinfo]);
+        } else {
+            args.extend(["--force-remove", "--", path]);
+        }
+        self.run(
+            GitInvocation::new(cwd, args)
+                .env("GIT_INDEX_FILE", private)
+                .kind(OpKind::Write),
+            cancel,
+        )
+        .await?;
+        if cancel.is_cancelled() {
+            return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
+        }
+        fs::rename(copy, index).map_err(index_io)
     }
 
     pub async fn save_staged_text(
@@ -162,7 +217,6 @@ impl GitRunner {
                 "Binary or oversized content cannot be saved in the staged editor.",
             ));
         }
-        let dir = index.parent().expect("validated index parent");
         let entry = self.staged_entry(cwd, path, cancel).await?;
         if entry.version() != version {
             return Err(invalid(
@@ -174,12 +228,6 @@ impl GitRunner {
         if previous == text {
             return Ok(entry.version());
         }
-        let index_copy = tempfile::Builder::new()
-            .prefix("gitx-staged-")
-            .tempfile_in(dir)
-            .map_err(index_io)?
-            .into_temp_path();
-        fs::copy(index, &index_copy).map_err(index_io)?;
         // The editor already contains repository blob text, not a worktree form.
         let blob = self
             .run(
@@ -190,30 +238,8 @@ impl GitRunner {
             )
             .await?;
         let oid = String::from_utf8_lossy(&blob.stdout).trim().to_string();
-        let cacheinfo = format!("{},{oid},{path}", entry.mode);
-        let private = index_copy
-            .to_str()
-            .ok_or_else(|| invalid("The Git index path is not UTF-8."))?;
-        self.run(
-            GitInvocation::new(
-                cwd,
-                [
-                    "-c",
-                    "core.splitIndex=false",
-                    "update-index",
-                    "--cacheinfo",
-                    &cacheinfo,
-                ],
-            )
-            .env("GIT_INDEX_FILE", private)
-            .kind(OpKind::Write),
-            cancel,
-        )
-        .await?;
-        if cancel.is_cancelled() {
-            return Err(AppError::new(ErrorCode::Cancelled, "operation cancelled"));
-        }
-        index_copy.persist(index).map_err(index_io)?;
+        self.update_locked_index(cwd, index, path, Some((&entry.mode, &oid)), cancel)
+            .await?;
         Ok(IndexEntry {
             mode: entry.mode,
             oid,

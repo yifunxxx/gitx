@@ -542,6 +542,7 @@ impl GitRunner {
             return Ok(());
         }
         validate_partial_path(path)?;
+        let (index_path, _lock) = self.lock_staged_index(cwd, cancel).await?;
         let index = self.partial_index_blob(cwd, path, cancel).await?;
         let file = match std::fs::symlink_metadata(cwd.join(path)) {
             Ok(file) if file.file_type().is_file() => Some(file),
@@ -616,14 +617,9 @@ impl GitRunner {
             ));
         }
         if file.is_none() {
-            self.run(
-                GitInvocation::new(cwd, ["update-index", "--force-remove", "--", path])
-                    .kind(OpKind::Write)
-                    .git_bin(self.git_bin.clone()),
-                cancel,
-            )
-            .await?;
-            return Ok(());
+            return self
+                .update_locked_index(cwd, &index_path, path, None, cancel)
+                .await;
         }
         let mode = index
             .as_ref()
@@ -642,7 +638,7 @@ impl GitRunner {
                 "100644"
             });
         // Never add the entire file before computing the selected content.
-        self.stage_hunk_text(cwd, path, &content, mode, cancel)
+        self.stage_locked_hunk_text(cwd, &index_path, path, &content, mode, cancel)
             .await
     }
 
@@ -857,6 +853,7 @@ impl GitRunner {
             return Ok(());
         }
         validate_partial_path(path)?;
+        let (index_path, _lock) = self.lock_staged_index(cwd, cancel).await?;
         let index = self.partial_index_blob(cwd, path, cancel).await?;
         let head = self.partial_head_blob(cwd, path, cancel).await?;
         let index_text = index.as_ref().map_or("", |blob| blob.text.as_str());
@@ -884,14 +881,9 @@ impl GitRunner {
         }
         if content.is_empty() && head.is_none() {
             // Remove only the index entry, including before the first commit.
-            self.run(
-                GitInvocation::new(cwd, ["update-index", "--force-remove", "--", path])
-                    .kind(OpKind::Write)
-                    .git_bin(self.git_bin.clone()),
-                cancel,
-            )
-            .await?;
-            return Ok(());
+            return self
+                .update_locked_index(cwd, &index_path, path, None, cancel)
+                .await;
         }
         let mode = &index
             .as_ref()
@@ -910,21 +902,7 @@ impl GitRunner {
             )
             .await?;
         let oid = String::from_utf8_lossy(&out.stdout);
-        self.run(
-            GitInvocation::new(
-                cwd,
-                [
-                    "update-index",
-                    "--add",
-                    "--cacheinfo",
-                    &format!("{mode},{},{path}", oid.trim()),
-                ],
-            )
-            .kind(OpKind::Write)
-            .git_bin(self.git_bin.clone()),
-            cancel,
-        )
-        .await?;
-        Ok(())
+        self.update_locked_index(cwd, &index_path, path, Some((mode, oid.trim())), cancel)
+            .await
     }
 }
