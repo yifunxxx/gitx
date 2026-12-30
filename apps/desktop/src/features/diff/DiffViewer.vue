@@ -13,7 +13,7 @@ import { openDialog } from "@/composables/useDialog";
 import HunkChangelistDialog from "./HunkChangelistDialog.vue";
 import { rollbackHunk } from "./rollbackHunk";
 import { getBackend } from "@/lib/backend";
-import { formatErrorMessage } from "@/lib/errors";
+import { formatErrorMessage, invokeErrorCode } from "@/lib/errors";
 import { toast } from "@/composables/useToast";
 import { promptDialog } from "@/composables/useConfirm";
 import type { IgnoreWhitespace } from "@/lib/backend";
@@ -199,10 +199,11 @@ const canStage = computed(
 );
 
 async function stageSelectedLines() {
-  if (!tab.value || !canStage.value || stagingLines.value || hunkBusy.value) return;
+  if (!tab.value || !canStage.value || hunkDisabled.value) return;
   const { repoId, repoPath } = workspace;
   if (!repoId || !repoPath) return;
   const { id, path } = tab.value;
+  const stageToken = result.value?.stageToken;
   const generation = stageGeneration;
   const preview = previewGeneration;
   const current = () => stageGeneration === generation;
@@ -214,7 +215,11 @@ async function stageSelectedLines() {
       message: t("diff.stageLinesPrompt"),
       allowEmpty: false,
     });
-    if (!current() || preview !== previewGeneration || raw == null || !raw.trim()) return;
+    if (!current() || raw == null || !raw.trim()) return;
+    if (preview !== previewGeneration || stageToken !== result.value?.stageToken) {
+      hunkError.value = t("diff.linesPreviewChanged");
+      return;
+    }
     const tokens = raw.trim().split(/[,\s]+/);
     const lines = [...new Set(tokens.map(Number))];
     if (
@@ -228,7 +233,7 @@ async function stageSelectedLines() {
       toast({ title: t("diff.onlyChangedLines") });
       return;
     }
-    await getBackend().stageLines({ repoId, path: repoPath, filePath: path, lines });
+    await getBackend().stageLines({ repoId, path: repoPath, filePath: path, lines, stageToken });
     staged = true;
     if (!current()) return;
     toast({
@@ -238,12 +243,16 @@ async function stageSelectedLines() {
     await changes.refresh();
     if (current()) await diffs.reloadTab(id);
   } catch (error) {
-    if (current())
-      toast({
-        title: t(staged ? "diff.stagedRefreshFailed" : "diff.stageLinesFailed"),
-        description: formatErrorMessage(error),
-        persistent: true,
-      });
+    if (!current()) return;
+    if (!staged && invokeErrorCode(error) === "staleDiff") {
+      hunkError.value = t("diff.linesPreviewChanged");
+      return;
+    }
+    toast({
+      title: t(staged ? "diff.stagedRefreshFailed" : "diff.stageLinesFailed"),
+      description: formatErrorMessage(error),
+      persistent: true,
+    });
   } finally {
     stagingLines.value = false;
   }
@@ -474,7 +483,7 @@ async function runHunk(index: number, action: HunkAction) {
         <Button
           size="xs"
           variant="outline"
-          :disabled="stagingLines || hunkBusy"
+          :disabled="hunkDisabled"
           @click="stageSelectedLines"
         >
           {{ t("diff.stageSelectedLines") }}

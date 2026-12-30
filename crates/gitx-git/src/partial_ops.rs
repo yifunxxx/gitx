@@ -491,8 +491,14 @@ impl GitRunner {
         expected: Option<&[DiffHunk]>,
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
-        self.stage_selection(cwd, path, PartialSelection::Hunks(hunks, expected), cancel)
-            .await
+        self.stage_selection(
+            cwd,
+            path,
+            PartialSelection::Hunks(hunks, expected),
+            None,
+            cancel,
+        )
+        .await
     }
 
     pub async fn stage_lines(
@@ -502,8 +508,26 @@ impl GitRunner {
         lines: &[u32],
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
-        self.stage_selection(cwd, path, PartialSelection::Lines(lines), cancel)
+        self.stage_selection(cwd, path, PartialSelection::Lines(lines), None, cancel)
             .await
+    }
+
+    pub async fn stage_lines_checked(
+        &self,
+        cwd: &Path,
+        path: &str,
+        lines: &[u32],
+        token: &str,
+        cancel: &CancellationToken,
+    ) -> Result<(), AppError> {
+        self.stage_selection(
+            cwd,
+            path,
+            PartialSelection::Lines(lines),
+            Some(token),
+            cancel,
+        )
+        .await
     }
 
     async fn stage_selection(
@@ -511,6 +535,7 @@ impl GitRunner {
         cwd: &Path,
         path: &str,
         selection: PartialSelection<'_>,
+        expected_token: Option<&str>,
         cancel: &CancellationToken,
     ) -> Result<(), AppError> {
         if selection.is_empty() {
@@ -554,6 +579,21 @@ impl GitRunner {
         } else {
             String::new()
         };
+        // Check the same bytes we are about to stage, after taking the
+        // repository write permit. An unchanged line number is insufficient.
+        if let Some(expected) = expected_token {
+            let actual = gitx_diff::line_stage_token(
+                path,
+                index.as_ref().map(|blob| blob.text.as_bytes()),
+                file.as_ref().map(|_| work_text.as_bytes()),
+            );
+            if expected != actual {
+                return Err(AppError::new(
+                    ErrorCode::StaleDiff,
+                    "index or worktree changed since preview; refresh and review the lines",
+                ));
+            }
+        }
         let hunks = gitx_diff::compute_hunks(
             Some(index_text),
             Some(&work_text),

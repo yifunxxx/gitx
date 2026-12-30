@@ -225,6 +225,9 @@ pub struct LinesReq {
     pub file_path: String,
     /// 1-based new-side line numbers.
     pub lines: Vec<u32>,
+    /// Required for staging. Use the token returned with the displayed diff.
+    #[serde(default)]
+    pub stage_token: Option<String>,
 }
 
 #[tauri::command]
@@ -246,7 +249,13 @@ pub async fn stage_lines(
         .scheduler
         .acquire_repo_write(&git, &req.path, &cancel)
         .await?;
-    git.stage_lines(&cwd, &req.file_path, &req.lines, &cancel)
+    let token = req.stage_token.as_deref().ok_or_else(|| {
+        AppError::new(
+            ErrorCode::StaleDiff,
+            "refresh the diff before staging lines",
+        )
+    })?;
+    git.stage_lines_checked(&cwd, &req.file_path, &req.lines, token, &cancel)
         .await
 }
 

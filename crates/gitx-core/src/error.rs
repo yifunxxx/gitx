@@ -44,6 +44,7 @@ pub enum ErrorCode {
     CommitNotOnBranch,
     MergeCommitNotAllowed,
     AlreadyPushed,
+    StaleDiff,
     StaleUndo,
     StaleUncommit,
     // M6

@@ -18,6 +18,17 @@ pub struct DiffComputeOptions {
     pub ignore_whitespace: IgnoreWhitespace,
 }
 
+/// Include the raw file bytes even when the preview omits unchanged lines.
+/// A missing index entry is different from an empty tracked file.
+pub fn line_stage_token(path: &str, index: Option<&[u8]>, worktree: Option<&[u8]>) -> String {
+    content_token(&[
+        path.as_bytes(),
+        &[u8::from(index.is_some()), u8::from(worktree.is_some())],
+        index.unwrap_or_default(),
+        worktree.unwrap_or_default(),
+    ])
+}
+
 pub fn is_probably_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8000).any(|&b| b == 0)
 }

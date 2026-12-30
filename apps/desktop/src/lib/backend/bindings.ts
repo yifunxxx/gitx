@@ -1077,6 +1077,10 @@ export type DiffFileResult = {
    * the UI surfaces this flag instead of painting whole blocks red/green.
    */
   eolMismatch?: boolean;
+  /**
+   * Identifies the exact index and working file used for line staging.
+   */
+  stageToken?: string | null;
 };
 export type DiffHunk = {
   index: number;
@@ -1133,6 +1137,7 @@ export type ErrorCode =
   | "commitNotOnBranch"
   | "mergeCommitNotAllowed"
   | "alreadyPushed"
+  | "staleDiff"
   | "staleUndo"
   | "staleUncommit"
   | "invalidArgument"
@@ -1479,6 +1484,10 @@ export type LinesReq = {
    * 1-based new-side line numbers.
    */
   lines: number[];
+  /**
+   * Required for staging. Use the token returned with the displayed diff.
+   */
+  stageToken?: string | null;
 };
 export type ListRefsReq = { path: string };
 export type LogChangedFilesReq = { path: string; sha: string };

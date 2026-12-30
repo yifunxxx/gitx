@@ -69,14 +69,22 @@ pub async fn diff_file(
 
     let sides = (req.left, req.right);
     tokio::task::spawn_blocking(move || {
-        compare_bytes(
+        let mut result = compare_bytes(
             &req.file_path,
             sides,
             left_bytes.as_deref(),
             right_bytes.as_deref(),
             req.ignore_whitespace,
             req.include_texts,
-        )
+        );
+        if matches!(sides, (DiffSide::Index, DiffSide::Worktree)) && !result.hunks.is_empty() {
+            result.stage_token = Some(gitx_diff::line_stage_token(
+                &req.file_path,
+                left_bytes.as_deref(),
+                right_bytes.as_deref(),
+            ));
+        }
+        result
     })
     .await
     .map_err(diff_join_error)
@@ -132,6 +140,7 @@ fn compare_bytes(
         hunks,
         encoding: "utf-8".into(),
         eol_mismatch,
+        stage_token: None,
     }
 }
 

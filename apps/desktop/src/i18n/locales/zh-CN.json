@@ -849,6 +849,7 @@
     "saveBeforeRollback": "请先保存当前编辑，再回滚此块",
     "revertAdditionConfirm": "将移除 {path} 的全部新增内容；如果文件在基准版本中不存在，文件也会删除。是否继续？暂存区内容会保留。",
     "revertHunkConfirm": "丢弃 {path} 中第 {block} 块的未暂存修改？此操作无法撤销。其他块和已暂存的修改会保留。",
+    "linesPreviewChanged": "文件或暂存区已变化，未暂存任何行。请刷新差异，重新核对要暂存的行。",
     "hunkPreviewChanged": "预览已变化，请刷新并重新核对此块后再操作。",
     "hunkApplied": "此块已处理",
     "hunkRefreshFailed": "此块已处理，但刷新失败",

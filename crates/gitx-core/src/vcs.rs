@@ -266,6 +266,9 @@ pub struct DiffFileResult {
     /// the UI surfaces this flag instead of painting whole blocks red/green.
     #[serde(default)]
     pub eol_mismatch: bool,
+    /// Identifies the exact index and working file used for line staging.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

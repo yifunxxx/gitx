@@ -140,6 +140,7 @@ pub async fn diff_file_at(
             hunks: Vec::new(),
             encoding: "utf-8".into(),
             eol_mismatch: false,
+            stage_token: None,
         });
     }
 
@@ -175,6 +176,7 @@ pub async fn diff_file_at(
         hunks,
         encoding: "utf-8".into(),
         eol_mismatch,
+        stage_token: None,
     })
 }
 

@@ -849,6 +849,7 @@
     "saveBeforeRollback": "Save your edits before rolling back this block",
     "revertAdditionConfirm": "Remove all added content in {path}? If the file does not exist in the base version, it will be deleted. Staged content will be kept.",
     "revertHunkConfirm": "Discard the unstaged changes in block {block} of {path}? This cannot be undone. Other blocks and staged changes will be kept.",
+    "linesPreviewChanged": "The file or staging area changed. No lines were staged. Refresh the diff and review your selection.",
     "hunkPreviewChanged": "The preview changed. Refresh and review the block before trying again.",
     "hunkApplied": "Block applied",
     "hunkRefreshFailed": "Block applied, but refresh failed",

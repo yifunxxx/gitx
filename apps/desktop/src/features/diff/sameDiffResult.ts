@@ -13,6 +13,7 @@ export function sameDiffResult(a: DiffFileResult, b: DiffFileResult): boolean {
     a.tooLarge !== b.tooLarge ||
     a.encoding !== b.encoding ||
     a.eolMismatch !== b.eolMismatch ||
+    a.stageToken !== b.stageToken ||
     a.hunks.length !== b.hunks.length
   )
     return false;
