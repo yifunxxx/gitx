@@ -869,6 +869,8 @@
     "stageLinesFailed": "Could not stage lines",
     "loadFailed": "Could not load diff",
     "retry": "Retry",
+    "stagingLines": "Staging selected lines…",
+    "linesRefreshHint": "The index was updated. Refresh to review the remaining changes without staging again.",
     "stagedRefreshFailed": "Lines staged, but refresh failed",
     "loading": "Loading diff…",
     "refreshing": "Refreshing…",

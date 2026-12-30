@@ -869,6 +869,8 @@
     "stageLinesFailed": "暂存行失败",
     "loadFailed": "加载差异失败",
     "retry": "重试",
+    "stagingLines": "正在暂存所选行…",
+    "linesRefreshHint": "已写入暂存区。请刷新并核对当前更改，刷新不会重复暂存。",
     "stagedRefreshFailed": "行已暂存，但刷新失败",
     "loading": "正在加载 Diff…",
     "refreshing": "刷新中…",

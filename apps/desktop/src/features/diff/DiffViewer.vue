@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { EditorView } from "@codemirror/view";
+import { LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
@@ -14,7 +15,7 @@ import HunkChangelistDialog from "./HunkChangelistDialog.vue";
 import { rollbackHunk } from "./rollbackHunk";
 import { getBackend } from "@/lib/backend";
 import { formatErrorMessage, invokeErrorCode } from "@/lib/errors";
-import { toast } from "@/composables/useToast";
+import { dismissToast, toast } from "@/composables/useToast";
 import { promptDialog } from "@/composables/useConfirm";
 import type { IgnoreWhitespace } from "@/lib/backend";
 import {
@@ -145,8 +146,18 @@ const filteredEmpty = computed(
     !tab.value?.error,
 );
 
-const stagingLines = ref(false);
-const hunkBusy = ref(false);
+const linePhase = ref<"idle" | "prompt" | "write" | "refresh">("idle");
+const stagingLines = computed(() => linePhase.value !== "idle");
+const linePending = computed(() => linePhase.value === "write" || linePhase.value === "refresh");
+const hunkPhase = ref<"idle" | "apply" | "review">("idle");
+const hunkBusy = computed(() => hunkPhase.value !== "idle");
+let refreshNotice: string | undefined;
+
+function clearRefreshNotice() {
+  if (refreshNotice) dismissToast(refreshNotice);
+  refreshNotice = undefined;
+}
+
 const hunkError = ref("");
 let stageGeneration = 0;
 let previewGeneration = 0;
@@ -169,6 +180,8 @@ watch(
   ],
   () => {
     stageGeneration += 1;
+    linePhase.value = "idle";
+    clearRefreshNotice();
     hunkError.value = "";
   },
   { flush: "sync" },
@@ -182,6 +195,7 @@ watch(
 );
 onBeforeUnmount(() => {
   stageGeneration += 1;
+  clearRefreshNotice();
 });
 
 function showAllChanges() {
@@ -222,13 +236,13 @@ const canStage = computed(
 async function stageSelectedLines() {
   if (!tab.value || !canStage.value || hunkDisabled.value) return;
   const { repoId, repoPath } = workspace;
-  if (!repoId || !repoPath) return;
+  if (!repoId || !repoPath || diffs.activeId !== props.tabId) return;
   const { id, path } = tab.value;
   const stageToken = result.value?.stageToken;
   const generation = stageGeneration;
   const preview = previewGeneration;
   const current = () => stageGeneration === generation;
-  stagingLines.value = true;
+  linePhase.value = "prompt";
   let staged = false;
   try {
     const raw = await promptDialog({
@@ -254,28 +268,35 @@ async function stageSelectedLines() {
       toast({ title: t("diff.onlyChangedLines") });
       return;
     }
+    linePhase.value = "write";
     await getBackend().stageLines({ repoId, path: repoPath, filePath: path, lines, stageToken });
     staged = true;
+    if (!current()) return;
+    linePhase.value = "refresh";
+    await refreshHunkView(id, current);
     if (!current()) return;
     toast({
       title: t("diff.linesStaged"),
       description: t("diff.linesStagedCount", { count: lines.length }),
     });
-    await changes.refresh();
-    if (current()) await diffs.reloadTab(id);
   } catch (error) {
     if (!current()) return;
     if (!staged && invokeErrorCode(error) === "staleDiff") {
       hunkError.value = t("diff.linesPreviewChanged");
       return;
     }
-    toast({
+    const notice = toast({
       title: t(staged ? "diff.stagedRefreshFailed" : "diff.stageLinesFailed"),
       description: formatErrorMessage(error),
+      tone: staged ? "warning" : "error",
       persistent: true,
     });
+    if (staged) {
+      refreshNotice = notice;
+      hunkError.value = t("diff.linesRefreshHint");
+    }
   } finally {
-    stagingLines.value = false;
+    if (current()) linePhase.value = "idle";
   }
 }
 
@@ -367,14 +388,17 @@ async function reviewHunks() {
   if (!tab.value || hunkBusy.value || stagingLines.value || tab.value.loading) return;
   const generation = stageGeneration;
   const current = () => generation === stageGeneration;
-  hunkBusy.value = true;
+  hunkPhase.value = "review";
   try {
     await refreshHunkView(tab.value.id, current);
-    if (current()) hunkError.value = "";
+    if (current()) {
+      clearRefreshNotice();
+      hunkError.value = "";
+    }
   } catch (error) {
     if (current()) hunkError.value = `${t("diff.loadFailed")}: ${formatErrorMessage(error)}`;
   } finally {
-    hunkBusy.value = false;
+    hunkPhase.value = "idle";
   }
 }
 
@@ -399,7 +423,7 @@ async function runHunk(index: number, action: HunkAction) {
     hunkIndexes: [index],
     expectedHunks: visibleHunks.value.map((hunk) => ({ ...hunk, lines: [...hunk.lines] })),
   };
-  hunkBusy.value = true;
+  hunkPhase.value = "apply";
   hunkError.value = "";
   let applied = false;
   try {
@@ -444,7 +468,7 @@ async function runHunk(index: number, action: HunkAction) {
     if (current())
       hunkError.value = `${t(applied ? "diff.hunkRefreshFailed" : "diff.hunkFailed")}: ${formatErrorMessage(error)}`;
   } finally {
-    hunkBusy.value = false;
+    hunkPhase.value = "idle";
   }
 }
 </script>
@@ -501,11 +525,12 @@ async function runHunk(index: number, action: HunkAction) {
           {{ tab.unified ? t("diff.sideBySide") : t("diff.unified") }}
         </Button>
       </Tip>
-      <Tip v-if="canStage" :text="t('toolbar.diffStageLines')">
+      <Tip v-if="canStage || linePending" :text="t('toolbar.diffStageLines')">
         <Button
           size="xs"
           variant="outline"
           :disabled="hunkDisabled"
+          :aria-busy="linePending"
           @click="stageSelectedLines"
         >
           {{ t("diff.stageSelectedLines") }}
@@ -514,11 +539,16 @@ async function runHunk(index: number, action: HunkAction) {
     </div>
 
     <div
-      v-if="hunkSource || filteredEmpty"
+      v-if="hunkSource || filteredEmpty || linePending || hunkPhase === 'review'"
       class="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-[11px] text-muted-foreground"
       role="status"
     >
-      <span v-if="hunkBusy">{{ t("diff.hunkApplying") }}</span>
+      <template v-if="linePending || hunkBusy">
+        <LoaderCircle class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        <span>{{
+          t(linePhase === "write" ? "diff.stagingLines" : hunkPhase === "apply" ? "diff.hunkApplying" : "diff.refreshing")
+        }}</span>
+      </template>
       <template v-else-if="whitespaceFiltered">
         <span class="min-w-0 flex-1">{{
           t(filteredEmpty ? "diff.filteredNoDifferences" : "diff.hunkWhitespaceHint")
@@ -550,7 +580,7 @@ async function runHunk(index: number, action: HunkAction) {
       >
     </div>
 
-    <div v-if="tab.error" class="space-y-2 border-b p-3 text-xs" role="alert">
+    <div v-if="tab.error && !hunkError" class="space-y-2 border-b p-3 text-xs" role="alert">
       <div>{{ t("diff.loadFailed") }}: {{ tab.error }}</div>
       <Button size="xs" variant="outline" :disabled="tab.loading" @click="diffs.reloadTab(tab.id)">
         {{ t("diff.retry") }}
@@ -586,7 +616,7 @@ async function runHunk(index: number, action: HunkAction) {
         {{ t("diff.noDifferences") }}
       </div>
       <div
-        v-if="tab.loading"
+        v-if="tab.loading && !linePending && !hunkBusy"
         class="pointer-events-none absolute right-2 top-2 z-10 rounded-md bg-foreground/80 px-2 py-0.5 text-[10px] leading-4 text-background-solid"
       >
         {{ t("diff.refreshing") }}
