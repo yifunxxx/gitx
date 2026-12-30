@@ -42,6 +42,11 @@ export function unifiedLineFormatter(hunks: DiffHunk[], current = unifiedLineMap
     cell(previous[row - 1], widthBefore) + "\u00a0\u00a0" + cell(current[row - 1], widthAfter);
 }
 
+/** A zero-length new side already counts the lines before the deletion. */
+export function newSideOffset(hunk: DiffHunk) {
+  return Math.max(0, hunk.newStart - (hunk.newLines ? 1 : 0));
+}
+
 /** Fill the omitted context with right-side text, retaining the original edits. */
 export function expandUnifiedHunks(hunks: DiffHunk[], left: string, right: string): DiffHunk[] {
   const before = lines(left);
@@ -49,8 +54,8 @@ export function expandUnifiedHunks(hunks: DiffHunk[], left: string, right: strin
   const body: string[] = [];
   let cursor = 0;
   for (const hunk of hunks) {
-    const start = Math.max(0, hunk.newStart - 1);
-    for (; cursor < start; cursor++) body.push(` ${after[cursor] ?? ""}`);
+    const start = Math.min(after.length, newSideOffset(hunk));
+    for (; cursor < start; cursor++) body.push(` ${after[cursor]}`);
     for (const line of hunk.lines) body.push(line);
     cursor = start + hunk.newLines;
   }

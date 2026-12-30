@@ -2,6 +2,7 @@ import { RangeSet, type EditorState } from "@codemirror/state";
 import { GutterMarker, ViewPlugin, gutter, type EditorView } from "@codemirror/view";
 import type { DiffHunk } from "@/lib/backend";
 import { hunkActionTheme } from "@/features/editor/editorThemes";
+import { newSideOffset } from "./expandedDiff";
 
 export type HunkAction = "stage" | "unstage" | "revert" | "changelist";
 export type HunkAnchor = { index: number; line: number };
@@ -30,7 +31,7 @@ export function unifiedHunkAnchors(hunks: DiffHunk[], expanded: boolean, atChang
   let row = expanded ? 2 : 1;
   let cursor = 0;
   return hunks.map((hunk) => {
-    const start = Math.max(0, hunk.newStart - 1);
+    const start = newSideOffset(hunk);
     if (expanded) row += Math.max(0, start - cursor);
     const offset = atChange ? (expanded ? 0 : 1) + Math.max(0,
       hunk.lines.findIndex(line => line.startsWith("+") || line.startsWith("-"))) : 0;
