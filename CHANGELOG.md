@@ -4,6 +4,28 @@
 
 This file lists published GitHub releases, Chinese first, then English. Entries come from each GitHub Release body and only record what that version actually shipped. Tags without a GitHub Release (for example `v0.1.13`) are omitted.
 
+## 0.2.23
+
+### 中文
+
+- 在提交说明框外按 `Ctrl+K` 或 `Ctrl+Alt+K` 只会打开并聚焦说明框，在框内再次按下才会提交。「提交并推送」只在当前仓库提交成功后打开推送窗口。
+- Changelist 模式下未勾选文件时，若变更列表仍在读取、读取失败或在提交前发生变化，会暂停提交并提示核对。
+- 文件已暂存删除而磁盘上仍有同名文件时，普通变更列表将其显示为一行并标注「同名文件」，右键菜单和回滚确认也会按这一状态处理。
+- 统一差异视图新增修改前和修改后两列文件行号。忽略空白和空行时行号与原文件位置一致，展开视图中无上下文的删除块及其操作按钮位置已校正。
+- 按行暂存会核对预览内容，文件或暂存区已变化时不会写入。忽略空白时需先显示全部更改才能操作行或修改块。暂存成功但刷新失败时，可单独刷新而不重复暂存。
+- 按行、按块暂存和取消暂存会先锁定 Git 索引，并在完成后一次性更新，避免覆盖其他 Git 进程的并发写入。
+- 当前分支或提交变化后，已开启的行注释（Blame）会自动刷新。注释按连续行分组读取和缓存，只绘制可见行，大文件加载更快。
+
+### English
+
+- Outside the commit message field, `Ctrl+K` and `Ctrl+Alt+K` only open and focus the field. Press the shortcut again inside the field to commit. Commit and Push opens the Push dialog only after a successful commit in the current repository.
+- In Changelist mode with no files checked, committing is blocked with a prompt to review the files when changelists are still loading, could not be read, or changed before the commit.
+- When a file is staged for deletion and a file still exists at the same path, the default changelist shows one row marked File on disk. The context menu and rollback confirmation handle this state accordingly.
+- Unified diffs now show two line number columns for the original and updated files. Line numbers match the actual file positions when whitespace and blank lines are ignored, and context-free deletions and their block controls are aligned correctly in expanded views.
+- Line staging checks the previewed content and writes nothing if the file or staging area has changed. When whitespace is ignored, show all changes before acting on lines or blocks. If staging succeeds but the refresh fails, you can refresh without staging again.
+- Staging and unstaging lines or blocks now lock the Git index and publish the update atomically, so concurrent writes from other Git processes are not overwritten.
+- Visible Blame annotations refresh automatically when the current branch or commit changes. Annotations are read and cached in groups of consecutive lines and only visible rows are rendered, which speeds up large files.
+
 ## 0.2.22
 
 ### 中文
