@@ -371,7 +371,9 @@ impl GitRunner {
             if matches!(selection, CommitSelection::Whole { .. }) {
                 continue;
             }
-            let raw = regular_worktree_file(cwd, path)?;
+            let raw = regular_worktree_file(cwd, path)?
+                .map(decode_partial_text)
+                .transpose()?;
             let base = match &head {
                 Some(oid) => self.partial_revision_blob(cwd, path, oid, cancel).await?,
                 None => None,
@@ -386,14 +388,13 @@ impl GitRunner {
                 let preview = GitRunner::changelist_preview_from_contents(
                     path,
                     state,
-                    base.as_ref().map(|blob| blob.text.as_bytes().to_vec()),
-                    raw.clone(),
+                    base.as_ref().map(|blob| blob.text.as_str()),
+                    raw.as_deref(),
                 )?;
-                if preview.state.problem.is_some() || preview.state.content_token != *token {
+                if preview.problem.is_some() || preview.content_token != *token {
                     return Err(invalid("file or block ownership changed while preparing commit; refresh and review"));
                 }
                 let indexes = preview
-                    .state
                     .hunks
                     .iter()
                     .filter(|hunk| list_ids.contains(&hunk.list_id))
@@ -405,7 +406,7 @@ impl GitRunner {
                         "no changed blocks belong to the selected changelist",
                     ));
                 }
-                Some(indexes)
+                Some((preview.diff, indexes))
             } else {
                 None
             };
@@ -418,7 +419,6 @@ impl GitRunner {
             if raw.is_none() && matches!(selection, CommitSelection::Lines(_)) {
                 return Err(invalid("line selections require an existing worktree file"));
             }
-            decode_partial_text(raw.clone().unwrap_or_default())?;
             self.validate_partial_commit_attributes(cwd, path, cancel)
                 .await?;
             if base.is_none() && staged.is_none() {
@@ -441,7 +441,7 @@ impl GitRunner {
                         ["hash-object", "-w", "--stdin", &format!("--path={path}")],
                     )
                     .kind(OpKind::Write)
-                    .stdin(raw.clone().unwrap_or_default()),
+                    .stdin(raw.as_deref().unwrap_or_default().as_bytes().to_vec()),
                     cancel,
                 )
                 .await?;
@@ -457,16 +457,23 @@ impl GitRunner {
             let selected = match selection {
                 CommitSelection::Lines(selection) => {
                     PartialSelection::Lines(&selection.selected_lines)
+                        .apply(base_text, &work, false)?
                 }
                 CommitSelection::Hunks { .. } => {
-                    let indexes = selected_hunks
-                        .as_deref()
+                    let (diff, indexes) = selected_hunks
                         .ok_or_else(|| invalid("block selection was not resolved"))?;
-                    PartialSelection::Hunks(indexes, None)
+                    // Git may normalize CRLF. Reuse the reviewed alignment only
+                    // when every logical line still matches the worktree input.
+                    diff.with_modified_eol(&work)
+                        .ok_or_else(|| {
+                            invalid(
+                                "Git changed the selected text. Review the file before committing.",
+                            )
+                        })?
+                        .select_hunks(&indexes, false)
                 }
                 CommitSelection::Whole { .. } => unreachable!(),
-            }
-            .apply(base_text, &work, false)?;
+            };
             if selected == base_text {
                 return Err(AppError::new(
                     ErrorCode::NothingToCommit,
@@ -540,7 +547,10 @@ impl GitRunner {
                 )
                 .await?;
             }
-            worktree_snapshots.push((path, SelectionSnapshot::Partial(raw)));
+            worktree_snapshots.push((
+                path,
+                SelectionSnapshot::Partial(raw.map(String::into_bytes)),
+            ));
         }
         let write_tree =
             |index: &Path| self.run(invocation(index, vec!["write-tree".into()]), cancel);

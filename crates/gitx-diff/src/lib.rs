@@ -494,6 +494,21 @@ impl<'a> PartialDiff<'a> {
         &self.hunks
     }
 
+    pub fn into_hunks(self) -> Vec<DiffHunk> {
+        self.hunks
+    }
+
+    /// Reuse the alignment after Git has converted line endings. The diff
+    /// itself was computed on LF-normalized text, so no other edits are safe.
+    pub fn with_modified_eol(self, modified: &'a str) -> Option<Self> {
+        if self.modified != modified
+            && normalize_newlines(self.modified) != normalize_newlines(modified)
+        {
+            return None;
+        }
+        Some(Self { modified, ..self })
+    }
+
     /// Copy whole hunks from the modified side, or restore them from the base.
     pub fn select_hunks(&self, selected: &[u32], revert: bool) -> String {
         let selected: std::collections::HashSet<_> = selected.iter().copied().collect();

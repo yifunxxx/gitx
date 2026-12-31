@@ -14,9 +14,32 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
-pub(crate) struct ChangelistPreview {
-    pub state: ChangelistFileState,
-    pub hunks: Vec<DiffHunk>,
+#[derive(PartialEq)]
+struct ChangelistContents {
+    head: Option<String>,
+    work: Option<String>,
+}
+
+impl ChangelistContents {
+    fn decode(head: Option<Vec<u8>>, work: Option<Vec<u8>>) -> Result<Self, AppError> {
+        if gitx_diff::too_large(head.as_deref()) || gitx_diff::too_large(work.as_deref()) {
+            return Err(AppError::new(
+                ErrorCode::InvalidArgument,
+                "large files require a whole-file changelist assignment",
+            ));
+        }
+        Ok(Self {
+            head: head.map(decode_partial_text).transpose()?,
+            work: work.map(decode_partial_text).transpose()?,
+        })
+    }
+}
+
+pub(crate) struct ChangelistPreview<'a> {
+    pub diff: gitx_diff::PartialDiff<'a>,
+    pub hunks: Vec<AssignedHunk>,
+    pub content_token: String,
+    pub problem: Option<String>,
 }
 
 fn validate_changelist_file(cwd: &Path, path: &str) -> Result<(), AppError> {
@@ -44,14 +67,29 @@ fn validate_changelist_file(cwd: &Path, path: &str) -> Result<(), AppError> {
 fn append_preview(
     state: &mut ChangelistsState,
     path: String,
-    preview: Result<ChangelistPreview, AppError>,
+    contents: Result<ChangelistContents, AppError>,
 ) -> Result<(), AppError> {
+    let preview = contents.and_then(|contents| {
+        let preview = GitRunner::changelist_preview_from_contents(
+            &path,
+            state,
+            contents.head.as_deref(),
+            contents.work.as_deref(),
+        )?;
+        Ok(ChangelistFileState {
+            path: path.clone(),
+            content_token: preview.content_token,
+            hunks: preview.hunks,
+            preview_hunks: preview.diff.into_hunks(),
+            problem: preview.problem,
+        })
+    });
     match preview {
         Ok(preview) => {
-            if let Some(problem) = &preview.state.problem {
+            if let Some(problem) = &preview.problem {
                 state.warnings.push(format!("{path}: {problem}"));
             }
-            state.partial_files.push(preview.state);
+            state.partial_files.push(preview);
         }
         Err(error) => {
             if error.code == ErrorCode::Cancelled {
@@ -91,8 +129,8 @@ impl GitRunner {
         // A batch needs three Git commands; avoid adding overhead for small lists.
         if paths.len() <= 3 {
             for path in paths {
-                let preview = self.changelist_preview(cwd, &path, &state, cancel).await;
-                append_preview(&mut state, path, preview)?;
+                let contents = self.changelist_contents(cwd, &path, cancel).await;
+                append_preview(&mut state, path, contents)?;
             }
         } else {
             let mut reader = ChangelistHeadReader::new(self, cwd, paths, cancel).await?;
@@ -102,67 +140,55 @@ impl GitRunner {
                     break;
                 }
                 for (path, head) in batch {
-                    let preview = self
-                        .changelist_preview_with_head(cwd, &path, &state, head, cancel)
+                    let contents = self
+                        .changelist_contents_with_head(cwd, &path, head, cancel)
                         .await;
-                    append_preview(&mut state, path, preview)?;
+                    append_preview(&mut state, path, contents)?;
                 }
             }
         }
         Ok(state)
     }
 
-    pub(crate) async fn changelist_preview(
+    async fn changelist_contents(
         &self,
         cwd: &Path,
         path: &str,
-        state: &ChangelistsState,
         cancel: &CancellationToken,
-    ) -> Result<ChangelistPreview, AppError> {
+    ) -> Result<ChangelistContents, AppError> {
         validate_changelist_file(cwd, path)?;
-        let head = self.read_blob_side(cwd, path, DiffSide::Head, cancel).await;
-        let head = head?;
+        let head = self
+            .read_blob_side(cwd, path, DiffSide::Head, cancel)
+            .await?;
         let work = self
             .read_blob_side(cwd, path, DiffSide::Worktree, cancel)
             .await?;
-        Self::changelist_preview_from_contents(path, state, head, work)
+        ChangelistContents::decode(head, work)
     }
 
-    async fn changelist_preview_with_head(
+    async fn changelist_contents_with_head(
         &self,
         cwd: &Path,
         path: &str,
-        state: &ChangelistsState,
         head: Result<Option<Vec<u8>>, AppError>,
         cancel: &CancellationToken,
-    ) -> Result<ChangelistPreview, AppError> {
+    ) -> Result<ChangelistContents, AppError> {
         validate_changelist_file(cwd, path)?;
         let work = self
             .read_blob_side(cwd, path, DiffSide::Worktree, cancel)
             .await?;
-        Self::changelist_preview_from_contents(path, state, head?, work)
+        ChangelistContents::decode(head?, work)
     }
 
-    pub(crate) fn changelist_preview_from_contents(
+    pub(crate) fn changelist_preview_from_contents<'a>(
         path: &str,
         state: &ChangelistsState,
-        head: Option<Vec<u8>>,
-        work: Option<Vec<u8>>,
-    ) -> Result<ChangelistPreview, AppError> {
-        if gitx_diff::too_large(head.as_deref()) || gitx_diff::too_large(work.as_deref()) {
-            return Err(AppError::new(
-                ErrorCode::InvalidArgument,
-                "large files require a whole-file changelist assignment",
-            ));
-        }
-        let old = decode_partial_text(head.clone().unwrap_or_default())?;
-        let new = decode_partial_text(work.clone().unwrap_or_default())?;
-        let hunks = gitx_diff::compute_hunks(
-            Some(&old),
-            Some(&new),
-            &gitx_diff::DiffComputeOptions::default(),
-        );
-        let anchors = gitx_diff::hunk_anchors(&hunks);
+        head: Option<&'a str>,
+        work: Option<&'a str>,
+    ) -> Result<ChangelistPreview<'a>, AppError> {
+        let diff = gitx_diff::PartialDiff::new(head.unwrap_or_default(), work.unwrap_or_default());
+        let hunks = diff.hunks();
+        let anchors = gitx_diff::hunk_anchors(hunks);
         let records = state
             .assignments
             .iter()
@@ -174,13 +200,13 @@ impl GitRunner {
                 assignment
                     .hunk_ranges
                     .iter()
-                    .map(|anchor| (anchor.clone(), assignment.list_id.clone()))
+                    .map(|anchor| (anchor, &assignment.list_id))
             })
             .collect::<Vec<_>>();
         old.sort_by_key(|(anchor, _)| (anchor.old_start, anchor.new_start));
         let old_anchors = old
             .iter()
-            .map(|(anchor, _)| anchor.clone())
+            .map(|(anchor, _)| (*anchor).clone())
             .collect::<Vec<_>>();
         let mapped = gitx_diff::map_hunk_anchors(&old_anchors, &anchors);
         let active = gitx_meta::active_list_id(state);
@@ -205,12 +231,31 @@ impl GitRunner {
         let mut matched = BTreeSet::new();
         for ((_, list), target) in old.iter().zip(&mapped) {
             if let Some(index) = target {
-                assigned[*index].list_id = list.clone();
+                assigned[*index].list_id.clone_from(list);
                 matched.insert(*index);
             }
         }
         let problem = (mapped.iter().any(Option::is_none) && matched.len() < assigned.len()).then(|| "Some blocks changed or became ambiguous. Review and reassign a block before committing this file.".to_string());
-        let metadata = serde_json::to_vec(&(state.lists.clone(), records))
+        // Identical file bytes can still align differently under the diff deadline.
+        // Bind a commit to the exact ranges, changes and owners shown in the UI.
+        // Repeated lines may shift an insertion inside an unchanged hunk header.
+        let alignment = assigned
+            .iter()
+            .map(|hunk| {
+                let a = &hunk.anchor;
+                (
+                    &hunk.list_id,
+                    a.old_start,
+                    a.old_lines,
+                    a.new_start,
+                    a.new_lines,
+                    a.before.len(),
+                    a.after.len(),
+                    &a.change_hash,
+                )
+            })
+            .collect::<Vec<_>>();
+        let metadata = serde_json::to_vec(&(&state.lists, records, alignment))
             .map_err(|error| AppError::new(ErrorCode::Internal, error.to_string()))?;
         let content_token = gitx_diff::content_token(&[
             path.as_bytes(),
@@ -220,23 +265,19 @@ impl GitRunner {
             } else {
                 b"absent"
             },
-            head.as_deref().unwrap_or_default(),
+            head.unwrap_or_default().as_bytes(),
             if work.is_some() {
                 b"present"
             } else {
                 b"absent"
             },
-            work.as_deref().unwrap_or_default(),
+            work.unwrap_or_default().as_bytes(),
         ]);
         Ok(ChangelistPreview {
-            state: ChangelistFileState {
-                path: path.into(),
-                content_token,
-                hunks: assigned,
-                preview_hunks: hunks.clone(),
-                problem,
-            },
-            hunks,
+            diff,
+            hunks: assigned,
+            content_token,
+            problem,
         })
     }
 
@@ -260,18 +301,26 @@ impl GitRunner {
                 "target changelist no longer exists",
             ));
         }
-        let mut preview = self.changelist_preview(cwd, path, &state, cancel).await?;
+        let contents = self.changelist_contents(cwd, path, cancel).await?;
+        let preview = Self::changelist_preview_from_contents(
+            path,
+            &state,
+            contents.head.as_deref(),
+            contents.work.as_deref(),
+        )?;
+        let indexes = indexes.iter().copied().collect::<BTreeSet<_>>();
         if indexes.is_empty()
-            || expected != preview.hunks
-            || indexes
-                .iter()
-                .any(|index| !preview.hunks.iter().any(|hunk| hunk.index == *index))
+            || expected != preview.diff.hunks()
+            || indexes.iter().any(|&index| {
+                preview.hunks.get(index as usize).map(|hunk| hunk.index) != Some(index)
+            })
         {
             return Err(AppError::new(
                 ErrorCode::InvalidArgument,
                 "diff changed since preview; refresh and review the selected blocks",
             ));
         }
+        drop(preview.diff);
         // Do not create assignments that this runner cannot commit safely.
         self.validate_partial_commit_backend(cwd)?;
         self.validate_partial_commit_attributes(cwd, path, cancel)
@@ -279,17 +328,17 @@ impl GitRunner {
         self.partial_head_blob(cwd, path, cancel).await?;
         self.partial_index_blob(cwd, path, cancel).await?;
         let mut groups: BTreeMap<String, Vec<_>> = BTreeMap::new();
-        for hunk in &mut preview.state.hunks {
-            if indexes.contains(&hunk.index) {
-                hunk.list_id = target.into();
-            }
-            groups
-                .entry(hunk.list_id.clone())
-                .or_default()
-                .push(hunk.anchor.clone());
+        for hunk in preview.hunks {
+            let owner = if indexes.contains(&hunk.index) {
+                target.into()
+            } else {
+                hunk.list_id
+            };
+            groups.entry(owner).or_default().push(hunk.anchor);
         }
-        let check = self.changelist_preview(cwd, path, &state, cancel).await?;
-        if check.state.content_token != preview.state.content_token {
+        // The metadata transaction checks list ownership. Re-read the exact input
+        // bytes here, including absent vs empty, without running a second diff.
+        if self.changelist_contents(cwd, path, cancel).await? != contents {
             return Err(AppError::new(
                 ErrorCode::InvalidArgument,
                 "file changed while assigning blocks; refresh and retry",
