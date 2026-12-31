@@ -31,7 +31,7 @@ import { buildCollapsedSides, countHunkLines } from "./collapsedDiff";
 import { normalizeEolForDisplay } from "./diffPaint";
 import { expandUnifiedHunks, unifiedLineMap } from "./expandedDiff";
 import { diffViewKey, type DiffPaneScroll } from "./diffViewState";
-import { changedHunkAnchors, unifiedHunkAnchors, type HunkAction, type HunkControl } from "./hunkActions";
+import { changedHunkAnchors, hunkActionPath, unifiedHunkAnchors, type HunkAction, type HunkControl } from "./hunkActions";
 
 const props = defineProps<{ tabId: string }>();
 const { t } = useI18n();
@@ -326,7 +326,11 @@ const hunkSource = computed(() => {
 });
 const hunkControls = computed<HunkControl[]>(() => {
   if (!hunkSource.value || whitespaceFiltered.value) return [];
-  const restore: HunkControl = { action: "revert", label: t("diff.restoreBlock"), arrow: !tab.value?.unified };
+  const restore: HunkControl = {
+    action: "revert",
+    label: t(hunkSource.value === "changelist" ? "diff.restoreHeadBlock" : "diff.restoreIndexBlock"),
+    arrow: !tab.value?.unified,
+  };
   if (hunkSource.value === "changelist") {
     if (changes.stagingMode || (settings.settings?.git?.allowPerHunkChangelists === false && !changes.partialForPath?.(tab.value!.path))) return [restore];
     const partial = tab.value && changes.partialForPath?.(tab.value.path);
@@ -364,6 +368,16 @@ const hunkControls = computed<HunkControl[]>(() => {
 });
 const hunkDisabled = computed(
   () => hunkBusy.value || stagingLines.value || !!tab.value?.loading || !!tab.value?.error || !!hunkError.value,
+);
+const hunkLegend = computed(() => hunkControls.value.filter((control) => !control.disabled));
+const showHunkStatus = computed(
+  () =>
+    linePending.value ||
+    hunkBusy.value ||
+    (!tab.value?.error &&
+      !hunkError.value &&
+      !waitingForTexts.value &&
+      (!!hunkSource.value || (filteredEmpty.value && !tab.value?.loading))),
 );
 const sideHunkAnchors = computed(
   () => collapsed.value?.hunkStarts.map((anchor, i) => ({
@@ -452,18 +466,15 @@ async function runHunk(index: number, action: HunkAction) {
         expectedHunks: req.expectedHunks,
         targetListId: target,
       });
-      applied = true;
-      if (current()) await refreshHunkView(source.id, current);
-      return;
-    }
-    if (action === "stage") await backend.stageHunks(req);
+    } else if (action === "stage") await backend.stageHunks(req);
     else if (action === "unstage") await backend.unstageHunks(req);
     else if (!(await rollbackHunk({ ...req, ...(source.left === "head" ? { revertToHead: true } : {}) },
       () => { applied = true; }, () => current() && preview === previewGeneration))) return;
     applied = true;
     if (!current()) return;
+    hunkPhase.value = "review";
     await refreshHunkView(source.id, current);
-    if (current()) toast({ title: t("diff.hunkApplied") });
+    if (current() && action !== "changelist") toast({ title: t("diff.hunkApplied") });
   } catch (error) {
     if (current())
       hunkError.value = `${t(applied ? "diff.hunkRefreshFailed" : "diff.hunkFailed")}: ${formatErrorMessage(error)}`;
@@ -539,11 +550,11 @@ async function runHunk(index: number, action: HunkAction) {
     </div>
 
     <div
-      v-if="hunkSource || filteredEmpty || linePending || hunkPhase === 'review'"
+      v-if="showHunkStatus"
       class="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-[11px] text-muted-foreground"
       role="status"
     >
-      <template v-if="linePending || hunkBusy">
+      <template v-if="linePending || hunkBusy || tab.loading">
         <LoaderCircle class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         <span>{{
           t(linePhase === "write" ? "diff.stagingLines" : hunkPhase === "apply" ? "diff.hunkApplying" : "diff.refreshing")
@@ -563,7 +574,23 @@ async function runHunk(index: number, action: HunkAction) {
           {{ t("diff.showAllChanges") }}
         </Button>
       </template>
-      <span v-else>{{ t("diff.hunkActionsHint") }}</span>
+      <span v-else class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <span v-for="control in hunkLegend" :key="control.action" class="inline-flex min-w-0 items-center gap-1">
+          <svg
+            class="size-3.5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path :d="hunkActionPath(control)" />
+          </svg>
+          {{ control.label }}
+        </span>
+      </span>
     </div>
     <div
       v-if="hunkError"
@@ -616,7 +643,7 @@ async function runHunk(index: number, action: HunkAction) {
         {{ t("diff.noDifferences") }}
       </div>
       <div
-        v-if="tab.loading && !linePending && !hunkBusy"
+        v-if="tab.loading && !showHunkStatus"
         class="pointer-events-none absolute right-2 top-2 z-10 rounded-md bg-foreground/80 px-2 py-0.5 text-[10px] leading-4 text-background-solid"
       >
         {{ t("diff.refreshing") }}

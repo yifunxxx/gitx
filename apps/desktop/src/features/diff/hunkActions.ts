@@ -14,6 +14,20 @@ export type HunkControl = {
   arrow?: boolean;
 };
 
+/** Use the same glyph in the gutter and its non-interactive legend. */
+export function hunkActionPath(control: HunkControl): string {
+  switch (control.action) {
+    case "changelist":
+      return "M4 5h12M4 10h12M4 15h6m5 1 3 3 3-3";
+    case "stage":
+      return "M12 5v14M5 12h14";
+    case "unstage":
+      return "M5 12h14";
+    case "revert":
+      return control.arrow ? "M5 12h14m-6-6 6 6-6 6" : "M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12";
+  }
+}
+
 /** Place controls beside the first changed row, after leading context. */
 export function changedHunkAnchors(hunks: DiffHunk[]): HunkAnchor[] {
   return hunks.map((hunk) => {
@@ -67,9 +81,7 @@ class Actions extends GutterMarker {
         svg.setAttribute("height", "14");
         svg.setAttribute("aria-hidden", "true");
         const path = view.dom.ownerDocument.createElementNS(svg.namespaceURI, "path");
-        path.setAttribute("d", control.action === "changelist" ? "M4 5h12M4 10h12M4 15h6m5 1 3 3 3-3" :
-          control.action === "stage" ? "M12 5v14M5 12h14" : control.action === "unstage" ? "M5 12h14" :
-          control.arrow ? "M5 12h14m-6-6 6 6-6 6" : "M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12");
+        path.setAttribute("d", hunkActionPath(control));
         path.setAttribute("fill", "none");
         path.setAttribute("stroke", "currentColor");
         path.setAttribute("stroke-width", "1.8");
