@@ -454,29 +454,19 @@ impl GitRunner {
                 .await?;
             let work = decode_partial_text(work.stdout)?;
             let base_text = base.as_ref().map_or("", |blob| blob.text.as_str());
-            let hunks = gitx_diff::compute_hunks(
-                Some(base_text),
-                Some(&work),
-                &gitx_diff::DiffComputeOptions::default(),
-            );
             let selected = match selection {
                 CommitSelection::Lines(selection) => {
-                    PartialSelection::Lines(&selection.selected_lines).validate(&hunks)?;
-                    gitx_diff::apply_selected_lines_to_base(
-                        base_text,
-                        &work,
-                        &selection.selected_lines,
-                    )
+                    PartialSelection::Lines(&selection.selected_lines)
                 }
                 CommitSelection::Hunks { .. } => {
                     let indexes = selected_hunks
                         .as_deref()
                         .ok_or_else(|| invalid("block selection was not resolved"))?;
-                    PartialSelection::Hunks(indexes, None).validate(&hunks)?;
-                    gitx_diff::apply_selected_hunks_to_base(base_text, &work, indexes)
+                    PartialSelection::Hunks(indexes, None)
                 }
                 CommitSelection::Whole { .. } => unreachable!(),
-            };
+            }
+            .apply(base_text, &work, false)?;
             if selected == base_text {
                 return Err(AppError::new(
                     ErrorCode::NothingToCommit,

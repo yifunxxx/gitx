@@ -473,6 +473,139 @@ fn append_hunks(
     }
 }
 
+/// Keep validation and application on the same bounded alignment. The text
+/// and its unfiltered hunks cannot be supplied or replaced independently.
+pub struct PartialDiff<'a> {
+    base: &'a str,
+    modified: &'a str,
+    hunks: Vec<DiffHunk>,
+}
+
+impl<'a> PartialDiff<'a> {
+    pub fn new(base: &'a str, modified: &'a str) -> Self {
+        Self {
+            base,
+            modified,
+            hunks: compute_hunks(Some(base), Some(modified), &DiffComputeOptions::default()),
+        }
+    }
+
+    pub fn hunks(&self) -> &[DiffHunk] {
+        &self.hunks
+    }
+
+    /// Copy whole hunks from the modified side, or restore them from the base.
+    pub fn select_hunks(&self, selected: &[u32], revert: bool) -> String {
+        let selected: std::collections::HashSet<_> = selected.iter().copied().collect();
+        let runs = self
+            .hunks
+            .iter()
+            .filter(|hunk| selected.contains(&hunk.index))
+            .flat_map(edit_runs);
+        self.transfer_runs(runs, revert)
+    }
+
+    fn transfer_runs(&self, runs: impl Iterator<Item = EditRun>, revert: bool) -> String {
+        let old = exact_lines(self.base);
+        let new = exact_lines(self.modified);
+        let (source, target) = if revert { (old, new) } else { (new, old) };
+        let mut output = String::new();
+        let mut cursor = 0;
+        for (removed, added) in runs {
+            let (from, to) = if revert {
+                (removed, added)
+            } else {
+                (added, removed)
+            };
+            output.extend(target[cursor..to.start].iter().copied());
+            output.extend(source[from].iter().copied());
+            cursor = to.end;
+        }
+        output.extend(target[cursor..].iter().copied());
+        output
+    }
+
+    /// Select one-based modified-side lines. Pair adjacent replacements by
+    /// offset. A pure deletion has no selectable line and needs a block action.
+    pub fn select_lines(&self, selected: &[u32], revert: bool) -> String {
+        let selected: std::collections::HashSet<_> = selected.iter().copied().collect();
+        let old = exact_lines(self.base);
+        let new = exact_lines(self.modified);
+        let (original, source) = if revert {
+            (&new, self.base)
+        } else {
+            (&old, self.modified)
+        };
+        let separator = if source.contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        let mut output = String::new();
+        let mut append = |line: &str| {
+            // Appending after an unterminated line needs a new EOF separator.
+            if !output.is_empty() && !output.ends_with(['\r', '\n']) {
+                output.push_str(separator);
+            }
+            output.push_str(line);
+        };
+        let mut cursor = 0;
+        for (mut removed, added) in self.hunks.iter().flat_map(edit_runs) {
+            let target = if revert { &added } else { &removed };
+            for line in &original[cursor..target.start] {
+                append(line);
+            }
+            cursor = target.end;
+            let mut all_selected = !added.is_empty();
+            for index in added {
+                let previous = removed.next();
+                let picked = selected.contains(&(index as u32 + 1));
+                all_selected &= picked;
+                if picked != revert {
+                    append(new[index]);
+                } else if let Some(previous) = previous {
+                    append(old[previous]);
+                }
+            }
+            // Extra removed lines travel only with a complete replacement.
+            if all_selected == revert {
+                for index in removed {
+                    append(old[index]);
+                }
+            }
+        }
+        for line in &original[cursor..] {
+            append(line);
+        }
+        output
+    }
+}
+
+type EditRun = (std::ops::Range<usize>, std::ops::Range<usize>);
+
+/// Hunk text is normalized. Only use its tags and positions, and always
+/// copy the original line bytes (including mixed EOLs) from the input sides.
+fn edit_runs(hunk: &DiffHunk) -> impl Iterator<Item = EditRun> + '_ {
+    let mut old = hunk.old_start.saturating_sub(1) as usize;
+    let mut new = hunk.new_start.saturating_sub(1) as usize;
+    let mut lines = hunk.lines.iter().peekable();
+    std::iter::from_fn(move || {
+        while lines.next_if(|line| line.starts_with(' ')).is_some() {
+            old += 1;
+            new += 1;
+        }
+        let start = (old, new);
+        while let Some(line) = lines.next_if(|line| !line.starts_with(' ')) {
+            match line.as_bytes()[0] {
+                b'-' => old += 1,
+                b'+' => new += 1,
+                _ => unreachable!("computed hunk line tag"),
+            }
+        }
+        (start != (old, new)).then_some((start.0..old, start.1..new))
+    })
+}
+
 /// Apply selected hunks from worktree onto index text to produce new index content.
 ///
 /// `base` = current index (or empty), `worktree` = worktree text.
@@ -483,7 +616,10 @@ pub fn apply_selected_hunks_to_base(
     worktree: &str,
     selected_hunk_indexes: &[u32],
 ) -> String {
-    select_hunks(base, worktree, selected_hunk_indexes, false)
+    if selected_hunk_indexes.is_empty() {
+        return base.to_owned();
+    }
+    PartialDiff::new(base, worktree).select_hunks(selected_hunk_indexes, false)
 }
 
 /// Unstage selected hunks: remove those changes from index toward HEAD text.
@@ -492,58 +628,10 @@ pub fn apply_unstage_hunks_to_index(
     index: &str,
     selected_hunk_indexes: &[u32],
 ) -> String {
-    select_hunks(head, index, selected_hunk_indexes, true)
-}
-
-fn select_hunks(base: &str, worktree: &str, selected: &[u32], revert: bool) -> String {
-    let original = if revert { worktree } else { base };
-    if selected.is_empty() {
-        return original.to_string();
+    if selected_hunk_indexes.is_empty() {
+        return index.to_owned();
     }
-    let selected: std::collections::HashSet<u32> = selected.iter().copied().collect();
-    let hunks = compute_hunks(Some(base), Some(worktree), &DiffComputeOptions::default());
-    let old_lines = exact_lines(base);
-    let new_lines = exact_lines(worktree);
-    let original_lines = if revert { &new_lines } else { &old_lines };
-    let mut cursor = 0;
-    let mut fragments = Vec::new();
-    for hunk in hunks.iter().filter(|hunk| selected.contains(&hunk.index)) {
-        let mut old = hunk.old_start.saturating_sub(1) as usize;
-        let mut new = hunk.new_start.saturating_sub(1) as usize;
-        let start = if revert { new } else { old };
-        fragments.extend_from_slice(&original_lines[cursor..start]);
-        // Hunk display strings have normalized line endings. Use only their
-        // tags and positions, copying exact bytes from the corresponding side.
-        for line in &hunk.lines {
-            match line.as_bytes()[0] {
-                b' ' => {
-                    fragments.push(if revert {
-                        new_lines[new]
-                    } else {
-                        old_lines[old]
-                    });
-                    old += 1;
-                    new += 1;
-                }
-                b'-' => {
-                    if revert {
-                        fragments.push(old_lines[old]);
-                    }
-                    old += 1;
-                }
-                b'+' => {
-                    if !revert {
-                        fragments.push(new_lines[new]);
-                    }
-                    new += 1;
-                }
-                _ => unreachable!("computed hunk line tag"),
-            }
-        }
-        cursor = if revert { new } else { old };
-    }
-    fragments.extend_from_slice(&original_lines[cursor..]);
-    fragments.concat()
+    PartialDiff::new(head, index).select_hunks(selected_hunk_indexes, true)
 }
 
 /// Transfer one uninterrupted edit run, even when a contextual hunk contains
@@ -554,53 +642,9 @@ pub fn transfer_change_block(
     block: u32,
     reverse: bool,
 ) -> Option<String> {
-    let hunks = compute_hunks(Some(base), Some(modified), &DiffComputeOptions::default());
-    let mut ordinal = 0;
-    for hunk in &hunks {
-        let mut old = hunk.old_start.saturating_sub(1) as usize;
-        let mut new = hunk.new_start.saturating_sub(1) as usize;
-        let mut lines = hunk.lines.iter().peekable();
-        while let Some(line) = lines.peek() {
-            if line.starts_with(' ') {
-                old += 1;
-                new += 1;
-                lines.next();
-                continue;
-            }
-            let start = (old, new);
-            while let Some(line) = lines.peek() {
-                match line.as_bytes().first()? {
-                    b'-' => old += 1,
-                    b'+' => new += 1,
-                    b' ' => break,
-                    _ => return None,
-                }
-                lines.next();
-            }
-            if ordinal == block {
-                let old_lines = exact_lines(base);
-                let new_lines = exact_lines(modified);
-                let (src, src_range, dst, dst_range) = if reverse {
-                    (&old_lines, start.0..old, &new_lines, start.1..new)
-                } else {
-                    (&new_lines, start.1..new, &old_lines, start.0..old)
-                };
-                return Some(
-                    [
-                        dst.get(..dst_range.start)?,
-                        src.get(src_range)?,
-                        dst.get(dst_range.end..)?,
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .copied()
-                    .collect(),
-                );
-            }
-            ordinal += 1;
-        }
-    }
-    None
+    let diff = PartialDiff::new(base, modified);
+    let run = diff.hunks.iter().flat_map(edit_runs).nth(block as usize)?;
+    Some(diff.transfer_runs(std::iter::once(run), reverse))
 }
 
 /// Apply selected new-side file lines without moving later edits or changing
@@ -611,7 +655,10 @@ pub fn apply_selected_lines_to_base(
     worktree: &str,
     selected_new_lines: &[u32],
 ) -> String {
-    select_new_lines(base, worktree, selected_new_lines, false)
+    if selected_new_lines.is_empty() {
+        return base.to_owned();
+    }
+    PartialDiff::new(base, worktree).select_lines(selected_new_lines, false)
 }
 
 /// Revert selected new-side file lines, preserving unselected worktree bytes.
@@ -620,7 +667,10 @@ pub fn revert_selected_lines_to_base(
     worktree: &str,
     selected_new_lines: &[u32],
 ) -> String {
-    select_new_lines(base, worktree, selected_new_lines, true)
+    if selected_new_lines.is_empty() {
+        return worktree.to_owned();
+    }
+    PartialDiff::new(base, worktree).select_lines(selected_new_lines, true)
 }
 
 /// Split display lines while retaining their original CRLF/LF/CR/EOF bytes.
@@ -643,84 +693,6 @@ fn exact_lines(text: &str) -> Vec<&str> {
         result.push(&text[start..]);
     }
     result
-}
-
-fn select_new_lines(base: &str, worktree: &str, selected: &[u32], revert: bool) -> String {
-    if selected.is_empty() {
-        return if revert { worktree } else { base }.to_string();
-    }
-    let selected: std::collections::HashSet<u32> = selected.iter().copied().collect();
-    let old_lines = exact_lines(base);
-    let new_lines = exact_lines(worktree);
-    let normalized_old = normalize_newlines(base);
-    let normalized_new = normalize_newlines(worktree);
-    let a = split_lines(&normalized_old);
-    let b = split_lines(&normalized_new);
-    let changes: Vec<_> = line_ops(&a, &b)
-        .iter()
-        .flat_map(|op| op.iter_changes(&a, &b))
-        .collect();
-    let mut fragments = Vec::new();
-    let mut cursor = 0;
-    while cursor < changes.len() {
-        let change = &changes[cursor];
-        if change.tag() == ChangeTag::Equal {
-            fragments.push(if revert {
-                new_lines[change.new_index().expect("equal new line")]
-            } else {
-                old_lines[change.old_index().expect("equal old line")]
-            });
-            cursor += 1;
-            continue;
-        }
-        let mut removed = Vec::new();
-        let mut added = Vec::new();
-        while cursor < changes.len() && changes[cursor].tag() != ChangeTag::Equal {
-            let change = &changes[cursor];
-            if let Some(index) = change.old_index() {
-                removed.push(index);
-            }
-            if let Some(index) = change.new_index() {
-                added.push(index);
-            }
-            cursor += 1;
-        }
-        let all_selected = !added.is_empty()
-            && added
-                .iter()
-                .all(|index| selected.contains(&(*index as u32 + 1)));
-        for offset in 0..removed.len().max(added.len()) {
-            let old = removed.get(offset).map(|index| old_lines[*index]);
-            let new = added.get(offset).map(|index| new_lines[*index]);
-            let picked = added
-                .get(offset)
-                .is_some_and(|index| selected.contains(&(*index as u32 + 1)));
-            let fragment = match (old, new) {
-                (Some(old), Some(new)) => Some(if picked != revert { new } else { old }),
-                (None, Some(new)) => (picked != revert).then_some(new),
-                (Some(old), None) => (all_selected == revert).then_some(old),
-                (None, None) => None,
-            };
-            if let Some(fragment) = fragment {
-                fragments.push(fragment);
-            }
-        }
-    }
-    let eol_source = if revert { base } else { worktree };
-    let separator = if eol_source.contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let mut output = String::new();
-    for fragment in fragments {
-        // Appending after a selected insertion may require a new EOF separator.
-        if !output.is_empty() && !output.ends_with(['\r', '\n']) {
-            output.push_str(separator);
-        }
-        output.push_str(fragment);
-    }
-    output
 }
 
 /// Three-way merge over complete line tokens, including their original terminators.

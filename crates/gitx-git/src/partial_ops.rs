@@ -22,7 +22,25 @@ impl PartialSelection<'_> {
         }
     }
 
-    pub(crate) fn validate(&self, hunks: &[DiffHunk]) -> Result<(), AppError> {
+    pub(crate) fn apply(
+        &self,
+        base: &str,
+        modified: &str,
+        revert: bool,
+    ) -> Result<String, AppError> {
+        if let Self::StagingBlock(block, old, new) = self {
+            return checked_staging_transfer((base, modified), (old, new), *block, revert);
+        }
+        let diff = gitx_diff::PartialDiff::new(base, modified);
+        self.validate(diff.hunks())?;
+        Ok(match self {
+            Self::Lines(lines) => diff.select_lines(lines, revert),
+            Self::Hunks(indexes, _) => diff.select_hunks(indexes, revert),
+            Self::StagingBlock(..) => unreachable!("staging blocks use their own preview"),
+        })
+    }
+
+    fn validate(&self, hunks: &[DiffHunk]) -> Result<(), AppError> {
         if let Self::Hunks(_, Some(expected)) = self {
             if *expected != hunks {
                 return Err(partial_error(
@@ -378,28 +396,14 @@ impl GitRunner {
             }
         };
         let base_text = base.as_ref().map_or("", |blob| blob.text.as_str());
-        let hunks = gitx_diff::compute_hunks(
-            Some(base_text),
-            Some(&work_text),
-            &gitx_diff::DiffComputeOptions::default(),
-        );
-        selection.validate(&hunks)?;
-        let content = match selection {
-            PartialSelection::Lines(lines) => {
-                gitx_diff::revert_selected_lines_to_base(base_text, &work_text, lines)
-            }
-            PartialSelection::Hunks(hunks, _) => {
-                gitx_diff::apply_unstage_hunks_to_index(base_text, &work_text, hunks)
-            }
-            PartialSelection::StagingBlock(block, old, new) => {
-                if base.is_none() || metadata.is_none() {
-                    return Err(partial_error(
-                        "Review the staged and local versions before rolling back.",
-                    ));
-                }
-                checked_staging_transfer((base_text, &work_text), (old, new), block, true)?
-            }
-        };
+        if matches!(selection, PartialSelection::StagingBlock(..))
+            && (base.is_none() || metadata.is_none())
+        {
+            return Err(partial_error(
+                "Review the staged and local versions before rolling back.",
+            ));
+        }
+        let content = selection.apply(base_text, &work_text, true)?;
         if content == work_text {
             return Err(AppError::new(
                 ErrorCode::NothingToCommit,
@@ -595,21 +599,7 @@ impl GitRunner {
                 ));
             }
         }
-        let hunks = gitx_diff::compute_hunks(
-            Some(index_text),
-            Some(&work_text),
-            &gitx_diff::DiffComputeOptions::default(),
-        );
-        selection.validate(&hunks)?;
-        let content = match selection {
-            PartialSelection::Lines(lines) => {
-                gitx_diff::apply_selected_lines_to_base(index_text, &work_text, lines)
-            }
-            PartialSelection::Hunks(hunks, _) => {
-                gitx_diff::apply_selected_hunks_to_base(index_text, &work_text, hunks)
-            }
-            PartialSelection::StagingBlock(..) => unreachable!("only used for worktree restore"),
-        };
+        let content = selection.apply(index_text, &work_text, false)?;
         if content == index_text {
             return Err(AppError::new(
                 ErrorCode::NothingToCommit,
@@ -858,21 +848,7 @@ impl GitRunner {
         let head = self.partial_head_blob(cwd, path, cancel).await?;
         let index_text = index.as_ref().map_or("", |blob| blob.text.as_str());
         let head_text = head.as_ref().map_or("", |blob| blob.text.as_str());
-        let hunks = gitx_diff::compute_hunks(
-            Some(head_text),
-            Some(index_text),
-            &gitx_diff::DiffComputeOptions::default(),
-        );
-        selection.validate(&hunks)?;
-        let content = match selection {
-            PartialSelection::Lines(lines) => {
-                gitx_diff::revert_selected_lines_to_base(head_text, index_text, lines)
-            }
-            PartialSelection::Hunks(hunks, _) => {
-                gitx_diff::apply_unstage_hunks_to_index(head_text, index_text, hunks)
-            }
-            PartialSelection::StagingBlock(..) => unreachable!("only used for worktree restore"),
-        };
+        let content = selection.apply(head_text, index_text, true)?;
         if content == index_text {
             return Err(AppError::new(
                 ErrorCode::NothingToCommit,
