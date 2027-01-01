@@ -350,8 +350,10 @@ fn map_editor(
         start: mapped.start as u32 + 1,
         end: mapped.end as u32,
     });
-    let before = &old[mapped.clone()];
-    let after = &new[selected];
+    let before = old.get(mapped.clone()).ok_or_else(malformed)?;
+    let after = new
+        .get(selected)
+        .ok_or_else(|| invalid("Invalid line history selection"))?;
     let mut local = Vec::new();
     if before.len() + after.len() > MAX_LINES {
         return Err(too_large());

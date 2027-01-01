@@ -185,12 +185,15 @@ pub fn selection_in_base(
         return Some(selection);
     }
     let mut start = None;
+    let (mut old, mut current) = (0..0, 0..0);
     for op in line_ops(base, editor) {
-        let current = op.new_range();
+        // Compaction can shift an insertion past a deletion without updating
+        // the empty side's offset. Advance both cursors by consumed lines.
+        old = old.end..old.end + op.old_range().len();
+        current = current.end..current.end + op.new_range().len();
         if current.is_empty() || current.end <= selection.start {
             continue;
         }
-        let old = op.old_range();
         let aligned = current.len() == old.len();
         if start.is_none() {
             start = Some(if aligned {
@@ -205,7 +208,8 @@ pub fn selection_in_base(
             } else {
                 old.end
             };
-            return Some(start?..end);
+            let start = start?;
+            return (start <= end && end <= base.len()).then_some(start..end);
         }
     }
     None
