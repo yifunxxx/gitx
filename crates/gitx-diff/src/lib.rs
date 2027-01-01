@@ -4,13 +4,14 @@ use gitx_core::{DiffHunk, IgnoreWhitespace};
 use similar::{Algorithm, ChangeTag, DiffOp, DiffTag};
 use std::time::{Duration, Instant};
 
+mod bounded;
 mod changelist_anchors;
 pub use changelist_anchors::{content_token, hunk_anchors, map_hunk_anchors};
 
 pub const TOO_LARGE_BYTES: usize = 5 * 1024 * 1024;
-/// Use bounded Patience instead of the two-pass alignment on large files.
+/// Skip the whitespace-key pass on large files.
 const LARGE_LINE_COUNT: usize = 8_000;
-/// Cap worst-case Myers/Patience wall time.
+/// Share a deadline across the Myers searches for one alignment.
 const DIFF_TIMEOUT: Duration = Duration::from_millis(80);
 
 #[derive(Debug, Clone, Default)]
@@ -41,27 +42,14 @@ pub fn too_large(bytes: Option<&[u8]>) -> bool {
     bytes.map(|b| b.len() > TOO_LARGE_BYTES).unwrap_or(false)
 }
 
-fn pick_algorithm(line_count: usize) -> Algorithm {
-    // Patience degrades more gracefully on large files when paired with a timeout.
-    if line_count >= LARGE_LINE_COUNT {
-        Algorithm::Patience
-    } else {
-        Algorithm::Myers
-    }
-}
-
 // IntelliJ ByLineRt.compareSmart first aligns substantial lines ignoring
 // whitespace. Only exact matches under the requested policy can become
 // unchanged anchors. Compare intervening gaps with the same shared deadline.
 fn line_ops(left: &[&str], right: &[&str]) -> Vec<DiffOp> {
-    let deadline = Some(Instant::now() + DIFF_TIMEOUT);
-    let count = left.len().max(right.len());
-    let compare = |a: &[&str], b: &[&str]| {
-        similar::capture_diff_slices_deadline(pick_algorithm(count), a, b, deadline)
-    };
-    if count >= LARGE_LINE_COUNT || left.is_empty() || right.is_empty() {
-        return compare(left, right);
+    if left.len().max(right.len()) >= LARGE_LINE_COUNT || left.is_empty() || right.is_empty() {
+        return bounded::line_ops(left, right);
     }
+    let deadline = Instant::now() + DIFF_TIMEOUT;
     let substantial = |lines: &[&str]| {
         lines
             .iter()
@@ -86,7 +74,7 @@ fn line_ops(left: &[&str], right: &[&str]) -> Vec<DiffOp> {
                 old..i,
                 right,
                 new..j,
-                deadline,
+                Some(deadline),
             ));
         }
         if i < left.len() {
@@ -99,7 +87,9 @@ fn line_ops(left: &[&str], right: &[&str]) -> Vec<DiffOp> {
         old = i + 1;
         new = j + 1;
     };
-    for op in compare(&keys_a, &keys_b) {
+    for op in
+        similar::capture_diff_slices_deadline(Algorithm::Myers, &keys_a, &keys_b, Some(deadline))
+    {
         if op.tag() != DiffTag::Equal {
             continue;
         }
@@ -111,7 +101,11 @@ fn line_ops(left: &[&str], right: &[&str]) -> Vec<DiffOp> {
         }
     }
     gap(left.len(), right.len());
-    result
+    if Instant::now() < deadline {
+        result
+    } else {
+        bounded::refine_replacements(left, right, result, deadline)
+    }
 }
 
 /// Strip trailing CR/LF for hunk body storage without allocating when clean.
@@ -757,16 +751,11 @@ pub fn merge3(
     // IntelliJ ComparisonMergeUtil.FairMergeBuilder: intersect unchanged ranges
     // in base coordinates. Adjacent edits have no common line between them.
     let unchanged = |side: &[&str]| {
-        similar::capture_diff_slices_deadline(
-            pick_algorithm(base.len().max(side.len())),
-            &base,
-            side,
-            Some(Instant::now() + DIFF_TIMEOUT),
-        )
-        .into_iter()
-        .filter(|op| op.tag() == similar::DiffTag::Equal)
-        .map(|op| (op.old_range(), op.new_range().start))
-        .peekable()
+        bounded::line_ops(&base, side)
+            .into_iter()
+            .filter(|op| op.tag() == similar::DiffTag::Equal)
+            .map(|op| (op.old_range(), op.new_range().start))
+            .peekable()
     };
     let mut l = unchanged(&ours);
     let mut r = unchanged(&theirs);
