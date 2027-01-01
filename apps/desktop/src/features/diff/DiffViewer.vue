@@ -149,7 +149,7 @@ const filteredEmpty = computed(
 const linePhase = ref<"idle" | "prompt" | "write" | "refresh">("idle");
 const stagingLines = computed(() => linePhase.value !== "idle");
 const linePending = computed(() => linePhase.value === "write" || linePhase.value === "refresh");
-const hunkPhase = ref<"idle" | "apply" | "review">("idle");
+const hunkPhase = ref<"idle" | "choose" | "confirm" | "apply" | "review">("idle");
 const hunkBusy = computed(() => hunkPhase.value !== "idle");
 let refreshNotice: string | undefined;
 
@@ -437,28 +437,29 @@ async function runHunk(index: number, action: HunkAction) {
     hunkIndexes: [index],
     expectedHunks: visibleHunks.value.map((hunk) => ({ ...hunk, lines: [...hunk.lines] })),
   };
-  hunkPhase.value = "apply";
-  hunkError.value = "";
-  let applied = false;
-  try {
-    if (!current()) return;
+  // A dialog may outlive the preview it opened from. Keep the controls
+  // locked while deciding, but only announce a write once it can start.
+  const beginApply = () => {
+    if (!current()) return false;
     if (preview !== previewGeneration) {
       hunkError.value = t("diff.hunkPreviewChanged");
-      return;
+      return false;
     }
+    hunkPhase.value = "apply";
+    return true;
+  };
+  let applied = false;
+  try {
     const backend = getBackend();
     if (action === "changelist") {
+      hunkPhase.value = "choose";
       const target = await openDialog(HunkChangelistDialog, {
         path: source.path,
         block: index + 1,
         lists: (changes.changelists?.lists ?? []).map((list) => ({ ...list })),
         problem: changes.partialForPath?.(source.path)?.problem ?? undefined,
       });
-      if (!current() || !target || typeof target !== "string") return;
-      if (preview !== previewGeneration) {
-        hunkError.value = t("diff.hunkPreviewChanged");
-        return;
-      }
+      if (!target || typeof target !== "string" || !beginApply()) return;
       await backend.changelistMoveHunks({
         path: repoPath,
         filePath: source.path,
@@ -466,10 +467,22 @@ async function runHunk(index: number, action: HunkAction) {
         expectedHunks: req.expectedHunks,
         targetListId: target,
       });
-    } else if (action === "stage") await backend.stageHunks(req);
-    else if (action === "unstage") await backend.unstageHunks(req);
-    else if (!(await rollbackHunk({ ...req, ...(source.left === "head" ? { revertToHead: true } : {}) },
-      () => { applied = true; }, () => current() && preview === previewGeneration))) return;
+    } else if (action === "revert") {
+      hunkPhase.value = "confirm";
+      const restored = await rollbackHunk(
+        { ...req, ...(source.left === "head" ? { revertToHead: true } : {}) },
+        () => {
+          applied = true;
+          if (current()) hunkPhase.value = "review";
+        },
+        beginApply,
+      );
+      if (!restored) return;
+    } else {
+      if (!beginApply()) return;
+      if (action === "stage") await backend.stageHunks(req);
+      else await backend.unstageHunks(req);
+    }
     applied = true;
     if (!current()) return;
     hunkPhase.value = "review";
@@ -554,7 +567,9 @@ async function runHunk(index: number, action: HunkAction) {
       class="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-[11px] text-muted-foreground"
       role="status"
     >
-      <template v-if="linePending || hunkBusy || tab.loading">
+      <span v-if="hunkPhase === 'choose'">{{ t("diff.hunkChooseList") }}</span>
+      <span v-else-if="hunkPhase === 'confirm'">{{ t("diff.hunkConfirmRollback") }}</span>
+      <template v-else-if="linePending || hunkBusy || tab.loading">
         <LoaderCircle class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         <span>{{
           t(linePhase === "write" ? "diff.stagingLines" : hunkPhase === "apply" ? "diff.hunkApplying" : "diff.refreshing")

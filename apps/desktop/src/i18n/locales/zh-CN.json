@@ -855,6 +855,8 @@
     "hunkApplied": "此块已处理",
     "hunkRefreshFailed": "此块已处理，但刷新失败",
     "hunkFailed": "此块处理失败",
+    "hunkChooseList": "请选择此块的目标变更列表。",
+    "hunkConfirmRollback": "等待确认是否回滚此块。",
     "hunkApplying": "正在处理此块…",
     "hunkWhitespaceHint": "当前已忽略部分空白。请先显示全部更改，再操作行或修改块。",
     "filteredNoDifferences": "当前空白过滤条件下没有可见差异。",
