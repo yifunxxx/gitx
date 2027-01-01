@@ -42,7 +42,7 @@ import ContextMenuSurface from "@/components/common/ContextMenuSurface.vue";
 import { confirmDialog } from "@/composables/useConfirm";
 import { openChangeDiff, openStagingDiff } from "@/features/commit/openChangeDiff";
 import { parseSource, restoreEndings, sourceSnapshot, type SourceSnapshot } from "@/components/common/preservedText";
-import { changedHunkAnchors, hunkActionGutter } from "@/features/diff/hunkActions";
+import { changedHunkAnchors, hunkActionGutter, rememberHunkFocus } from "@/features/diff/hunkActions";
 import { rollbackHunk } from "@/features/diff/rollbackHunk";
 import { beginWorktreeRestore } from "@/stores/worktreeRestoreEditors";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -119,12 +119,14 @@ async function runRollback(index: number) {
   const hunks = current.hunks;
   const belongs = () => tab.value === current && store.tabs.includes(current) && current.path === path &&
     workspace.repoId === repoId && workspace.repoPath === root && workspace.navigationToken() === navigation;
+  const canRestore = () => belongs() && store.activeId === current.id && current.hunks === hunks && !current.dirty;
+  const restoreFocus = rememberHunkFocus(index, "revert");
   rollbackBusy.value = true;
   let applied = false;
   try {
     if (!(await rollbackHunk({ repoId, path: root, filePath: path, hunkIndexes: [index], revertToHead: true,
       expectedHunks: hunks.map(h => ({ ...h, lines: [...h.lines] })) }, () => { applied = true; },
-      () => belongs() && store.activeId === current.id && current.hunks === hunks && !current.dirty))) return;
+      canRestore))) return;
     if (workspace.repoId !== repoId || workspace.repoPath !== root || workspace.navigationToken() !== navigation) return;
     if (belongs() && store.activeId === current.id) view?.focus();
     await changes.refresh();
@@ -133,6 +135,10 @@ async function runRollback(index: number) {
     if (belongs()) rollbackError.value = `${t(applied ? "diff.hunkRefreshFailed" : "diff.hunkFailed")}: ${formatErrorMessage(error)}`;
   } finally {
     rollbackBusy.value = false;
+    if (!applied && restoreFocus) {
+      await nextTick();
+      if (canRestore() && !rollbackDisabled.value) restoreFocus();
+    }
   }
 }
 

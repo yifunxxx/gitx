@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { EditorView } from "@codemirror/view";
 import { LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -31,7 +31,14 @@ import { buildCollapsedSides, countHunkLines } from "./collapsedDiff";
 import { normalizeEolForDisplay } from "./diffPaint";
 import { expandUnifiedHunks, unifiedLineMap } from "./expandedDiff";
 import { diffViewKey, type DiffPaneScroll } from "./diffViewState";
-import { changedHunkAnchors, hunkActionPath, unifiedHunkAnchors, type HunkAction, type HunkControl } from "./hunkActions";
+import {
+  changedHunkAnchors,
+  hunkActionPath,
+  rememberHunkFocus,
+  unifiedHunkAnchors,
+  type HunkAction,
+  type HunkControl,
+} from "./hunkActions";
 
 const props = defineProps<{ tabId: string }>();
 const { t } = useI18n();
@@ -437,6 +444,7 @@ async function runHunk(index: number, action: HunkAction) {
     hunkIndexes: [index],
     expectedHunks: visibleHunks.value.map((hunk) => ({ ...hunk, lines: [...hunk.lines] })),
   };
+  const restoreFocus = rememberHunkFocus(index, action);
   // A dialog may outlive the preview it opened from. Keep the controls
   // locked while deciding, but only announce a write once it can start.
   const beginApply = () => {
@@ -492,7 +500,12 @@ async function runHunk(index: number, action: HunkAction) {
     if (current())
       hunkError.value = `${t(applied ? "diff.hunkRefreshFailed" : "diff.hunkFailed")}: ${formatErrorMessage(error)}`;
   } finally {
+    const dismissed = hunkPhase.value === "choose" || hunkPhase.value === "confirm";
     hunkPhase.value = "idle";
+    if (dismissed && restoreFocus) {
+      await nextTick();
+      if (current() && preview === previewGeneration && !hunkDisabled.value) restoreFocus();
+    }
   }
 }
 </script>

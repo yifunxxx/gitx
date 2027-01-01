@@ -14,6 +14,24 @@ export type HunkControl = {
   arrow?: boolean;
 };
 
+/** Toggling busy replaces the gutter buttons. After a cancelled dialog, find
+ * the same action in the original editor without displacing a new focus. */
+export function rememberHunkFocus(index: number, action: HunkAction) {
+  const selector = `button[data-hunk-index="${index}"][data-hunk-action="${action}"]`;
+  const focused = document.activeElement;
+  if (!focused?.matches(selector)) return;
+  const editor = focused.closest(".cm-editor");
+  if (!editor) return;
+  return () => {
+    const doc = editor.ownerDocument;
+    // During the exit animation the retired dialog can still own focus.
+    const active = doc.activeElement;
+    if (!editor.isConnected || doc.querySelector("[data-dialog-host]:not([inert])")) return;
+    if (active !== doc.body && !active?.closest("[data-dialog-host][inert]")) return;
+    editor.querySelector<HTMLButtonElement>(`${selector}:enabled`)?.focus({ preventScroll: true });
+  };
+}
+
 /** Use the same glyph in the gutter and its non-interactive legend. */
 export function hunkActionPath(control: HunkControl): string {
   switch (control.action) {
